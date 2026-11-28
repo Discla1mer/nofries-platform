@@ -272,6 +272,21 @@ describe('contact form progressive enhancement', () => {
         expect(page.form.reset).not.toHaveBeenCalled();
     });
 
+    test('retries a failed availability read before saying the form is unavailable (#788)', async () => {
+        let calls = 0;
+        const flaky = jest.fn(async () => { calls += 1; if (calls === 1) throw Error('unavailable'); return { available: true }; });
+        const page = browser(false, undefined, flaky);
+        await page.run();
+        expect(flaky).toHaveBeenCalledTimes(2);
+        expect(page.send.disabled).toBe(false);
+        expect(page.notice.hidden).toBe(true);
+        const down = jest.fn(async () => ({ available: false }));
+        const closed = browser(false, undefined, down);
+        await closed.run();
+        expect(down).toHaveBeenCalledTimes(3);
+        expect(closed.send.disabled).toBe(true);
+    });
+
     test('enables submission only after attaching a handler that cancels native navigation', async () => {
         const page = browser();
         await page.run();

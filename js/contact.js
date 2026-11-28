@@ -160,9 +160,19 @@ window.mountEnquiryForm = async function (root, prefill) {
     // The handler is attached, so the button can be used while availability is checked.
     send.disabled = false;
     checking = (async function () {
-        try {
-            available = (await window.enquiryAvailability()).available === true;
-        } catch (_) { /* Missing client script also fails closed. */ }
+        // #788: one slow or failed read (a deploy, a flaky phone connection) should
+        // not mark the channel as broken. Check up to three times, about 1.5 s apart.
+        const pause = function () {
+            return new Promise(function (resolve) {
+                if (typeof window.setTimeout === 'function') window.setTimeout(resolve, 1500); else resolve();
+            });
+        };
+        for (let attempt = 0; attempt < 3 && !available; attempt += 1) {
+            if (attempt) await pause();
+            try {
+                available = (await window.enquiryAvailability()).available === true;
+            } catch (_) { /* Missing client script also fails closed. */ }
+        }
     }());
     await checking;
     checking = null;
