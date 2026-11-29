@@ -8,6 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/home.css">
+    <script src="/js/error-page.js" defer></script>
 </head>
 <body data-page="public-error">
     <header class="site-header shell public-site-header">
@@ -23,7 +24,8 @@
             <h1>We couldn’t find that page.</h1>
             <p>The link may be out of date or the address incorrect. Return to No Fries for your dashboard and services.</p>
             <p><a class="button" href="/">Return to No Fries</a></p>
-            <p><a class="panel-link" href="/dashboard">Back to your dashboard</a> · <a class="panel-link" href="/login?intent=login">Log in</a></p>
+            <p id="errorSignedIn" hidden>You are still signed in.</p>
+            <p><a class="panel-link" id="errorBackToDashboard" href="/dashboard">Back to your dashboard</a> · <a class="panel-link" href="/login?intent=login">Log in</a></p>
             <p><a class="panel-link" href="/report.html#kind=bug&amp;screen=website">Report a broken link</a></p>
         </article>
     </main>
