@@ -1230,6 +1230,7 @@ function mountPublicAssets(application) {
         .map((fileName) => [`/${fileName}`, fileName]);
     rootRoutes.push(['/', 'index.html']);
     rootRoutes.push(['/pricing', 'pricing.html']);
+    rootRoutes.push(['/for/law-firms', 'law-firms.html'], ['/for/accountants', 'accountants.html']);
     rootRoutes.push(['/offer', 'offer.html']);
     rootRoutes.push(['/invoice-scams', 'invoice-scams.html']);
     // #675: short addresses for the trust pages.

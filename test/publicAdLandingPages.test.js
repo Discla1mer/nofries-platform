@@ -57,8 +57,9 @@ test('the sitemap contains every landing and only indexable public pages', () =>
         const url = new URL(location), name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
         expect(url.origin).toBe('https://nofries.nz');
         expect(url.search + url.hash).toBe('');
-        expect(PUBLIC_ROOT_FILES).toContain(name === 'pricing' ? 'pricing.html' : name);
-        expect(read(name === 'pricing' ? 'pricing.html' : name)).not.toMatch(/<meta[^>]+content="noindex/);
+        const target = config.routes.find(rule => rule.route === url.pathname)?.rewrite?.slice(1) || name;
+        expect(PUBLIC_ROOT_FILES).toContain(target);
+        expect(read(target)).not.toMatch(/<meta[^>]+content="noindex/);
         expect(config.routes.find(rule => rule.route === url.pathname)?.headers?.['X-Robots-Tag'] || '').not.toMatch(/noindex|none/);
     }
     expect(PUBLIC_ROOT_FILES).toContain('sitemap.xml');
@@ -148,4 +149,25 @@ test('every campaign page shows the 90-day price next to the offer', () => {
         expect(read(page)).toContain('href="/sample-result.html#');
     }
     expect(read('pricing.html')).toContain('File exports, such as PDF or spreadsheet downloads, are not included.');
+});
+
+test.each([['law-firms', 'law'], ['accountants', 'accountants']])('%s serves only its own campaign headline and labels', (slug, sector) => {
+    const route = '/for/' + slug;
+    const html = read(slug + '.html');
+    expect(config.routes.find(rule => rule.route === route)?.rewrite).toBe('/' + slug + '.html');
+    expect(read('sitemap.xml')).toContain('<loc>https://nofries.nz' + route + '</loc>');
+    expect(html).toContain('data-sector="' + sector + '"');
+    expect(html.match(/<li>/g)).toHaveLength(6);
+    expect(html).not.toMatch(/certified|compliant|audit|NCSC-approved|NZ\$/i);
+    const fixed = html.match(/data-campaign-headline="([^"]+)"/)[1];
+    for (const value of [sector, 'unknown', sector === 'law' ? 'accountants' : 'law', sector + '&utm_campaign=other']) {
+        const heading = { dataset: { campaignHeadline: fixed }, textContent: 'Default' };
+        const link = { href: '/pricing#pricing-pilot', getAttribute() { return this.href; }, setAttribute(_, href) { this.href = href; } };
+        const document = { body: { dataset: { page: 'ad-landing', sector } }, addEventListener() {},
+            getElementById: () => heading, querySelectorAll: selector => selector === 'a[href^="/"]' ? [link] : [] };
+        const location = new URL(route + '?utm_source=meta&utm_campaign=' + value + '&fbclid=x&utm_private=y', 'https://nofries.nz');
+        vm.runInNewContext(read('js/home.js'), { document, window: { location }, URL, URLSearchParams });
+        expect(heading.textContent).toBe(value === sector ? fixed : 'Default');
+        expect(link.href).toBe(value === sector ? '/pricing?utm_source=meta&utm_campaign=' + sector + '#pricing-pilot' : '/pricing#pricing-pilot');
+    }
 });

@@ -13,6 +13,7 @@ const config = JSON.parse(fs.readFileSync(path.join(dist, 'staticwebapp.config.j
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const results = [], unexpected = [], failures = [];
 const evidence = path.resolve(process.env.NOFRIES_A11Y_RESULTS || '/tmp/nofries-public-accessibility.json');
+const sectorPages = ['/for/law-firms', '/for/accountants'];
 const adPages = ['/insurance.html', '/supplier-questionnaire.html', '/board.html', '/invoice-scams.html'];
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -245,11 +246,11 @@ async function adLinks(page, base, route) {
     try {
         browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--no-sandbox'] });
         console.log('Chromium ' + browser.version());
-        const routes = ['/', '/login', '/managed-it.html', '/privacy.html', '/terms.html', '/changelog.html', '/roadmap.html', '/pricing', '/sample-result.html', '/fictional-iso-example.html', '/report.html', '/try', ...adPages];
+        const routes = ['/', '/login', '/managed-it.html', '/privacy.html', '/terms.html', '/changelog.html', '/roadmap.html', '/pricing', '/sample-result.html', '/fictional-iso-example.html', '/report.html', '/try', ...adPages, ...sectorPages];
         if (fs.existsSync(path.join(dist, 'contact.html'))) routes.push('/contact.html');
         else console.log('Contact form absent: deferred to #42/#43, not a passing contact-form check.');
         routes.push('/fictional-nist-example.html');
-        for (const route of routes) for (const width of route === '/' ? [1280, 701, 700, 390, 375, 320] : adPages.includes(route) || ['/pricing', '/managed-it.html'].includes(route) ? [1280, 375, 320] : [1280, 320]) for (const scale of [1, 2]) {
+        for (const route of routes) for (const width of sectorPages.includes(route) ? [1280, 390, 375] : route === '/' ? [1280, 701, 700, 390, 375, 320] : adPages.includes(route) || ['/pricing', '/managed-it.html'].includes(route) ? [1280, 375, 320] : [1280, 320]) for (const scale of [1, 2]) {
             const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
             try {
                 const page = await context.newPage(); page.setDefaultTimeout(5000);
@@ -264,7 +265,7 @@ async function adLinks(page, base, route) {
                 const header = await publicHeader(page, route, width);
                 const links = adPages.includes(route) && width === 375 && scale === 1 ? await adLinks(page, base, route) : null;
                 const doubled = scale === 2 ? await doubleText(page) : 0;
-                const keyboard = width === 375 && (adPages.includes(route) || ['/pricing', '/managed-it.html'].includes(route))
+                const keyboard = width === 375 && (sectorPages.includes(route) || adPages.includes(route) || ['/pricing', '/managed-it.html'].includes(route))
                     ? await pricingKeyboard(page, route) : null;
                 const pageState = { axe: await scan(page), layout: await layout(page) };
                 const probe = route === '/login' ? await signupContrast(page) : null;
