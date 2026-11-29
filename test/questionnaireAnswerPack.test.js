@@ -1,0 +1,93 @@
+'use strict';
+const { buildQuestionnaireAnswerPack: pack } = require('../api/shared/reporting/questionnaireAnswerPack');
+const { createNcscQuestionnaireMetadata: v1, createNcscQuestionnaireMetadataV2: v2 } = require('../api/shared/ncscQuestionnaireMetadata');
+const fixture = require('./fixtures/submittedAnswerPackV2.json');
+const item = (assessment, id) => pack(assessment).items.find(row => row.id === id);
+const make = (meta, choose) => ({ status: 'submitted', profileRef: meta.profileRef,
+    responses: meta.questions.map(q => ({ itemId: q.id, optionId: choose(q) })) });
+const positives = ['in_place', 'reported_method'];
+const withValue = (assessment, id, value) => ({ ...assessment,
+    responses: assessment.responses.map(row => row.itemId === id ? { ...row, optionId: value } : row) });
+
+test('a submitted fixture yields plain answers and a next step only where needed', () => {
+    const before = JSON.stringify(fixture), result = pack(fixture);
+    expect(result.supported).toBe(true);
+    expect(new Set(result.items.map(r => r.id)).size).toBe(21);
+    expect(result.items).toHaveLength(21);
+    expect(result.licenceUrl).toBe('https://creativecommons.org/licenses/by/4.0/');
+    expect(result.attribution).toMatch(/CC BY 4.0/);
+    expect(result.note).toContain('self-assessed');
+    expect(item(fixture, 'mfa')).toMatchObject({ status: 'in_place', followUp: null });
+    expect(item(fixture, 'mfa-method').answer).toContain('a code from an authenticator app');
+    expect(item(fixture, 'email-protection')).toMatchObject({ status: 'partly', answer: expect.stringContaining('Only sometimes') });
+    expect(item(fixture, 'restore-timing')).toMatchObject({ status: 'not_in_place', followUp: expect.stringContaining('dates') });
+    expect(item(fixture, 'isolated-backup').status).toBe('not_confirmed');
+    expect(item(fixture, 'supplier-access').status).toBe('check_applicability');
+    expect(item(fixture, 'payment').status).toBe('not_confirmed');
+    for (const row of result.items) {
+        expect(row.question).toMatch(/\?$/);
+        expect(row.answer).toEqual(expect.any(String));
+        if (!positives.includes(row.status)) expect(row.followUp).toMatch(/\.$/);
+    }
+    expect(JSON.stringify(result)).not.toMatch(/\b(certified|compliant|audit)\b|NCSC-approved/i);
+    expect(JSON.stringify(fixture)).toBe(before);
+});
+
+test.each([['v1', v1()], ['v2', v2()]])('%s rejects every negative, partial, ambiguous or unsupported option as a positive', (_, meta) => {
+    // Includes deliberate out-of-profile options, not just normal responses.
+    for (const value of ['no', 'mfa_none', 'partly', 'partial', 'ad_hoc', 'unknown', 'not_applicable', 'invented']) {
+        const result = pack(make(meta, () => value));
+        expect(result.supported).toBe(true);
+        expect(result.items.every(r => !positives.includes(r.status) && r.followUp)).toBe(true);
+    }
+    for (const row of pack(make(meta, () => 'yes')).items) {
+        if (row.sourceQuestionId) expect(meta.questions.some(q => q.id === row.sourceQuestionId)).toBe(true);
+    }
+    const yes = make(meta, () => 'yes');
+    for (const id of ['endpoint', 'patch-deadline']) {
+        expect(item(yes, id)).toMatchObject({ status: 'not_covered', sourceQuestionId: null,
+            answer: 'This check did not ask for that detail.' });
+    }
+});
+
+test('previous versions cannot claim the isolated backup type, restore frequency, mail settings or a particular MFA method', () => {
+    const old = make(v1(), () => 'yes'), current = make(v2(), () => 'yes');
+    for (const id of ['isolated-backup', 'restore-timing', 'email-protection', 'phishing-refresher', 'mfa-method', 'supplier-access']) {
+        expect(item(old, id).status).toBe('not_covered');
+    }
+    expect(item(old, 'restore').sourceQuestionId).toBe('NF-NCSC-MCSS-DR-01-Q1');
+    expect(item(current, 'restore').sourceQuestionId).toBe('NF-NCSC-MCSS-DR-01-Q2');
+    expect(item(current, 'isolated-backup').status).toBe('in_place');
+    expect(item(current, 'mfa-method').status).toBe('not_confirmed'); // yes is not a method
+});
+
+test('editing an answer changes only related statements; contradictory MFA answers cannot claim coverage', () => {
+    const changed = withValue(fixture, 'NF-NCSC-MCSS-DR-01-Q2', 'yes');
+    expect(item(changed, 'restore-timing').status).toBe('in_place');
+    expect(item(changed, 'backups')).toEqual(item(fixture, 'backups'));
+    const noMfa = withValue(fixture, 'NF-NCSC-MCSS-MF-01-Q1', 'no');
+    expect(positives).not.toContain(item(noMfa, 'mfa-method').status);
+    const noMethod = withValue(fixture, 'NF-NCSC-MCSS-MF-01-Q2', 'mfa_none');
+    expect(item(noMethod, 'mfa-method').status).toBe('not_in_place');
+    expect(item(noMethod, 'mfa').status).toBe('not_confirmed');
+});
+
+test('drafts, unknown or mismatched profile references, and malformed inputs return no suggestions', () => {
+    for (const assessment of [null, {}, { ...fixture, status: 'draft' }, { ...fixture, responses: null },
+        ...Object.keys(fixture.profileRef).map(key => ({ ...fixture, profileRef: { ...fixture.profileRef, [key]: 'other' } }))]) {
+        expect(pack(assessment)).toEqual({ supported: false, items: [] });
+    }
+});
+
+test('duplicates, missing options and extra notes are not evidence; ordering cannot select a conflicting answer', () => {
+    const noRows = { ...fixture, responses: [] };
+    expect(pack(noRows).items.every(row => !positives.includes(row.status))).toBe(true);
+    const conflict = [...fixture.responses, { itemId: 'NF-NCSC-MCSS-MF-01-Q1', optionId: 'no' }];
+    for (const rows of [conflict, [...conflict].reverse()]) {
+        expect(item({ ...fixture, responses: rows }, 'mfa').status).toBe('not_confirmed');
+        expect(item({ ...fixture, responses: rows }, 'mfa-method').status).toBe('not_confirmed');
+    }
+    const text = 'Invented positive claim from a private note';
+    const noisy = { ...fixture, notes: text, responses: fixture.responses.map(r => ({ ...r, rationale: { text } })) };
+    expect(pack(noisy)).toEqual(pack(fixture));
+});
