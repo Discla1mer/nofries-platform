@@ -203,7 +203,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         dom.controller.destroy();
     });
 
-    test('a v2 result with no gaps says so, and the actions card names only controls every profile agrees on', async () => {
+    test('a v2 result with no gaps says so, and every action keeps a control name (#690)', async () => {
         const h = await backend();
         await h.submitted('assessment-a', NCSC_V2_CONTEXT, NCSC_V2_CONTEXT.questionIds.map(id => id === 'NF-NCSC-MCSS-MF-01-Q2' ? 'mfa_key' : 'yes'));
         const list = { asOf: '2026-11-20T09:30:00.000Z', scope: { planId: 'plan-a' }, planRevision: 1, actions: [
@@ -214,8 +214,13 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         await until(() => loaded(dom) && dom.root.querySelector('.picture-actions'));
         expect(dom.root.querySelector('.picture-ranked-gaps').textContent).toContain('None of your answers show a gap to fix first.');
         const titles = picture.actionSummary({ more: false, lists: [list] }, V1(), [V2()]).next.map(item => item.title);
-        // SV-01 is named differently in v1 and v2, so it is not named; SU-01 is v2 only; RM-01 is the same in both.
-        expect(titles).toEqual(['Agree a call-back check.', 'Limit supplier access: list supplier access.', 'Risk Management: write down the top risks.']);
+        // SV-01 is named differently in v1 and v2: the first profile's name (here v1) is used,
+        // never the bare suggested action (#690). SU-01 is v2 only; RM-01 is the same in both.
+        expect(titles).toEqual(['Sensitive-request verification check: agree a call-back check.', 'Limit supplier access: list supplier access.', 'Risk Management: write down the top risks.']);
+        // An "Assign to me" action has an owner subject but no label: it still shows an owner.
+        const mine = { ...list, actions: [{ ...list.actions[0], ownerSubjectKey: 'tenant-1:subject-1' }, list.actions[1]] };
+        const owners = picture.actionSummary({ more: false, lists: [mine] }, V1(), [V2()]).next.map(item => item.owner);
+        expect(owners).toEqual(['a dashboard user', null]);
         // One profile (flag off): the v1 name, exactly as before.
         expect(picture.actionSummary({ more: false, lists: [list] }, V1()).next[0].title).toBe('Sensitive-request verification check: agree a call-back check.');
         dom.controller.destroy();
