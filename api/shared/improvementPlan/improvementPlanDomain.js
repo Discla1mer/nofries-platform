@@ -16,7 +16,7 @@ const SUGGESTIONS = Object.freeze({
     applicability: 'Review the not-applicable claim and record an authorised applicability decision.',
     evidence: 'Obtain current supporting evidence for the stated implementation.'
 });
-// Scoring v2 (#399): plain wording for plans made from a 2026-11-18.1 result.
+// Scoring v2 (#399): plain wording for plans made from a 2026-11-28.1 result.
 // An implementation gap uses the question's own first step from the profile;
 // the login-method question words its step by the method recorded.
 const V2_SUGGESTIONS = Object.freeze({

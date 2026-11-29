@@ -1,7 +1,7 @@
 'use strict';
 
 // Scoring v2 (#399): Improvement Plans for an assessment scored with the
-// 16-question profile 2026-11-18.1. A plan is made with the profile and
+// 16-question profile 2026-11-28.1. A plan is made with the profile and
 // evaluator its source assessment stored, only while NOFRIES_NCSC_PROFILE_V2 is
 // exactly "true". Plans made from accepted-profile (v1) results are unchanged.
 const crypto = require('node:crypto');
@@ -24,7 +24,7 @@ const aggregate = createTenantAggregate({ tenant: { tenantId: SCOPE.tenantId, di
     organisations: [{ tenantId: SCOPE.tenantId, organisationId: SCOPE.organisationId, displayName: 'Synthetic organisation' }] });
 const clone = value => JSON.parse(JSON.stringify(value));
 const sha = value => crypto.createHash('sha256').update(serialiseAssessmentEvaluation(value)).digest('hex');
-const V2_AT = ['2026-11-19T08:00:00.000Z', '2026-11-19T09:00:00.000Z', '2026-11-19T10:00:00.000Z', '2026-11-19T11:00:00.000Z'];
+const V2_AT = ['2026-11-29T08:00:00.000Z', '2026-11-29T09:00:00.000Z', '2026-11-29T10:00:00.000Z', '2026-11-29T11:00:00.000Z'];
 const V1_AT = ['2026-09-07T08:00:00.000Z', '2026-09-07T09:00:00.000Z', '2026-09-07T10:00:00.000Z', '2026-09-07T11:00:00.000Z'];
 
 // One answer per v2 question, in profile order (RM, SA, AI, PA, MF-Q1, MF-Q2,
@@ -120,7 +120,7 @@ describe('Improvement Plans by stored profile', () => {
         expect(rows.get('NF-NCSC-CC-EM-01-Q1')).toMatchObject({ controlId: 'NF-NCSC-CC-EM-01',
             suggestedAction: 'Find out whether this is in place, for example by asking whoever looks after your IT or No Fries, then update your answer.' });
         expect(rows.get('NF-NCSC-MCSS-PA-01-Q1').suggestedAction)
-            .toBe('Turn on automatic updates. If you have a website, ask your host or developer to confirm it is patched.');
+            .toBe('Turn on automatic updates, and replace or plan to retire anything that no longer gets security updates. If you have a website, ask your host or developer to confirm it is patched.');
         expect(rows.get('NF-NCSC-MCSS-MF-01-Q2').suggestedAction)
             .toBe('Where the service allows it, move those accounts to a passkey or security key, starting with email and admin logins.');
         expect(rows.get('NF-NCSC-MCSS-RM-01-Q1').suggestedAction)
@@ -209,10 +209,10 @@ describe('Improvement Plans by stored profile', () => {
                 operationId: `${type}-${state.commands.length}`, expectedRevision: state.commands.length, actorSubjectKey: ACTOR,
                 at, type, payload }, { ...SCOPE, actorSubjectKey: ACTOR, eligibleOwnerSubjectKeys: [OWNER] });
         };
-        apply('assign', { ownerSubjectKey: OWNER, dueDate: '2026-12-01' }, '2026-11-19T12:00:00.000Z');
-        apply('start', {}, '2026-11-19T12:01:00.000Z');
+        apply('assign', { ownerSubjectKey: OWNER, dueDate: '2026-12-01' }, '2026-11-29T12:00:00.000Z');
+        apply('start', {}, '2026-11-29T12:01:00.000Z');
         const list = projectImprovementActionList(state, { scope: { ...SCOPE, planId: state.planId },
-            asOf: '2026-11-20T00:00:00.000Z', filters: { status: 'all', owner: 'all', overdueOnly: false } });
+            asOf: '2026-11-30T00:00:00.000Z', filters: { status: 'all', owner: 'all', overdueOnly: false } });
         expect(list.counts.all.total).toBe(16);
         expect(list.actions[0]).toMatchObject({ itemId: 'NF-NCSC-CC-SU-01-Q1', controlId: 'NF-NCSC-CC-SU-01', status: 'in_progress',
             rationale: { kind: 'implementation', response: 'no',
@@ -227,15 +227,15 @@ describe('Improvement Plans by stored profile', () => {
         setFlag('true');
         const earlierV2 = submitted(NCSC_V2_CONTEXT, MIXED, 'assessment-a');
         const laterV2 = submitted(NCSC_V2_CONTEXT, MIXED, 'assessment-b',
-            ['2026-11-20T08:00:00.000Z', '2026-11-20T09:00:00.000Z', '2026-11-20T10:00:00.000Z']);
+            ['2026-11-30T08:00:00.000Z', '2026-11-30T09:00:00.000Z', '2026-11-30T10:00:00.000Z']);
         const earlierV1 = submitted(ACCEPTED_NCSC_CONTEXT, v1Values(), 'assessment-c', V1_AT);
         let previous = seedFor(earlierV2, 'plan-a');
         const target = byItem(previous).get('NF-NCSC-CC-SU-01-Q1');
         previous = applyImprovementActionCommand(previous, { ...SCOPE, planId: 'plan-a',
             evaluationOutputSha256: previous.source.evaluationOutputSha256, actionId: target.actionId, operationId: 'assign-a',
-            expectedRevision: 0, actorSubjectKey: ACTOR, at: '2026-11-19T12:00:00.000Z', type: 'assign',
+            expectedRevision: 0, actorSubjectKey: ACTOR, at: '2026-11-29T12:00:00.000Z', type: 'assign',
             payload: { ownerLabel: 'Office manager', dueDate: '2026-12-01' } }, { ...SCOPE, actorSubjectKey: ACTOR, eligibleOwnerSubjectKeys: [] });
-        const next = getImprovementPlanView(seedFor(laterV2, 'plan-b', '2026-11-20T11:00:00.000Z'));
+        const next = getImprovementPlanView(seedFor(laterV2, 'plan-b', '2026-11-30T11:00:00.000Z'));
         const fromV2 = getImprovementPlanView(previous);
         expect(canCarryFrom(fromV2, next)).toBe(true);
         expect(planCarryForward(fromV2, next)).toEqual([{ actionId: byItem(next).get('NF-NCSC-CC-SU-01-Q1').actionId,

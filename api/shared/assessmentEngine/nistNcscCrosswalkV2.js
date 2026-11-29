@@ -1,7 +1,7 @@
 'use strict';
 
 // Scoring v2 (#399), item 4: the NIST CSF 2.0 reference crosswalk for the
-// 16-question NCSC-aligned profile 2026-11-18.1. It sits beside the fixed v1
+// 16-question NCSC-aligned profile 2026-11-28.1. It sits beside the fixed v1
 // crosswalk (nistNcscCrosswalk.js), which is not changed. Like v1 it compares
 // exact question prompts with official CSF 2.0 subcategory outcomes, gives no
 // score or answer transfer, and is keyed to both endpoints' six-field profile
@@ -13,7 +13,7 @@ const { createNcscFrameworkProfileV2 } = require('./ncscFrameworkProfileV2');
 const { createNistFrameworkProfile } = require('./nistFrameworkProfile');
 const { createNistNcscCrosswalk, NistNcscCrosswalkError } = require('./nistNcscCrosswalk');
 
-const EXPECTED_CROSSWALK_V2_SHA256 = '0c609059e63a1235af2796cc23dd1b5d9fcd2cb3e575c97cdb17281047fcc5d8';
+const EXPECTED_CROSSWALK_V2_SHA256 = '80e47bdaabcc6bd599496e1633372e429310b2895bac0fe5f26c38fae5331d85';
 const HASH_PREFIX = 'no-fries-nist-ncsc-crosswalk-v2\n';
 const NIST_SOURCE_ID = 'nist-cswp-29-final-2024-02-26';
 const SOURCE_COUNT = 16;
@@ -67,8 +67,8 @@ const POSITIVE = [
     [`${AI}-Q1`, 'ID.AM-02', 'reused'],
     [`${AI}-Q1`, 'ID.AM-07', 'reused'],
     [`${PA}-Q1`, 'PR.PS-02', 'restated',
-        'The source asks for important computers, phones and business systems, and any website or online service software, to be kept up to date.',
-        'Risk-based replacement and removal of software, and maintenance of software outside the important-system subset, are not asked for.'],
+        'The source asks for security updates on computers, phones and business systems within two weeks, and within two days for anything internet-facing; its hint treats unsupported software as Partly with a replacement date and No without a plan.',
+        'Risk-based replacement and removal decisions are asked for only through the hint, and maintenance of software beyond security updates is not asked for.'],
     [`${MF}-Q1`, 'PR.AA-03', 'restated',
         'The source asks for MFA on email, remote access, admin accounts, finance tools and other important online services.',
         'Authentication of all users, services and hardware outside those services is not established.'],
@@ -206,7 +206,7 @@ const CONTROL_NOTES = [
         [['PR.AT-02', 'Role-appropriate guidance for specialized roles is no longer asked for.']]],
     [AI, 'restated', 'v1 asked for owners and lifecycle status; v2 keeps named owners for the same asset classes but drops lifecycle status.',
         [['ID.AM-08', 'Lifecycle status is no longer asked for.']]],
-    [PA, 'restated', 'v1 asked for a repeatable patch process with testing, rollback and retirement; v2 asks for devices, systems and any website software to be kept up to date.', []],
+    [PA, 'restated', 'v1 asked for a repeatable patch process with testing, rollback and retirement; v2 asks for security updates within two weeks, two days for anything internet-facing, with unsupported software in the hint.', []],
     [MF, 'restated', 'v1 asked for MFA on critical, internet-accessible, privileged and third-party access with failures reviewed; v2 splits coverage (Q1, third-party access moves to SU-01) from method strength (Q2).', []],
     [DU, 'restated', 'v1 asked for logs to be gathered, reviewed and turned into alerts; v2 names login, email and device activity and asks for a person to be alerted, without review.',
         [['DE.AE-02', 'Review and analysis of gathered logs is no longer asked for.']]],
@@ -379,7 +379,7 @@ function assemble(sourceProfile, targetProfile, v1) {
         },
         statements: {
             attribution: v1.statements.attribution,
-            basis: 'No Fries editorial comparison of the 16 exact NCSC-aligned v2 question prompts (profile 2026-11-18.1) and 106 final CSF 2.0 subcategory outcomes. Help text, next steps, labels, inferred implementations and all cumulative official NCSC requirements are not the compared unit.',
+            basis: 'No Fries editorial comparison of the 16 exact NCSC-aligned v2 question prompts (profile 2026-11-28.1) and 106 final CSF 2.0 subcategory outcomes. Help text, next steps, labels, inferred implementations and all cumulative official NCSC requirements are not the compared unit.',
             claim: v1.statements.claim,
             limitations: [...LIMITATIONS]
         },
@@ -398,7 +398,7 @@ function validate(value, sourceProfile, targetProfile, v1) {
         || targetProfile.controls.length !== TARGET_COUNT || targetProfile.questions.length !== TARGET_COUNT) {
         throw new NistNcscCrosswalkError('crosswalk_profile_mismatch');
     }
-    if (value.fromProfileRef.profileVersion !== '2026-11-18.1'
+    if (value.fromProfileRef.profileVersion !== '2026-11-28.1'
         || same(value.fromProfileRef, v1.fromProfileRef) || !same(value.toProfileRef, v1.toProfileRef)) {
         throw new NistNcscCrosswalkError('crosswalk_profile_mismatch');
     }

@@ -145,8 +145,8 @@ test('the browser shims match node:crypto, Buffer and util for the inputs the en
 test('results match the real server path for the same answers, in Node and in the bundled browser engine', async () => {
     // Real server path: the durable store's version builder and the API projection.
     const fixture = ncscFixture(), context = { scope: fixture.scope, identity: { subjectKey: fixture.subjectKey } };
-    // The v2 profile takes effect on 18 Nov 2026, so the server path runs after that.
-    const V2_AT = '2026-11-20T09:00:00.000Z';
+    // The v2 profile 2026-11-28.1 takes effect on 28 Nov 2026, so the server path runs after that.
+    const V2_AT = '2026-11-30T09:00:00.000Z';
     let version = null, detail = null;
     const flag = process.env.NOFRIES_NCSC_PROFILE_V2;
     process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
@@ -185,7 +185,7 @@ test('the fictional earlier assessment is scored by the real rules and seeds Ove
     const listed = await client.list({ limit: 50 });
     assert.deepEqual(listed.assessments.map(item => [item.assessmentId, item.status, item.progress.answered]), [[demo.EARLIER_ID, 'submitted', 16]]);
     const earlier = questionnaire.resultModel((await client.read(demo.EARLIER_ID)).assessment, backend.metadata, demo.ORGANISATION_ID);
-    assert.equal(earlier.attainment, '38.2%–51.1%', 'lower bound first');
+    assert.equal(earlier.attainment, '38.6%–51.1%', 'lower bound first');
     assert.equal(backend.metadata.questions.length, 16);
 });
 
@@ -230,8 +230,8 @@ test('start mounts the real shell with the real Overview and Cyber Security work
     demo.start(dom.window);
     assert.equal(dom.window.fetch, demo.pageFetch);
     assert.equal(dom.root.querySelector('h1').textContent, 'Overview');
-    for (let index = 0; index < 20 && !/38\.2%–51\.1%/.test(dom.root.textContent); index++) await new Promise(resolve => setImmediate(resolve));
-    assert.match(dom.root.textContent, /Cyber baseline[\s\S]*38\.2%–51\.1%/);
+    for (let index = 0; index < 20 && !/38\.6%–51\.1%/.test(dom.root.textContent); index++) await new Promise(resolve => setImmediate(resolve));
+    assert.match(dom.root.textContent, /Cyber baseline[\s\S]*38\.6%–51\.1%/);
     dom.root.querySelectorAll('a').find(link => link.textContent.includes('Cyber Security')).click();
     for (let index = 0; index < 20 && !/Start an assessment/.test(dom.root.textContent); index++) await new Promise(resolve => setImmediate(resolve));
     assert.match(dom.root.textContent, /Cyber security assessment[\s\S]*Start an assessment/);

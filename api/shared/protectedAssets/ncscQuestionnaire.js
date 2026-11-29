@@ -30,7 +30,7 @@
         no: 'None of this is in place yet, including when work is only planned.',
         unknown: 'You do not have enough information to confirm what is in place.',
         not_applicable: 'You believe this does not apply to your scope. Explain why. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.',
-        // Scoring v2 (#399): answers used only by profile 2026-11-18.1.
+        // Scoring v2 (#399): answers used only by profile 2026-11-28.1.
         partly: 'Some parts are in place, or only part of your scope is covered. Plans alone do not count.',
         ad_hoc: 'It happens sometimes, but it is not written down, owned or checked.',
         mfa_key: 'Important accounts sign in with a passkey or a physical security key.',
@@ -146,27 +146,27 @@
     }
     const SCOPE_DESCRIBED_BY = 'ncsc-scope-note ncsc-scope-help';
     const PROFILE_FIELDS = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
-    // Scoring v2 (#399): the 16-question profile 2026-11-18.1 and the graded
-    // evaluator 2026-11-17.1 that scores it. A result is checked against these
+    // Scoring v2 (#399): the 16-question profile 2026-11-28.1 and the graded
+    // evaluator 2026-11-28.1 that scores it. A result is checked against these
     // only when its stored profile reference equals V2_PROFILE_REF on every
     // field. Weights and credits are pinned here, as the accepted profile's are
     // below, so a payload cannot authorise different ones. Tests compare them
     // with the server profile and evaluator.
     const V2_PROFILE_REF = Object.freeze({ frameworkId: 'nz-ncsc-cyber-security-framework', frameworkVersion: 'beta-verified-2026-09-02',
-        profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-11-18.1',
-        catalogueSha256: 'c90e999f627308f326a403b1d779e68087e3eaadab5149070f1df5e350daa537',
-        sourceCatalogueSha256: 'c6120192675c9d12cdab296d6f5a84f014d613b300001394790f3ccf79692b71' });
-    const V2_PROVENANCE = Object.freeze({ scoreContractVersion: 'PROD-003-R2', evaluatorVersion: '2026-11-17.1',
-        evaluatorSourceSha256: '96a19bc4059932c8c34fae576db2efbfad445831aeba74d8a5c9f53042def885',
+        profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-11-28.1',
+        catalogueSha256: '60a9cff7e3f9e957405a09cb5501ad011ff7266804ec86608173352e00ef0c57',
+        sourceCatalogueSha256: '5befb9e9e6bd6da3653cde625837e5a958731458f2e8cdfae858c323cbc8d7e3' });
+    const V2_PROVENANCE = Object.freeze({ scoreContractVersion: 'PROD-003-R2', evaluatorVersion: '2026-11-28.1',
+        evaluatorSourceSha256: 'feeb3111e82228e6c5fa7e7a750ee6a542d8d9bdaad5da760310c4f0a7f06a61',
         weightSetVersion: 'prod-003-r2-profile-integer-weights-graded-credit-v1',
         mappingSha256: '9877a0686a213b7777f1f135214a759505646d414d0bdd5f30a39ac8970e4663',
-        weightSetSha256: 'b07f5c271f7fdd0eeca60a9841a8d6380a739464e064da83fe7c2134f326b80d',
+        weightSetSha256: '450c6183d1b58f5ef9ff3f09eff49762a3bd33784c634e16aebfd85239a75a8b',
         scoredAtomSetSha256: '00e7045f784b3be45523e5341c16016d196e94fda14f377e5e0e48e60da74f6f',
         applicabilityBasisSha256: '88793977aebd91833cd806f85505cd53b0568a6bb5e4b45e08c4d56bd906f1eb',
         evidenceSnapshotSha256: '44c075f260001b52983f4bc93ec3d2f6082b00153032826706ddcefc209d8742',
         riskContextSnapshotSha256: '1c7078ff4cf2961c9dae0c9368db7e7b06f46e7896bdd98215aa36add9ba9e30' });
     const V2_WEIGHT = Object.freeze({ 'NF-NCSC-MCSS-RM-01-Q1': 1, 'NF-NCSC-MCSS-SA-01-Q1': 2, 'NF-NCSC-MCSS-AI-01-Q1': 1,
-        'NF-NCSC-MCSS-PA-01-Q1': 2, 'NF-NCSC-MCSS-MF-01-Q1': 3, 'NF-NCSC-MCSS-MF-01-Q2': 2, 'NF-NCSC-MCSS-DU-01-Q1': 1,
+        'NF-NCSC-MCSS-PA-01-Q1': 3, 'NF-NCSC-MCSS-MF-01-Q1': 3, 'NF-NCSC-MCSS-MF-01-Q2': 2, 'NF-NCSC-MCSS-DU-01-Q1': 1,
         'NF-NCSC-MCSS-LP-01-Q1': 2, 'NF-NCSC-MCSS-DR-01-Q1': 3, 'NF-NCSC-MCSS-DR-01-Q2': 3, 'NF-NCSC-MCSS-RP-01-Q1': 1,
         'NF-NCSC-CC-PM-01-Q1': 2, 'NF-NCSC-CC-SV-01-Q1': 3, 'NF-NCSC-CC-NS-01-Q1': 1, 'NF-NCSC-CC-SU-01-Q1': 2, 'NF-NCSC-CC-EM-01-Q1': 2 });
     // Credit in hundredths for each answer that earns a fixed credit. "I don't
@@ -186,6 +186,11 @@
     const ESTIMATE_MIN_ANSWERED_SHARE = 0.5;
     function enoughAnswersToEstimate(result) {
         return !!result && result.total > 0 && result.completed / result.total >= ESTIMATE_MIN_ANSWERED_SHARE;
+    }
+    // #632 Not applicable rule: one sentence wherever a v2 result has claimed not-applicable answers.
+    function notApplicableLeftOut(n) {
+        return n === 1 ? '1 question marked not applicable, with your reason, is left out.'
+            : n + ' questions marked not applicable, with your reason, are left out.';
     }
     function equal(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
     function profileMatches(value, expected) {
@@ -841,19 +846,26 @@
             function aggregateMatches(source, rows) {
                 const counts = source.countsCompletion, attainment = source.attainment, evidence = source.evidence;
                 const unknown = rows.filter(atom => atom.response === 'unknown').length;
+                const claimed = rows.filter(atom => atom.responseOrigin === 'claimed_not_applicable').length;
+                // v2 evaluator 2026-11-28.1 (#632 Not applicable rule): a claimed
+                // not-applicable answer is left out of the range and both denominators.
+                const scored = v2 ? rows.filter(atom => atom.responseOrigin !== 'claimed_not_applicable') : rows;
+                const open = unknown - (v2 ? claimed : 0);
                 const expected = { totalAtoms: rows.length, applicableAtoms: rows.length, approvedNotApplicableAtoms: 0,
-                    claimedNotApplicableAtoms: rows.filter(atom => atom.responseOrigin === 'claimed_not_applicable').length,
+                    claimedNotApplicableAtoms: claimed,
                     yes: rows.filter(atom => atom.response === 'yes').length, partial: rows.filter(atom => atom.response === 'partial').length,
                     no: rows.filter(atom => atom.response === 'no').length, unknown: unknown,
                     directUnknown: rows.filter(atom => atom.responseOrigin === 'direct_unknown').length, missing: 0,
-                    completionNumerator: rows.length - unknown, completionDenominator: rows.length };
+                    completionNumerator: rows.length - unknown, completionDenominator: scored.length };
                 requireValue(Object.keys(expected).every(key => counts[key] === expected[key]) &&
-                    counts.completionStatus === (rows.length === 0 ? 'not_scored' : unknown ? 'provisional' : 'complete'));
+                    counts.completionStatus === (scored.length === 0 ? 'not_scored' : open ? 'provisional' : 'complete'));
                 percentageMatches(counts.completionNumerator, counts.completionDenominator, counts.completionPercentTenths);
                 percent(counts.completionPercentTenths, counts.completionDisplay);
-                requireValue(attainment.creditUnitScale === scale && attainment.denominatorWeight === sum(rows, 'weight') &&
-                    attainment.lowerCreditUnits === sum(rows, 'lowerCreditUnits') && attainment.upperCreditUnits === sum(rows, 'upperCreditUnits') &&
-                    attainment.status === (rows.length ? 'scored' : 'not_scored'));
+                const scoredWeight = sum(scored, 'weight');
+                requireValue(attainment.creditUnitScale === scale && attainment.denominatorWeight === scoredWeight &&
+                    attainment.lowerCreditUnits === sum(scored, 'lowerCreditUnits') && attainment.upperCreditUnits === sum(scored, 'upperCreditUnits') &&
+                    attainment.status === (scoredWeight ? 'scored' : 'not_scored'));
+
                 count(attainment.denominatorWeight * scale);
                 percentageMatches(attainment.lowerCreditUnits, attainment.denominatorWeight * scale, attainment.lowerPercentTenths);
                 percentageMatches(attainment.upperCreditUnits, attainment.denominatorWeight * scale, attainment.upperPercentTenths);
@@ -907,8 +919,13 @@
                 completion: value.countsCompletion.completionDisplay,
                 completed: value.countsCompletion.completionNumerator, total: value.countsCompletion.completionDenominator,
                 partial: value.countsCompletion.partial, no: value.countsCompletion.no,
-                tested: coverage(value.evidence.testedCoverage), pending: count(value.countsCompletion.claimedNotApplicableAtoms),
-                unknown: count(value.countsCompletion.unknown), domains: projectedDomains };
+                tested: coverage(value.evidence.testedCoverage),
+                // v2 (#632 Not applicable rule): a claimed not-applicable answer is
+                // left out of the range and the counts, not waiting for review.
+                pending: v2 ? 0 : count(value.countsCompletion.claimedNotApplicableAtoms),
+                notApplicable: v2 ? count(value.countsCompletion.claimedNotApplicableAtoms) : 0,
+                unknown: count(value.countsCompletion.unknown) - (v2 ? count(value.countsCompletion.claimedNotApplicableAtoms) : 0),
+                domains: projectedDomains };
         } catch (_) { return null; }
     }
     function mount(root, options) {
@@ -2148,15 +2165,19 @@
                 const card = node('section', 'ncsc-result-metric'); card.append(node('h3', '', title), node('p', 'ncsc-result-value', value), node('p', '', explanation)); metrics.append(card);
             }
             // Describe only what is shown: a range has a lower and higher figure, a single figure does not.
+            const naNote = results.notApplicable ? ' ' + notApplicableLeftOut(results.notApplicable) : '';
             const rangeHelp = results.lowerCreditUnits === results.upperCreditUnits
-                ? 'This is what you reported as in place. Every answer is Yes, Partial or No, so there is one figure.'
-                : 'The lower figure is what you reported as in place. The higher figure adds answers still to confirm: Unknown, and Not applicable. Those do not count as in place.';
+                ? 'This is what you reported as in place. Every answer is Yes, Partial or No, so there is one figure.' + naNote
+                : isV2(metadata)
+                    ? 'The lower figure is what you reported as in place. The higher figure adds answers you marked I don\'t know. Those do not count as in place.' + naNote
+                    : 'The lower figure is what you reported as in place. The higher figure adds answers still to confirm: Unknown, and Not applicable. Those do not count as in place.';
             if (enoughAnswersToEstimate(results)) metric('Reported implementation', results.attainment, rangeHelp);
             // Results exist only for a submitted, read-only assessment, so do not ask the customer to confirm answers here.
             else metric('Reported implementation', 'Not enough answers to estimate yet, confirm your Unknowns first', results.unknown + ' answers still to confirm. Only ' + results.completed + ' of ' + results.total +
                 ' answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ' + results.attainment + '. ' +
                 (editable && !allowanceExhausted() ? 'Start a new assessment once more answers are known. ' : '') + rangeHelp);
-            metric('Answers confirmed', results.completed + ' of ' + results.total, results.completion + ' answered Yes, Partial or No. This measures how much is known, not how much is implemented.');
+            metric('Answers confirmed', results.completed + ' of ' + results.total + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
+                results.completion + ' answered Yes, Partial or No. This measures how much is known, not how much is implemented.');
             leadWithLowerBound(metrics.querySelector('.ncsc-result-metric'), '.ncsc-result-value', results);
             panel.append(node('p', 'dashboard-muted', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, use Change over time on the Overview.'));
             // After the score, so the lower figure leads. The link carries this submission,
@@ -2978,5 +2999,5 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate });
+    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut });
 }));

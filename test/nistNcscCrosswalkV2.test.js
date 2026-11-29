@@ -15,7 +15,7 @@ const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../api/shared/assess
 // Pins written out by hand so a change to either publication shows up here.
 const V1_CROSSWALK_SHA = '61f68fba7bfd3ce9480a0db5f6e4d297bdcf1aff63e80073bffd27dc2abf1e17';
 const V1_PUBLICATION_FILE_SHA = '4fd74a503472b531d9a408041c9b11178ae360cebe67a756ec9e754af122e54e';
-const V2_CROSSWALK_SHA = '0c609059e63a1235af2796cc23dd1b5d9fcd2cb3e575c97cdb17281047fcc5d8';
+const V2_CROSSWALK_SHA = '80e47bdaabcc6bd599496e1633372e429310b2895bac0fe5f26c38fae5331d85';
 const V1_REF = {
     frameworkId: 'nz-ncsc-cyber-security-framework', frameworkVersion: 'beta-verified-2026-09-02',
     profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-09-02.1',
@@ -24,9 +24,9 @@ const V1_REF = {
 };
 const V2_REF = {
     frameworkId: 'nz-ncsc-cyber-security-framework', frameworkVersion: 'beta-verified-2026-09-02',
-    profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-11-18.1',
-    catalogueSha256: 'c90e999f627308f326a403b1d779e68087e3eaadab5149070f1df5e350daa537',
-    sourceCatalogueSha256: 'c6120192675c9d12cdab296d6f5a84f014d613b300001394790f3ccf79692b71'
+    profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-11-28.1',
+    catalogueSha256: '60a9cff7e3f9e957405a09cb5501ad011ff7266804ec86608173352e00ef0c57',
+    sourceCatalogueSha256: '5befb9e9e6bd6da3653cde625837e5a958731458f2e8cdfae858c323cbc8d7e3'
 };
 const NIST_REF = {
     frameworkId: 'nist-cybersecurity-framework', frameworkVersion: '2.0',
@@ -228,7 +228,7 @@ describe('selecting a crosswalk by exact profileRef', () => {
     });
 
     test('never selects by profileVersion alone or by a mixed or malformed ref', () => {
-        refuse({ profileVersion: '2026-11-18.1' }, ON);
+        refuse({ profileVersion: '2026-11-28.1' }, ON);
         refuse({ profileVersion: '2026-09-02.1' }, ON);
         refuse({ ...V1_REF, catalogueSha256: V2_REF.catalogueSha256, sourceCatalogueSha256: V2_REF.sourceCatalogueSha256 }, ON);
         refuse({ ...V2_REF, profileVersion: '2026-09-02.1' }, ON);
@@ -237,7 +237,7 @@ describe('selecting a crosswalk by exact profileRef', () => {
         refuse({ ...NIST_REF }, ON);
         refuse(new Proxy({ ...V2_REF }, {}), ON);
         refuse(Object.create({ ...V2_REF }), ON);
-        for (const bad of [null, undefined, '2026-11-18.1', [], 42]) refuse(bad, ON);
+        for (const bad of [null, undefined, '2026-11-28.1', [], 42]) refuse(bad, ON);
     });
 });
 

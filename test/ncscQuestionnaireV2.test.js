@@ -1,7 +1,7 @@
 'use strict';
 
 // Scoring v2 (#399), browser slice: questionnaire metadata for profile
-// 2026-11-18.1 and the questionnaire's results for a retained v2 assessment.
+// 2026-11-28.1 and the questionnaire's results for a retained v2 assessment.
 // The real service, handlers, store transitions and evaluator run; only the
 // durable transaction is replaced, as in ncscQuestionnaire.test.js.
 const crypto = require('crypto');
@@ -19,7 +19,7 @@ const { createDom } = require('./fixtures/dashboardDom');
 const PREFIX = '/api/dashboard/ncsc/assessments';
 const V1 = () => createNcscQuestionnaireMetadata();
 const V2 = () => createNcscQuestionnaireMetadataV2();
-// The worked example in #399, in profile order: 25.3% with two "I don't know" answers.
+// The worked example in #399, in profile order: 26.1% with two "I don't know" answers (25.3% before patching weight 3, #729).
 const EXAMPLE = ['no', 'ad_hoc', 'partly', 'partly', 'partly', 'mfa_text_code', 'unknown', 'partly', 'partly', 'no', 'no',
     'no', 'ad_hoc', 'partly', 'no', 'unknown'];
 const pause = () => new Promise(resolve => setImmediate(resolve));
@@ -36,7 +36,7 @@ afterEach(() => { if (flag === undefined) delete process.env.NOFRIES_NCSC_PROFIL
 // New assessments are created on `createWith` (create-on-v2 is a later step of #399).
 async function backend(createWith = NCSC_V2_CONTEXT, settings = {}) {
     // After 2026-11-18, when the v2 profile takes effect.
-    const at = '2026-11-20T09:00:00.000Z', fixture = ncscFixture({ now: at }), clock = createClock(at);
+    const at = '2026-11-30T09:00:00.000Z', fixture = ncscFixture({ now: at }), clock = createClock(at);
     const context = await createContext(fixture.scope, clock);
     const versions = new Map();
     const repository = {
@@ -126,11 +126,29 @@ describe('v2 questionnaire metadata', () => {
 });
 
 describe('v2 results in the questionnaire', () => {
-    test('the worked example renders 25.3% with v2 question text, weights and answer labels', async () => {
+    test('#632 Not applicable rule: a claimed not-applicable answer is left out of the range and counts, and Results says so once', async () => {
+        const answers = EXAMPLE.slice(); answers[13] = 'not_applicable';
+        const base = questionnaire.resultModel((await submittedV2()).assessment, V2(), 'shared-organisation');
+        const { h, assessment } = await submittedV2(answers, 'assessment-na');
+        const model = questionnaire.resultModel(assessment, V2(), h.organisationId);
+        expect(model).not.toBeNull();
+        expect(model).toMatchObject({ notApplicable: 1, pending: 0, total: 15 });
+        expect(model.denominatorWeight).toBe(base.denominatorWeight - 1);
+        expect(model.unknown).toBe(base.unknown);
+        const ui = mountUi(h); await until(() => listButton(ui)); listButton(ui).click();
+        await until(() => ui.root.querySelector('.ncsc-result-metric'));
+        const panel = ui.root.querySelector('.ncsc-results');
+        expect(panel.textContent).toContain('1 question marked not applicable, with your reason, is left out.');
+        expect(panel.textContent).toContain('(1 not applicable)');
+        expect(panel.textContent).not.toContain('The higher figure adds answers still to confirm: Unknown, and Not applicable.');
+        expect(questionnaire.notApplicableLeftOut(3)).toBe('3 questions marked not applicable, with your reason, are left out.');
+    });
+
+    test('the worked example renders 26.1% (patching weight 3, #729) with v2 question text, weights and answer labels', async () => {
         const { h, assessment } = await submittedV2(), before = clone(assessment);
         const model = questionnaire.resultModel(assessment, V2(), h.organisationId);
-        expect(model).toMatchObject({ lowerDisplay: '25.3%', upperDisplay: '35.0%', unknown: 2, denominatorWeight: 31,
-            lowerCreditUnits: 785, completed: 14, total: 16 });
+        expect(model).toMatchObject({ lowerDisplay: '26.1%', upperDisplay: '35.5%', unknown: 2, denominatorWeight: 32,
+            lowerCreditUnits: 835, completed: 14, total: 16 });
         expect(assessment).toEqual(before);
         // Never by the v1 metadata, and never by profileVersion alone.
         expect(questionnaire.resultModel(assessment, V1(), h.organisationId)).toBeNull();
@@ -140,7 +158,7 @@ describe('v2 results in the questionnaire', () => {
         const ui = mountUi(h); await until(() => listButton(ui)); listButton(ui).click();
         await until(() => ui.root.querySelector('.ncsc-result-metric'));
         const panel = ui.root.querySelector('.ncsc-results');
-        expect(panel.querySelector('.ncsc-result-value').textContent).toBe('25.3% in place');
+        expect(panel.querySelector('.ncsc-result-value').textContent).toBe('26.1% in place');
         expect(panel.textContent).toContain('This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.');
         expect(panel.textContent).not.toContain('No Fries weights every question equally');
         expect(panel.textContent).toContain(NCSC_V2_CONTEXT.profile.questions[14].prompt);
@@ -220,7 +238,7 @@ describe('v2 results in the questionnaire', () => {
         const answers = EXAMPLE.slice(); answers[0] = 'yes';
         const { assessment } = await submittedV2(answers);
         const earlier = JSON.parse(JSON.stringify(assessment));
-        earlier.assessmentId = 'assessment-earlier'; earlier.submission.submittedAt = '2026-11-19T04:17:00.000Z';
+        earlier.assessmentId = 'assessment-earlier'; earlier.submission.submittedAt = '2026-11-29T04:17:00.000Z';
         const metadata = V2();
         earlier.responses = earlier.responses.map(row => row.itemId === metadata.questions[0].id ? { ...row, optionId: 'no' } : row);
         const title = metadata.controls.find(control => control.id === metadata.questions[0].controlId).title;

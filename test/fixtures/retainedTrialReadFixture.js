@@ -14,7 +14,7 @@ const clone = value => JSON.parse(JSON.stringify(value));
 const START = '2026-11-01T12:00:00.000Z', NOW = '2027-02-02T12:00:00.000Z';
 
 // `profileContext` stores the saved assessment on another profile (scoring v2, #399),
-// 20 days after START so the v2 profile is in effect; the caller sets the flag.
+// 30 days after START so the v2 profile (2026-11-28.1, #729) is in effect; the caller sets the flag.
 async function retainedTrialFixture({ client = false, identity: suppliedIdentity, planId = THREE_MONTH_PLAN_ID, email = 'synthetic@example.test',
     profileContext = null, responses = allResponses() } = {}) {
     const identity = suppliedIdentity || { policyId: 'synthetic-retained-trial', policyRevision: 1, issuer: 'https://identity.example.test/v2.0',
@@ -67,7 +67,7 @@ async function retainedTrialFixture({ client = false, identity: suppliedIdentity
     const versions = [createCommand(), saveCommand(undefined, undefined, undefined, responses), submitCommand()].map((raw, i) => {
         const intent = { ...scope, actorSubjectKey: actor, action: raw.action, expectedRevision: raw.expectedRevision, payload: raw.payload };
         previous = ncsc.makeVersion(intent, raw.idempotencyKey, previous, selected.snapshot.tenantAggregate,
-            new Date(Date.parse(START) + (profileContext ? 20 : 1) * 86400000 + i * 1000).toISOString(),
+            new Date(Date.parse(START) + (profileContext ? 30 : 1) * 86400000 + i * 1000).toISOString(),
             ...(profileContext ? [profileContext] : []));
         return previous;
     });

@@ -16,9 +16,9 @@
     }).format(new Date(value)) + ' NZ time';
     const { topGaps, confirmNext, v2Shortfall } = questionnaire;
     const V2_PROFILE_REF = Object.freeze({ frameworkId: 'nz-ncsc-cyber-security-framework', frameworkVersion: 'beta-verified-2026-09-02',
-        profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-11-18.1',
-        catalogueSha256: 'c90e999f627308f326a403b1d779e68087e3eaadab5149070f1df5e350daa537',
-        sourceCatalogueSha256: 'c6120192675c9d12cdab296d6f5a84f014d613b300001394790f3ccf79692b71' });
+        profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-11-28.1',
+        catalogueSha256: '60a9cff7e3f9e957405a09cb5501ad011ff7266804ec86608173352e00ef0c57',
+        sourceCatalogueSha256: '5befb9e9e6bd6da3653cde625837e5a958731458f2e8cdfae858c323cbc8d7e3' });
     const v2Profile = metadata => !!metadata && !!metadata.profileRef && typeof metadata.profileRef === 'object' &&
         PROFILE_FIELDS.every(key => metadata.profileRef[key] === V2_PROFILE_REF[key]);
     // A supplied extra profile must be exactly the pinned v2 profile: six own
@@ -1015,7 +1015,10 @@
             value.textContent = model.lowerDisplay + ' in place';
             card.replaceChildren(card.querySelector('h3'), value,
                 node('p', 'picture-metric-upper', 'Up to ' + model.upperDisplay + ' if every answer still to confirm turns out to be in place.'),
-                node('p', '', 'The first figure is what you reported as in place. The higher figure adds answers still to confirm: Unknown, and Not applicable.'));
+                node('p', '', model.notApplicable !== undefined && v2Profile(selectedMetadata())
+                    ? 'The first figure is what you reported as in place. The higher figure adds answers you marked I don\'t know.' +
+                        (model.notApplicable ? ' ' + questionnaire.notApplicableLeftOut(model.notApplicable) : '')
+                    : 'The first figure is what you reported as in place. The higher figure adds answers still to confirm: Unknown, and Not applicable.'));
         }
         function renderResult(result) {
             const profile = selectedMetadata(), v2 = v2Profile(profile);
@@ -1028,14 +1031,18 @@
             }
             // Mention answers marked not applicable only when there are some.
             const awaitingReview = result.pending ? ', including ' + result.pending + ' marked not applicable' : '';
-            const rangeHelp = 'The lower figure is what you reported as in place. The higher figure includes unknown answers and answers marked not applicable, to confirm.';
+            // v2 (#632 Not applicable rule): claimed not-applicable answers are left out.
+            const naNote = result.notApplicable ? ' ' + questionnaire.notApplicableLeftOut(result.notApplicable) : '';
+            const rangeHelp = v2Profile(selectedMetadata())
+                ? 'The lower figure is what you reported as in place. The higher figure adds answers you marked I don\'t know.' + naNote
+                : 'The lower figure is what you reported as in place. The higher figure includes unknown answers and answers marked not applicable, to confirm.';
             // A submitted result is read-only, so do not ask the customer to confirm answers here.
             const implementationMetric = questionnaire.enoughAnswersToEstimate(result)
                 ? metric('Reported implementation', result.attainment, rangeHelp, true)
                 : metric('Reported implementation', 'Not enough answers to estimate yet, confirm your Unknowns first', result.unknown + ' answers still to confirm. Only ' + result.completed + ' of ' + result.total +
                     ' answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ' + result.attainment + '. ' +
                     (typeof options.openCyber === 'function' ? 'Start a new assessment once more answers are known. ' : '') + rangeHelp, true);
-            const completionMetric = metric('Answers confirmed', result.completion, result.completed + ' of ' + result.total + ' questions have a yes, partial or no response. ' + result.unknown + ' still to confirm' + awaitingReview + '. All ' + detail.progress.answered + ' responses are saved; submission does not mean all controls are implemented.');
+            const completionMetric = metric('Answers confirmed', result.completion, result.completed + ' of ' + result.total + ' questions have a yes, partial or no response. ' + result.unknown + ' still to confirm' + awaitingReview + '.' + naNote + ' All ' + detail.progress.answered + ' responses are saved; submission does not mean all controls are implemented.');
             const calculation = node('details', 'picture-calculation');
             const summary = node('summary', '', 'How the implementation range is calculated');
             summary.id = id + '-reading-guide';
@@ -1186,7 +1193,7 @@
             root.append(follow);
             calculation.append(summary, node('p', '', 'This self-reported assessment helps you plan improvements. It does not establish risk priority, control effectiveness, audit assurance or certification.'), v2
                 // v2 (#399): weighted questions and graded credit, held in hundredths.
-                ? node('p', '', 'Each question has a weight of 1, 2 or 3. Your answer earns all, part or none of that weight: Yes, in place and checked earns all of it, Partly in place half, Sometimes but not written down or checked a quarter, and No nothing. The extra login method question earns part of its weight by method. I don\'t know, missing and Not applicable answers earn nothing in the lower figure and all of the weight in the upper figure.')
+                ? node('p', '', 'Each question has a weight of 1, 2 or 3. Your answer earns all, part or none of that weight: Yes, in place and checked earns all of it, Partly in place half, Sometimes but not written down or checked a quarter, and No nothing. The extra login method question earns part of its weight by method. I don\'t know and missing answers earn nothing in the lower figure and all of the weight in the upper figure. Not applicable answers, with your reason, are left out of both figures and of the question weights.')
                 : node('p', '', 'No Fries gives each question equal weight: Yes = 1, Partial = 0.5 and No = 0. Unknown, missing and Not applicable answers contribute 0 to the lower figure and 1 to the higher figure. A Not applicable answer stays in the count. There is no review that takes it out.'),
                 node('p', '', 'This saved result: ' + (v2 ? result.lowerCreditUnits / 100 : result.lowerCreditUnits / 2) + '–' + (v2 ? result.upperCreditUnits / 100 : result.upperCreditUnits / 2) + ' reported or possible credits ÷ ' + result.denominatorWeight + ' included question weights × 100 = ' + result.attainment + '. Percentages are rounded to one decimal place.'),
                 node('p', '', 'The overall result weights questions across the five functions. Each function contains a different number of questions. Evidence and confidence do not increase this measure.'));

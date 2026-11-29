@@ -97,12 +97,19 @@ function enabledContexts(env) {
     return ncscProfileV2Enabled(env) ? CONTEXTS : [ACCEPTED_NCSC_CONTEXT];
 }
 
+// #729 (owner approved, 29-30 Nov 2026): profile 2026-11-28.1 replaces the
+// 16-question profile 2026-11-18.1 in place. Schedules and grants issued while
+// 2026-11-18.1 was current keep naming it, and they entitle its replacement.
+// Assessments stored under 2026-11-18.1 are not readable (they were wiped).
+const SUPERSEDED_V2_VERSIONS = Object.freeze({ '2026-11-18.1': NCSC_V2_CONTEXT.profileRef.profileVersion });
+
 /** True when `frameworks` (entitlement or flag rows of `{ moduleId, profileId, version }`)
  * name `profileRef`'s profile for this module.
  */
 function listsNcscProfile(frameworks, profileRef) {
     return frameworks.some(row => row.moduleId === MODULE_ID && row.profileId === profileRef.profileId &&
-        row.version === profileRef.profileVersion);
+        (row.version === profileRef.profileVersion || SUPERSEDED_V2_VERSIONS[row.version] === profileRef.profileVersion &&
+            profileRef.profileId === NCSC_V2_CONTEXT.profileRef.profileId));
 }
 
 /** True when `frameworks` name a profile that is switched on. While the v2 flag is

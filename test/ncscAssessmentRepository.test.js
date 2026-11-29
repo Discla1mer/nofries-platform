@@ -1075,7 +1075,7 @@ describe('quota and entitlement by stored profile', () => {
     const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../api/shared/assessmentEngine/ncscProfileSet');
     const ACCEPTED = ACCEPTED_NCSC_CONTEXT.profileRef, V2 = NCSC_V2_CONTEXT.profileRef;
     // The v2 profile takes effect on 18 Nov 2026.
-    const LATER = '2026-11-19T09:00:00.000Z';
+    const LATER = '2026-11-29T09:00:00.000Z';
     const EXAMPLE = ['no', 'ad_hoc', 'partly', 'partly', 'partly', 'mfa_text_code', 'unknown', 'partly', 'partly', 'no', 'no',
         'no', 'ad_hoc', 'partly', 'no', 'unknown'];
     const v2Responses = () => NCSC_V2_CONTEXT.questionIds.map((itemId, index) => ({ itemId, optionId: EXAMPLE[index], rationale: null }));
@@ -1133,7 +1133,7 @@ describe('quota and entitlement by stored profile', () => {
         await save(h, 'assessment-v2', v2Responses());
         const submitted = await submit(h, 'assessment-v2');
         expect(submitted.assessment.profileRef).toEqual(V2);
-        expect(submitted.assessment.submission.evaluation.attainment.lowerDisplay).toBe('25.3%');
+        expect(submitted.assessment.submission.evaluation.attainment.lowerDisplay).toBe('26.1%');
         expect(h.adapters.policySelections).toHaveLength(1);
         expect(h.adapters.policySelections[0].profileRef).toEqual(V2);
         const quota = receipt(h, 'submit-assessment-v2').payload.quota;

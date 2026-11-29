@@ -9,10 +9,10 @@ const crypto = require('crypto');
 const { createAcceptedNcscFrameworkProfile } = require('./ncscAcceptedFrameworkProfile');
 const { calculateFrameworkProfileSha256, publishFrameworkProfile } = require('./frameworkProfileRegistry');
 
-const NCSC_PROFILE_V2_VERSION = '2026-11-18.1';
-const NCSC_PROFILE_V2_PUBLISHED_AT = '2026-11-18';
-const EXPECTED_NCSC_PROFILE_V2_SOURCE_SHA256 = 'c6120192675c9d12cdab296d6f5a84f014d613b300001394790f3ccf79692b71';
-const EXPECTED_NCSC_PROFILE_V2_SHA256 = 'c90e999f627308f326a403b1d779e68087e3eaadab5149070f1df5e350daa537';
+const NCSC_PROFILE_V2_VERSION = '2026-11-28.1';
+const NCSC_PROFILE_V2_PUBLISHED_AT = '2026-11-28';
+const EXPECTED_NCSC_PROFILE_V2_SOURCE_SHA256 = '5befb9e9e6bd6da3653cde625837e5a958731458f2e8cdfae858c323cbc8d7e3';
+const EXPECTED_NCSC_PROFILE_V2_SHA256 = '60a9cff7e3f9e957405a09cb5501ad011ff7266804ec86608173352e00ef0c57';
 const PLANNING_SCORE_STATEMENT = 'This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.';
 
 const STANDARD_OPTION_IDS = Object.freeze(['yes', 'partly', 'ad_hoc', 'no', 'unknown', 'not_applicable']);
@@ -67,9 +67,11 @@ const QUESTIONS = Object.freeze([
         'Give a starter briefing, then a yearly refresher with one realistic fake-invoice example.'),
     q('NF-NCSC-MCSS-AI-01', 1, 1, 'Do you keep an up-to-date list of your important devices, software, cloud apps and business data, with a named owner for each?',
         'Write the list, name an owner for each item, and include personal devices used for work.'),
-    q('NF-NCSC-MCSS-PA-01', 1, 2, 'Are your important computers, phones and business systems kept up to date? If you have a website or online service, has your host or developer confirmed that its software is patched, and checked for signs of compromise?',
-        'Turn on automatic updates. If you have a website, ask your host or developer to confirm it is patched.',
-        'If you have no website or online service, answer for your devices and systems only. If devices are updated but you have not asked your host or developer, answer Partly. Keeping safe default settings, and limiting which apps can run, are part of the same routine.'),
+    // #729 (owner approved, 29-30 Nov 2026): NCSC NZ patching timeframes, and
+    // weight 3 so MFA, patching, backups and payment checks share the top weight.
+    q('NF-NCSC-MCSS-PA-01', 1, 3, 'Are security updates installed on your computers, phones and business systems within two weeks, and within two days for anything internet-facing?',
+        'Turn on automatic updates, and replace or plan to retire anything that no longer gets security updates. If you have a website, ask your host or developer to confirm it is patched.',
+        'Answer Partly if updates are automatic but some devices or apps are behind, or something that no longer gets security updates is still in use with a replacement date. Answer No if anything important no longer gets security updates and has no plan. If you have a website or online service, include it: ask your host or developer to confirm it is patched and checked for signs of compromise.'),
     q('NF-NCSC-MCSS-MF-01', 1, 3, 'Is an extra login step (MFA) required for email, remote access, admin accounts, finance tools and other important online services?',
         'Turn the extra login step on for these services, then review any exceptions.'),
     q('NF-NCSC-MCSS-MF-01', 2, 2, 'For your most important accounts (email, banking or finance, and admin logins), what extra login method do you mainly use?',

@@ -506,7 +506,7 @@ recorded in the FRAME-001 ExecPlan and evidence ledger. The source construction
 and tests do not claim NIST customer activation, tenant proof, deployment or
 completion of another task's browser acceptance.
 
-## Scoring v2 crosswalk (profile 2026-11-18.1)
+## Scoring v2 crosswalk (profile 2026-11-28.1)
 
 The 16-question v2 profile has its own crosswalk in `nistNcscCrosswalkV2.js`.
 It sits beside the fixed v1 publication above, which is unchanged and still
@@ -527,13 +527,13 @@ No browser, board-summary or export path reads a crosswalk yet.
 
 | Identity | Value |
 | --- | --- |
-| Source profile | `nz-ncsc-mcss-2025-v3-sme@2026-11-18.1` |
-| Source catalogue SHA-256 | c90e999f627308f326a403b1d779e68087e3eaadab5149070f1df5e350daa537 |
-| Source source-catalogue SHA-256 | c6120192675c9d12cdab296d6f5a84f014d613b300001394790f3ccf79692b71 |
+| Source profile | `nz-ncsc-mcss-2025-v3-sme@2026-11-28.1` |
+| Source catalogue SHA-256 | 60a9cff7e3f9e957405a09cb5501ad011ff7266804ec86608173352e00ef0c57 |
+| Source source-catalogue SHA-256 | 5befb9e9e6bd6da3653cde625837e5a958731458f2e8cdfae858c323cbc8d7e3 |
 | Target profile | `nf-nist-csf-2-0-core@2026-09-08.1` (CSF 2.0, unchanged) |
 | Crosswalk edition | `nf-ncsc-to-nist-csf-2-0@2026-11-20.2`, schema 2 |
 | Hash prefix | `no-fries-nist-ncsc-crosswalk-v2` followed by LF |
-| Crosswalk canonical publication | 0c609059e63a1235af2796cc23dd1b5d9fcd2cb3e575c97cdb17281047fcc5d8 |
+| Crosswalk canonical publication | 80e47bdaabcc6bd599496e1633372e429310b2895bac0fe5f26c38fae5331d85 |
 
 ### v2 control dispositions
 
@@ -542,7 +542,7 @@ No browser, board-summary or export path reads a crosswalk yet.
 | NF-NCSC-MCSS-RM-01 | mapped | restated | GV.RM-03, GV.RR-01, GV.RR-02 | GV.RM-02: Risk tolerance is no longer asked for. GV.OV-02: v2 reviews the main risks, not the risk management strategy. | v1 asked for a documented business risk process with tolerance, owners and regular review; v2 asks for written main risks, an owner each and a review with whoever runs the business. |
 | NF-NCSC-MCSS-SA-01 | mapped | restated | PR.AT-01 | PR.AT-02: Role-appropriate guidance for specialized roles is no longer asked for. | v1 asked for current, role-appropriate guidance reported to leadership; v2 asks for phishing and scam awareness at start and yearly. |
 | NF-NCSC-MCSS-AI-01 | mapped | restated | ID.AM-01, ID.AM-02, ID.AM-07 | ID.AM-08: Lifecycle status is no longer asked for. | v1 asked for owners and lifecycle status; v2 keeps named owners for the same asset classes but drops lifecycle status. |
-| NF-NCSC-MCSS-PA-01 | mapped | restated | PR.PS-02 | - | v1 asked for a repeatable patch process with testing, rollback and retirement; v2 asks for devices, systems and any website software to be kept up to date. |
+| NF-NCSC-MCSS-PA-01 | mapped | restated | PR.PS-02 | - | v1 asked for a repeatable patch process with testing, rollback and retirement; v2 asks for security updates within two weeks, two days for anything internet-facing, with unsupported software in the hint. |
 | NF-NCSC-MCSS-MF-01 | mapped | restated | PR.AA-03 | - | v1 asked for MFA on critical, internet-accessible, privileged and third-party access with failures reviewed; v2 splits coverage (Q1, third-party access moves to SU-01) from method strength (Q2). |
 | NF-NCSC-MCSS-DU-01 | mapped | restated | PR.PS-04, DE.CM-03, DE.CM-09, DE.AE-06 | DE.AE-02: Review and analysis of gathered logs is no longer asked for. | v1 asked for logs to be gathered, reviewed and turned into alerts; v2 names login, email and device activity and asks for a person to be alerted, without review. |
 | NF-NCSC-MCSS-LP-01 | mapped | restated | PR.AA-01, PR.AA-05 | - | v1 asked for least access, separate privileged accounts and repeatable joiner, mover, leaver and review processes; v2 asks the same in plain words but as removal or review when someone joins, changes role or leaves, not on a periodic cycle, so both the identity-lifecycle and least-privilege records are restated. |
@@ -570,7 +570,7 @@ Retired v1 controls:
 | NF-NCSC-MCSS-AI-01-Q1--ID.AM-01 | partial | reused | The source asks for a current inventory of important hardware. | Hardware outside the important-asset subset is not expressly included. |
 | NF-NCSC-MCSS-AI-01-Q1--ID.AM-02 | partial | reused | The source asks for a current inventory of important software and cloud services. | All managed systems, services and software are broader than this important-asset subset. |
 | NF-NCSC-MCSS-AI-01-Q1--ID.AM-07 | partial | reused | The source includes important data in the current inventory. | Designated data types and their corresponding metadata are not expressly required. |
-| NF-NCSC-MCSS-PA-01-Q1--PR.PS-02 | partial | restated | The source asks for important computers, phones and business systems, and any website or online service software, to be kept up to date. | Risk-based replacement and removal of software, and maintenance of software outside the important-system subset, are not asked for. |
+| NF-NCSC-MCSS-PA-01-Q1--PR.PS-02 | partial | restated | The source asks for security updates on computers, phones and business systems within two weeks, and within two days for anything internet-facing; its hint treats unsupported software as Partly with a replacement date and No without a plan. | Risk-based replacement and removal decisions are asked for only through the hint, and maintenance of software beyond security updates is not asked for. |
 | NF-NCSC-MCSS-MF-01-Q1--PR.AA-03 | partial | restated | The source asks for MFA on email, remote access, admin accounts, finance tools and other important online services. | Authentication of all users, services and hardware outside those services is not established. |
 | NF-NCSC-MCSS-MF-01-Q2--PR.AA-03 | partial | restated | The source asks which extra login method protects the most important accounts, ranking phishing-resistant methods above text or email codes. | Whether all users, services and hardware are authenticated is not assessed; the question covers only the method on the most important accounts. |
 | NF-NCSC-MCSS-DU-01-Q1--PR.PS-04 | partial | restated | The source asks for login, email and device activity records from important systems to be collected in one place. | Generation and availability of logs across the wider platform population, for continuous monitoring, are not fully covered. |

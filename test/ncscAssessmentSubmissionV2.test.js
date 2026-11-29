@@ -13,7 +13,7 @@ const { ASSESSMENT_EVALUATOR_SOURCE_SHA256 } = require('../api/shared/assessment
 const { ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256 } = require('../api/shared/assessmentEngine/assessmentEvaluatorV2Version');
 
 const ACTOR = '10000000-0000-4000-8000-000000000000:10000000-0000-4000-8000-000000000001';
-const AT = ['2026-11-18T08:00:00.000Z', '2026-11-18T09:00:00.000Z', '2026-11-18T10:00:00.000Z'];
+const AT = ['2026-11-28T08:00:00.000Z', '2026-11-28T09:00:00.000Z', '2026-11-28T10:00:00.000Z'];
 const OWNER = { tenantId: 'synthetic-tenant', organisationId: 'synthetic-org', assessmentId: 'synthetic-assessment' };
 // The worked example in #399, in profile order.
 const EXAMPLE = ['no', 'ad_hoc', 'partly', 'partly', 'partly', 'mfa_text_code', 'unknown', 'partly', 'partly', 'no', 'no',
@@ -73,14 +73,14 @@ describe('profile set', () => {
 });
 
 describe('retained submissions by stored profile', () => {
-    test('a v2 assessment is scored by the graded evaluator: the worked example is 25.3%', () => {
+    test('a v2 assessment is scored by the graded evaluator: the worked example is 26.1% (patching weight 3, #729)', () => {
         const envelope = fixture(NCSC_V2_CONTEXT, EXAMPLE);
         const { input, evaluation } = buildNcscSubmission(envelope);
         expect(input.profileRef).toEqual(NCSC_V2_CONTEXT.profileRef);
         expect(input.scoreContractVersion).toBe('PROD-003-R2');
         expect(input.atomInputs.map(atom => atom.itemId)).toEqual(NCSC_V2_CONTEXT.questionIds);
-        expect(evaluation.attainment).toMatchObject({ lowerCreditUnits: 785, denominatorWeight: 31, lowerDisplay: '25.3%' });
-        expect(evaluation.provenance).toMatchObject({ evaluatorVersion: '2026-11-17.1',
+        expect(evaluation.attainment).toMatchObject({ lowerCreditUnits: 835, denominatorWeight: 32, lowerDisplay: '26.1%' });
+        expect(evaluation.provenance).toMatchObject({ evaluatorVersion: '2026-11-28.1',
             evaluatorSourceSha256: ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256, scoreContractVersion: 'PROD-003-R2' });
         // The retained result validates again, and a changed result does not.
         const retained = { ...envelope, submission: copy({ input, evaluation }) };

@@ -10,9 +10,12 @@ const { types: utilTypes } = require('util');
 //   2. score contract PROD-003-R2 and credit units in hundredths of a weight;
 //   3. a question may offer several part-credit answers, each with its own
 //      whole-hundredths factor between 0 and 1, and need not offer a plain "no";
-//   4. each public atom also reports the credit factor of the chosen answer.
-// Unknown, missing, claimed and approved not-applicable answers behave exactly
-// as before. Nothing selects this module yet.
+//   4. each public atom also reports the credit factor of the chosen answer;
+//   5. (2026-11-28.1, #632 Not applicable rule) a claimed not-applicable answer
+//      is left out of the score: out of both ends of the range, the weight
+//      denominator and the completion denominator. The atom itself, and its
+//      count as a claimed not-applicable unknown, are unchanged.
+// Unknown, missing and approved not-applicable answers behave exactly as before.
 const {
     ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256: ASSESSMENT_EVALUATOR_SOURCE_SHA256,
     ASSESSMENT_EVALUATOR_V2_VERSION: ASSESSMENT_EVALUATOR_VERSION
@@ -947,10 +950,13 @@ function aggregateAtoms(atoms) {
             return;
         }
         counts.applicableAtoms += 1;
-        counts.completionDenominator += 1;
-        denominatorWeight += BigInt(atom.weight);
-        lowerCreditUnits += BigInt(atom.lowerCreditUnits);
-        upperCreditUnits += BigInt(atom.upperCreditUnits);
+        const claimedNotApplicable = atom.responseOrigin === 'claimed_not_applicable';
+        if (!claimedNotApplicable) {
+            counts.completionDenominator += 1;
+            denominatorWeight += BigInt(atom.weight);
+            lowerCreditUnits += BigInt(atom.lowerCreditUnits);
+            upperCreditUnits += BigInt(atom.upperCreditUnits);
+        }
         distribution[atom.evidenceState] += 1;
         if (PROVIDED_EVIDENCE_STATES.has(atom.evidenceState)) provided += 1;
         if (SUBSTANTIATED_EVIDENCE_STATES.has(atom.evidenceState)) substantiated += 1;
@@ -970,7 +976,7 @@ function aggregateAtoms(atoms) {
     });
 
     if (counts.completionDenominator > 0) {
-        counts.completionStatus = counts.unknown > 0 ? 'provisional' : 'complete';
+        counts.completionStatus = counts.unknown - counts.claimedNotApplicableAtoms > 0 ? 'provisional' : 'complete';
         counts.completionPercentTenths = ratioToPercentTenths(
             BigInt(counts.completionNumerator),
             BigInt(counts.completionDenominator)

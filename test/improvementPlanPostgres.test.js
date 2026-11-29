@@ -928,7 +928,7 @@ test('native discovery accepts only explicit loopback test URLs and preserves th
         });
     });
 
-    // Scoring v2 (#399): plans for an assessment stored on profile 2026-11-18.1.
+    // Scoring v2 (#399): plans for an assessment stored on profile 2026-11-28.1.
     describe('plans for scoring v2 results', () => {
         const ncscStore = require('../api/shared/assessmentLifecycle/postgresNcscAssessmentStore');
         const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../api/shared/assessmentEngine/ncscProfileSet');
