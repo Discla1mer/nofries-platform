@@ -260,8 +260,8 @@ test('migration 0036 removes only the client count, adds the archive branch and 
         // Another subject, or the owner in another organisation's context, sees no row.
         expect(await archive(one, other)).toBe(0);
         expect(await archive(one, c.actor, two.scope)).toBe(0);
-        // A draft is never archived (row security hides it; the owner bypassing it meets the check).
-        expect(await archive(two)).toBe(0);
+        // A draft is never archived: other UPDATE policies make it visible to its owner, so the guard refuses it.
+        await refusedAs(db, c.actor, two.scope, ARCHIVE, [two.scope.tenantId], /starter_scope_archive_invalid/);
         await assert.rejects(tx(db, async () => {
             await db.query("SELECT set_config('nofries.subject_key',$1,true)", [c.actor]);
             await db.query(ARCHIVE, [two.scope.tenantId]);

@@ -6,13 +6,18 @@
 -- widens from 0-12 to 0-200, which is now only an abuse ceiling.
 -- #730: archive a client. dashboard_starter_scopes gains archived_at, set and
 -- cleared only by the owning subject on an activated, undiscarded client scope
--- (policy starter_scopes_archive, UPDATE grant on archived_at only). Archiving
--- hides the client from the consultant's list; it deletes and revokes nothing.
--- Every other 0019 guard rule is kept unchanged.
+-- (policy starter_scopes_archive, UPDATE grant on archived_at only). This
+-- migration only records the archive marker; it deletes and revokes nothing.
+-- Hiding archived clients in the app is separate work. Every other 0019 guard
+-- rule is kept unchanged.
 -- Forward-only, idempotent, rewrites no rows. Rollback, only while no row is
 -- archived and no ordinal exceeds 12: restore the 0019 guard, drop
 -- starter_scopes_archive, revoke the column grant, drop the archive check,
 -- restore the 0-12 bound, drop the column.
+-- App rollback hazard: once any consultant has more than 12 client
+-- reservations, application code from before #721 refuses that starter account
+-- record (more than 1 + 12 organisations) as starter_record_invalid, so do not
+-- roll the app back past this release after that point.
 DO $precheck$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conrelid = 'nofries.dashboard_starter_scopes'::regclass

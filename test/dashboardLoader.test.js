@@ -934,7 +934,7 @@ describe('consultant client setup', () => {
         expect(h.document.getElementById('clientSetupControls').querySelector('form')).toBeNull();
         await h.reply(4, 200, fullClients());
         expect(h.document.getElementById('clientSetupControls').textContent).toContain('No client slots remain.');
-        expect(h.document.getElementById('clientSetupControls').textContent).toContain('All client slots are in use, so this client was not set up.');
+        expect(h.document.getElementById('clientSetupControls').textContent).toContain('This account has reached its limit of 25 client organisations, including discarded drafts, so this client was not set up.');
         // #721: at the limit the consultant is told how to get more.
         const more = h.document.getElementById('clientSetupMore').querySelector('a');
         expect(more.textContent).toBe('Contact us'); expect(more.href).toBe('/contact.html');

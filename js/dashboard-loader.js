@@ -1088,7 +1088,7 @@
             });
             return state.clients;
         }
-        const REFUSALS = { starter_client_limit: 'All client slots are in use, so this client was not set up. You can discard drafts you no longer need.',
+        const REFUSALS = { starter_client_limit: 'This account has reached its limit of 25 client organisations, including discarded drafts, so this client was not set up. Contact support if you need more.',
             starter_client_discarded: 'This draft has been discarded.', starter_client_not_draft: 'This organisation is not a draft, so it was not discarded.' };
         // Discard asks once more in the row itself before sending anything.
         function discardAction(row, client) {
