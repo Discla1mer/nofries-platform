@@ -428,11 +428,12 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         const heading = element('h1', 'Account setup is not ready yet');
         heading.tabIndex = -1;
         root.append(heading,
-            element('p', 'We could not open account setup just now. This usually clears within a minute or two, for example while No Fries is updating. Nothing has been created yet.'));
+            element('p', 'We could not open account setup just now. This usually clears within a minute or two, for example while No Fries is updating. If you already have an account, it and your saved work are kept.'));
         showDiagnostic(diagnosticSource);
         const retry = button('Try again', signal => client.load({ signal }));
         retry.classList.add('signup-entry-action');
         root.append(retry);
+        signInLinks();
         heading.focus();
     }
     function showDiagnostic(value) {
