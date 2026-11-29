@@ -475,7 +475,7 @@ describe('plain action names, owners and plan summary', () => {
         const named = (controlId, itemId) => view.actionTitle({ ...base, controlId, itemId }, titles);
         expect(named('NF-NCSC-MCSS-DR-01', 'NF-NCSC-MCSS-DR-01-Q1')).toMatch(/^Data Recovery · /);
         expect(named('NF-NCSC-MCSS-DR-01', 'NF-NCSC-MCSS-DR-01-Q2')).toMatch(/^Data Recovery: restore tests · /);
-        expect(named('NF-NCSC-MCSS-MF-01', 'NF-NCSC-MCSS-MF-01-Q2')).toMatch(/^Multi-factor Authentication: login method · /);
+        expect(named('NF-NCSC-MCSS-MF-01', 'NF-NCSC-MCSS-MF-01-Q2')).toMatch(/^Multi-factor Authentication: method · /);
         expect(named('NF-NCSC-MCSS-DR-01', 'NF-NCSC-MCSS-DR-01-Q3')).toMatch(/^Data Recovery: question 3 · /);
     });
 

@@ -1879,7 +1879,8 @@
                         return stored[key] === candidate.profileRef[key];
                     });
                 });
-                return metadata ? { controlTitles: planTitles(metadata), itemFollowUps: planFollowUps(metadata) } : null;
+                return metadata ? { controlTitles: Object.assign(planTitles(metadata), questionnaire.splitQuestionTitles(metadata)),
+                    itemFollowUps: planFollowUps(metadata) } : null;
             };
             mountCyber.planWording = function (assessmentId) {
                 if (!current(cycle) || cycle.authorityPending) return Promise.reject(invalid());
