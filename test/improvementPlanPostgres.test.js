@@ -932,7 +932,7 @@ test('native discovery accepts only explicit loopback test URLs and preserves th
     describe('plans for scoring v2 results', () => {
         const ncscStore = require('../api/shared/assessmentLifecycle/postgresNcscAssessmentStore');
         const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../api/shared/assessmentEngine/ncscProfileSet');
-        const LATER = '2026-11-19T09:00:00.000Z';
+        const LATER = '2026-11-29T09:00:00.000Z';
         const EXAMPLE = ['no', 'ad_hoc', 'partly', 'partly', 'partly', 'mfa_text_code', 'unknown', 'partly', 'partly', 'no', 'no',
             'no', 'ad_hoc', 'partly', 'no', 'unknown'];
         const v2Responses = () => NCSC_V2_CONTEXT.questionIds.map((itemId, index) => ({ itemId, optionId: EXAMPLE[index], rationale: null }));
