@@ -1986,7 +1986,9 @@
                     const weight = V2_WEIGHT[row.question.id], credit = Object.hasOwn(V2_CREDIT, row.value.optionId) ? V2_CREDIT[row.value.optionId] : null;
                     total += weight * 100; low += weight * (credit || 0); high += credit === null ? weight * 100 : weight * credit;
                 });
-                return { lower: percentTenths(low, total), upper: percentTenths(high, total) };
+                // Every scored answer Not applicable cannot happen (the method question has no
+                // Not applicable answer), but never divide by zero.
+                return total ? { lower: percentTenths(low, total), upper: percentTenths(high, total) } : null;
             }
             let lower = 0, upper = 0;
             rows.forEach(function (row) {
@@ -2007,8 +2009,8 @@
                 section.append(node('p', '', 'Answer ' + unanswered + ' more ' +
                     (unanswered === 1 ? 'question' : 'questions') + ' to see your projected range.'));
             } else {
-                const range = projectRange(rows);
-                const shown = range.lower === range.upper ? percentDisplay(range.lower) : percentDisplay(range.lower) + '–' + percentDisplay(range.upper);
+                const range = projectRange(rows) || { lower: null, upper: null };
+                const shown = range.lower === null ? 'not scored' : range.lower === range.upper ? percentDisplay(range.lower) : percentDisplay(range.lower) + '–' + percentDisplay(range.upper);
                 const value = node('p', '', 'With your current answers, reported implementation would be ' + shown + '.'); value.id = 'ncsc-review-range-value';
                 section.append(value);
                 if (count && isV2(metadata)) section.append(node('p', '', notApplicableLeftOut(count)));
