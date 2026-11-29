@@ -436,6 +436,27 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         signInLinks();
         heading.focus();
     }
+    // #707: Create account opened in a browser that already holds a No Fries
+    // sign-in. This page load has not started a new sign-in (a finished
+    // Microsoft sign-in returns without intent=create), so an unmatched state
+    // here is the existing sign-in, not a failed signup. No error code.
+    function showAlreadySignedIn() {
+        if (disposed) return;
+        viewRevision++;
+        setupDraft = null;
+        root.replaceChildren();
+        const heading = element('h1', 'This browser is already signed in');
+        heading.tabIndex = -1;
+        const dashboard = element('a', 'Continue to your dashboard');
+        dashboard.href = '/dashboard'; dashboard.className = 'button signup-entry-action';
+        const other = element('a', 'Sign in with another account');
+        other.href = '/api/external-customer-auth/login?account=choose'; other.className = 'text-link signup-secondary-action';
+        root.append(heading,
+            element('p', 'No Fries found an existing sign-in in this browser, so it did not start a new account. That account and its saved work are kept.'),
+            element('p', 'To use that account, continue to your dashboard. To create a separate account, open your dashboard, choose Sign out, then choose Create account again.'),
+            dashboard, other);
+        heading.focus();
+    }
     function showDiagnostic(value) {
         let reference, stage, reason;
         try {
@@ -557,6 +578,8 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             if (!disposed && current === generation) {
                 if (opening && customerTransport && entryIntent === 'login' && state.status === 'unavailable') {
                     showAccessUnconfirmed(state, current > 1);
+                } else if (opening && customerTransport && entryIntent === 'create' && current === 1 && state.status === 'unavailable') {
+                    showAlreadySignedIn();
                 } else {
                     opening = false;
                     show(state, state, restoreDraft);

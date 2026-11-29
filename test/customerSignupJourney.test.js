@@ -56,6 +56,35 @@ test('#796 a first create-account read that fails shows a plain retry, not the s
     } finally { f.view.dispose(); }
 });
 
+test('#707 Create account in a browser that is already signed in offers the dashboard, not NF-SIGNUP-UNCONFIRMED', async () => {
+    const f = setup({ status: 'unavailable' }, { customerTransport: 'external', entryIntent: 'create' });
+    try {
+        await f.view.ready;
+        expect(f.root.querySelector('h1').textContent).toBe('This browser is already signed in');
+        expect(f.root.textContent).not.toContain('NF-SIGNUP-UNCONFIRMED');
+        expect(f.root.textContent).not.toContain('Signup is unavailable');
+        expect(f.root.textContent).toContain('choose Sign out, then choose Create account again');
+        expect(f.root.querySelectorAll('a').map(link => link.href)).toEqual(
+            ['/dashboard', '/api/external-customer-auth/login?account=choose']);
+        expect(f.root.getAttribute('aria-busy')).toBe('false');
+        expect(f.client.createAccount).not.toHaveBeenCalled();
+    } finally { f.view.dispose(); }
+});
+
+test('#707 a later unconfirmed state on the create path keeps the real setup error', async () => {
+    let calls = 0;
+    const client = { load: jest.fn(async () => { calls += 1; return calls === 1 ? { status: 'create_account' } : { status: 'unavailable' }; }),
+        createAccount: jest.fn(async () => ({ status: 'unavailable' })), acceptTerms: jest.fn(), resumeAcceptance: jest.fn(), completeSetup: jest.fn() };
+    const f = setup(undefined, { customerTransport: 'external', entryIntent: 'create' }, client);
+    try {
+        await f.view.ready;
+        expect(f.root.textContent).toContain('Create your account');
+        f.root.querySelector('button').click(); await flush();
+        expect(f.root.textContent).toContain('NF-SIGNUP-UNCONFIRMED');
+        expect(f.root.textContent).not.toContain('This browser is already signed in');
+    } finally { f.view.dispose(); }
+});
+
 test('A-001 D-001 returning sign-in replaces an unconfirmed opening with an actionable retry', async () => {
     const f = setup({ status: 'unavailable' }, { customerTransport: 'external', entryIntent: 'login' });
     try {
