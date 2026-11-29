@@ -134,6 +134,9 @@ test('the browser shims match node:crypto, Buffer and util for the inputs the en
             crypto.createHash('sha256').update('domain', 'utf8').update(text, 'utf8').digest('hex'));
         assert.equal(shims.Buffer.byteLength(text, 'utf8'), Buffer.byteLength(text, 'utf8'));
     }
+    for (const text of ['\x7f\x80\u07ff\u0800', '\ud800', '\udc00', '\ud800a\udc00', '\ud800\ud800\udc00']) {
+        assert.equal(shims.Buffer.byteLength(text, 'utf8'), Buffer.byteLength(text, 'utf8'));
+    }
     assert.throws(() => shims.crypto.createHash('md5'));
     assert.equal(shims.util.types.isProxy(new Proxy({}, {})), false, 'browsers cannot detect proxies; the engine only sees plain data here');
     assert.equal(typeof util.types.isProxy, 'function');
