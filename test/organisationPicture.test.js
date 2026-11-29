@@ -411,7 +411,8 @@ test('#724: a consultant sees organisation wording, not owner wording, on first 
     let opened = 0; const empty = setup({ records: [], accountType: 'consultant', options: { openCyber: () => opened++ } }); await flush();
     assert.match(empty.root.textContent, /Start this organisation's cyber check/);
     assert.match(empty.root.textContent, /Answer questions about this organisation to see where it stands and what to fix first\./);
-    assert.doesNotMatch(empty.root.textContent, /your business|where you stand|Start your cyber check/);
+    assert.doesNotMatch(empty.root.textContent, /your business|where you stand|Start your cyber check|your organisation/);
+    assert.match(empty.root.textContent, /Set up the organisation/);
     click(empty, "Start this organisation's cyber check"); assert.equal(opened, 1);
     empty.controller.destroy();
     const withGaps = setup({ accountType: 'consultant' }); await flush();
@@ -429,7 +430,13 @@ test('empty organisation has an actionable baseline state and no invented zero s
     assert.match(dom.root.textContent, /No saved assessments yet/); assert.doesNotMatch(dom.root.textContent, /0\.0%/);
     assert.match(dom.root.textContent, /Start your cyber check/);
     assert.doesNotMatch(dom.root.textContent, /baseline/i);
-    assert.equal(dom.root.querySelectorAll('.picture-first-use-step').length, 3);
+    assert.equal(dom.root.querySelectorAll('.picture-first-use-step').length, 4);
+    // #708: a checklist with progress; organisation set-up is already done.
+    assert.equal(dom.root.querySelector('.picture-first-use-progress').textContent, '1 of 4 steps done');
+    assert.equal(dom.root.querySelector('.picture-first-use-steps').getAttribute('aria-label'), 'Getting started, 1 of 4 steps done');
+    const done = dom.root.querySelectorAll('.picture-first-use-step-done');
+    assert.equal(done.length, 1);
+    assert.match(done[0].textContent, /^✓ ?Set up your organisation ?Done\./);
     const action = dom.root.querySelector('.picture-first-use-action');
     // The one action comes straight after the introduction, before the steps.
     const section = dom.root.querySelector('.picture-first-use');

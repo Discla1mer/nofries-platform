@@ -547,20 +547,28 @@
                     });
                     action.classList.add('picture-first-use-action'); empty.append(action);
                 }
+                // #708: a short checklist with progress. Setting up the
+                // organisation is already done when this card shows; the
+                // remaining steps follow the first assessment.
+                const checklist = [
+                    ['Set up ' + (forClient ? 'the organisation' : 'your organisation'), forClient ? 'Done. The organisation is ready for its first check.' : 'Done. Your organisation is ready for its first check.', true],
+                    ['Answer the questions', forClient ? 'Tell us what is in place for the part of the organisation you choose.' : 'Tell us what is in place for the part of your business you choose.', false],
+                    ['See your results', forClient ? 'Submit the answers to see where the organisation stands.' : 'Submit your answers to see where you stand.', false],
+                    ['Fix the gaps', forClient ? 'See the top gaps and plan what to do next.' : 'Get your top gaps and plan what to do next.', false]
+                ];
+                const done = checklist.filter(step => step[2]).length;
+                const progress = node('p', 'picture-first-use-progress', done + ' of ' + checklist.length + ' steps done');
                 const steps = node('ol', 'picture-first-use-steps'); steps.setAttribute('role', 'list');
-                [
-                    ['Answer the questions', forClient ? 'Tell us what is in place for the part of the organisation you choose.' : 'Tell us what is in place for the part of your business you choose.'],
-                    ['See your results', forClient ? 'Submit the answers to see where the organisation stands.' : 'Submit your answers to see where you stand.'],
-                    ['Fix the gaps', forClient ? 'See the top gaps and plan what to do next.' : 'Get your top gaps and plan what to do next.']
-                ].forEach((step, index) => {
-                    const item = node('li', 'picture-first-use-step');
-                    const number = node('span', 'picture-first-use-number', String(index + 1));
+                steps.setAttribute('aria-label', 'Getting started, ' + done + ' of ' + checklist.length + ' steps done');
+                checklist.forEach((step, index) => {
+                    const item = node('li', 'picture-first-use-step' + (step[2] ? ' picture-first-use-step-done' : ''));
+                    const number = node('span', 'picture-first-use-number', step[2] ? '✓' : String(index + 1));
                     number.setAttribute('aria-hidden', 'true');
                     const content = node('div');
                     content.append(node('h3', '', step[0]), node('p', '', step[1]));
                     item.append(number, content); steps.append(item);
                 });
-                empty.append(steps);
+                empty.append(progress, steps);
                 root.append(empty);
                 appendAllowance();
             }
