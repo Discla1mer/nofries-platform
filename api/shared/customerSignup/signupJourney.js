@@ -417,6 +417,24 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         help.className = 'field-help signup-status-help'; help.append(element('span', ' '), report); root.append(help);
         heading.focus();
     }
+    // #796: a brand-new visitor's first create-account read can fail while No
+    // Fries is updating. They have no sign-in to confirm, so don't show the
+    // sign-in error; offer a plain retry.
+    function showSetupNotReady(diagnosticSource) {
+        if (disposed) return;
+        viewRevision++;
+        setupDraft = null;
+        root.replaceChildren();
+        const heading = element('h1', 'Account setup is not ready yet');
+        heading.tabIndex = -1;
+        root.append(heading,
+            element('p', 'We could not open account setup just now. This usually clears within a minute or two, for example while No Fries is updating. Nothing has been created yet.'));
+        showDiagnostic(diagnosticSource);
+        const retry = button('Try again', signal => client.load({ signal }));
+        retry.classList.add('signup-entry-action');
+        root.append(retry);
+        heading.focus();
+    }
     function showDiagnostic(value) {
         let reference, stage, reason;
         try {
@@ -546,7 +564,8 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         } catch (error) {
             // Failure or timeout always ends in a visible state with a way on.
             if (!disposed && current === generation) {
-                if (customerTransport && opening) showAccessUnconfirmed(error, current > 1);
+                if (customerTransport && opening && entryIntent === 'create' && current === 1) showSetupNotReady(error);
+                else if (customerTransport && opening) showAccessUnconfirmed(error, current > 1);
                 else show({ status: 'unavailable' }, error);
             }
         } finally {
