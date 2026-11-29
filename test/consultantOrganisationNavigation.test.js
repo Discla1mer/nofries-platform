@@ -36,8 +36,12 @@ async function flush() { for (let i = 0; i < 35; i += 1) await Promise.resolve()
 
 // Actual loader and dashboard shell, with controlled DOM and transport. This
 // proves navigation and request identity, not browser layout or live access.
-function harness(hash = '#organisations', localStorage, provider = 'staff') {
+function harness(hash = '#organisations', localStorage, provider = 'staff', search) {
     const { document, window } = createDom();
+    if (search !== undefined) {
+        window.location.search = search; window.location.pathname = '/dashboard';
+        window.history.replaceState = (_state, _title, url) => { const at = url.indexOf('#'); window.location.hash = at >= 0 ? url.slice(at) : ''; window.location.search = ''; };
+    }
     if (localStorage) window.localStorage = localStorage;
     const createElement = document.createElement;
     document.createElement = tag => {
@@ -799,4 +803,25 @@ test('without the advertised field the chooser makes no status request', async (
     await h.reply(1, 200, listing([row(A, 'Client A')]));
     expect(h.requests.map(item => item.url)).toEqual(['/api/dashboard/session', '/api/dashboard/organisations?limit=50']);
     expect(h.elements.dashboardChoices.children[0].children).toEqual([]);
+});
+
+test('#695 an org link the server refuses, or a malformed one, opens no client and shows the chooser with a notice', async () => {
+    const notice = 'The organisation in that link is not available to this account. Choose an organisation below.';
+    const bogus = harness('', undefined, 'staff', '?org=not-a-binding'); await flush();
+    await bogus.reply(0, 200, state(A));
+    expect(bogus.window.location.search).toBe('');
+    await bogus.reply(1, 200, state(A)); await bogus.reply(2, 200, listing([row(A, 'Harbour')]));
+    expect(bogus.status).toBe('selection');
+    expect(bogus.elements.dashboardStatus.textContent).toBe(notice);
+    expect(bogus.requests.map(item => item.url)).not.toContain('/api/dashboard/bootstrap');
+
+    const refused = harness('', undefined, 'staff', '?org=' + D); await flush();
+    await refused.reply(0, 200, state(A));
+    expect(refused.requests[1].url).toBe('/api/dashboard/selection');
+    expect(JSON.parse(refused.requests[1].init.body).bindingId).toBe(D);
+    await refused.reply(1, 403, { code: 'dashboard_binding_denied' });
+    await refused.reply(2, 200, state(A)); await refused.reply(3, 200, listing([row(A, 'Harbour')]));
+    expect(refused.status).toBe('selection');
+    expect(refused.elements.dashboardStatus.textContent).toBe(notice);
+    expect(refused.requests.map(item => item.url)).not.toContain('/api/dashboard/bootstrap');
 });
