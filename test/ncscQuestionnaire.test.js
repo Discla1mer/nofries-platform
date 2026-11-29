@@ -3992,12 +3992,12 @@ describe('campaign Results next steps', () => {
     const renderer = require('../api/shared/protectedAssets/ncscQuestionnaire');
     const cases = [
         // #657: one offer block, straight after the top gaps (after the payment step for scam).
-        ['insurance', ['ncsc-questionnaire-answers', 'ncsc-board-next-step picture-summary', 'picture-top-gaps', 'picture-next-steps-help', 'ncsc-next-steps']],
-        ['supplier', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'ncsc-questionnaire-answers', 'picture-top-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary']],
-        ['board', ['ncsc-board-next-step picture-summary', 'picture-top-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-questionnaire-answers']],
-        ['scam', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'ncsc-payment-next-step', 'picture-next-steps-help', 'picture-top-gaps', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
-        ['', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'picture-top-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
-        ['unrecognised', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'picture-top-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']]
+        ['insurance', ['ncsc-questionnaire-answers', 'ncsc-board-next-step picture-summary', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps']],
+        ['supplier', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'ncsc-questionnaire-answers', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary']],
+        ['board', ['ncsc-board-next-step picture-summary', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-questionnaire-answers']],
+        ['scam', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'ncsc-payment-next-step', 'picture-next-steps-help', 'picture-ranked-gaps', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
+        ['', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
+        ['unrecognised', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']]
     ];
     const campaignDom = campaign => {
         const dom = interactiveDom();

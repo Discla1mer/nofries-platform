@@ -90,7 +90,7 @@ function choose(dom, assessmentId) {
     const select = picker(dom); select.value = assessmentId;
     for (const callback of select.events.change || []) callback();
 }
-const loaded = dom => !!dom.root.querySelector('.picture-top-gaps');
+const loaded = dom => !!dom.root.querySelector('.picture-ranked-gaps');
 function serialise(node) {
     if (!node || typeof node !== 'object' || !node.tagName) return null;
     return [node.tagName, node.className, node._text, node.hidden, Object.entries(node.attributes).sort(), Object.entries(node.dataset).sort(),
@@ -109,9 +109,9 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         // Newest is the v2 worked example.
         const primary = dom.root.querySelector('.picture-primary');
         expect(primary.textContent).toContain('25.3%');
-        const gaps = dom.root.querySelector('.picture-top-gaps');
+        const gaps = dom.root.querySelector('.picture-ranked-gaps');
         expect(gaps.querySelector('h3').textContent).toBe('Your top five gaps');
-        expect(gaps.querySelector('.picture-top-gaps-list').children.map(item => item.dataset.gapItem)).toEqual(['NF-NCSC-MCSS-DR-01-Q2',
+        expect(gaps.querySelector('ol').children.map(item => item.dataset.gapItem)).toEqual(['NF-NCSC-MCSS-DR-01-Q2',
             'NF-NCSC-CC-SV-01-Q1', 'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1']);
         expect(gaps.textContent).toContain('This is a No Fries planning list from your answers, not an official NCSC priority.');
         expect(gaps.textContent).not.toContain('Account sign-in checks, updates, backups and payment checks come first.');
@@ -148,7 +148,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
 
         // The v1 result in the same tenant is shown with the accepted profile, as before.
         choose(dom, 'assessment-c'); await until(() => loaded(dom) && dom.root.querySelector('.ncsc-result-provenance').textContent.includes('2026-09-02.1'));
-        const v1Gaps = dom.root.querySelector('.picture-top-gaps');
+        const v1Gaps = dom.root.querySelector('.picture-ranked-gaps');
         expect(v1Gaps.querySelector('h3').textContent).toBe('Your top three gaps');
         expect(v1Gaps.querySelector('.picture-confirm-next')).toBeNull();
         expect(v1Gaps.textContent).toContain('Account sign-in checks, updates, backups and payment checks come first.');
@@ -212,7 +212,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
             itemId, status: 'not_started', isOverdue: false, dueDate: null, rationale: { suggestedAction } })) };
         const dom = mountPicture(h, { options: { openImprovement: () => true, readActions: () => Promise.resolve({ more: false, lists: [list] }) } });
         await until(() => loaded(dom) && dom.root.querySelector('.picture-actions'));
-        expect(dom.root.querySelector('.picture-top-gaps').textContent).toContain('None of your answers show a gap to fix first.');
+        expect(dom.root.querySelector('.picture-ranked-gaps').textContent).toContain('None of your answers show a gap to fix first.');
         const titles = picture.actionSummary({ more: false, lists: [list] }, V1(), [V2()]).next.map(item => item.title);
         // SV-01 is named differently in v1 and v2, so it is not named; SU-01 is v2 only; RM-01 is the same in both.
         expect(titles).toEqual(['Agree a call-back check.', 'Limit supplier access: list supplier access.', 'Risk Management: write down the top risks.']);
@@ -247,7 +247,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         const dom = createDom();
         picture.mount(dom.root, { metadata: V1(), profileMetadata: [V2()], client, organisationId: h.organisationId });
         await until(() => dom.root.textContent.includes('could not be confirmed'));
-        expect(dom.root.querySelector('.picture-top-gaps')).toBeNull();
+        expect(dom.root.querySelector('.picture-ranked-gaps')).toBeNull();
         for (const profileMetadata of [{}, [V1()], [V2(), V2()], [{ ...V2(), moduleId: 'other' }], [null], [V2(), V2(), V2(), V2(), V2()]]) {
             expect(() => picture.mount(createDom().root, { metadata: V1(), profileMetadata, client, organisationId: h.organisationId }))
                 .toThrow('picture_composition_required');
@@ -277,7 +277,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         expect(mount([V2()])).not.toThrow();
         for (const settings of [{ profileMetadata: null }, {}]) {
             const dom = mountPicture(h, settings); await until(() => loaded(dom));
-            expect(dom.root.querySelector('.picture-top-gaps').querySelector('h3').textContent).toBe('Your top three gaps');
+            expect(dom.root.querySelector('.picture-ranked-gaps').querySelector('h3').textContent).toBe('Your top three gaps');
             dom.controller.destroy();
         }
     });

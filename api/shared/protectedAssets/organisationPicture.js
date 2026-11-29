@@ -365,7 +365,7 @@
             if (!live() || denied || !actions || !actions.total && !rows.some(row => row.status === 'submitted')) return;
             const card = node('section', 'picture-actions'), heading = node('h3', '', 'Actions');
             heading.id = id + '-actions'; card.setAttribute('aria-labelledby', heading.id); card.append(heading);
-            const gaps = root.querySelector('.picture-top-gaps');
+            const gaps = root.querySelector('.picture-ranked-gaps');
             if (gaps && detail) {
                 const ranked = displayedGaps;
                 if (ranked.length) {
@@ -389,7 +389,7 @@
                     const link = node('a', '', start); link.href = '#' + id + '-top-gaps';
                     link.addEventListener('click', event => {
                         event.preventDefault();
-                        const target = root.querySelector('.picture-top-gaps'), title = target && target.querySelector('h3');
+                        const target = root.querySelector('.picture-ranked-gaps'), title = target && target.querySelector('h3');
                         if (!live() || !title) return;
                         if (typeof title.scrollIntoView === 'function') title.scrollIntoView({ block: 'start' });
                         title.focus();
