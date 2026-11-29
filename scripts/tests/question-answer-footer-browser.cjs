@@ -98,10 +98,7 @@ async function checkAnswerFooter(browser, origin, width) {
         assert.ok(await review.isVisible());
         if (imageDirectory) {
             fs.mkdirSync(imageDirectory, { recursive: true });
-            await nav.evaluate(node => {
-                node.scrollIntoView({ block: 'end', behavior: 'instant' });
-                window.scrollBy({ top: 64, behavior: 'instant' });
-            });
+            await nav.evaluate(node => node.scrollIntoView({ block: 'end', behavior: 'instant' }));
             await page.screenshot({ path: path.join(imageDirectory, 'question-footer-' + width + '.png') });
         }
         if (width < 500) await review.tap();
