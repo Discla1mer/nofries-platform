@@ -280,7 +280,7 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             // The page normally goes to Microsoft by itself, so say what is
             // happening and offer the link as a fallback, not a second step.
             heading.textContent = 'Finishing your sign-in';
-            root.append(element('p', 'Your details are saved. Microsoft now checks your sign-in once more so your new account can open. You should not need to enter anything.'));
+            root.append(element('p', 'Your details are saved. Microsoft now checks your sign-in once more so your new account can open. Usually you will not need to enter anything. If Microsoft asks, sign in with the same email.'));
             const automatic = !signInRecovery && !chooseAccount;
             if (automatic) {
                 const progress = element('p', 'Taking you to Microsoft now. This can take up to 30 seconds. Please keep this page open.');
