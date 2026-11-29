@@ -101,3 +101,5 @@ PR descriptions, together with final-head hosted CI, in the descriptions.
 - `security.html` (public route `/security`): plain summary of storage location, encryption, sign-in, access and breach notification, drawn from the privacy notice. Linked from every public footer (#675).
 - `faq.html` (public route `/faq`): common questions about the free check. Linked from every public footer (#675).
 - `offer.html` (public route `/offer`): Browns Bay local licence enquiry. Linked from the homepage footer; special pricing appears on the offer page only, subject to vendor confirmation.
+- `law-firms.html` at `/for/law-firms` covers trust account payments, client files and professional indemnity insurer questions.
+- `accountants.html` at `/for/accountants` covers tax and bank data, payee changes and client or insurer questions.
