@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const { fields, copy, freeze, uuid, subject, instant, hash } = require('../appLifecycle/dashboardRuntimeRecords');
 const { starterSetupSnapshot: verifiedSnapshot } = require('./managedSignupProof');
 const { workEmail } = require('../organisationSetup');
-const { approvedStarterPlan, accountWindow, LEGACY_PLAN_ID } = require('./customerStarterPlan');
+const { approvedStarterPlan, accountWindow, consultantClientLimit, LEGACY_PLAN_ID } = require('./customerStarterPlan');
 const ACCOUNT_FIELDS = ['schemaVersion', 'accountId', 'planId', 'planSha256', 'email', 'accountType',
     'setupRequestId', 'setupSha256', 'createdAt', 'activation', 'organisations'];
 const SLOT_FIELDS = ['requestId', 'kind', 'organisationName', 'tenantId', 'organisationId', 'grantId',
@@ -18,7 +18,10 @@ const fail = code => { const error = new Error(code); error.code = code; throw e
 // drafts included (#151). It bounds storage only; migration 0019 counts the
 // client limit at activation, and reserveClient keeps the plan limit unless a
 // caller opts in to that rule.
-const CLIENT_RESERVATION_CEILING = 12;
+// #721 (migration 0036): no product limit on clients. Every reservation lives
+// in the one account record (at most 32 KB), so 25 is a storage ceiling, not a
+// product limit. The database bound (200) leaves room to move them later.
+const CLIENT_RESERVATION_CEILING = 25;
 const clone = value => copy(value, 32768);
 const key = email => 'starter-accounts/' + crypto.createHash('sha256').update('nofries:starter-account:v1\0' + workEmail(email)).digest('hex');
 function name(value) {
@@ -127,11 +130,12 @@ function createStarterAccountAllocator({ store, readActivation, captureOwner, cl
     // place. Otherwise only activated clients use one (migration 0019 enforces
     // that at activation), within the record's lifetime reservation ceiling.
     async function placeTaken(account) {
-        const limit = approvedStarterPlan(account.planId).consultantClientOrganisations, reserved = account.organisations.length - 1;
+        approvedStarterPlan(account.planId);
+        const limit = consultantClientLimit(), reserved = account.organisations.length - 1;
         const use = clientUse ? await clientUse(account) : null;
-        if (use === null || use === undefined) return reserved >= limit;
+        if (use === null || use === undefined) return reserved >= (limit === null ? CLIENT_RESERVATION_CEILING : limit);
         if (!Number.isSafeInteger(use.activated) || use.activated < 0) fail('starter_record_invalid');
-        return reserved >= CLIENT_RESERVATION_CEILING || use.activated >= limit;
+        return reserved >= CLIENT_RESERVATION_CEILING || limit !== null && use.activated >= limit;
     }
     function initialProof(proofInput) {
         const proof = verifiedSnapshot(proofInput, proofInput?.requestId), at = time();

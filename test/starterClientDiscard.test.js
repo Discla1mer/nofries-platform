@@ -40,20 +40,23 @@ test('client use counts activated, non-discarded clients and refuses inconsisten
         { organisation_id: c, activated: false, discarded: false }] });
     const use = await readStarterClientUse(t, account);
     assert.equal(use.activated, 1); assert.deepEqual(use.scopes.get(b), { activated: false, discarded: true });
-    assert.deepEqual(t.calls[0].params, [account, 13]); assert.match(t.calls[0].sql, /ordinal > 0/);
+    assert.deepEqual(t.calls[0].params, [account, 26]); assert.match(t.calls[0].sql, /ordinal > 0/);
     for (const row of [{ organisation_id: a, activated: true, discarded: true }, { organisation_id: 'x', activated: true, discarded: false },
         { organisation_id: a, activated: 1, discarded: false }]) await assert.rejects(readStarterClientUse(tx({ rows: [row] }), account));
     await assert.rejects(readStarterClientUse(tx({ rows: [{ organisation_id: a, activated: false, discarded: false },
         { organisation_id: a, activated: false, discarded: false }] }), account), /starter_record_invalid/);
-    await assert.rejects(readStarterClientUse(tx({ rows: Array.from({ length: 13 }, () => ({ organisation_id: crypto.randomUUID(), activated: false, discarded: false })) }), account));
+    await assert.rejects(readStarterClientUse(tx({ rows: Array.from({ length: 26 }, () => ({ organisation_id: crypto.randomUUID(), activated: false, discarded: false })) }), account));
 });
 
 test('remaining places follow activations, not drafts, within the record ceiling', () => {
     assert.equal(starterClientsRemaining({ limit: 3, activated: 0, reserved: 5 }), 3);
     assert.equal(starterClientsRemaining({ limit: 3, activated: 2, reserved: 3 }), 1);
     assert.equal(starterClientsRemaining({ limit: 3, activated: 3, reserved: 3 }), 0);
-    assert.equal(starterClientsRemaining({ limit: 3, activated: 1, reserved: 11 }), 1);
-    assert.equal(starterClientsRemaining({ limit: 3, activated: 0, reserved: 12 }), 0);
+    assert.equal(starterClientsRemaining({ limit: 3, activated: 1, reserved: 24 }), 1);
+    assert.equal(starterClientsRemaining({ limit: 3, activated: 0, reserved: 25 }), 0);
+    // #721: no product limit leaves only the 25-reservation ceiling.
+    assert.equal(starterClientsRemaining({ limit: null, activated: 9, reserved: 10 }), 15);
+    assert.equal(starterClientsRemaining({ limit: null, activated: 0, reserved: 25 }), 0);
     assert.throws(() => starterClientsRemaining({ limit: 3, activated: -1, reserved: 0 }), /starter_record_invalid/);
 });
 

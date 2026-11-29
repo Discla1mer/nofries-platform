@@ -1294,7 +1294,7 @@
                 elements.choices.querySelectorAll('.consultant-organisation-empty').forEach(function (row) { row.remove(); });
                 let incomplete = 0;
                 const slotRule = clients.some(function (client) { return Object.prototype.hasOwnProperty.call(client, 'discardable'); })
-                    ? ' A slot is used when a client’s terms are accepted. Drafts do not use one. You can add up to 12 client organisations in total, including discarded drafts.' : '';
+                    ? ' There is no limit on active clients. You can add up to 25 client organisations in total, including drafts and discarded drafts.' : '';
                 clientNames.clear();
                 clients.forEach(function (client) {
                     clientNames.set(client.requestId, client.organisationName);

@@ -99,16 +99,17 @@ test('receipt scope and owner cannot be substituted and changed evidence fails b
     await assert.rejects(changed.activate({}));
     assert.equal([...h.records.values()][0].record.activation, null);
 });
-test('concurrent consultants can reserve exactly three client organisations, even with separate workers', async () => {
+test('#721: concurrent workers each reserve a distinct client; no client is lost or duplicated', async () => {
     const h = harness(); await h.active();
     const workers = Array.from({ length: 10 }, () => createStarterAccountAllocator(h.options));
     const attempts = await Promise.allSettled(workers.map((worker, i) => worker.reserveClient({}, h.client(`Client ${i}`))));
-    assert.equal(attempts.filter(v => v.status === 'fulfilled').length, 3);
-    assert.ok(attempts.filter(v => v.status === 'rejected').every(v => v.reason.code === 'starter_client_limit'));
+    const done = attempts.filter(v => v.status === 'fulfilled').length;
+    assert.ok(done >= 3);
+    assert.ok(attempts.filter(v => v.status === 'rejected').every(v => v.reason.code === 'starter_changed'));
     const saved = [...h.records.values()][0].record;
-    assert.equal(saved.organisations.length, 4);
-    assert.equal(new Set(saved.organisations.map(v => v.tenantId)).size, 4);
-    assert.equal(new Set(saved.organisations.map(v => v.organisationId)).size, 4);
+    assert.equal(saved.organisations.length, 1 + done);
+    assert.equal(new Set(saved.organisations.map(v => v.tenantId)).size, 1 + done);
+    assert.equal(new Set(saved.organisations.map(v => v.organisationId)).size, 1 + done);
 });
 test('lost client response and retries at capacity retain the same scope without spending another slot', async () => {
     const h = harness(); await h.active(); h.loseReplace(); const command = h.client('First client');
@@ -144,9 +145,9 @@ test('client reservations have no end date: repeated and new reservations work a
     assert.deepEqual(await h.allocator.reserveClient({}, command), first); assert.deepEqual([...h.records.values()], before);
     const later = await h.allocator.reserveClient({}, h.client('Added later'));
     assert.equal(later.kind, 'client'); assert.equal([...h.records.values()][0].record.organisations.length, 3);
-    // The plan's client allowance still applies.
+    // #721: no product limit; a fourth client is reserved too.
     await h.allocator.reserveClient({}, h.client('Third client'));
-    await assert.rejects(h.allocator.reserveClient({}, h.client('Fourth client')), /starter_client_limit/);
+    assert.equal((await h.allocator.reserveClient({}, h.client('Fourth client'))).kind, 'client');
 });
 test('the recorded period passing during the final identity recheck does not refuse the reservation', async () => {
     const h = harness(), active = await h.active(); let captures = 0;
@@ -182,7 +183,8 @@ test('reader floor traverses retained legacy and sidecar clients without invokin
     assert.equal(await reader.readClient({},crypto.randomUUID()),null);
     assert.equal(JSON.stringify([...h.records]),before);assert.deepEqual(calls,['list','list','list','read','read']);
     assert.equal(typeof h.options.store.createClient,'undefined');assert.equal(typeof h.options.store.ensureClientBinding,'undefined');
-    await assert.rejects(reader.reserveClient({},h.client('Fourth historical client')),/starter_client_limit/);
+    // #721: reservations count only the account record (here 3 of 25), never the retained sidecar.
+    assert.equal((await reader.reserveClient({},h.client('Fourth historical client'))).kind,'client');
 });
 test('reader cursor and final ownership checks reject changed or foreign pages without effects', async () => {
     const h=harness(),account=await h.active();
@@ -197,33 +199,32 @@ test('reader cursor and final ownership checks reject changed or foreign pages w
     // Accounts do not expire: existing clients stay listable after the recorded period.
     assert.equal((await h.allocator.listClients({},{})).clients.length, 1);
 });
-test('a consultant record holds up to 12 client reservations; the allocator still stops at 3 (#151)', async () => {
+test('#721: a consultant record holds up to 25 client reservations (a storage ceiling), and the allocator stops only there', async () => {
     const { CLIENT_RESERVATION_CEILING } = require('../api/shared/customerSignup/starterAccountAllocation');
     const h = harness(), active = await h.active(), own = active.organisations[0];
     const withClients = count => ({ ...active, organisations: [own, ...Array.from({ length: count }, (_, n) => Object.fromEntries(
         Object.keys(own).map(k => [k, k === 'kind' ? 'client' : k === 'organisationName' ? 'Client ' + n : crypto.randomUUID()])))] });
-    assert.equal(CLIENT_RESERVATION_CEILING, 12);
-    assert.equal(starterAccountRecord(withClients(12)).organisations.length, 13);
-    assert.ok(Buffer.byteLength(JSON.stringify(withClients(12))) < 16384);
-    assert.throws(() => starterAccountRecord(withClients(13)), /starter_record_invalid/);
+    assert.equal(CLIENT_RESERVATION_CEILING, 25);
+    assert.equal(starterAccountRecord(withClients(25)).organisations.length, 26);
+    // The Azure account record is capped at 32 KB; 25 clients with the longest names, in 3-byte characters, still fit.
+    const long = JSON.parse(JSON.stringify(withClients(25))); long.organisations.forEach(slot => { slot.organisationName = '\u2603'.repeat(120); });
+    assert.ok(Buffer.byteLength(JSON.stringify(starterAccountRecord(long))) < 32768);
+    assert.throws(() => starterAccountRecord(withClients(26)), /starter_record_invalid/);
     assert.throws(() => starterAccountRecord({ ...withClients(1), accountType: 'company' }), /starter_record_invalid/);
-    for (let n = 0; n < 3; n++) await h.allocator.reserveClient({}, h.client('Client ' + n));
-    await assert.rejects(h.allocator.reserveClient({}, h.client('Fourth client')), /starter_client_limit/);
+    for (let n = 0; n < 25; n++) await h.allocator.reserveClient({}, h.client('Client ' + n));
+    await assert.rejects(h.allocator.reserveClient({}, h.client('Past the ceiling')), /starter_client_limit/);
 });
-test('with client use from migration 0019, only activated clients use a place, within the 12 reservation ceiling (#151)', async () => {
+test('#721: with or without client use, only the 25-reservation ceiling stops a reservation', async () => {
     let use = null; const seen = [];
     const h = harness(); await h.active();
     const allocator = createStarterAccountAllocator({ ...h.options, clientUse: async account => { seen.push(account.organisations.length); return use; } });
-    // Old schema or flag off: null keeps the earlier rule.
-    for (let n = 0; n < 3; n++) await allocator.reserveClient({}, h.client('Client ' + n));
-    await assert.rejects(allocator.reserveClient({}, h.client('Old rule')), /starter_client_limit/);
-    use = { activated: 3 };
-    await assert.rejects(allocator.reserveClient({}, h.client('Three activated')), /starter_client_limit/);
-    use = { activated: 2 };
-    for (let n = 3; n < 12; n++) await allocator.reserveClient({}, h.client('Client ' + n));
-    assert.equal([...h.records.values()][0].record.organisations.length, 13);
+    // Old schema or flag off (null use): the ceiling still applies, and nothing else.
+    for (let n = 0; n < 4; n++) await allocator.reserveClient({}, h.client('Client ' + n));
+    use = { activated: 4 };
+    for (let n = 4; n < 25; n++) await allocator.reserveClient({}, h.client('Client ' + n));
+    assert.equal([...h.records.values()][0].record.organisations.length, 26);
     await assert.rejects(allocator.reserveClient({}, h.client('Past the ceiling')), /starter_client_limit/);
-    assert.ok(seen.length >= 12);
+    assert.ok(seen.length >= 25);
     for (const bad of [{ activated: -1 }, { activated: '1' }, {}]) {
         use = bad; await assert.rejects(allocator.reserveClient({}, h.client('Bad use')), /starter_record_invalid/);
     }

@@ -58,9 +58,10 @@ async function readStarterClientUse(tx, accountId) {
 
 // Places left to add a client: the plan limit less activated clients, and never
 // more than the reservations the account record can still hold.
+// A null limit (#721) leaves only the reservation ceiling.
 function starterClientsRemaining({ limit, activated, reserved }) {
-    for (const value of [limit, activated, reserved]) if (!Number.isSafeInteger(value) || value < 0) fail('starter_record_invalid');
-    return Math.max(0, Math.min(limit - activated, CLIENT_RESERVATION_CEILING - reserved));
+    for (const value of [activated, reserved, ...(limit === null ? [] : [limit])]) if (!Number.isSafeInteger(value) || value < 0) fail('starter_record_invalid');
+    return Math.max(0, Math.min(limit === null ? Number.MAX_SAFE_INTEGER : limit - activated, CLIENT_RESERVATION_CEILING - reserved));
 }
 
 // Requires the draft's tenant, organisation and owner subject in `tx`. Returns
