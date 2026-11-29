@@ -58,7 +58,19 @@
     }
     function byteLength(value, encoding) {
         if (typeof value !== 'string' || (encoding !== undefined && encoding !== 'utf8')) throw new Error('try_demo_length_input');
-        return utf8(value).length;
+        // The profile validator asks for byte lengths repeatedly. Count UTF-8
+        // bytes without constructing a TextEncoder and typed array each time.
+        let bytes = value.length;
+        for (let i = 0; i < value.length; i++) {
+            const code = value.charCodeAt(i);
+            if (code < 0x80) continue;
+            if (code < 0x800) bytes += 1;
+            else if (code >= 0xd800 && code <= 0xdbff &&
+                value.charCodeAt(i + 1) >= 0xdc00 && value.charCodeAt(i + 1) <= 0xdfff) {
+                bytes += 2; i++;
+            } else bytes += 2;
+        }
+        return bytes;
     }
 
     root.NoFriesTryNodeShims = Object.freeze({
