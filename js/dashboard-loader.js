@@ -449,6 +449,7 @@
             copy[2] = owner ? 'Account owner. Access is checked when you open an organisation.'
                 : 'Only organisations available to your account are listed.';
             if (cycle.session.clientSetupAvailable && !document.getElementById('clientSetupControls')) clientSetupControls(cycle);
+            if (cycle.organisationTargetRefused) copy[2] = 'The organisation in that link is not available to this account. Choose an organisation below.';
         }
         elements.heading.textContent = copy[0];
         elements.message.textContent = copy[1];
@@ -781,6 +782,44 @@
         // Original receipts acknowledge commands; they never supply current authority.
         await reconcile(cycle, 0, false);
     }
+    // #695: /dashboard?org=<bindingId> names the organisation to open. Read it
+    // once and remove it from the address. The server decides access: a refused
+    // or malformed target opens no client and shows the chooser with a notice,
+    // never the last-used organisation.
+    let organisationTargetTaken = false;
+    function takeOrganisationTarget() {
+        if (organisationTargetTaken) return null;
+        organisationTargetTaken = true;
+        let target = null;
+        const match = /(?:^\?|&)org=([^&#]*)/.exec(String(window.location.search || ''));
+        if (!match) return null;
+        try { target = decodeURIComponent(match[1]); } catch (_) { target = ''; }
+        try { window.history.replaceState(null, '', String(window.location.pathname || '/dashboard') + String(window.location.hash || '')); } catch (_) { /* keep going */ }
+        return target;
+    }
+    function openOrganisationTarget(cycle, value, target) {
+        const refuse = function () {
+            // Keep the chooser on later focus/restore: the route must not
+            // name a view that would reopen the previously selected client.
+            try { window.history.replaceState(null, '', String(window.location.pathname || '/dashboard') + '#organisations'); } catch (_) { /* keep going */ }
+            const chooser = begin();
+            chooser.organisationTargetRefused = true; chooser.forcePortfolio = true;
+            reconcile(chooser, 0, false).catch(function (again) { failure(chooser, again); });
+        };
+        if (!UUID.test(target)) { refuse(); return; }
+        const next = begin();
+        try {
+            const pending = command('selection', { bindingId: target, expectedGeneration: value.generation, operationId: secureId() });
+            execute(next, pending).catch(function (error) {
+                // An uncertain (5xx/network) outcome keeps the pending command,
+                // so Retry resends this exact selection rather than opening the
+                // previously selected organisation.
+                if (!current(next) || !error || !(error.status >= 400 && error.status < 500) || error.status === 401) { failure(next, error); return; }
+                if (unresolved === pending) unresolved = null;
+                refuse();
+            });
+        } catch (error) { failure(next, error); }
+    }
     function resumeLastOrganisation(cycle, value) {
         // Offer this once per page load, only on a plain /dashboard visit.
         // Organisations, Return to organisations and Retry keep the chooser.
@@ -827,6 +866,12 @@
         const value = session(requireSuccess(result));
         if (cycle.workQueueTarget && value.selectedBindingId !== cycle.workQueueTarget.bindingId) throw invalid();
         remember(cycle, value);
+        const target = value.purpose === 'customer' && value.accountType === 'consultant' ? takeOrganisationTarget() : null;
+        if (target !== null) {
+            // Already open: keep it. Otherwise ask the server before any client read.
+            if (target !== value.selectedBindingId) { resumeOffered = true; openOrganisationTarget(cycle, value, target); return; }
+            cycle.openSelection = true;
+        }
         // Navigation records the chosen view, never authority. Keep it across
         // focus/pageshow rechecks after a consultant selects a client.
         if (cycle.openSelection && value.accountType === 'consultant' && !currentRoute()) {
