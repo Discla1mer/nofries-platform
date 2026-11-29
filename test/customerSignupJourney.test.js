@@ -56,8 +56,13 @@ test('#796 a first create-account read that fails shows a plain retry, not the s
     } finally { f.view.dispose(); }
 });
 
+function signedInClient(signedIn) {
+    return { load: jest.fn(async () => ({ status: 'unavailable' })), createAccount: jest.fn(), acceptTerms: jest.fn(),
+        resumeAcceptance: jest.fn(), completeSetup: jest.fn(), readDashboardSession: jest.fn(signedIn) };
+}
+
 test('#707 Create account in a browser that is already signed in offers the dashboard, not NF-SIGNUP-UNCONFIRMED', async () => {
-    const f = setup({ status: 'unavailable' }, { customerTransport: 'external', entryIntent: 'create' });
+    const f = setup(undefined, { customerTransport: 'external', entryIntent: 'create' }, signedInClient(async () => true));
     try {
         await f.view.ready;
         expect(f.root.querySelector('h1').textContent).toBe('This browser is already signed in');
@@ -68,6 +73,19 @@ test('#707 Create account in a browser that is already signed in offers the dash
             ['/dashboard', '/api/external-customer-auth/login?account=choose']);
         expect(f.root.getAttribute('aria-busy')).toBe('false');
         expect(f.client.createAccount).not.toHaveBeenCalled();
+        expect(f.client.readDashboardSession).toHaveBeenCalledTimes(1);
+    } finally { f.view.dispose(); }
+});
+
+test.each([['no dashboard session', async () => false], ['a failed session read', async () => { throw new Error('offline'); }],
+    ['no session reader', null]])('#707 an unconfirmed create state with %s keeps the real setup error', async (_name, reader) => {
+    const client = signedInClient(reader || undefined);
+    if (!reader) delete client.readDashboardSession;
+    const f = setup(undefined, { customerTransport: 'external', entryIntent: 'create' }, client);
+    try {
+        await f.view.ready;
+        expect(f.root.textContent).toContain('NF-SIGNUP-UNCONFIRMED');
+        expect(f.root.textContent).not.toContain('This browser is already signed in');
     } finally { f.view.dispose(); }
 });
 

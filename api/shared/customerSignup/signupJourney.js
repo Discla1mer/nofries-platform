@@ -436,10 +436,15 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         signInLinks();
         heading.focus();
     }
-    // #707: Create account opened in a browser that already holds a No Fries
-    // sign-in. This page load has not started a new sign-in (a finished
-    // Microsoft sign-in returns without intent=create), so an unmatched state
-    // here is the existing sign-in, not a failed signup. No error code.
+    // #707: an unmatched setup state alone does not prove an existing account;
+    // it is also returned for real setup failures. Show the signed-in choice
+    // only when the dashboard session read confirms a signed-in customer.
+    async function dashboardSignedIn() {
+        if (typeof client.readDashboardSession !== 'function') return false;
+        try { return await client.readDashboardSession() === true; } catch (_) { return false; }
+    }
+    // #707: Create account opened in a browser that already holds a signed-in
+    // No Fries dashboard session. No error code.
     function showAlreadySignedIn() {
         if (disposed) return;
         viewRevision++;
@@ -578,8 +583,9 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             if (!disposed && current === generation) {
                 if (opening && customerTransport && entryIntent === 'login' && state.status === 'unavailable') {
                     showAccessUnconfirmed(state, current > 1);
-                } else if (opening && customerTransport && entryIntent === 'create' && current === 1 && state.status === 'unavailable') {
-                    showAlreadySignedIn();
+                } else if (opening && customerTransport && entryIntent === 'create' && current === 1 && state.status === 'unavailable' &&
+                    await dashboardSignedIn()) {
+                    if (!disposed && current === generation) showAlreadySignedIn();
                 } else {
                     opening = false;
                     show(state, state, restoreDraft);
