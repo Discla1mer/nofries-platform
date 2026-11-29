@@ -180,7 +180,7 @@ describe('document: the opening placeholder always ends', () => {
     // The heading the served document shows while opening (from #154).
     const OPENING = /<h1>([^<]+)<\/h1>/.exec(buildSignupDocument({ clientSource, journeySource: stalledView, customerLogin: true, customerTransport: 'external' }).html)[1];
     test('the backstop recognises the served opening heading', () => {
-        expect(OPENING).toBe('Signing you in');
+        expect(OPENING).toBe('Checking your account');
         expect(buildHostedSignupDocument({ clientSource, journeySource: stalledView }).html).toContain(`<h1>${OPENING}</h1>`);
     });
     function run(runtime) {
