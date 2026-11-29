@@ -6,7 +6,7 @@ const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 const script = fs.readFileSync(path.join(__dirname, '../js/enquiry-home.js'), 'utf8');
 const availabilityScript = fs.readFileSync(path.join(__dirname, '../js/enquiry-availability.js'), 'utf8');
 
-function browser(availability) {
+function browser(availability, search = '') {
     const link = {
         href: '/login?intent=create', firstChild: { nodeType: 3, nodeValue: 'Create account ' },
         getAttribute(name) { return this[name]; },
@@ -14,9 +14,10 @@ function browser(availability) {
     };
     const contact = { href: 'mailto:hello@nofries.nz', setAttribute(name, value) { this[name] = value; } };
     const enquiry = { querySelector: selector => selector === 'a' ? contact : null };
-    const document = { body: { dataset: { page: 'dashboard-home' } }, getElementById: id => id === 'homepagePrimary' ? link : id === 'homepageEnquiry' ? enquiry : null };
-    const context = { document, window: { enquiryAvailability: availability }, AbortController, setTimeout, clearTimeout };
-    return { link, contact, context, run: () => vm.runInNewContext(script, context) };
+    const paidEmail = { hidden: true };
+    const document = { body: { dataset: { page: 'dashboard-home' } }, getElementById: id => id === 'homepagePrimary' ? link : id === 'homepageEnquiry' ? enquiry : id === 'homepagePaidEmail' ? paidEmail : null };
+    const context = { document, window: { enquiryAvailability: availability, location: { search } }, URLSearchParams, AbortController, setTimeout, clearTimeout };
+    return { link, contact, paidEmail, context, run: () => vm.runInNewContext(script, context) };
 }
 function expectSignup(page) {
     expect(page.link.href).toBe('/login?intent=create');
@@ -47,6 +48,30 @@ test.each(['missing', 'rejected'])('keeps signup when the availability check is 
     await page.run();
     expectSignup(page);
     expect(page.contact.href).toBe('mailto:hello@nofries.nz');
+});
+
+test.each([
+    ['facebook', 'paid_social', { available: true, promote: true }],
+    ['meta', 'paid', { available: false, promote: false }],
+    ['instagram', 'paid-social', null]
+])('paid Meta landing exposes the email and contact page before a response (%s/%s)', async (source, medium, status) => {
+    const page = browser(async () => status, `?utm_source=${source}&utm_medium=${medium}`);
+    const pending = page.run();
+    expect(page.paidEmail.hidden).toBe(false);
+    expect(page.contact.href).toBe('/contact.html');
+    await pending;
+    expectSignup(page);
+    expect(page.contact.href).toBe('/contact.html');
+    expect(html).toContain('<span id="homepagePaidEmail" hidden> <a href="mailto:hello@nofries.nz">hello@nofries.nz</a></span>');
+});
+
+test.each(['', '?utm_source=facebook&utm_medium=organic', '?utm_campaign=board',
+    '?utm_source=not-facebook&utm_medium=paid_social'])('ordinary arrivals keep the existing enquiry route (%s)', async search => {
+    const page = browser(async () => ({ available: false }), search);
+    await page.run();
+    expect(page.paidEmail.hidden).toBe(true);
+    expect(page.contact.href).toBe('mailto:hello@nofries.nz');
+    expectSignup(page);
 });
 
 test('promotes only after the read finishes with explicit success', async () => {
