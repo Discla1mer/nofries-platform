@@ -50,13 +50,17 @@
         return title || null;
     }
     // With several readable profiles an action's question can exist in more than
-    // one. A plan action does not say which profile it came from, so its control
-    // is named only when every profile that has the question gives it the same
-    // name; otherwise the suggested action stands alone. One profile: unchanged.
+    // one. A plan action does not say which profile it came from, so a name all
+    // profiles agree on wins; otherwise the first profile with a title names it
+    // (#690). One profile: unchanged.
     function sharedControlName(profiles, itemId) {
         const names = profiles.filter(metadata => metadata && Array.isArray(metadata.questions) &&
             metadata.questions.some(entry => entry && entry.id === itemId)).map(metadata => controlName(metadata, itemId));
-        return names.length && names.every(name => name !== null && name === names[0]) ? names[0] : null;
+        if (names.length && names.every(name => name !== null && name === names[0])) return names[0];
+        // #690: when the profiles disagree, name the control from the first
+        // profile that has a title (the organisation's current profile first)
+        // rather than dropping the title and leaving only the suggested action.
+        return names.find(name => name !== null) || null;
     }
     function actionSummary(input, metadata, profileMetadata) {
         const profiles = [metadata].concat(Array.isArray(profileMetadata) ? profileMetadata : []);
@@ -85,7 +89,10 @@
                 ? controlName(metadata, action.itemId) : sharedControlName(profiles, action.itemId)),
             dueDate: action.dueDate, status: action.status,
             actionId: action.actionId, planId: action.planId, planRevision: action.planRevision,
-            owner: Object.hasOwn(action, 'ownerLabel') && action.ownerLabel.trim() ? action.ownerLabel : null });
+            // #690: a membership assignment ("Assign to me") has no label. The
+            // Overview has no verified member name, so say it is assigned.
+            owner: Object.hasOwn(action, 'ownerLabel') && action.ownerLabel.trim() ? action.ownerLabel
+                : typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey ? 'a dashboard user' : null });
         const dueKey = action => action.dueDate || '9999-99-99';
         const byOpen = (a, b) => (a.status === 'in_progress' ? 0 : 1) - (b.status === 'in_progress' ? 0 : 1) ||
             (dueKey(a) < dueKey(b) ? -1 : dueKey(a) > dueKey(b) ? 1 : a.actionId < b.actionId ? -1 : a.actionId > b.actionId ? 1 : 0);
