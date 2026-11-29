@@ -66,8 +66,10 @@ test('#707 Create account in a browser that is already signed in offers the dash
     try {
         await f.view.ready;
         expect(f.root.querySelector('h1').textContent).toBe('This browser is already signed in');
-        expect(f.root.textContent).not.toContain('NF-SIGNUP-UNCONFIRMED');
+        expect(f.root.textContent).not.toContain('Error code: NF-SIGNUP-UNCONFIRMED');
+        expect(f.root.textContent).toContain('quote NF-SIGNUP-UNCONFIRMED');
         expect(f.root.textContent).not.toContain('Signup is unavailable');
+        expect(f.root.textContent).toContain('A new account was not started');
         expect(f.root.textContent).toContain('choose Sign out, then choose Create account again');
         expect(f.root.querySelectorAll('a').map(link => link.href)).toEqual(
             ['/dashboard', '/api/external-customer-auth/login?account=choose']);
@@ -87,6 +89,16 @@ test.each([['no dashboard session', async () => false], ['a failed session read'
         expect(f.root.textContent).toContain('NF-SIGNUP-UNCONFIRMED');
         expect(f.root.textContent).not.toContain('This browser is already signed in');
     } finally { f.view.dispose(); }
+});
+
+test('#707 disposing while the dashboard session read is pending renders nothing', async () => {
+    let release;
+    const f = setup(undefined, { customerTransport: 'external', entryIntent: 'create' },
+        signedInClient(() => new Promise(resolve => { release = resolve; })));
+    await flush();
+    f.view.dispose();
+    release(true); await f.view.ready;
+    expect(f.root.textContent).toBe('');
 });
 
 test('#707 a later unconfirmed state on the create path keeps the real setup error', async () => {

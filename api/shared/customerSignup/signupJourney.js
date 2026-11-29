@@ -457,9 +457,13 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         const other = element('a', 'Sign in with another account');
         other.href = '/api/external-customer-auth/login?account=choose'; other.className = 'text-link signup-secondary-action';
         root.append(heading,
-            element('p', 'No Fries found an existing sign-in in this browser, so it did not start a new account. That account and its saved work are kept.'),
-            element('p', 'To use that account, continue to your dashboard. To create a separate account, open your dashboard, choose Sign out, then choose Create account again.'),
+            element('p', 'This browser is already signed in to No Fries. A new account was not started. Any account and saved work are kept.'),
+            element('p', 'To use the signed-in account, continue to your dashboard. To create a separate account, open your dashboard, choose Sign out, then choose Create account again.'),
             dashboard, other);
+        // Kept small for support, in case this was a setup problem after all.
+        const reference = element('p', 'If this is not what you expected, email hello@nofries.nz and quote NF-SIGNUP-UNCONFIRMED.');
+        reference.className = 'field-help signup-status-help';
+        root.append(reference);
         heading.focus();
     }
     function showDiagnostic(value) {
