@@ -39,6 +39,23 @@ test.each([
     } finally { f.view.dispose(); }
 });
 
+test('#796 a first create-account read that fails shows a plain retry, not the sign-in error', async () => {
+    let calls = 0;
+    const client = { load: jest.fn(async () => { calls += 1; if (calls === 1) throw Object.assign(new Error('unavailable'), { status: 503 }); return { status: 'create_account' }; }),
+        createAccount: jest.fn(), acceptTerms: jest.fn(), resumeAcceptance: jest.fn(), completeSetup: jest.fn() };
+    const f = setup(undefined, { customerTransport: 'external', entryIntent: 'create' }, client);
+    try {
+        await f.view.ready;
+        expect(f.root.textContent).toContain('Account setup is not ready yet');
+        expect(f.root.textContent).not.toContain('NF-SIGNIN-UNCONFIRMED');
+        expect(f.root.getAttribute('aria-busy')).toBe('false');
+        const retry = [...f.root.querySelectorAll('button')].find(node => node.textContent === 'Try again');
+        retry.click(); await flush();
+        expect(f.client.load).toHaveBeenCalledTimes(2);
+        expect(f.root.textContent).toContain('Create account');
+    } finally { f.view.dispose(); }
+});
+
 test('A-001 D-001 returning sign-in replaces an unconfirmed opening with an actionable retry', async () => {
     const f = setup({ status: 'unavailable' }, { customerTransport: 'external', entryIntent: 'login' });
     try {
