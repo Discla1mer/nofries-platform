@@ -2407,7 +2407,7 @@
             help.append(guidance);
             renderAssistance(question, writable, side);
             if (!sealed) side.append(glossary());
-            const nav = node('div', 'ncsc-question-navigation');
+            const nav = node('div', 'ncsc-question-navigation ncsc-navigation-static');
             const previous = button('Previous question', function () {
                 if (questionRegion.contains(previous) && activeQuestion > 0) { activeQuestion -= 1; renderAssessmentQuestion(); }
             }, 'dashboard-button dashboard-button-secondary'); previous.disabled = activeQuestion === 0;
@@ -2422,9 +2422,7 @@
             const navigationActions = node('div', 'ncsc-navigation-actions'); navigationActions.append(previous, next, reviewSlot);
             nav.append(ready);
             navigationNext = next; navigationReview = null; navigationReviewSlot = reviewSlot; navigationReady = ready;
-            // On narrow screens the bar sticks to the bottom of the screen with
-            // Previous and Next; the two jump buttons sit behind More. Wider
-            // screens show all four and no More button. DOM order is the tab order.
+            // Narrow screens group the two jump buttons under More. DOM order is the tab order.
             const more = node('div', 'ncsc-navigation-more ncsc-navigation-collapsed'); more.id = 'ncsc-navigation-more';
             const moreToggle = button('More', function () {
                 const expanded = moreToggle.getAttribute('aria-expanded') !== 'true';
@@ -2449,22 +2447,16 @@
             }, 'dashboard-text-button');
             nextUnresolved = unresolved; more.append(unresolved);
             nav.append(navigationActions); questionRegion.append(nav); updateQuestionNavigation();
-            // A bar taller than a quarter of the screen (enlarged text, a short
-            // landscape phone) would cover answers, so it stays in the page below
-            // the choices instead of sticking (WCAG 1.4.4, 1.4.10).
             stopNavigationFit();
             const header = functionSteps.parentElement;
             const fitNavigation = function () {
                 if (!nav.isConnected) { stopNavigationFit(); return; }
                 header.classList[win && header.offsetHeight > win.innerHeight / 3 ? 'add' : 'remove']('ncsc-stepper-static');
-                const tall = Boolean(win && nav.offsetHeight > (win.innerHeight || 0) / 4);
-                nav.classList[tall ? 'add' : 'remove']('ncsc-navigation-static');
             };
             fitNavigation();
-            // Re-check when the bar changes size (text size) or the screen does
+            // Re-check when the header changes size (text size) or the screen does
             // (rotation, browser bars); stopped when the question is replaced.
             const watcher = win && typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(fitNavigation) : null;
-            if (watcher) watcher.observe(nav);
             if (watcher) watcher.observe(header);
             if (win && typeof win.addEventListener === 'function') win.addEventListener('resize', fitNavigation);
             stopNavigation = function () {
