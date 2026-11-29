@@ -284,6 +284,17 @@
         if (siblings.length < 2) return base;
         return base + ': ' + (QUESTION_ASPECT[question.id] || 'question ' + (siblings.indexOf(question) + 1));
     }
+    function splitQuestionTitles(metadata) {
+        const names = {};
+        for (const question of metadata.questions) {
+            if (!Object.hasOwn(QUESTION_ASPECT, question.id)) continue;
+            const control = metadata.controls.find(item => item.id === question.controlId);
+            if (!control) continue;
+            const title = questionTitle(metadata, question, control.title);
+            if (title !== control.title) names[question.id] = title;
+        }
+        return names;
+    }
     function boardSummary(assessment, metadata, gaps, previousInput) {
         const optionOf = function (id) { const response = assessment.responses.find(function (item) { return item.itemId === id; }); return response ? response.optionId : null; };
         const previous = earlierSubmission(assessment, previousInput);
@@ -2955,5 +2966,5 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate });
+    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate });
 }));

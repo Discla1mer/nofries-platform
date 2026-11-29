@@ -174,7 +174,7 @@ function harness(options = {}) {
                     metadata: JSON.parse(JSON.stringify(input.metadata)), fetch: input.fetch,
                     ...(input.profileMetadata ? { profileMetadata: JSON.parse(JSON.stringify(input.profileMetadata)) } : {}),
                     ...(input.onAccepted ? { onAccepted: input.onAccepted } : {}) }) };
-                window.NoFriesNcscQuestionnaire = { mount: (...args) => { ncscMounts.push(args); return questionnaire.mount(...args); } };
+                window.NoFriesNcscQuestionnaire = { ...questionnaire, mount: (...args) => { ncscMounts.push(args); return questionnaire.mount(...args); } };
                 if (options.picture) window.NoFriesOrganisationPicture = require('../api/shared/protectedAssets/organisationPicture');
             }
         }
