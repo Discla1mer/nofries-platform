@@ -13,6 +13,8 @@
     "Origin-Agent-Cluster": "?1"
   },
   "routes": [
+    { "route": "/for/law-firms", "rewrite": "/law-firms.html" },
+    { "route": "/for/accountants", "rewrite": "/accountants.html" },
     { "route": "/offer", "rewrite": "/offer.html" },
     { "route": "/about", "rewrite": "/about.html" },
     { "route": "/security", "rewrite": "/security.html" },

@@ -102,12 +102,24 @@
     });
 }());
 
-// Carry campaign labels only on the four public ad pages. Reuse this script:
+// Carry campaign labels only on public ad pages. Reuse this script:
 // no storage, click IDs, requests or changes to sign-in/service parameters.
 (function () {
     if (!document.body || document.body.dataset.page !== 'ad-landing') return;
-    const campaign = [...new URLSearchParams(window.location.search)]
-        .filter(([name]) => /^utm_[a-z0-9_]+$/i.test(name));
+    const params = new URLSearchParams(window.location.search);
+    const sector = document.body.dataset.sector;
+    let campaign;
+    if (sector) {
+        // A sector ad selects only its own fixed headline and campaign label.
+        if (!['law', 'accountants'].includes(sector) || params.getAll('utm_campaign').length !== 1 ||
+            params.get('utm_campaign') !== sector) return;
+        const headline = document.getElementById('landing-title');
+        headline.textContent = headline.dataset.campaignHeadline;
+        campaign = [...params].filter(([name, value]) =>
+            ['utm_source', 'utm_medium', 'utm_campaign'].includes(name) && /^[a-z0-9._-]{1,40}$/i.test(value));
+    } else {
+        campaign = [...params].filter(([name]) => /^utm_[a-z0-9_]+$/i.test(name));
+    }
     if (!campaign.length) return;
     document.querySelectorAll('a[href^="/"]').forEach(function (link) {
         const target = new URL(link.getAttribute('href'), window.location.href);
