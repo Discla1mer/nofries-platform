@@ -2108,12 +2108,17 @@ describe('questionnaire form accessibility', () => {
 });
 
 describe('questionnaire public controls and retained mutation intent', () => {
-    test('starting an assessment moves keyboard focus into the scope field', async () => {
+    test('starting an assessment focuses the first scope control, then the first question after create', async () => {
         const h = await backend(), ui = mountUi(h);
         await until(() => ui.root.textContent.includes('No saved assessments yet.'));
         const start = control(ui, 'Start an assessment'); start.focus(); start.click();
-        expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-scope'));
+        expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-scope-headcount'));
         expect(ui.root.contains(ui.document.activeElement)).toBe(true);
+        enter(byId(ui, 'ncsc-scope'), 'Fictional test organisation.');
+        const create = control(ui, 'Create assessment'); create.focus(); create.click();
+        await until(() => control(ui, 'Save progress'));
+        expect(ui.document.activeElement).toBe(ui.root.querySelector('.ncsc-question').querySelector('legend'));
+        ui.controller.destroy();
     });
 
     test('clearing an answer retains an attached keyboard target and the unsaved state', async () => {
@@ -2138,6 +2143,19 @@ describe('questionnaire public controls and retained mutation intent', () => {
         expect(ui.root.contains(ui.document.activeElement)).toBe(true);
         expect(Boolean(ui.document.activeElement.disabled)).toBe(false);
         expect(h.versions.values().next().value.envelope.revision).toBe(1);
+    });
+
+    test('a delayed create does not pull focus back from outside the questionnaire', async () => {
+        const h = await backend(), wait = deferred();
+        const client = { ...h.client, create: async (...args) => { await wait.promise; return h.client.create(...args); } };
+        const ui = mountUi(h, { client, startNew: true });
+        await until(() => byId(ui, 'ncsc-scope'));
+        enter(byId(ui, 'ncsc-scope'), 'Fictional test organisation.');
+        const create = control(ui, 'Create assessment'); create.focus(); create.click();
+        const outside = ui.document.createElement('button'); outside.focus();
+        wait.resolve(); await until(() => control(ui, 'Save progress'));
+        expect(ui.document.activeElement).toBe(outside);
+        ui.controller.destroy();
     });
 
     test('a delayed save never steals focus back from outside the questionnaire', async () => {
@@ -3779,7 +3797,7 @@ describe('reconciled persona journey', () => {
         const h = await backend(), ui = mountUi(h, { startNew: true });
         try {
             await until(() => byId(ui, 'ncsc-scope'));
-            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-scope'));
+            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-scope-headcount'));
             expect(control(ui, 'Create assessment')).toBeDefined();
             expect(ui.root.textContent).toContain('You can\'t edit the scope once the assessment starts. If it needs to change later, you can start a new assessment.');
             expect(ui.root.textContent).not.toMatch(/check it carefully|verified inventory|Auckland office/);

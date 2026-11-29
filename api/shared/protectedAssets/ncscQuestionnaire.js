@@ -1463,7 +1463,7 @@
             if (editable) {
                 const start = button('Start an assessment', function () {
                     view = 'create'; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; render();
-                    const scope = content.querySelector('textarea'); if (scope) scope.focus();
+                    focusScopeStart();
                 }, summaries.length ? 'dashboard-button dashboard-button-secondary' : 'dashboard-button');
                 // Starting is pointless once nothing more can be submitted; say why beside the control.
                 if (allowanceExhausted()) { start.disabled = true; start.setAttribute('aria-describedby', 'ncsc-allowance'); }
@@ -1580,7 +1580,7 @@
                 if (live(expected)) {
                     const restorePageFocus = ownsFocus && doc.activeElement === heading && view === 'list' && !leave;
                     loading = false; render();
-                    if (autoStarted) { const scope = content.querySelector('textarea'); if (scope) scope.focus(); }
+                    if (autoStarted && !leave) focusScopeStart();
                     if (restorePageFocus) {
                         const list = root.querySelector('.ncsc-assessment-list');
                         const firstNew = appended && list && Array.from(list.querySelectorAll('button')).find(function (control) {
@@ -1606,6 +1606,13 @@
                     options.initialQuestionIndex >= 0 && options.initialQuestionIndex < questions.length) activeQuestion = options.initialQuestionIndex;
             } catch (error) { if (live(expected)) fixedFailure(error); }
             finally { if (live(expected)) { loading = false; render(); } }
+        }
+        function focusScopeStart() {
+            const first = content.querySelector('[id="ncsc-scope-headcount"]');
+            if (!first) return;
+            first.focus({ preventScroll: true });
+            // Centre the first control so its label and the introduction clear the sticky organisation bar.
+            if (typeof first.scrollIntoView === 'function') first.scrollIntoView({ block: 'center' });
         }
         function renderCreate() {
             const renderedEpoch = epoch;
@@ -2549,7 +2556,10 @@
         }
         function renderAssessmentQuestion() {
             if (!live()) return;
-            renderQuestion(); const legend = questionRegion.querySelector('legend'); legend.tabIndex = -1; legend.focus();
+            renderQuestion(); focusQuestionStart();
+        }
+        function focusQuestionStart() {
+            const legend = questionRegion.querySelector('legend'); legend.tabIndex = -1; legend.focus({ preventScroll: true });
             // Navigation is often pressed from below the question; bring the new question into view.
             if (typeof questionRegion.scrollIntoView === 'function') questionRegion.scrollIntoView({ block: 'start' });
         }
@@ -2783,6 +2793,9 @@
                 return false;
             } finally {
                 if (live(expected)) {
+                    const focusCreatedQuestion = command.action === 'create' && !failed && !pending && !conflict && !leave &&
+                        view === 'assessment' && acknowledged && acknowledged.status === 'created' &&
+                        (!doc.activeElement || doc.activeElement === doc.body || root.contains(doc.activeElement));
                     const focusFailure = failed && (doc.activeElement === heading || doc.activeElement === status || doc.activeElement === saveStatus) && !leave && view !== 'denied';
                     const restoreSave = operation.restoreSave && doc.activeElement === saveStatus;
                     busy = false;
@@ -2794,6 +2807,7 @@
                     const quiet = !failed && command.action === 'save' && !pending && !conflict && !operation.uncertain &&
                         view === 'assessment' && !reviewing && !leave && !submitPrompt && !errors.length && questionRegion && root.contains(questionRegion);
                     if (quiet) { updateStatus(); updateQuestionNavigation(); refreshDraftObservations(); } else render();
+                    if (focusCreatedQuestion && questionRegion) focusQuestionStart();
                     if (!failed && command.action === 'save' && !pending && !conflict && dirtyEntries().length) scheduleAutosave(flushQueued ? 0 : undefined);
                     else flushQueued = false;
                     if (restoreSave && !pending && !conflict) { const save = root.querySelector('[id="ncsc-save"]'); if (save && !save.disabled) save.focus({ preventScroll: true }); }
