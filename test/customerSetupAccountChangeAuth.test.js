@@ -26,7 +26,7 @@ const profile = { kind: 'external-id', tenantId: TENANT, clientId: APP,
     authorizationEndpoint: `https://synthetic-customer.ciamlogin.com/${TENANT}/oauth2/v2.0/authorize` };
 const binding = { customerTransport: 'external', customerProviderKey: customerProviderKey(profile) };
 
-function harness({ external = true, mutateUrl, purpose, legacy = false } = {}) {
+function harness({ external = true, mutateUrl, purpose, legacy = false, policyHint = true } = {}) {
     const store = new MemoryBrowserSessionStore();
     let now = NOW, serial = 0, pkce = 0;
     const requests = [], admission = { reserve: jest.fn(async () => {}), recheck: jest.fn(async () => {}) };
@@ -36,7 +36,7 @@ function harness({ external = true, mutateUrl, purpose, legacy = false } = {}) {
         verifyAuthentication: async ({ identity }) => ({ subjectKey: identity.subjectKey,
             email: 'synthetic@example.test', verifiedAt: now, expiresAt: now + 3600000, policySha256: 'a'.repeat(64) }),
         recheckAuthentication: async () => true });
-    const policy = { ...basePolicy, begin: async () => ({ ...await basePolicy.begin(), loginHint: 'previous@example.test' }) };
+    const policy = policyHint ? { ...basePolicy, begin: async () => ({ ...await basePolicy.begin(), loginHint: 'previous@example.test' }) } : basePolicy;
     const env = { NOFRIES_PUBLIC_URL: 'https://nofries.example.test', NOFRIES_REQUIRE_AUTH: 'true',
         NOFRIES_ENTRA_TENANT_ID: STAFF, NOFRIES_ENTRA_CLIENT_ID: STAFF_APP,
         NOFRIES_ENTRA_CLIENT_SECRET: 'synthetic-staff-secret', NOFRIES_ALLOWED_SUBJECTS: `${STAFF}:${SUBJECT}`,
@@ -501,4 +501,44 @@ test.each([
     const h = harness({ mutateUrl });
     await expect(h.service.beginLogin({ registration: true })).rejects.toMatchObject({ code: 'browser_auth_provider_url_invalid' });
     expect(h.store.transactions.size).toBe(0);
+});
+
+test('#653 part 2: an ordinary external sign-in holding the setup session hints its verified email; creation, account change and no session do not', async () => {
+    const h = harness({ policyHint: false }), completed = await h.login();
+    const session = atom(completed.cookie);
+    const continued = await h.service.beginLogin({ cookieHeader: session });
+    expect(h.requests.at(-1).loginHint).toBe('synthetic@example.test');
+    expect(h.requests.at(-1).prompt).toBeUndefined();
+    expect(new URL(continued.location).searchParams.get('login_hint')).toBe('synthetic@example.test');
+    await h.service.beginLogin({ cookieHeader: session, selectAccount: true });
+    expect(h.requests.at(-1)).not.toHaveProperty('loginHint');
+    await h.service.beginLogin({ cookieHeader: '' });
+    expect(h.requests.at(-1)).not.toHaveProperty('loginHint');
+    await h.service.beginLogin({ cookieHeader: COOKIE + '=' + opaque(9) });
+    expect(h.requests.at(-1)).not.toHaveProperty('loginHint');
+    await h.service.beginLogin({ cookieHeader: session + '; __Host-nofries-external-signed-out=1' });
+    expect(h.requests.at(-1)).not.toHaveProperty('loginHint');
+});
+
+test('#653 part 2: a policy hint still wins over the session email, and a recheck failure just drops the hint', async () => {
+    const withPolicy = harness(), done = await withPolicy.login();
+    await withPolicy.service.beginLogin({ cookieHeader: atom(done.cookie) });
+    expect(withPolicy.requests.at(-1).loginHint).toBe('previous@example.test');
+    const h = harness({ policyHint: false }), completed = await h.login();
+    h.setNow(NOW + 400 * 24 * 3600000);
+    const started = await h.service.beginLogin({ cookieHeader: atom(completed.cookie) });
+    expect(h.requests.at(-1)).not.toHaveProperty('loginHint');
+    expect(new URL(started.location).searchParams.has('login_hint')).toBe(false);
+});
+
+test('#653 part 2: the hint is the verified assurance email, not a different sign-in username claim', async () => {
+    const h = harness({ policyHint: false });
+    const original = h.exchange.getMockImplementation();
+    h.exchange.mockImplementationOnce(async input => {
+        const result = await original(input);
+        return { ...result, idTokenClaims: { ...result.idTokenClaims, preferred_username: 'username@example.test' } };
+    });
+    const completed = await h.login();
+    await h.service.beginLogin({ cookieHeader: atom(completed.cookie) });
+    expect(h.requests.at(-1).loginHint).toBe('synthetic@example.test');
 });

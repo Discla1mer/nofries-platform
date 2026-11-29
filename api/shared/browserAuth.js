@@ -117,6 +117,15 @@ function createBrowserAuthService(options = {}) {
             ? normaliseReturnTo(input.returnTo, config.publicOrigin, '/api/retained-results', RETAINED_RETURN_PATHS)
             : customerPolicy ? '/signup' : normaliseReturnTo(input.returnTo, config.publicOrigin, '/operator');
         const customer = customerPolicy ? await customerPolicy.begin(input) : null;
+        // #653 part 2 (owner approved login_hint, 30 Nov 2026): an ordinary
+        // external sign-in that already holds this purpose's setup session,
+        // such as the hop after saving organisation setup, names that
+        // session's own sign-in email so Microsoft does not ask for it again. Only a hint:
+        // Microsoft still authenticates, and the callback still binds the
+        // returned identity. Never for account creation or account change.
+        const sessionHint = customerTransport === 'external' && !customerPurpose && !registration && !freshLogin &&
+            !(customer && customer.loginHint) ? await currentSessionEmail(input.cookieHeader) : null;
+        const loginHint = customer && customer.loginHint || sessionHint;
         const correlationId = randomOpaqueId(randomBytes);
         const state = randomOpaqueId(randomBytes);
         const nonce = randomOpaqueId(randomBytes);
@@ -140,7 +149,7 @@ function createBrowserAuthService(options = {}) {
                 codeChallengeMethod: 'S256',
                 ...(registration ? { prompt: 'create' } : freshLogin ? { prompt: 'login' } : customerTransport === 'external' ? {} : { prompt: 'select_account' }),
                 ...(customer ? { claims: customer.claims,
-                    ...(!freshLogin && !registration && customer.loginHint ? { loginHint: customer.loginHint } : {}) } : {})
+                    ...(!freshLogin && !registration && loginHint ? { loginHint } : {}) } : {})
             });
         } catch (error) {
             throw new BrowserAuthError(503, 'browser_auth_provider_unavailable');
@@ -290,6 +299,23 @@ function createBrowserAuthService(options = {}) {
                 error.clearTransactionCookie = true;
             }
             throw error;
+        }
+    }
+
+    // The verified mailbox from the session's own customer assurance, read only
+    // after the full session check passes; never the sign-in username claim.
+    async function currentSessionEmail(cookieHeader) {
+        if (typeof cookieHeader !== 'string' || !cookieHeader) return null;
+        try {
+            const details = await readSessionDetails(cookieHeader);
+            if (!details || !details.identity) return null;
+            const sessionId = optionalOpaqueCookie(cookieHeader, '__Host-nofries-external-customer');
+            const record = sessionId ? await store.loadSession(sessionId) : null;
+            const email = record && record.identity && record.identity.subjectKey === details.identity.subjectKey &&
+                record.customerAssurance && record.customerAssurance.email;
+            return typeof email === 'string' && email && normaliseOptionalEmail(email) === email ? email : null;
+        } catch (_) {
+            return null;
         }
     }
 
