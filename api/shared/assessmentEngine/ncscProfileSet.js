@@ -9,6 +9,7 @@ const v1Engine = require('./assessmentEvaluator');
 const v2Engine = require('./assessmentEvaluatorV2');
 const { ASSESSMENT_EVALUATOR_SOURCE_SHA256 } = require('./assessmentEvaluatorVersion');
 const { ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256 } = require('./assessmentEvaluatorV2Version');
+const { currentFrameworkVersion } = require('./frameworkVersionAliases');
 const { createFrameworkRegistry } = require('./frameworkProfileRegistry');
 const { createAcceptedNcscFrameworkProfile } = require('./ncscAcceptedFrameworkProfile');
 const { MODULE_ID, ACCEPTED_PROFILE_REF, evaluateAcceptedNcscAssessment } = require('./ncscAssessmentEvaluator');
@@ -97,19 +98,13 @@ function enabledContexts(env) {
     return ncscProfileV2Enabled(env) ? CONTEXTS : [ACCEPTED_NCSC_CONTEXT];
 }
 
-// #729 (owner approved, 29-30 Nov 2026): profile 2026-11-28.1 replaces the
-// 16-question profile 2026-11-18.1 in place. Schedules and grants issued while
-// 2026-11-18.1 was current keep naming it, and they entitle its replacement.
-// Assessments stored under 2026-11-18.1 are not readable (they were wiped).
-const SUPERSEDED_V2_VERSIONS = Object.freeze({ '2026-11-18.1': NCSC_V2_CONTEXT.profileRef.profileVersion });
-
 /** True when `frameworks` (entitlement or flag rows of `{ moduleId, profileId, version }`)
  * name `profileRef`'s profile for this module.
  */
 function listsNcscProfile(frameworks, profileRef) {
+    // #729: a row naming the replaced 16-question version entitles its replacement.
     return frameworks.some(row => row.moduleId === MODULE_ID && row.profileId === profileRef.profileId &&
-        (row.version === profileRef.profileVersion || SUPERSEDED_V2_VERSIONS[row.version] === profileRef.profileVersion &&
-            profileRef.profileId === NCSC_V2_CONTEXT.profileRef.profileId));
+        currentFrameworkVersion(row.profileId, row.version) === profileRef.profileVersion);
 }
 
 /** True when `frameworks` name a profile that is switched on. While the v2 flag is

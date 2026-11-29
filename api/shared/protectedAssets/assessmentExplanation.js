@@ -62,7 +62,9 @@
                 saved('submission.responseSetSha256'), saved(prefix + 'outputSha256'), catalogue('profileRef')]);
             if (topic === 'range') {
                 block('Reported implementation', 'The saved implementation range is ' + result.attainment +
-                    '. The endpoints are supplied by the saved server calculation. Unknown answers and answers marked not applicable are still to confirm and can widen the range; they do not confirm implementation.',
+                    '. The endpoints are supplied by the saved server calculation. ' + (result.notApplicableExcluded
+                        ? 'Unknown answers are still to confirm and can widen the range; they do not confirm implementation. Answers marked not applicable, with their reason, are left out of the range.'
+                        : 'Unknown answers and answers marked not applicable are still to confirm and can widen the range; they do not confirm implementation.'),
                 [saved(prefix + 'attainment.lowerDisplay'), saved(prefix + 'attainment.upperDisplay'),
                     saved(prefix + 'attainment.lowerCreditUnits'), saved(prefix + 'attainment.upperCreditUnits'),
                     saved(prefix + 'attainment.denominatorWeight'), saved(prefix + 'countsCompletion.unknown'),
@@ -74,7 +76,10 @@
                     saved(prefix + 'countsCompletion.completionDisplay'), saved(prefix + 'evidence.substantiatedCoverage.display'),
                     saved(prefix + 'evidence.testedCoverage.display'), catalogue('responseOptions')]);
             } else if (topic === 'unresolved') {
-                block('Unresolved answers', 'The saved result contains ' + result.unknown + ' unresolved answers, including ' + result.pending +
+                block('Unresolved answers', result.notApplicableExcluded
+                    ? 'The saved result contains ' + result.unknown + ' unresolved answers. ' + result.notApplicable +
+                        (result.notApplicable === 1 ? ' answer is' : ' answers are') + ' marked not applicable, with a reason, and left out of the calculation.'
+                    : 'The saved result contains ' + result.unknown + ' unresolved answers, including ' + result.pending +
                     (result.pending === 1 ? ' answer' : ' answers') + ' marked not applicable, to confirm' +
                     '. Answers marked not applicable, to confirm, stay in the calculation; they are not an approved exclusion.',
                 [saved(prefix + 'countsCompletion.unknown'), saved(prefix + 'countsCompletion.claimedNotApplicableAtoms'),

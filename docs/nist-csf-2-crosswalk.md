@@ -528,12 +528,12 @@ No browser, board-summary or export path reads a crosswalk yet.
 | Identity | Value |
 | --- | --- |
 | Source profile | `nz-ncsc-mcss-2025-v3-sme@2026-11-28.1` |
-| Source catalogue SHA-256 | 60a9cff7e3f9e957405a09cb5501ad011ff7266804ec86608173352e00ef0c57 |
-| Source source-catalogue SHA-256 | 5befb9e9e6bd6da3653cde625837e5a958731458f2e8cdfae858c323cbc8d7e3 |
+| Source catalogue SHA-256 | 59e781016c6b474aeb7fb28e11ae58bc3993cc984deb0aa0beee58b56334da15 |
+| Source source-catalogue SHA-256 | 9feb39b9fb3f2b1346c66d0d51c258d56a4774142564535bfa595f66f29966fa |
 | Target profile | `nf-nist-csf-2-0-core@2026-09-08.1` (CSF 2.0, unchanged) |
 | Crosswalk edition | `nf-ncsc-to-nist-csf-2-0@2026-11-20.2`, schema 2 |
 | Hash prefix | `no-fries-nist-ncsc-crosswalk-v2` followed by LF |
-| Crosswalk canonical publication | 80e47bdaabcc6bd599496e1633372e429310b2895bac0fe5f26c38fae5331d85 |
+| Crosswalk canonical publication | 66b39b37ffb995fa381b6f5b90b9c8b1f3e85fc2b1a6937134d365a7e1e5a11e |
 
 ### v2 control dispositions
 
@@ -570,7 +570,7 @@ Retired v1 controls:
 | NF-NCSC-MCSS-AI-01-Q1--ID.AM-01 | partial | reused | The source asks for a current inventory of important hardware. | Hardware outside the important-asset subset is not expressly included. |
 | NF-NCSC-MCSS-AI-01-Q1--ID.AM-02 | partial | reused | The source asks for a current inventory of important software and cloud services. | All managed systems, services and software are broader than this important-asset subset. |
 | NF-NCSC-MCSS-AI-01-Q1--ID.AM-07 | partial | reused | The source includes important data in the current inventory. | Designated data types and their corresponding metadata are not expressly required. |
-| NF-NCSC-MCSS-PA-01-Q1--PR.PS-02 | partial | restated | The source asks for security updates on computers, phones and business systems within two weeks, and within two days for anything internet-facing; its hint treats unsupported software as Partly with a replacement date and No without a plan. | Risk-based replacement and removal decisions are asked for only through the hint, and maintenance of software beyond security updates is not asked for. |
+| NF-NCSC-MCSS-PA-01-Q1--PR.PS-02 | partial | restated | The source asks for critical security updates within two days on internet-facing systems or where a flaw is being exploited, and within two weeks on other computers, phones and business systems; its hint treats unsupported software as Partly with a replacement date and No without a plan. | Risk-based replacement and removal decisions are asked for only through the hint, and maintenance of software beyond security updates is not asked for. |
 | NF-NCSC-MCSS-MF-01-Q1--PR.AA-03 | partial | restated | The source asks for MFA on email, remote access, admin accounts, finance tools and other important online services. | Authentication of all users, services and hardware outside those services is not established. |
 | NF-NCSC-MCSS-MF-01-Q2--PR.AA-03 | partial | restated | The source asks which extra login method protects the most important accounts, ranking phishing-resistant methods above text or email codes. | Whether all users, services and hardware are authenticated is not assessed; the question covers only the method on the most important accounts. |
 | NF-NCSC-MCSS-DU-01-Q1--PR.PS-04 | partial | restated | The source asks for login, email and device activity records from important systems to be collected in one place. | Generation and availability of logs across the wider platform population, for continuous monitoring, are not fully covered. |

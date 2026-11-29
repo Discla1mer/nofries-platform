@@ -29,7 +29,7 @@
         partial: 'Some parts are in place, or only part of your scope is covered. Plans alone do not count.',
         no: 'None of this is in place yet, including when work is only planned.',
         unknown: 'You do not have enough information to confirm what is in place.',
-        not_applicable: 'You believe this does not apply to your scope. Explain why. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.',
+        not_applicable: 'You believe this does not apply to your scope. Explain why.',
         // Scoring v2 (#399): answers used only by profile 2026-11-28.1.
         partly: 'Some parts are in place, or only part of your scope is covered. Plans alone do not count.',
         ad_hoc: 'It happens sometimes, but it is not written down, owned or checked.',
@@ -154,8 +154,8 @@
     // with the server profile and evaluator.
     const V2_PROFILE_REF = Object.freeze({ frameworkId: 'nz-ncsc-cyber-security-framework', frameworkVersion: 'beta-verified-2026-09-02',
         profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-11-28.1',
-        catalogueSha256: '60a9cff7e3f9e957405a09cb5501ad011ff7266804ec86608173352e00ef0c57',
-        sourceCatalogueSha256: '5befb9e9e6bd6da3653cde625837e5a958731458f2e8cdfae858c323cbc8d7e3' });
+        catalogueSha256: '59e781016c6b474aeb7fb28e11ae58bc3993cc984deb0aa0beee58b56334da15',
+        sourceCatalogueSha256: '9feb39b9fb3f2b1346c66d0d51c258d56a4774142564535bfa595f66f29966fa' });
     const V2_PROVENANCE = Object.freeze({ scoreContractVersion: 'PROD-003-R2', evaluatorVersion: '2026-11-28.1',
         evaluatorSourceSha256: 'feeb3111e82228e6c5fa7e7a750ee6a542d8d9bdaad5da760310c4f0a7f06a61',
         weightSetVersion: 'prod-003-r2-profile-integer-weights-graded-credit-v1',
@@ -187,7 +187,13 @@
     function enoughAnswersToEstimate(result) {
         return !!result && result.total > 0 && result.completed / result.total >= ESTIMATE_MIN_ANSWERED_SHARE;
     }
-    // #632 Not applicable rule: one sentence wherever a v2 result has claimed not-applicable answers.
+    // #632 Not applicable rule. v2 (16 questions): a claimed Not applicable answer,
+    // with its reason, is left out of the score. The accepted 14-question profile
+    // keeps its own rule, so its results and drafts keep the old wording.
+    const NA_RULE_V2 = 'Not applicable answers, with your reason, are left out of your score.';
+    const NA_RULE_V1 = 'Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.';
+    function notApplicableRule(v2) { return v2 ? NA_RULE_V2 : NA_RULE_V1; }
+    // One sentence wherever a v2 result has claimed not-applicable answers.
     function notApplicableLeftOut(n) {
         return n === 1 ? '1 question marked not applicable, with your reason, is left out.'
             : n + ' questions marked not applicable, with your reason, are left out.';
@@ -923,7 +929,7 @@
                 // v2 (#632 Not applicable rule): a claimed not-applicable answer is
                 // left out of the range and the counts, not waiting for review.
                 pending: v2 ? 0 : count(value.countsCompletion.claimedNotApplicableAtoms),
-                notApplicable: v2 ? count(value.countsCompletion.claimedNotApplicableAtoms) : 0,
+                notApplicable: v2 ? count(value.countsCompletion.claimedNotApplicableAtoms) : 0, notApplicableExcluded: v2,
                 unknown: count(value.countsCompletion.unknown) - (v2 ? count(value.countsCompletion.claimedNotApplicableAtoms) : 0),
                 domains: projectedDomains };
         } catch (_) { return null; }
@@ -1096,7 +1102,7 @@
             section.append(node('summary', '', 'What these words mean'));
             const list = node('dl');
             [['To check later', 'Answers marked Unknown, or Not applicable. They do not count as in place. You can still submit with Unknown and Not applicable answers.'],
-                ['Marked not applicable, to confirm', 'You answered Not applicable and explained why. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.'],
+                [isV2(metadata) ? 'Marked not applicable' : 'Marked not applicable, to confirm', 'You answered Not applicable and explained why. ' + notApplicableRule(isV2(metadata))],
                 ['Saved and not saved yet', 'Saved answers are kept with this draft, so you can come back to them before you submit. Not saved yet means a change is only on this page so far.'],
                 ['Reported implementation range', 'After you submit, your result is shown as a range. It leads with the lower figure. The lower figure is what you reported as in place. The higher figure adds answers still to confirm. It is not a performance score.']
             ].forEach(function (entry) { list.append(node('dt', '', entry[0]), node('dd', '', entry[1])); });
@@ -1849,7 +1855,8 @@
             [
                 ['Reported gaps', ['no', 'partial'], 'Check what is missing and agree a next step with your team or No Fries.'],
                 ['Information to confirm', ['unknown'], 'Ask whoever looks after these systems what is in place.'],
-                ['Applicability to confirm', ['not_applicable'], 'These answers say the question does not apply. Check whether it really is outside this scope. They still count as not yet met.'],
+                ['Applicability to confirm', ['not_applicable'], 'These answers say the question does not apply. Check whether it really is outside this scope. ' +
+                    (isV2(metadata) ? 'They are left out of the score.' : 'They still count as not yet met.')],
                 ['Not answered in this save', [null], 'Answer these questions, or choose Unknown when you cannot confirm what is in place.']
             ].forEach(function (group) {
                 const matches = rows.filter(function (row) { return group[1].includes(answerGroup(row.value.optionId)); });
@@ -1974,6 +1981,8 @@
                 // Scoring v2 (#399): the pinned weights and credits, in hundredths.
                 let low = 0, high = 0, total = 0;
                 rows.forEach(function (row) {
+                    // #632: a Not applicable answer is left out of the projection, as the server leaves it out of the score.
+                    if (row.value.optionId === 'not_applicable') return;
                     const weight = V2_WEIGHT[row.question.id], credit = Object.hasOwn(V2_CREDIT, row.value.optionId) ? V2_CREDIT[row.value.optionId] : null;
                     total += weight * 100; low += weight * (credit || 0); high += credit === null ? weight * 100 : weight * credit;
                 });
@@ -1993,7 +2002,7 @@
             const heading = node('h4', '', 'Projected score range'); heading.id = 'ncsc-review-range-title'; section.append(heading);
             const count = pendingRows.length;
             // Mention not applicable answers only when there are some (#297).
-            if (count) section.append(node('p', '', count + (count === 1 ? ' answer' : ' answers') + ' marked not applicable, to confirm.'));
+            if (count) section.append(node('p', '', count + (count === 1 ? ' answer' : ' answers') + ' marked not applicable' + (isV2(metadata) ? '.' : ', to confirm.')));
             if (unanswered) {
                 section.append(node('p', '', 'Answer ' + unanswered + ' more ' +
                     (unanswered === 1 ? 'question' : 'questions') + ' to see your projected range.'));
@@ -2002,16 +2011,15 @@
                 const shown = range.lower === range.upper ? percentDisplay(range.lower) : percentDisplay(range.lower) + '–' + percentDisplay(range.upper);
                 const value = node('p', '', 'With your current answers, reported implementation would be ' + shown + '.'); value.id = 'ncsc-review-range-value';
                 section.append(value);
-                if (count) {
-                    const weightOf = function (list) { return list.reduce(function (total, row) { return total + V2_WEIGHT[row.question.id]; }, 0); };
-                    const widened = isV2(metadata) ? percentTenths(weightOf(pendingRows), weightOf(rows))
-                        : percentTenths(count * creditUnits('unknown', 1).upper, rows.length * 2);
+                if (count && isV2(metadata)) section.append(node('p', '', notApplicableLeftOut(count)));
+                else if (count) {
+                    const widened = percentTenths(count * creditUnits('unknown', 1).upper, rows.length * 2);
                     section.append(node('p', '', 'Answers marked not applicable, to confirm, are not counted as in place: they add nothing to the lower figure and full credit to the upper figure. Yours widen the range by ' +
                         (widened / 10).toFixed(1) + ' percentage points.'));
                 }
             }
             if (count) {
-                section.append(node('p', '', 'Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that. If you can say what is in place, change the answer to Yes, Partial or No.'));
+                section.append(node('p', '', notApplicableRule(isV2(metadata)) + ' If you can say what is in place, change the answer to Yes, Partial or No.'));
                 const list = node('ul', 'ncsc-review-pending-list');
                 pendingRows.forEach(function (row) {
                     const change = button('Change question ' + (row.index + 1), function () { editFromReview(row.index); }, 'dashboard-text-button');
@@ -2205,9 +2213,9 @@
             }
             // results.unknown already includes answers marked not applicable, so state one total.
             panel.append(node('p', '', results.unknown ? 'Answers still to confirm: ' + results.unknown + ' (' + confirmBreakdown(results.unknown - results.pending, results.pending) + ').'
-                : 'Every answer is confirmed as Yes, Partial or No.'));
+                : 'Every answer is confirmed as Yes, Partial or No' + (results.notApplicable ? ', or marked not applicable.' : '.')));
             panel.append(node('p', 'dashboard-muted', isV2(metadata)
-                ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that. This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.'
+                ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. Not applicable answers, with your reason, are left out of both ends and of the weights. This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.'
                 : 'No Fries weights every question equally: Yes earns 1, Partial 0.5 and No 0. The lower end gives answers still to confirm 0; the upper end gives them 1. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that. This is a No Fries calculation, not an NCSC score.'));
             panel.append(node('h3', '', 'Explore NCSC functions and assessment topics'));
             results.domains.forEach(function (domain) {
@@ -2355,7 +2363,7 @@
             const meaningList = node('ul');
             question.responseOptionIds.forEach(function (id) {
                 const option = optionById.get(id); const item = node('li');
-                item.append(node('strong', '', option.label + ': '), node('span', '', ANSWER_GUIDANCE[id])); meaningList.append(item);
+                item.append(node('strong', '', option.label + ': '), node('span', '', ANSWER_GUIDANCE[id] + (id === 'not_applicable' ? ' ' + notApplicableRule(isV2(metadata)) : ''))); meaningList.append(item);
             });
             meanings.append(meaningList); help.append(meanings);
             help.open = questionHelpOpen.has(question.id) ? questionHelpOpen.get(question.id) : false;
@@ -2398,7 +2406,7 @@
                 };
                 showNeeded();
                 const scopeHelp = writable && inputGuidance && inputGuidance.notApplicable ? inputGuidance.notApplicable + ' ' : '';
-                const help = node('p', 'dashboard-muted', scopeHelp + 'Explain why this does not apply, in up to 4,000 characters. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.'); help.id = 'ncsc-rationale-help-' + question.id;
+                const help = node('p', 'dashboard-muted', scopeHelp + 'Explain why this does not apply, in up to 4,000 characters. ' + notApplicableRule(isV2(metadata))); help.id = 'ncsc-rationale-help-' + question.id;
                 rationale.addEventListener('input', function () {
                     if (!live(renderedEpoch) || !writable || !canEdit()) return;
                     drafts.set(question.id, { value: { itemId: question.id, optionId: selectedOption.id, rationale: { text: rationale.value } }, generation: ++editGeneration });

@@ -11,8 +11,8 @@ const { calculateFrameworkProfileSha256, publishFrameworkProfile } = require('./
 
 const NCSC_PROFILE_V2_VERSION = '2026-11-28.1';
 const NCSC_PROFILE_V2_PUBLISHED_AT = '2026-11-28';
-const EXPECTED_NCSC_PROFILE_V2_SOURCE_SHA256 = '5befb9e9e6bd6da3653cde625837e5a958731458f2e8cdfae858c323cbc8d7e3';
-const EXPECTED_NCSC_PROFILE_V2_SHA256 = '60a9cff7e3f9e957405a09cb5501ad011ff7266804ec86608173352e00ef0c57';
+const EXPECTED_NCSC_PROFILE_V2_SOURCE_SHA256 = '9feb39b9fb3f2b1346c66d0d51c258d56a4774142564535bfa595f66f29966fa';
+const EXPECTED_NCSC_PROFILE_V2_SHA256 = '59e781016c6b474aeb7fb28e11ae58bc3993cc984deb0aa0beee58b56334da15';
 const PLANNING_SCORE_STATEMENT = 'This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.';
 
 const STANDARD_OPTION_IDS = Object.freeze(['yes', 'partly', 'ad_hoc', 'no', 'unknown', 'not_applicable']);
@@ -69,7 +69,7 @@ const QUESTIONS = Object.freeze([
         'Write the list, name an owner for each item, and include personal devices used for work.'),
     // #729 (owner approved, 29-30 Nov 2026): NCSC NZ patching timeframes, and
     // weight 3 so MFA, patching, backups and payment checks share the top weight.
-    q('NF-NCSC-MCSS-PA-01', 1, 3, 'Are security updates installed on your computers, phones and business systems within two weeks, and within two days for anything internet-facing?',
+    q('NF-NCSC-MCSS-PA-01', 1, 3, 'Are critical security updates installed within two days on anything internet-facing or already being attacked, and within two weeks on your other computers, phones and business systems?',
         'Turn on automatic updates, and replace or plan to retire anything that no longer gets security updates. If you have a website, ask your host or developer to confirm it is patched.',
         'Answer Partly if updates are automatic but some devices or apps are behind, or something that no longer gets security updates is still in use with a replacement date. Answer No if anything important no longer gets security updates and has no plan. If you have a website or online service, include it: ask your host or developer to confirm it is patched and checked for signs of compromise.'),
     q('NF-NCSC-MCSS-MF-01', 1, 3, 'Is an extra login step (MFA) required for email, remote access, admin accounts, finance tools and other important online services?',

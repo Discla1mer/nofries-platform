@@ -13,7 +13,7 @@ const { createNcscFrameworkProfileV2 } = require('./ncscFrameworkProfileV2');
 const { createNistFrameworkProfile } = require('./nistFrameworkProfile');
 const { createNistNcscCrosswalk, NistNcscCrosswalkError } = require('./nistNcscCrosswalk');
 
-const EXPECTED_CROSSWALK_V2_SHA256 = '80e47bdaabcc6bd599496e1633372e429310b2895bac0fe5f26c38fae5331d85';
+const EXPECTED_CROSSWALK_V2_SHA256 = '66b39b37ffb995fa381b6f5b90b9c8b1f3e85fc2b1a6937134d365a7e1e5a11e';
 const HASH_PREFIX = 'no-fries-nist-ncsc-crosswalk-v2\n';
 const NIST_SOURCE_ID = 'nist-cswp-29-final-2024-02-26';
 const SOURCE_COUNT = 16;
@@ -67,7 +67,7 @@ const POSITIVE = [
     [`${AI}-Q1`, 'ID.AM-02', 'reused'],
     [`${AI}-Q1`, 'ID.AM-07', 'reused'],
     [`${PA}-Q1`, 'PR.PS-02', 'restated',
-        'The source asks for security updates on computers, phones and business systems within two weeks, and within two days for anything internet-facing; its hint treats unsupported software as Partly with a replacement date and No without a plan.',
+        'The source asks for critical security updates within two days on internet-facing systems or where a flaw is being exploited, and within two weeks on other computers, phones and business systems; its hint treats unsupported software as Partly with a replacement date and No without a plan.',
         'Risk-based replacement and removal decisions are asked for only through the hint, and maintenance of software beyond security updates is not asked for.'],
     [`${MF}-Q1`, 'PR.AA-03', 'restated',
         'The source asks for MFA on email, remote access, admin accounts, finance tools and other important online services.',

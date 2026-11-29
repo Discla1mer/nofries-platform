@@ -12,6 +12,7 @@ const ncscStore = require('../assessmentLifecycle/postgresNcscAssessmentStore');
 const outbox = require('../lifecycleEmail/outboxWriter');
 const { MODULE_ID: NCSC_MODULE } = require('../assessmentEngine/ncscAssessmentEvaluator');
 const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, listsNcscProfile, ncscProfileV2Enabled, readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
+const { currentFrameworkVersion } = require('../assessmentEngine/frameworkVersionAliases');
 const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscPage, normaliseNcscSelector,
     requireNcscContext } = require('../ncscAssessmentService');
 
@@ -474,7 +475,8 @@ function authoriseUsage(snapshot, command, at, initialMembership = false) {
     if (payload.limit === 'assessment_runs') {
         const framework = fields(payload.framework, ['profileId', 'version']);
         identifier(framework.profileId); identifier(framework.version);
-        if (!decision.frameworks.some(item => item.moduleId === payload.moduleId && item.profileId === framework.profileId && item.version === framework.version)) fail('quota_denied', 403);
+        if (!decision.frameworks.some(item => item.moduleId === payload.moduleId && item.profileId === framework.profileId &&
+            currentFrameworkVersion(item.profileId, item.version) === framework.version)) fail('quota_denied', 403); // #729 alias
     } else if (payload.framework !== null) fail('quota_scope_invalid');
 }
 

@@ -15,7 +15,7 @@ const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../api/shared/assess
 // Pins written out by hand so a change to either publication shows up here.
 const V1_CROSSWALK_SHA = '61f68fba7bfd3ce9480a0db5f6e4d297bdcf1aff63e80073bffd27dc2abf1e17';
 const V1_PUBLICATION_FILE_SHA = '4fd74a503472b531d9a408041c9b11178ae360cebe67a756ec9e754af122e54e';
-const V2_CROSSWALK_SHA = '80e47bdaabcc6bd599496e1633372e429310b2895bac0fe5f26c38fae5331d85';
+const V2_CROSSWALK_SHA = '66b39b37ffb995fa381b6f5b90b9c8b1f3e85fc2b1a6937134d365a7e1e5a11e';
 const V1_REF = {
     frameworkId: 'nz-ncsc-cyber-security-framework', frameworkVersion: 'beta-verified-2026-09-02',
     profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-09-02.1',
@@ -25,8 +25,8 @@ const V1_REF = {
 const V2_REF = {
     frameworkId: 'nz-ncsc-cyber-security-framework', frameworkVersion: 'beta-verified-2026-09-02',
     profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-11-28.1',
-    catalogueSha256: '60a9cff7e3f9e957405a09cb5501ad011ff7266804ec86608173352e00ef0c57',
-    sourceCatalogueSha256: '5befb9e9e6bd6da3653cde625837e5a958731458f2e8cdfae858c323cbc8d7e3'
+    catalogueSha256: '59e781016c6b474aeb7fb28e11ae58bc3993cc984deb0aa0beee58b56334da15',
+    sourceCatalogueSha256: '9feb39b9fb3f2b1346c66d0d51c258d56a4774142564535bfa595f66f29966fa'
 };
 const NIST_REF = {
     frameworkId: 'nist-cybersecurity-framework', frameworkVersion: '2.0',

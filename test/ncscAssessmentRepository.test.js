@@ -1127,6 +1127,24 @@ describe('quota and entitlement by stored profile', () => {
         expect(counts(h)).toEqual([0, 0, 0]);
     });
 
+    test('#729: a grant and flags still naming the replaced version 2026-11-18.1 create, save, submit and charge on 2026-11-28.1', async () => {
+        process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
+        const REPLACED = { ...V2, profileVersion: '2026-11-18.1' };
+        const h = await setup({ now: LATER, profileRefs: [ACCEPTED, REPLACED] }, seeded()); policyFor(h); seedV2(h);
+        await save(h, 'assessment-v2', v2Responses());
+        const submitted = await submit(h, 'assessment-v2');
+        expect(submitted.assessment.profileRef).toEqual(V2);
+        expect(h.memory.rows(USAGE)[0].payload.counters.assessment_runs).toBe(1);
+    });
+
+    test('#729: the replaced-version alias maps only 2026-11-18.1 of the 16-question profile', () => {
+        const { currentFrameworkVersion } = require('../api/shared/assessmentEngine/frameworkVersionAliases');
+        expect(currentFrameworkVersion(V2.profileId, '2026-11-18.1')).toBe(V2.profileVersion);
+        expect(currentFrameworkVersion(ACCEPTED.profileId, ACCEPTED.profileVersion)).toBe(ACCEPTED.profileVersion);
+        expect(currentFrameworkVersion(V2.profileId, '__proto__')).toBe('__proto__');
+        expect(currentFrameworkVersion('another-profile', '2026-11-18.1')).toBe('2026-11-18.1');
+    });
+
     test('flag on: a v2 submission selects, charges and replays against the v2 policy and framework', async () => {
         process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
         const h = await setup({ now: LATER, profileRefs: [ACCEPTED, V2] }, seeded()); policyFor(h); seedV2(h);

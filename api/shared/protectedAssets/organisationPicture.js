@@ -17,8 +17,8 @@
     const { topGaps, confirmNext, v2Shortfall } = questionnaire;
     const V2_PROFILE_REF = Object.freeze({ frameworkId: 'nz-ncsc-cyber-security-framework', frameworkVersion: 'beta-verified-2026-09-02',
         profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-11-28.1',
-        catalogueSha256: '60a9cff7e3f9e957405a09cb5501ad011ff7266804ec86608173352e00ef0c57',
-        sourceCatalogueSha256: '5befb9e9e6bd6da3653cde625837e5a958731458f2e8cdfae858c323cbc8d7e3' });
+        catalogueSha256: '59e781016c6b474aeb7fb28e11ae58bc3993cc984deb0aa0beee58b56334da15',
+        sourceCatalogueSha256: '9feb39b9fb3f2b1346c66d0d51c258d56a4774142564535bfa595f66f29966fa' });
     const v2Profile = metadata => !!metadata && !!metadata.profileRef && typeof metadata.profileRef === 'object' &&
         PROFILE_FIELDS.every(key => metadata.profileRef[key] === V2_PROFILE_REF[key]);
     // A supplied extra profile must be exactly the pinned v2 profile: six own
@@ -1114,9 +1114,14 @@
             // in accepted profile order. They create no actions or new scores.
             const ordered = profile.questions.map(question => indexed.get(question.id));
             const categories = [
-                ['Unresolved answers', ordered.filter(question => ['unknown', 'not_applicable'].includes(question.responseOptionId)),
-                    result.unknown ? result.unknown + ' answers still to confirm: check the position. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.'
+                // v2 (#632 Not applicable rule): Not applicable answers are left out of the score, so they are listed on their own.
+                ['Unresolved answers', ordered.filter(question => (v2 ? ['unknown'] : ['unknown', 'not_applicable']).includes(question.responseOptionId)),
+                    result.unknown ? result.unknown + ' answers still to confirm: check the position.' +
+                        (v2 ? '' : ' Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.')
                         : 'No unresolved answers in this saved submission. Confirm the scope still matches the organisation.'],
+                ...(v2 && ordered.some(question => question.responseOptionId === 'not_applicable')
+                    ? [['Marked not applicable', ordered.filter(question => question.responseOptionId === 'not_applicable'),
+                        'These are left out of the score, with your reason. Check the reasons still hold.']] : []),
                 // v2 (#399): every answer short of full credit except "I don't know", which is unresolved above.
                 ['Reported implementation gaps', ordered.filter(question => v2 ? v2Shortfall(question.responseOptionId)
                     : ['partial', 'no'].includes(question.responseOptionId)),
