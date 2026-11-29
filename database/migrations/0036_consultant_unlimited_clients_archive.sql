@@ -10,6 +10,10 @@
 -- migration only records the archive marker; it deletes and revokes nothing.
 -- Hiding archived clients in the app is separate work. Every other 0019 guard
 -- rule is kept unchanged.
+-- The archive policy makes an owner's activated client row visible to its
+-- UPDATE; the guard still refuses any change but archived_at there
+-- (starter_scope_transition_invalid), and the app's activation UPDATE keeps
+-- filtering activation IS NULL.
 -- Forward-only, idempotent, rewrites no rows. Rollback, only while no row is
 -- archived and no ordinal exceeds 12: restore the 0019 guard, drop
 -- starter_scopes_archive, revoke the column grant, drop the archive check,
