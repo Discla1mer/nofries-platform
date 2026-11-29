@@ -137,6 +137,7 @@ test('the privacy notice states New Zealand storage and the Australian sign-in i
     expect(privacy).not.toMatch(/access-control records (?:are in|use) private Azure Storage in Australia East/);
     expect(privacy).not.toMatch(/all (?:your |customer )?data/i);
     const home = require('node:fs').readFileSync(require('node:path').join(__dirname, '../index.html'), 'utf8');
-    expect(home).toContain('Your assessment data is stored in New Zealand.');
+    // #789 (owner approved 30 Nov 2026): the landing names both regions by data type.
+    expect(home).toContain('Your answers are stored in New Zealand. Your sign-in email is handled by Microsoft in Australia.');
     expect(home).not.toMatch(/all (?:your |customer )?data is stored/i);
 });
