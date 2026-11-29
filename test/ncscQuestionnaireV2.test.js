@@ -126,6 +126,26 @@ describe('v2 questionnaire metadata', () => {
 });
 
 describe('v2 results in the questionnaire', () => {
+    test('#732: Correct answers starts a new assessment with the same scope and the submitted answers filled in', async () => {
+        const answers = EXAMPLE.slice(); answers[13] = 'not_applicable';
+        const { h, assessment } = await submittedV2(answers, 'assessment-first');
+        const ui = mountUi(h, { autosaveIdleMs: 5 }); await until(() => listButton(ui)); listButton(ui).click();
+        const correct = () => ui.root.querySelectorAll('button').find(b => b.textContent === 'Correct answers');
+        await until(() => correct());
+        expect(ui.root.querySelector('.ncsc-correction').textContent).toContain('Submitted answers stay as they are.');
+        correct().click();
+        await until(() => h.versions.size === 2);
+        const id = [...h.versions.keys()].find(key => key !== 'assessment-first');
+        const created = h.versions.get(id);
+        expect(projectNcscDetail(created).scopePopulation.description).toBe(assessment.scopePopulation.description);
+        // The answers are filled in as unsaved changes and autosaved into the new draft, never into the submitted one.
+        await until(() => (h.versions.get(id).envelope.state.responses || []).length === 16);
+        const saved = h.versions.get(id).envelope.state.responses.map(r => [r.itemId, r.optionId]).sort();
+        expect(saved).toEqual(assessment.responses.map(r => [r.itemId, r.optionId]).sort());
+        expect(h.versions.get('assessment-first').envelope.state.status).toBe('submitted');
+        expect(h.versions.get(id).envelope.state.status).not.toBe('submitted');
+    });
+
     test('#632 Not applicable rule: a claimed not-applicable answer is left out of the range and counts, and Results says so once', async () => {
         const answers = EXAMPLE.slice(); answers[13] = 'not_applicable';
         const base = questionnaire.resultModel((await submittedV2()).assessment, V2(), 'shared-organisation');

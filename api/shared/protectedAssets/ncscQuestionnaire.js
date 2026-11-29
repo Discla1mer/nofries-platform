@@ -1010,6 +1010,9 @@
         let leave = null;
         let view = 'list';
         let declaration = '', scopeChoices = null, scopeGenerated = '';
+        // #732: a correction starts a new assessment from a submitted one's scope
+        // and answers. It is held only until that new assessment is created.
+        let correction = null;
         let content;
         let status;
         let errorBox;
@@ -1734,6 +1737,40 @@
             content.append(controls);
             if (pending) renderPending();
         }
+        // #732: "Correct answers" on a submitted assessment. Submitted records stay
+        // read-only; the correction is a new assessment with the same scope and the
+        // submitted answers filled in as unsaved changes. The cost is stated first.
+        function correctionOffer() {
+            const box = node('section', 'ncsc-correction'); box.id = 'ncsc-correction';
+            const source = acknowledged;
+            box.append(node('h3', '', 'Need to correct an answer?'),
+                node('p', '', 'Submitted answers stay as they are. A correction starts a new assessment with the same scope and these answers filled in. Change what is wrong, then submit it.'),
+                node('p', 'dashboard-muted', allowance && allowance.limit !== null ? 'Submitting the correction uses 1 assessment submission. ' + allowanceUsage() : 'Submitting the correction starts a new result; this one stays in your history.'));
+            const start = button('Correct answers', function () {
+                if (!editable || busy || pending || !live() || allowanceExhausted()) return;
+                correction = { from: source.assessmentId, answers: source.responses.map(function (response) { return answer(response); }) };
+                declaration = source.scopePopulation.description; scopeChoices = null; scopeGenerated = '';
+                createAssessment().then(function (created) { if (!created) correction = null; });
+            });
+            start.id = 'ncsc-correction-start'; start.dataset.mutation = 'true'; box.append(start);
+            return box;
+        }
+        // After the correction's assessment exists: fill in the submitted answers
+        // this profile still asks, as unsaved changes. Anything else stays blank.
+        function applyCorrection() {
+            const pendingCorrection = correction; correction = null;
+            if (!pendingCorrection) return 0;
+            let filled = 0;
+            pendingCorrection.answers.forEach(function (value) {
+                const question = questions.find(function (item) { return item.id === value.itemId; });
+                if (!question || !value.optionId || question.responseOptionIds.indexOf(value.optionId) === -1) return;
+                drafts.set(question.id, { value: value, generation: ++editGeneration }); filled += 1;
+            });
+            statusText = filled + (filled === 1 ? ' answer' : ' answers') + ' filled in from the submitted assessment. Change what is wrong, then submit.';
+            // Save them like any other edit, so leaving now keeps the filled-in answers.
+            if (filled) scheduleAutosave();
+            return filled;
+        }
         async function createAssessment() {
             if (!editable || busy || pending || !live()) return false;
             if (allowanceExhausted()) { statusText = allowanceUsage() + (allowance.limit === 0 ? '' : ' You cannot submit another assessment.'); updateStatus(); return false; }
@@ -1753,6 +1790,7 @@
             if (sealed) {
                 const sealedNote = node('p', 'ncsc-sealed', 'Submitted ' + localDate(acknowledged.submission.submittedAt) + '. Your results are below, followed by your read-only answers.');
                 sealedNote.id = 'ncsc-sealed'; content.append(sealedNote);
+                if (editable && !allowanceExhausted()) content.append(correctionOffer());
                 renderResults(acknowledged.submission.results);
                 // Only a result that actually rendered counts; "Results are unavailable" does not.
                 if (acknowledged.submission.results) funnelStep('result_viewed');
@@ -2798,6 +2836,7 @@
                 const detail = cleanDetail(result.assessment, command.assessmentId);
                 if (command.action === 'create') {
                     selected = command.assessmentId; acknowledged = detail; resetDrafts(); declaration = ''; scopeChoices = null; scopeGenerated = ''; view = 'assessment'; activeQuestion = 0;
+                    applyCorrection();
                 } else if (!acknowledged || detail.revision >= acknowledged.revision) {
                     const old = acknowledged; acknowledged = detail;
                     questions.forEach(function (question) {
