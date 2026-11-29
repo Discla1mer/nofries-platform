@@ -1178,7 +1178,7 @@ async function bufferedHost(inv, operation, facts) {
             if (projected.vector.paidFrameworks !== null) body.paidFrameworks = projected.vector.paidFrameworks;
             body.metadata = createNcscQuestionnaireMetadata();
             body.presentationMode = projected.vector.presentationMode;
-            // Scoring v2 (#399): display metadata for retained 2026-11-18.1
+            // Scoring v2 (#399): display metadata for retained 2026-11-28.1
             // assessments, only while the flag is on. Flag off, the body is unchanged.
             if (ncscProfileV2Enabled()) body.profileMetadata = [createNcscQuestionnaireMetadataV2()];
         }

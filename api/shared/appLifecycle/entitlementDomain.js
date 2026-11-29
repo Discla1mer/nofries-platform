@@ -1,6 +1,7 @@
 'use strict';
 
 const { resolveOrganisation } = require('./tenantDomain');
+const { currentFrameworkVersion } = require('../assessmentEngine/frameworkVersionAliases');
 
 const SCHEMA_VERSION = 1;
 const MODULES = Object.freeze(['overview', 'cyber_security', 'ai_governance',
@@ -176,8 +177,9 @@ function consumeEntitlementLimit(stateInput, aggregate, usageInput, commandInput
     if (command.limit === 'assessment_runs') {
         const framework = data(command.framework, ['profileId', 'version']);
         const profileId = identifier(framework.profileId), frameworkVersion = identifier(framework.version);
+        // #729: a row naming the replaced 16-question version entitles its replacement.
         if (!decision.frameworks.some(f => f.moduleId === command.moduleId &&
-            f.profileId === profileId && f.version === frameworkVersion)) fail('framework_not_entitled', 403);
+            f.profileId === profileId && currentFrameworkVersion(f.profileId, f.version) === frameworkVersion)) fail('framework_not_entitled', 403);
     } else if (command.framework !== null) fail('framework_unexpected');
     const counters = numbers(usage.counters);
     if (!own(decision.product.limits, command.limit) || !own(counters, command.limit)) fail('limit_required', 403);

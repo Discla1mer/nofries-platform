@@ -9,6 +9,7 @@ const v1Engine = require('./assessmentEvaluator');
 const v2Engine = require('./assessmentEvaluatorV2');
 const { ASSESSMENT_EVALUATOR_SOURCE_SHA256 } = require('./assessmentEvaluatorVersion');
 const { ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256 } = require('./assessmentEvaluatorV2Version');
+const { currentFrameworkVersion } = require('./frameworkVersionAliases');
 const { createFrameworkRegistry } = require('./frameworkProfileRegistry');
 const { createAcceptedNcscFrameworkProfile } = require('./ncscAcceptedFrameworkProfile');
 const { MODULE_ID, ACCEPTED_PROFILE_REF, evaluateAcceptedNcscAssessment } = require('./ncscAssessmentEvaluator');
@@ -101,8 +102,9 @@ function enabledContexts(env) {
  * name `profileRef`'s profile for this module.
  */
 function listsNcscProfile(frameworks, profileRef) {
+    // #729: a row naming the replaced 16-question version entitles its replacement.
     return frameworks.some(row => row.moduleId === MODULE_ID && row.profileId === profileRef.profileId &&
-        row.version === profileRef.profileVersion);
+        currentFrameworkVersion(row.profileId, row.version) === profileRef.profileVersion);
 }
 
 /** True when `frameworks` name a profile that is switched on. While the v2 flag is

@@ -54,10 +54,10 @@ describe('scoring v2 profile', () => {
         expect(Object.isFrozen(profile)).toBe(true);
     });
 
-    test('has the 16 questions in order, with weights totalling 31 across the five domains', () => {
+    test('has the 16 questions in order, with weights totalling 32 across the five domains', () => {
         expect(profile.questions.map(question => question.id)).toEqual(IDS);
-        expect(profile.questions.map(question => question.weight)).toEqual([1, 2, 1, 2, 3, 2, 1, 2, 3, 3, 1, 2, 3, 1, 2, 2]);
-        expect(profile.questions.reduce((sum, question) => sum + question.weight, 0)).toBe(31);
+        expect(profile.questions.map(question => question.weight)).toEqual([1, 2, 1, 3, 3, 2, 1, 2, 3, 3, 1, 2, 3, 1, 2, 2]);
+        expect(profile.questions.reduce((sum, question) => sum + question.weight, 0)).toBe(32);
         expect(profile.domains.map(domain => domain.id)).toEqual(accepted.domains.map(domain => domain.id));
         const controlIds = profile.controls.map(control => control.id);
         expect(controlIds).not.toContain('NF-NCSC-MCSS-SC-01');
@@ -80,10 +80,10 @@ describe('scoring v2 profile', () => {
         });
     });
 
-    test('reproduces the worked example with the graded evaluator: 7.85 of 31 is 25.3%', () => {
+    test('reproduces the worked example with the graded evaluator: 8.35 of 32 is 26.1% (patching weight 3, #729)', () => {
         const result = v2.evaluateAssessment(input(EXAMPLE), { registry });
-        expect(result.attainment).toMatchObject({ status: 'scored', creditUnitScale: 100, lowerCreditUnits: 785,
-            denominatorWeight: 31, lowerDisplay: '25.3%' });
+        expect(result.attainment).toMatchObject({ status: 'scored', creditUnitScale: 100, lowerCreditUnits: 835,
+            denominatorWeight: 32, lowerDisplay: '26.1%' });
         expect(result.countsCompletion).toMatchObject({ totalAtoms: 16, applicableAtoms: 16, unknown: 2 });
         expect(result.provenance).toMatchObject({ scoreContractVersion: 'PROD-003-R2' });
     });
@@ -92,7 +92,7 @@ describe('scoring v2 profile', () => {
         const top = profile.questions.map(question => (question.id === 'NF-NCSC-MCSS-MF-01-Q2' ? 'mfa_key' : 'yes'));
         expect(v2.evaluateAssessment(input(top), { registry }).attainment.lowerDisplay).toBe('100.0%');
         const none = top.slice(); none[4] = 'no'; none[5] = 'mfa_none';
-        expect(v2.evaluateAssessment(input(none), { registry }).attainment.lowerCreditUnits).toBe(2600);
+        expect(v2.evaluateAssessment(input(none), { registry }).attainment.lowerCreditUnits).toBe(2700);
         profile.questions.forEach((question, index) => question.responseOptionIds
             .filter(optionId => optionId !== 'not_applicable').forEach(optionId => {
                 const answers = top.slice(); answers[index] = optionId;

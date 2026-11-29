@@ -76,8 +76,8 @@ const EXAMPLE = ['no', 'ad_hoc', 'partly', 'partly', 'partly', 'text_code', 'unk
 describe('scoring v2 evaluator', () => {
     test('has its own pinned digest and version, and leaves the v1 evaluator byte-identical', () => {
         expect(ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256).toBe(sha('assessmentEvaluatorV2.js'));
-        expect(ASSESSMENT_EVALUATOR_V2_VERSION).toBe('2026-11-17.1');
-        expect(v2.ASSESSMENT_EVALUATOR_VERSION).toBe('2026-11-17.1');
+        expect(ASSESSMENT_EVALUATOR_V2_VERSION).toBe('2026-11-28.1');
+        expect(v2.ASSESSMENT_EVALUATOR_VERSION).toBe('2026-11-28.1');
         expect(v2.SCORE_CONTRACT_VERSION).toBe('PROD-003-R2');
         expect(v2.CREDIT_UNIT_SCALE).toBe(100);
         // The v1 digest the dashboard client checks before showing any existing result.
@@ -99,7 +99,7 @@ describe('scoring v2 evaluator', () => {
         expect(result.countsCompletion).toMatchObject({ totalAtoms: 16, applicableAtoms: 16, yes: 0, partial: 9, no: 5, unknown: 2, directUnknown: 2 });
         expect(result.atoms.map(atom => atom.responseCreditHundredths)).toEqual([0, 25, 50, 50, 50, 30, null, 50, 50, 0, 0, 0, 25, 50, 0, null]);
         expect(result.atoms.map(atom => atom.lowerCreditUnits)).toEqual([0, 50, 50, 100, 150, 60, 0, 100, 150, 0, 0, 0, 75, 50, 0, 0]);
-        expect(result.provenance).toMatchObject({ evaluatorVersion: '2026-11-17.1', evaluatorSourceSha256: ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256,
+        expect(result.provenance).toMatchObject({ evaluatorVersion: '2026-11-28.1', evaluatorSourceSha256: ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256,
             scoreContractVersion: 'PROD-003-R2' });
         expect(Object.isFrozen(result)).toBe(true);
         expect(v2.evaluateAssessment(input(profile, v2, EXAMPLE), { registry }).outputSha256).toBe(result.outputSha256);
@@ -119,13 +119,29 @@ describe('scoring v2 evaluator', () => {
         expect(credit(5, 'unknown')).toMatchObject({ response: 'unknown', lowerCreditUnits: 0, upperCreditUnits: 200, responseCreditHundredths: null });
     });
 
-    test('a claimed not-applicable answer stays in the score as unconfirmed until it is approved', () => {
+    test('#632 Not applicable rule: a claimed not-applicable answer is left out of both ends of the range and both denominators', () => {
         const { registry, profile } = gradedFixture();
+        const base = v2.evaluateAssessment(input(profile, v2, EXAMPLE), { registry });
         const answers = EXAMPLE.slice(); answers[13] = 'not_applicable';
         const result = v2.evaluateAssessment(input(profile, v2, answers), { registry });
-        expect(result.attainment.denominatorWeight).toBe(31);
+        const weight = profile.questions[13].weight;
+        expect(result.attainment.denominatorWeight).toBe(base.attainment.denominatorWeight - weight);
         expect(result.atoms[13]).toMatchObject({ response: 'unknown', responseOrigin: 'claimed_not_applicable', lowerCreditUnits: 0, applicable: true });
         expect(result.countsCompletion.claimedNotApplicableAtoms).toBe(1);
+        expect(result.countsCompletion.completionDenominator).toBe(base.countsCompletion.completionDenominator - 1);
+        // The atom's own upper credit is unchanged, but it no longer reaches the range.
+        expect(result.attainment.upperCreditUnits).toBe(base.attainment.upperCreditUnits - base.atoms[13].upperCreditUnits);
+        expect(result.attainment.lowerCreditUnits).toBe(base.attainment.lowerCreditUnits - base.atoms[13].lowerCreditUnits);
+    });
+
+    test('#632 Not applicable rule: answers that are all known or not applicable are complete, not provisional', () => {
+        const { registry, profile } = gradedFixture();
+        const answers = profile.questions.map(question => question.responseOptionIds.includes('yes') ? 'yes' : question.responseOptionIds[0]);
+        answers[13] = 'not_applicable';
+        const result = v2.evaluateAssessment(input(profile, v2, answers), { registry });
+        expect(result.countsCompletion).toMatchObject({ unknown: 1, claimedNotApplicableAtoms: 1, completionStatus: 'complete' });
+        expect(result.attainment.lowerDisplay).toBe('100.0%');
+        expect(result.attainment.upperDisplay).toBe('100.0%');
     });
 
     test('a missing answer counts as unconfirmed', () => {

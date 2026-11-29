@@ -277,7 +277,7 @@ describe('retained read by stored profile', () => {
         listProfiles(both, [ACCEPTED_NCSC_CONTEXT.profileRef, NCSC_V2_CONTEXT.profileRef]);
         const result = await createRetainedTrialAssessmentReader(both.options).read({}, both.input);
         assert.deepEqual(result.assessment.profileRef, NCSC_V2_CONTEXT.profileRef);
-        assert.equal(result.assessment.submission.evaluation.attainment.lowerDisplay, '25.3%');
+        assert.equal(result.assessment.submission.evaluation.attainment.lowerDisplay, '26.1%');
 
         const v2Only = await v2Fixture(client); listProfiles(v2Only, [NCSC_V2_CONTEXT.profileRef]);
         assert.equal((await createRetainedTrialAssessmentReader(v2Only.options).read({}, v2Only.input)).readOnly, true);

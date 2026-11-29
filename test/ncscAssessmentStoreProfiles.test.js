@@ -12,7 +12,7 @@ const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, knownNcscQuestionOptions, maximu
 
 const ACTOR = '10000000-0000-4000-8000-000000000000:10000000-0000-4000-8000-000000000001';
 const SCOPE = { tenantId: 'synthetic-tenant', organisationId: 'synthetic-org', assessmentId: 'synthetic-assessment' };
-const AT = ['2026-11-18T08:00:00.000Z', '2026-11-18T09:00:00.000Z', '2026-11-18T10:00:00.000Z'];
+const AT = ['2026-11-28T08:00:00.000Z', '2026-11-28T09:00:00.000Z', '2026-11-28T10:00:00.000Z'];
 const EXAMPLE = ['no', 'ad_hoc', 'partly', 'partly', 'partly', 'mfa_text_code', 'unknown', 'partly', 'partly', 'no', 'no',
     'no', 'ad_hoc', 'partly', 'no', 'unknown'];
 const aggregate = createTenantAggregate({ tenant: { tenantId: SCOPE.tenantId, displayName: 'Synthetic tenant' },
@@ -66,7 +66,7 @@ describe('assessment store by profile', () => {
         const { created, saved, submitted } = lineage(NCSC_V2_CONTEXT, EXAMPLE);
         expect(created.envelope.evidence.entries).toHaveLength(16);
         expect(saved.envelope.state.profileRef).toEqual(NCSC_V2_CONTEXT.profileRef);
-        expect(submitted.envelope.submission.evaluation.attainment.lowerDisplay).toBe('25.3%');
+        expect(submitted.envelope.submission.evaluation.attainment.lowerDisplay).toBe('26.1%');
         expect(submitted.envelope.submission.input.scoreContractVersion).toBe('PROD-003-R2');
         expect(projectNcscSummary(saved).progress).toMatchObject({ total: 16, answered: 16, missing: 0, unknown: 2 });
         // An accepted-profile answer is refused for a v2 assessment.

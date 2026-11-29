@@ -104,7 +104,7 @@ function createNcscQuestionnaireMetadata() {
     return project(createAcceptedNcscFrameworkProfile(), smallBusiness);
 }
 
-/** Scoring v2 (#399): the same projection of the 16-question profile 2026-11-18.1.
+/** Scoring v2 (#399): the same projection of the 16-question profile 2026-11-28.1.
  * Its questions are already written in plain words, so it carries no separate
  * small-business wording. Served only while NOFRIES_NCSC_PROFILE_V2 is on.
  */

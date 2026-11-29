@@ -1,7 +1,7 @@
 'use strict';
 
 // Scoring v2 (#399), browser slice 2: Overview for a tenant that holds both
-// accepted-profile (v1) and 2026-11-18.1 (v2) results. The real service,
+// accepted-profile (v1) and 2026-11-28.1 (v2) results. The real service,
 // handlers, store transitions, evaluator and bounded client run; only the
 // durable transaction is replaced, as in ncscQuestionnaireV2.test.js.
 const { createNcscQuestionnaireMetadata, createNcscQuestionnaireMetadataV2 } = require('../api/shared/ncscQuestionnaireMetadata');
@@ -29,7 +29,7 @@ beforeEach(() => { flag = process.env.NOFRIES_NCSC_PROFILE_V2; process.env.NOFRI
 afterEach(() => { if (flag === undefined) delete process.env.NOFRIES_NCSC_PROFILE_V2; else process.env.NOFRIES_NCSC_PROFILE_V2 = flag; });
 
 async function backend() {
-    const at = '2026-11-20T09:00:00.000Z', fixture = ncscFixture({ now: at }), clock = createClock(at);
+    const at = '2026-11-30T09:00:00.000Z', fixture = ncscFixture({ now: at }), clock = createClock(at);
     const context = await createContext(fixture.scope, clock);
     const versions = new Map();
     let createWith = ACCEPTED_NCSC_CONTEXT;
@@ -108,7 +108,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         expect(picker(dom).children.map(option => option.value)).toEqual(['assessment-a', 'assessment-b', 'assessment-c']);
         // Newest is the v2 worked example.
         const primary = dom.root.querySelector('.picture-primary');
-        expect(primary.textContent).toContain('25.3%');
+        expect(primary.textContent).toContain('26.1%');
         const gaps = dom.root.querySelector('.picture-ranked-gaps');
         expect(gaps.querySelector('h3').textContent).toBe('Your top five gaps');
         expect(gaps.querySelector('ol').children.map(item => item.dataset.gapItem)).toEqual(['NF-NCSC-MCSS-DR-01-Q2',
@@ -127,11 +127,11 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         const categories = dom.root.querySelector('.picture-follow-up').children.filter(node => node.tagName === 'DETAILS');
         expect(categories.map(node => node.children[0].textContent)).toEqual(['Unresolved answers · 2', 'Reported implementation gaps · 14']);
         const calculation = dom.root.querySelector('.picture-calculation').textContent;
-        expect(calculation).toContain('This saved result: 7.85–10.85 reported or possible credits ÷ 31 included question weights × 100 = 25.3%–35.0%.');
+        expect(calculation).toContain('This saved result: 8.35–11.35 reported or possible credits ÷ 32 included question weights × 100 = 26.1%–35.5%.');
         expect(calculation).toContain('Each question has a weight of 1, 2 or 3.');
         expect(calculation).not.toContain('equal weight');
         expect(calculation).toContain('This self-reported assessment helps you plan improvements.');
-        expect(dom.root.querySelector('.ncsc-result-provenance').textContent).toContain('2026-11-18.1');
+        expect(dom.root.querySelector('.ncsc-result-provenance').textContent).toContain('2026-11-28.1');
         // Change over time compares only the other v2 result and says why the v1 one is left out.
         const trend = dom.root.querySelector('.picture-trend');
         expect(trend.querySelector('.picture-trend-break').textContent).toBe('1 other submitted assessment used a different set of questions, so it is not compared with this one or listed here. Results from different sets of questions are not comparable.');
@@ -206,7 +206,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
     test('a v2 result with no gaps says so, and every action keeps a control name (#690)', async () => {
         const h = await backend();
         await h.submitted('assessment-a', NCSC_V2_CONTEXT, NCSC_V2_CONTEXT.questionIds.map(id => id === 'NF-NCSC-MCSS-MF-01-Q2' ? 'mfa_key' : 'yes'));
-        const list = { asOf: '2026-11-20T09:30:00.000Z', scope: { planId: 'plan-a' }, planRevision: 1, actions: [
+        const list = { asOf: '2026-11-30T09:30:00.000Z', scope: { planId: 'plan-a' }, planRevision: 1, actions: [
             ['NF-NCSC-CC-SV-01-Q1', 'Agree a call-back check.'], ['NF-NCSC-CC-SU-01-Q1', 'List supplier access.'],
             ['NF-NCSC-MCSS-RM-01-Q1', 'Write down the top risks.']].map(([itemId, suggestedAction], index) => ({ actionId: 'action-' + index,
             itemId, status: 'not_started', isOverdue: false, dueDate: null, rationale: { suggestedAction } })) };

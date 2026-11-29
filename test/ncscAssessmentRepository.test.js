@@ -1075,7 +1075,7 @@ describe('quota and entitlement by stored profile', () => {
     const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../api/shared/assessmentEngine/ncscProfileSet');
     const ACCEPTED = ACCEPTED_NCSC_CONTEXT.profileRef, V2 = NCSC_V2_CONTEXT.profileRef;
     // The v2 profile takes effect on 18 Nov 2026.
-    const LATER = '2026-11-19T09:00:00.000Z';
+    const LATER = '2026-11-29T09:00:00.000Z';
     const EXAMPLE = ['no', 'ad_hoc', 'partly', 'partly', 'partly', 'mfa_text_code', 'unknown', 'partly', 'partly', 'no', 'no',
         'no', 'ad_hoc', 'partly', 'no', 'unknown'];
     const v2Responses = () => NCSC_V2_CONTEXT.questionIds.map((itemId, index) => ({ itemId, optionId: EXAMPLE[index], rationale: null }));
@@ -1127,13 +1127,31 @@ describe('quota and entitlement by stored profile', () => {
         expect(counts(h)).toEqual([0, 0, 0]);
     });
 
+    test('#729: a grant and flags still naming the replaced version 2026-11-18.1 create, save, submit and charge on 2026-11-28.1', async () => {
+        process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
+        const REPLACED = { ...V2, profileVersion: '2026-11-18.1' };
+        const h = await setup({ now: LATER, profileRefs: [ACCEPTED, REPLACED] }, seeded()); policyFor(h); seedV2(h);
+        await save(h, 'assessment-v2', v2Responses());
+        const submitted = await submit(h, 'assessment-v2');
+        expect(submitted.assessment.profileRef).toEqual(V2);
+        expect(h.memory.rows(USAGE)[0].payload.counters.assessment_runs).toBe(1);
+    });
+
+    test('#729: the replaced-version alias maps only 2026-11-18.1 of the 16-question profile', () => {
+        const { currentFrameworkVersion } = require('../api/shared/assessmentEngine/frameworkVersionAliases');
+        expect(currentFrameworkVersion(V2.profileId, '2026-11-18.1')).toBe(V2.profileVersion);
+        expect(currentFrameworkVersion(ACCEPTED.profileId, ACCEPTED.profileVersion)).toBe(ACCEPTED.profileVersion);
+        expect(currentFrameworkVersion(V2.profileId, '__proto__')).toBe('__proto__');
+        expect(currentFrameworkVersion('another-profile', '2026-11-18.1')).toBe('2026-11-18.1');
+    });
+
     test('flag on: a v2 submission selects, charges and replays against the v2 policy and framework', async () => {
         process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
         const h = await setup({ now: LATER, profileRefs: [ACCEPTED, V2] }, seeded()); policyFor(h); seedV2(h);
         await save(h, 'assessment-v2', v2Responses());
         const submitted = await submit(h, 'assessment-v2');
         expect(submitted.assessment.profileRef).toEqual(V2);
-        expect(submitted.assessment.submission.evaluation.attainment.lowerDisplay).toBe('25.3%');
+        expect(submitted.assessment.submission.evaluation.attainment.lowerDisplay).toBe('26.1%');
         expect(h.adapters.policySelections).toHaveLength(1);
         expect(h.adapters.policySelections[0].profileRef).toEqual(V2);
         const quota = receipt(h, 'submit-assessment-v2').payload.quota;
