@@ -530,3 +530,15 @@ test('#653 part 2: a policy hint still wins over the session email, and a rechec
     expect(h.requests.at(-1)).not.toHaveProperty('loginHint');
     expect(new URL(started.location).searchParams.has('login_hint')).toBe(false);
 });
+
+test('#653 part 2: the hint is the verified assurance email, not a different sign-in username claim', async () => {
+    const h = harness({ policyHint: false });
+    const original = h.exchange.getMockImplementation();
+    h.exchange.mockImplementationOnce(async input => {
+        const result = await original(input);
+        return { ...result, idTokenClaims: { ...result.idTokenClaims, preferred_username: 'username@example.test' } };
+    });
+    const completed = await h.login();
+    await h.service.beginLogin({ cookieHeader: atom(completed.cookie) });
+    expect(h.requests.at(-1).loginHint).toBe('synthetic@example.test');
+});

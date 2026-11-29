@@ -302,12 +302,18 @@ function createBrowserAuthService(options = {}) {
         }
     }
 
+    // The verified mailbox from the session's own customer assurance, read only
+    // after the full session check passes; never the sign-in username claim.
     async function currentSessionEmail(cookieHeader) {
         if (typeof cookieHeader !== 'string' || !cookieHeader) return null;
         try {
             const details = await readSessionDetails(cookieHeader);
-            const email = details && details.identity && details.identity.email;
-            return typeof email === 'string' && email ? email : null;
+            if (!details || !details.identity) return null;
+            const sessionId = optionalOpaqueCookie(cookieHeader, '__Host-nofries-external-customer');
+            const record = sessionId ? await store.loadSession(sessionId) : null;
+            const email = record && record.identity && record.identity.subjectKey === details.identity.subjectKey &&
+                record.customerAssurance && record.customerAssurance.email;
+            return typeof email === 'string' && email && normaliseOptionalEmail(email) === email ? email : null;
         } catch (_) {
             return null;
         }
