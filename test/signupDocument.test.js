@@ -20,6 +20,7 @@ const terms = { status: 'terms', termsText: 'Synthetic HTTP terms, not a product
 test('external signup document executes only fixed external state/terms routes and login', async () => {
     const { runtime, html } = buildSignupDocument({ ...sources(), customerLogin: true, customerTransport: 'external' });
     expect(html).toContain('href="/api/external-customer-auth/login?account=choose">Return to sign in');
+    expect(html).toContain('<a class="brand" href="/">');
     const dom = createDom(), create = dom.document.createElement;
     dom.document.createElement = tag => Object.assign(create(tag), { style: {} });
     dom.document.getElementById = id => id === 'signup' ? dom.root : null;

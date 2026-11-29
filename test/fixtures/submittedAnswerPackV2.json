@@ -1,0 +1,41 @@
+{
+  "status": "submitted",
+  "profileRef": {
+    "frameworkId": "nz-ncsc-cyber-security-framework",
+    "frameworkVersion": "beta-verified-2026-09-02",
+    "profileId": "nz-ncsc-mcss-2025-v3-sme",
+    "profileVersion": "2026-11-18.1",
+    "catalogueSha256": "c90e999f627308f326a403b1d779e68087e3eaadab5149070f1df5e350daa537",
+    "sourceCatalogueSha256": "c6120192675c9d12cdab296d6f5a84f014d613b300001394790f3ccf79692b71"
+  },
+  "responses": [
+    {
+      "itemId": "NF-NCSC-MCSS-MF-01-Q1",
+      "optionId": "yes"
+    },
+    {
+      "itemId": "NF-NCSC-MCSS-MF-01-Q2",
+      "optionId": "mfa_authenticator"
+    },
+    {
+      "itemId": "NF-NCSC-MCSS-DR-01-Q1",
+      "optionId": "partly"
+    },
+    {
+      "itemId": "NF-NCSC-MCSS-DR-01-Q2",
+      "optionId": "no"
+    },
+    {
+      "itemId": "NF-NCSC-CC-EM-01-Q1",
+      "optionId": "ad_hoc"
+    },
+    {
+      "itemId": "NF-NCSC-CC-SV-01-Q1",
+      "optionId": "unknown"
+    },
+    {
+      "itemId": "NF-NCSC-CC-SU-01-Q1",
+      "optionId": "not_applicable"
+    }
+  ]
+}

@@ -284,6 +284,17 @@
         if (siblings.length < 2) return base;
         return base + ': ' + (QUESTION_ASPECT[question.id] || 'question ' + (siblings.indexOf(question) + 1));
     }
+    function splitQuestionTitles(metadata) {
+        const names = {};
+        for (const question of metadata.questions) {
+            if (!Object.hasOwn(QUESTION_ASPECT, question.id)) continue;
+            const control = metadata.controls.find(item => item.id === question.controlId);
+            if (!control) continue;
+            const title = questionTitle(metadata, question, control.title);
+            if (title !== control.title) names[question.id] = title;
+        }
+        return names;
+    }
     function boardSummary(assessment, metadata, gaps, previousInput) {
         const optionOf = function (id) { const response = assessment.responses.find(function (item) { return item.itemId === id; }); return response ? response.optionId : null; };
         const previous = earlierSubmission(assessment, previousInput);
@@ -578,33 +589,39 @@
     function rankedGapSection(node, result, metadata, headingId, controls, gaps = topGaps(result, metadata), help = GAP_HELP) {
         const v2 = isV2(metadata);
         const unconfirmed = v2 ? confirmNext(result, metadata) : [];
-        const section = node('section', 'picture-top-gaps');
+        const section = node('section', 'picture-ranked-gaps');
         const heading = node('h3', '', v2 ? gaps.length === V2_GAP_LIMIT ? 'Your top five gaps' : 'Your top gaps'
             : gaps.length === GAP_LIMIT ? 'Your top three gaps' : 'Your top gaps');
-        heading.id = headingId; heading.tabIndex = -1; section.setAttribute('aria-labelledby', heading.id); section.append(heading);
+        heading.id = headingId; heading.tabIndex = -1; section.setAttribute('aria-labelledby', heading.id);
+        const introduction = node('header', 'picture-top-gaps');
+        introduction.append(heading); section.append(introduction);
         if (!gaps.length && v2) {
-            section.append(node('p', '', 'None of your answers show a gap to fix first.'));
+            introduction.append(node('p', '', 'None of your answers show a gap to fix first.'));
             return section;
         }
         if (!gaps.length) {
-            section.append(node('p', '', 'You did not report any controls as not in place or partly in place.'));
-            if (result.unknown > 0) section.append(node('p', 'dashboard-muted', result.unknown + (result.unknown === 1 ? ' answer is' : ' answers are') +
+            introduction.append(node('p', '', 'You did not report any controls as not in place or partly in place.'));
+            if (result.unknown > 0) introduction.append(node('p', 'dashboard-muted', result.unknown + (result.unknown === 1 ? ' answer is' : ' answers are') +
                 ' still unknown or to confirm. Confirm ' + (result.unknown === 1 ? 'it' : 'them') + ' to check for gaps.'));
             return section;
         }
-        section.append(node('p', 'dashboard-muted', v2
+        introduction.append(node('p', 'dashboard-muted', v2
             ? 'Start with the first gap below. Gaps are ordered by how much each question counts and how far your answer is from fully in place. "I don\'t know" counts as a gap. This is a No Fries planning list from your answers, not an official NCSC priority.'
             : 'Start with the first gap below. Account sign-in checks, updates, backups and payment checks come first. The order is a guide based on your answers.'));
-        section.append(node('p', 'picture-gap-help', help));
-        const list = node('ol', 'picture-top-gaps-list');
-        gaps.forEach(gap => {
+        introduction.append(node('p', 'picture-gap-help', help));
+        // The review list removes the indent; the existing 32rem grid caps the reading width.
+        const list = node('ol', 'ncsc-review-list dashboard-profile-form');
+        list.setAttribute('role', 'list');
+        gaps.forEach((gap, index) => {
             const item = node('li', 'picture-top-gap'); item.dataset.gapItem = gap.itemId;
             const why = node('p'), next = node('p');
             why.append(node('strong', '', 'Why it matters: '), node('span', '', gap.why));
             // Lead with the first specific check, not the restated question (#441 RANGI-13).
             next.append(node('strong', '', 'What to do next: '), node('span', '', gap.firstCheck));
             const ownerStart = /^NF-NCSC-MCSS-(RM|SA|AI|RP)-01-Q1$|^NF-NCSC-CC-SV-01-Q1$/.test(gap.itemId);
-            item.append(node('h4', '', gap.title), node('p', 'dashboard-muted', 'Your answer: ' + gap.answer));
+            const rank = node('span', 'dashboard-badge', String(index + 1));
+            rank.setAttribute('aria-hidden', 'true');
+            item.append(rank, node('h4', '', gap.title), node('p', 'dashboard-muted', 'Your answer: ' + gap.answer));
             // #714: the help line shows once above the list, not on every card.
             if (ownerStart) item.append(node('p', 'picture-gap-owner', 'You can start this with your team.'));
             item.append(why, next);
@@ -1463,7 +1480,7 @@
             if (editable) {
                 const start = button('Start an assessment', function () {
                     view = 'create'; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; render();
-                    const scope = content.querySelector('textarea'); if (scope) scope.focus();
+                    focusScopeStart();
                 }, summaries.length ? 'dashboard-button dashboard-button-secondary' : 'dashboard-button');
                 // Starting is pointless once nothing more can be submitted; say why beside the control.
                 if (allowanceExhausted()) { start.disabled = true; start.setAttribute('aria-describedby', 'ncsc-allowance'); }
@@ -1580,7 +1597,7 @@
                 if (live(expected)) {
                     const restorePageFocus = ownsFocus && doc.activeElement === heading && view === 'list' && !leave;
                     loading = false; render();
-                    if (autoStarted) { const scope = content.querySelector('textarea'); if (scope) scope.focus(); }
+                    if (autoStarted && !leave) focusScopeStart();
                     if (restorePageFocus) {
                         const list = root.querySelector('.ncsc-assessment-list');
                         const firstNew = appended && list && Array.from(list.querySelectorAll('button')).find(function (control) {
@@ -1606,6 +1623,13 @@
                     options.initialQuestionIndex >= 0 && options.initialQuestionIndex < questions.length) activeQuestion = options.initialQuestionIndex;
             } catch (error) { if (live(expected)) fixedFailure(error); }
             finally { if (live(expected)) { loading = false; render(); } }
+        }
+        function focusScopeStart() {
+            const first = content.querySelector('[id="ncsc-scope-headcount"]');
+            if (!first) return;
+            first.focus({ preventScroll: true });
+            // Centre the first control so its label and the introduction clear the sticky organisation bar.
+            if (typeof first.scrollIntoView === 'function') first.scrollIntoView({ block: 'center' });
         }
         function renderCreate() {
             const renderedEpoch = epoch;
@@ -2396,7 +2420,7 @@
             help.append(guidance);
             renderAssistance(question, writable, side);
             if (!sealed) side.append(glossary());
-            const nav = node('div', 'ncsc-question-navigation');
+            const nav = node('div', 'ncsc-question-navigation ncsc-navigation-static');
             const previous = button('Previous question', function () {
                 if (questionRegion.contains(previous) && activeQuestion > 0) { activeQuestion -= 1; renderAssessmentQuestion(); }
             }, 'dashboard-button dashboard-button-secondary'); previous.disabled = activeQuestion === 0;
@@ -2411,9 +2435,7 @@
             const navigationActions = node('div', 'ncsc-navigation-actions'); navigationActions.append(previous, next, reviewSlot);
             nav.append(ready);
             navigationNext = next; navigationReview = null; navigationReviewSlot = reviewSlot; navigationReady = ready;
-            // On narrow screens the bar sticks to the bottom of the screen with
-            // Previous and Next; the two jump buttons sit behind More. Wider
-            // screens show all four and no More button. DOM order is the tab order.
+            // Narrow screens group the two jump buttons under More. DOM order is the tab order.
             const more = node('div', 'ncsc-navigation-more ncsc-navigation-collapsed'); more.id = 'ncsc-navigation-more';
             const moreToggle = button('More', function () {
                 const expanded = moreToggle.getAttribute('aria-expanded') !== 'true';
@@ -2438,22 +2460,16 @@
             }, 'dashboard-text-button');
             nextUnresolved = unresolved; more.append(unresolved);
             nav.append(navigationActions); questionRegion.append(nav); updateQuestionNavigation();
-            // A bar taller than a quarter of the screen (enlarged text, a short
-            // landscape phone) would cover answers, so it stays in the page below
-            // the choices instead of sticking (WCAG 1.4.4, 1.4.10).
             stopNavigationFit();
             const header = functionSteps.parentElement;
             const fitNavigation = function () {
                 if (!nav.isConnected) { stopNavigationFit(); return; }
                 header.classList[win && header.offsetHeight > win.innerHeight / 3 ? 'add' : 'remove']('ncsc-stepper-static');
-                const tall = Boolean(win && nav.offsetHeight > (win.innerHeight || 0) / 4);
-                nav.classList[tall ? 'add' : 'remove']('ncsc-navigation-static');
             };
             fitNavigation();
-            // Re-check when the bar changes size (text size) or the screen does
+            // Re-check when the header changes size (text size) or the screen does
             // (rotation, browser bars); stopped when the question is replaced.
             const watcher = win && typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(fitNavigation) : null;
-            if (watcher) watcher.observe(nav);
             if (watcher) watcher.observe(header);
             if (win && typeof win.addEventListener === 'function') win.addEventListener('resize', fitNavigation);
             stopNavigation = function () {
@@ -2549,7 +2565,10 @@
         }
         function renderAssessmentQuestion() {
             if (!live()) return;
-            renderQuestion(); const legend = questionRegion.querySelector('legend'); legend.tabIndex = -1; legend.focus();
+            renderQuestion(); focusQuestionStart();
+        }
+        function focusQuestionStart() {
+            const legend = questionRegion.querySelector('legend'); legend.tabIndex = -1; legend.focus({ preventScroll: true });
             // Navigation is often pressed from below the question; bring the new question into view.
             if (typeof questionRegion.scrollIntoView === 'function') questionRegion.scrollIntoView({ block: 'start' });
         }
@@ -2783,6 +2802,9 @@
                 return false;
             } finally {
                 if (live(expected)) {
+                    const focusCreatedQuestion = command.action === 'create' && !failed && !pending && !conflict && !leave &&
+                        view === 'assessment' && acknowledged && acknowledged.status === 'created' &&
+                        (!doc.activeElement || doc.activeElement === doc.body || root.contains(doc.activeElement));
                     const focusFailure = failed && (doc.activeElement === heading || doc.activeElement === status || doc.activeElement === saveStatus) && !leave && view !== 'denied';
                     const restoreSave = operation.restoreSave && doc.activeElement === saveStatus;
                     busy = false;
@@ -2794,6 +2816,7 @@
                     const quiet = !failed && command.action === 'save' && !pending && !conflict && !operation.uncertain &&
                         view === 'assessment' && !reviewing && !leave && !submitPrompt && !errors.length && questionRegion && root.contains(questionRegion);
                     if (quiet) { updateStatus(); updateQuestionNavigation(); refreshDraftObservations(); } else render();
+                    if (focusCreatedQuestion && questionRegion) focusQuestionStart();
                     if (!failed && command.action === 'save' && !pending && !conflict && dirtyEntries().length) scheduleAutosave(flushQueued ? 0 : undefined);
                     else flushQueued = false;
                     if (restoreSave && !pending && !conflict) { const save = root.querySelector('[id="ncsc-save"]'); if (save && !save.disabled) save.focus({ preventScroll: true }); }
@@ -2955,5 +2978,5 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate });
+    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate });
 }));

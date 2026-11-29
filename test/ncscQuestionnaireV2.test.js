@@ -439,6 +439,29 @@ test('two questions on one control never share a title in the board summary or t
     expect(board).toMatch(/- Patching\n/);
 });
 
+test('Improvement Plan names match Overview for all four split questions (#791)', async () => {
+    const { actionTitle } = require('../api/shared/protectedAssets/improvementActionPlanView');
+    const metadata = V2();
+    const expected = {
+        'NF-NCSC-MCSS-MF-01-Q1': 'Multi-factor Authentication: coverage',
+        'NF-NCSC-MCSS-MF-01-Q2': 'Multi-factor Authentication: method',
+        'NF-NCSC-MCSS-DR-01-Q1': 'Data Recovery: backups',
+        'NF-NCSC-MCSS-DR-01-Q2': 'Data Recovery: restore tests'
+    };
+    const answers = metadata.questions.map(q => Object.hasOwn(expected, q.id) ? 'unknown' : q.responseOptionIds[0]);
+    const { h, assessment } = await submittedV2(answers);
+    const result = questionnaire.resultModel(assessment, metadata, h.organisationId);
+    const gaps = questionnaire.topGaps(result, metadata);
+    const titles = questionnaire.splitQuestionTitles(metadata);
+    for (const [itemId, name] of Object.entries(expected)) {
+        const gap = gaps.find(g => g.itemId === itemId);
+        expect(gap?.title).toBe(name);
+        const controlId = metadata.questions.find(q => q.id === itemId).controlId;
+        expect(actionTitle({ itemId, controlId, rationale: { kind: 'assessment' } }, titles))
+            .toBe(gap.title + ' · Answer to check');
+    }
+});
+
 // #714: results explain a gap by the harm it prevents, never by how to answer the question.
 test('every v2 "Why it matters" line names a harm in 25 words or fewer and holds no answering instruction', () => {
     const { createNcscQuestionnaireMetadataV2, createNcscQuestionnaireMetadata } = require('../api/shared/ncscQuestionnaireMetadata');

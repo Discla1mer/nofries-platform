@@ -416,7 +416,7 @@ test('#724: a consultant sees organisation wording, not owner wording, on first 
     empty.controller.destroy();
     const withGaps = setup({ accountType: 'consultant' }); await flush();
     assert.match(withGaps.root.querySelector('.picture-gap-help').textContent, /^You can plan these with this organisation in the Improvement Plan\.$/);
-    assert.doesNotMatch(withGaps.root.querySelector('.picture-top-gaps').textContent, /No Fries can help you fix any of these/);
+    assert.doesNotMatch(withGaps.root.querySelector('.picture-ranked-gaps').textContent, /No Fries can help you fix any of these/);
     withGaps.controller.destroy();
     // A company account keeps the owner wording.
     const company = setup({ accountType: 'company' }); await flush();
@@ -1462,7 +1462,7 @@ test('the Overview loads through the real client when the plan includes no asses
     };
     const dom = setup({ client: createClient({ metadata: fixtures.metadata, fetch }) }); await flush();
     // Gap guidance may itself say "unavailable" (Patching: "unavailable patch"); check the rest of the view.
-    const gapSection = dom.root.querySelector('.picture-top-gaps');
+    const gapSection = dom.root.querySelector('.picture-ranked-gaps');
     assert.doesNotMatch(dom.root.textContent.replace(gapSection ? gapSection.textContent : '', ''), /unavailable/i);
     assert.ok(dom.root.querySelector('select'));
     const usage = dom.root.querySelector('.picture-allowance');
@@ -1489,7 +1489,7 @@ function submittedWith(optionFor) {
     return projectNcscDetail(version);
 }
 function gapView(dom) {
-    const section = dom.root.querySelector('.picture-top-gaps');
+    const section = dom.root.querySelector('.picture-ranked-gaps');
     return { section, heading: section.querySelector('h3').textContent,
         items: section.querySelectorAll('.picture-top-gap').map(item => ({ id: item.dataset.gapItem, title: item.querySelector('h4').textContent, text: item.textContent })) };
 }
@@ -1512,7 +1512,7 @@ test('top three gaps put priority-tier controls first, then not-in-place before 
     assert.match(items[2].text, /Your answer: Partial/);
     const panel = dom.root.querySelector('.organisation-picture') || dom.root;
     const order = panel.querySelectorAll('section').map(node => node.className);
-    assert.ok(order.indexOf('picture-top-gaps') < order.indexOf('picture-metric picture-primary'));
+    assert.ok(order.indexOf('picture-ranked-gaps') < order.indexOf('picture-metric picture-primary'));
     assert.equal(section.getAttribute('aria-labelledby'), section.querySelector('h3').id);
     // The print-only copy of the shared provider summary carries the results
     // view's own disclaimer ("not a risk ranking or certification"), so check
@@ -1619,7 +1619,7 @@ describe('next step under the top gaps', () => {
         const controller = picture.mount(dom.root, { metadata: fixtures.metadata, organisationId: seed.model.context.organisationId,
             client: createClient({ metadata: fixtures.metadata, fetch: transport.fetch }), displayName: 'Synthetic organisation A' });
         await flush();
-        const panel = dom.root.querySelector('.picture-top-gaps').querySelector('.picture-next-steps');
+        const panel = dom.root.querySelector('.picture-ranked-gaps').querySelector('.picture-next-steps');
         return { dom, controller, panel, help: panel.querySelector('.picture-next-steps-help'), link: panel.querySelector('a') };
     }
     test('shows a fixed contact link when enquiries are available', async () => {
@@ -1851,7 +1851,7 @@ test('Actions card empty state links to the top three gaps panel', async () => {
         'No improvement-plan actions saved yet. Open the Improvement Plan to give a gap an owner and a date. Go to your top three gaps.');
     assert.doesNotMatch(card.textContent, /No actions yet/);
     assert.equal(card.querySelector('h4').textContent, 'Start with these gaps');
-    const link = card.querySelector('a'), heading = dom.root.querySelector('.picture-top-gaps').querySelector('h3');
+    const link = card.querySelector('a'), heading = dom.root.querySelector('.picture-ranked-gaps').querySelector('h3');
     assert.equal(link.href, '#' + heading.id);
     link.click();
     assert.equal(dom.document.activeElement, heading); assert.equal(heading.tabIndex, -1);
