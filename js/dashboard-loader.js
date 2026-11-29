@@ -799,6 +799,9 @@
     }
     function openOrganisationTarget(cycle, value, target) {
         const refuse = function () {
+            // Keep the chooser on later focus/restore: the route must not
+            // name a view that would reopen the previously selected client.
+            try { window.history.replaceState(null, '', String(window.location.pathname || '/dashboard') + '#organisations'); } catch (_) { /* keep going */ }
             const chooser = begin();
             chooser.organisationTargetRefused = true; chooser.forcePortfolio = true;
             reconcile(chooser, 0, false).catch(function (again) { failure(chooser, again); });
@@ -808,8 +811,11 @@
         try {
             const pending = command('selection', { bindingId: target, expectedGeneration: value.generation, operationId: secureId() });
             execute(next, pending).catch(function (error) {
-                if (unresolved === pending) unresolved = null;
+                // An uncertain (5xx/network) outcome keeps the pending command,
+                // so Retry resends this exact selection rather than opening the
+                // previously selected organisation.
                 if (!current(next) || !error || !(error.status >= 400 && error.status < 500) || error.status === 401) { failure(next, error); return; }
+                if (unresolved === pending) unresolved = null;
                 refuse();
             });
         } catch (error) { failure(next, error); }

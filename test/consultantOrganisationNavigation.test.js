@@ -823,5 +823,20 @@ test('#695 an org link the server refuses, or a malformed one, opens no client a
     await refused.reply(2, 200, state(A)); await refused.reply(3, 200, listing([row(A, 'Harbour')]));
     expect(refused.status).toBe('selection');
     expect(refused.elements.dashboardStatus.textContent).toBe(notice);
+    expect(refused.window.location.hash).toBe('#organisations');
     expect(refused.requests.map(item => item.url)).not.toContain('/api/dashboard/bootstrap');
+});
+
+test('#695 an uncertain failure keeps the linked selection, and Retry resends it', async () => {
+    const h = harness('', undefined, 'staff', '?org=' + D); await flush();
+    await h.reply(0, 200, state(A));
+    const first = JSON.parse(h.requests[1].init.body);
+    expect(first.bindingId).toBe(D);
+    await h.reply(1, 503, { code: 'dashboard_unavailable' });
+    expect(h.status).toBe('unavailable');
+    h.elements.dashboardRetry.click(); await flush();
+    const resent = h.requests.find((item, index) => index > 1 && item.url === '/api/dashboard/selection');
+    expect(resent).toBeDefined();
+    expect(JSON.parse(resent.init.body)).toEqual(first);
+    expect(h.requests.map(item => item.url)).not.toContain('/api/dashboard/bootstrap');
 });
