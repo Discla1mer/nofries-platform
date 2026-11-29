@@ -90,7 +90,7 @@ async function main() {
             if (campaign === 'insurance') assert.equal(headings[1], 'Summary for your board or insurer');
             await panel.locator('.picture-next-steps-help').waitFor();
             assert.equal(await panel.locator('.picture-next-steps-help').count(), 1);
-            assert.equal(await panel.locator('.picture-top-gaps').count(), 1);
+            assert.equal(await panel.locator('.picture-ranked-gaps').count(), 1);
             assert.equal(await panel.locator('.picture-top-gap').count(), answer === 'no' ? 3 : 0);
             assert.equal(await panel.locator('.ncsc-questionnaire-answers').count(), 1);
             if (campaign === 'scam') {

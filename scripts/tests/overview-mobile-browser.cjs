@@ -142,7 +142,7 @@ async function main() {
             for (const scenario of ['actions', 'empty', 'planned']) {
                 mode = scenario; model.modules.find(item => item.key === 'improvement_plan').state = mode === 'planned' ? 'planned' : 'ready';
                 await page.setViewportSize({ width, height: 844 }); await page.goto('about:blank'); await page.goto(origin + route + '#overview');
-                await page.locator('.picture-top-gaps').waitFor();
+                await page.locator('.picture-ranked-gaps').waitFor();
                 const label = (route === '/' ? 'gateway' : 'dashboard') + '-' + width + (zoom ? '-text200' : '') + '-' + mode;
                 assert.equal(await page.locator('.picture-metrics').count(), 1);
                 assert.equal(await page.locator('.picture-top-gap').count(), 3);
@@ -158,7 +158,7 @@ async function main() {
                         assert.match(await page.locator('.picture-actions').textContent(), /Owner: Alexandria/);
                     } else {
                         await page.locator('.picture-actions-empty a').click();
-                        assert.equal(await page.locator('.picture-top-gaps h3').evaluate(node => node === document.activeElement), true);
+                        assert.equal(await page.locator('.picture-ranked-gaps h3').evaluate(node => node === document.activeElement), true);
                     }
                 }
                 await measure(page, label);
@@ -166,7 +166,7 @@ async function main() {
                     await page.evaluate(() => { document.activeElement.blur(); scrollTo(0, 0); });
                     await page.screenshot({ path: path.join(artifacts, label + '-top.png') });
                     await page.screenshot({ path: path.join(artifacts, label + '-full.png'), fullPage: true });
-                    for (const [name, selector] of [['actions', '.picture-actions'], ['score', '.picture-metrics'], ['gaps', '.picture-top-gaps']]) {
+                    for (const [name, selector] of [['actions', '.picture-actions'], ['score', '.picture-metrics'], ['gaps', '.picture-ranked-gaps']]) {
                         if (mode === 'actions') {
                             const clip = await page.locator(selector).boundingBox();
                             await page.screenshot({ path: path.join(artifacts, label + '-' + name + '.png'), fullPage: true, clip });
@@ -184,7 +184,7 @@ async function main() {
             }
             // Service availability is reached from Overview's existing Services link.
             model.services[0].state = 'setup_required'; model.services[1].state = 'disabled';
-            await page.reload(); await page.locator('.picture-top-gaps').waitFor();
+            await page.reload(); await page.locator('.picture-ranked-gaps').waitFor();
             await page.locator('.dashboard-mobile-nav [data-module="services"]').click();
             await page.locator('.dashboard-service-cards').waitFor();
             assert.match(await page.locator('.dashboard-service-cards').textContent(), /Waiting for setup/);

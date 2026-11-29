@@ -578,33 +578,39 @@
     function rankedGapSection(node, result, metadata, headingId, controls, gaps = topGaps(result, metadata), help = GAP_HELP) {
         const v2 = isV2(metadata);
         const unconfirmed = v2 ? confirmNext(result, metadata) : [];
-        const section = node('section', 'picture-top-gaps');
+        const section = node('section', 'picture-ranked-gaps');
         const heading = node('h3', '', v2 ? gaps.length === V2_GAP_LIMIT ? 'Your top five gaps' : 'Your top gaps'
             : gaps.length === GAP_LIMIT ? 'Your top three gaps' : 'Your top gaps');
-        heading.id = headingId; heading.tabIndex = -1; section.setAttribute('aria-labelledby', heading.id); section.append(heading);
+        heading.id = headingId; heading.tabIndex = -1; section.setAttribute('aria-labelledby', heading.id);
+        const introduction = node('header', 'picture-top-gaps');
+        introduction.append(heading); section.append(introduction);
         if (!gaps.length && v2) {
-            section.append(node('p', '', 'None of your answers show a gap to fix first.'));
+            introduction.append(node('p', '', 'None of your answers show a gap to fix first.'));
             return section;
         }
         if (!gaps.length) {
-            section.append(node('p', '', 'You did not report any controls as not in place or partly in place.'));
-            if (result.unknown > 0) section.append(node('p', 'dashboard-muted', result.unknown + (result.unknown === 1 ? ' answer is' : ' answers are') +
+            introduction.append(node('p', '', 'You did not report any controls as not in place or partly in place.'));
+            if (result.unknown > 0) introduction.append(node('p', 'dashboard-muted', result.unknown + (result.unknown === 1 ? ' answer is' : ' answers are') +
                 ' still unknown or to confirm. Confirm ' + (result.unknown === 1 ? 'it' : 'them') + ' to check for gaps.'));
             return section;
         }
-        section.append(node('p', 'dashboard-muted', v2
+        introduction.append(node('p', 'dashboard-muted', v2
             ? 'Start with the first gap below. Gaps are ordered by how much each question counts and how far your answer is from fully in place. "I don\'t know" counts as a gap. This is a No Fries planning list from your answers, not an official NCSC priority.'
             : 'Start with the first gap below. Account sign-in checks, updates, backups and payment checks come first. The order is a guide based on your answers.'));
-        section.append(node('p', 'picture-gap-help', help));
-        const list = node('ol', 'picture-top-gaps-list');
-        gaps.forEach(gap => {
+        introduction.append(node('p', 'picture-gap-help', help));
+        // The review list removes the indent; the existing 32rem grid caps the reading width.
+        const list = node('ol', 'ncsc-review-list dashboard-profile-form');
+        list.setAttribute('role', 'list');
+        gaps.forEach((gap, index) => {
             const item = node('li', 'picture-top-gap'); item.dataset.gapItem = gap.itemId;
             const why = node('p'), next = node('p');
             why.append(node('strong', '', 'Why it matters: '), node('span', '', gap.why));
             // Lead with the first specific check, not the restated question (#441 RANGI-13).
             next.append(node('strong', '', 'What to do next: '), node('span', '', gap.firstCheck));
             const ownerStart = /^NF-NCSC-MCSS-(RM|SA|AI|RP)-01-Q1$|^NF-NCSC-CC-SV-01-Q1$/.test(gap.itemId);
-            item.append(node('h4', '', gap.title), node('p', 'dashboard-muted', 'Your answer: ' + gap.answer));
+            const rank = node('span', 'dashboard-badge', String(index + 1));
+            rank.setAttribute('aria-hidden', 'true');
+            item.append(rank, node('h4', '', gap.title), node('p', 'dashboard-muted', 'Your answer: ' + gap.answer));
             // #714: the help line shows once above the list, not on every card.
             if (ownerStart) item.append(node('p', 'picture-gap-owner', 'You can start this with your team.'));
             item.append(why, next);
