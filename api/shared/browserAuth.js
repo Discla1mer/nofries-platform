@@ -119,8 +119,8 @@ function createBrowserAuthService(options = {}) {
         const customer = customerPolicy ? await customerPolicy.begin(input) : null;
         // #653 part 2 (owner approved login_hint, 30 Nov 2026): an ordinary
         // external sign-in that already holds this purpose's setup session,
-        // such as the hop after saving organisation setup, names the same
-        // verified email so Microsoft does not ask for it again. Only a hint:
+        // such as the hop after saving organisation setup, names that
+        // session's own sign-in email so Microsoft does not ask for it again. Only a hint:
         // Microsoft still authenticates, and the callback still binds the
         // returned identity. Never for account creation or account change.
         const sessionHint = customerTransport === 'external' && !customerPurpose && !registration && !freshLogin &&

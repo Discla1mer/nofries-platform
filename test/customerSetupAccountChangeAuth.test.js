@@ -519,3 +519,14 @@ test('#653 part 2: an ordinary external sign-in holding the setup session hints 
     await h.service.beginLogin({ cookieHeader: session + '; __Host-nofries-external-signed-out=1' });
     expect(h.requests.at(-1)).not.toHaveProperty('loginHint');
 });
+
+test('#653 part 2: a policy hint still wins over the session email, and a recheck failure just drops the hint', async () => {
+    const withPolicy = harness(), done = await withPolicy.login();
+    await withPolicy.service.beginLogin({ cookieHeader: atom(done.cookie) });
+    expect(withPolicy.requests.at(-1).loginHint).toBe('previous@example.test');
+    const h = harness({ policyHint: false }), completed = await h.login();
+    h.setNow(NOW + 400 * 24 * 3600000);
+    const started = await h.service.beginLogin({ cookieHeader: atom(completed.cookie) });
+    expect(h.requests.at(-1)).not.toHaveProperty('loginHint');
+    expect(new URL(started.location).searchParams.has('login_hint')).toBe(false);
+});
