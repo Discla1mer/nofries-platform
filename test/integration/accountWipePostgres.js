@@ -178,6 +178,12 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             (tenant_id,organisation_id,revision,website,industry,region,size_band,updated_at,updated_by)
             VALUES ($1,$2,1,'https://example.co.nz/','retail','auckland','6-20',now(),$3)`,
         [first.scope.tenantId, first.scope.organisationId, c.actor]);
+        // A live share link (0037): withdrawn on reset and on delete.
+        await db.query(`INSERT INTO nofries.dashboard_share_links
+            (share_id,tenant_id,organisation_id,token_sha256,summary,created_by,created_at,expires_at)
+            VALUES ($1,$2,$3,$4,'{}'::jsonb,$5,date_trunc('milliseconds', clock_timestamp()),
+                date_trunc('milliseconds', clock_timestamp()) + interval '30 days')`,
+        [crypto.randomUUID(), first.scope.tenantId, first.scope.organisationId, crypto.randomBytes(32).toString('hex'), c.actor]);
         return { c, scope: first.scope, source, root, assigned, ncsc, tenants: [first.scope.tenantId, second.scope.tenantId] };
     }
     // Row counts per table for one account, read by the CI owner (superuser).
@@ -354,7 +360,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.email_outbox).toBe(1); expect(before.dashboard_contact_requests).toBe(1); expect(before.dashboard_framework_revisions).toBe(2);
         expect(before.dashboard_improvement_revisions).toBe(2); expect(before.dashboard_improvement_heads).toBe(1);
         expect(before.dashboard_ncsc_assessment_revisions).toBe(3); expect(before.dashboard_paid_framework_access).toBe(1);
-        expect(before.dashboard_organisation_profiles).toBe(1);
+        expect(before.dashboard_organisation_profiles).toBe(1); expect(before.dashboard_share_links).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
         const result = await createAccountWipeRepository(pool).delete(wipeTarget(doomed));
@@ -371,7 +377,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_contact_requests).toBe(1); expect(before.dashboard_framework_revisions).toBe(2);
         expect(before.dashboard_improvement_revisions).toBe(2); expect(before.dashboard_improvement_heads).toBe(1);
         expect(before.dashboard_ncsc_assessment_revisions).toBe(3); expect(before.dashboard_paid_framework_access).toBe(1);
-        expect(before.dashboard_organisation_profiles).toBe(1);
+        expect(before.dashboard_organisation_profiles).toBe(1); expect(before.dashboard_share_links).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
         await createAccountWipeRepository(pool).reset(wipeTarget(a));
