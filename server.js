@@ -989,9 +989,11 @@ app.post('/api/mcp-oauth-token', express.urlencoded({ extended: false, limit: '3
 
 // Shared read-only security summary (#778). The public link is /api/share/<token> because the Static Web App
 // forwards only /api/* here; /share/<token> also works on the direct host. Registered before the /api catch-all
-// and the legacy /share redirect; without the flag both still apply.
+// and the legacy /share redirect; without the flag both still apply. The client key drops the port Azure adds to
+// X-Forwarded-For, as the general API limiter does, so the per-client limits hold across connections.
 if (shareView) app.get(SHARE_PATH, asyncRoute(async (req, res) => {
-    sendResult(res, await handleShareRequest(req, { view: shareView, clientKey: req.ip || req.socket.remoteAddress, log: console }));
+    sendResult(res, await handleShareRequest(req, { view: shareView,
+        clientKey: getClientKeyFromHeaders(req.headers, req.ip || req.socket.remoteAddress), log: console }));
 }));
 app.all('/api/billing/{*splat}', (req, res) => {
     res.status(410).json({

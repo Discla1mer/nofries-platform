@@ -147,6 +147,16 @@ describe('public share page routing', () => {
         expect((await request(h.app).head('/api' + PAGE)).status).toBe(404);
         expect(h.pool.connect).toHaveBeenCalledTimes(1);
     });
+    test('flag on: failed lookups are limited per client even when Azure adds a new port to each request', async () => {
+        const h = harness();
+        h.pool.connect.mockImplementation(async () => ({ query: async () => ({ rows: [] }), release() {} }));
+        const statuses = [];
+        for (let port = 40000; port < 40022; port += 1) {
+            statuses.push((await request(h.app).get('/api' + PAGE).set('X-Forwarded-For', `203.0.113.5:${port}`)).status);
+        }
+        expect(statuses.slice(0, 20).every(status => status === 404)).toBe(true);
+        expect(statuses.slice(20)).toEqual([429, 429]);
+    });
     test('flag on: HEAD and a malformed token never touch the database', async () => {
         const h = harness();
         expect((await request(h.app).head(PAGE)).status).toBe(404);
