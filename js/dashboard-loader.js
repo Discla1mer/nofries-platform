@@ -526,6 +526,7 @@
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'questionnaireExportGateAvailable') ? ['questionnaireExportGateAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'contactRequestsAvailable') ? ['contactRequestsAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'organisationProfileAvailable') ? ['organisationProfileAvailable'] : []),
+            ...(Object.prototype.hasOwnProperty.call(value || {}, 'shareLinksAvailable') ? ['shareLinksAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'accountType') ? ['accountType'] : [])]) ||
             Object.prototype.hasOwnProperty.call(value, 'accountLabel') && (value.purpose !== 'customer' || typeof value.accountLabel !== 'string' || !value.accountLabel.trim() || value.accountLabel.length > 254 || /[\u0000-\u001f\u007f-\u009f]/u.test(value.accountLabel)) ||
             Object.prototype.hasOwnProperty.call(value, 'accountName') && (value.purpose !== 'customer' || typeof value.accountName !== 'string' || value.accountName !== value.accountName.trim() || !value.accountName || value.accountName.length > 160 || /[\u0000-\u001f\u007f-\u009f\p{Cf}]/u.test(value.accountName)) ||
@@ -539,6 +540,7 @@
             Object.prototype.hasOwnProperty.call(value, 'questionnaireExportGateAvailable') && (value.questionnaireExportGateAvailable !== true || value.representativeDetailsAvailable !== true) ||
             Object.prototype.hasOwnProperty.call(value, 'contactRequestsAvailable') && (value.contactRequestsAvailable !== true || value.purpose !== 'customer') ||
             Object.prototype.hasOwnProperty.call(value, 'organisationProfileAvailable') && (value.organisationProfileAvailable !== true || value.purpose !== 'customer') ||
+            Object.prototype.hasOwnProperty.call(value, 'shareLinksAvailable') && (value.shareLinksAvailable !== true || value.purpose !== 'customer') ||
             !canonicalDate(value.expiresAt) || typeof value.generation !== 'string' || !DIGEST.test(value.generation) ||
             value.selectedBindingId !== null && (typeof value.selectedBindingId !== 'string' || !UUID.test(value.selectedBindingId))) throw invalid();
         if (Date.parse(value.expiresAt) <= Date.now()) { const error = invalid(); error.expired = true; throw error; }
@@ -551,12 +553,13 @@
             ...(value.questionnaireExportGateAvailable === true ? { questionnaireExportGateAvailable: true } : {}),
             ...(value.contactRequestsAvailable === true ? { contactRequestsAvailable: true } : {}),
             ...(value.organisationProfileAvailable === true ? { organisationProfileAvailable: true } : {}),
+            ...(value.shareLinksAvailable === true ? { shareLinksAvailable: true } : {}),
             ...(value.accountType ? { accountType: value.accountType } : {}),
             ...(value.accountLabel ? { accountLabel: value.accountLabel } : {}),
             ...(value.accountName ? { accountName: value.accountName } : {}) });
     }
     function sameSession(left, right) {
-        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
+        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
             .every(function (key) { return left[key] === right[key]; });
     }
     function displayContract(model) {
@@ -663,7 +666,7 @@
             const headers = { Accept: 'application/json' };
             if (body === undefined) headers['X-NoFries-Support-Receipt'] = '1';
             if (body === undefined && path === '/api/dashboard/session') {
-                headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1';
+                headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1';
             }
             if (body !== undefined) headers['Content-Type'] = 'application/json';
             if (generation !== undefined) headers['X-NoFries-Dashboard-Generation'] = generation;
@@ -988,6 +991,7 @@
             ...(fresh.representativeDetailsAvailable === true ? { representativeDetails: detailsPort(cycle, snapshot) } : {}),
             ...(fresh.contactRequestsAvailable === true ? { contactRequest: contactSender(cycle, snapshot) } : {}),
             ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
+            ...(fresh.shareLinksAvailable === true ? { shareLinks: sharePort(cycle, snapshot) } : {}),
             ...(fresh.purpose === 'customer' && securityBase ? { accountSecurity: securityPort(cycle) } : {}) });
         if (!controller || typeof controller.destroy !== 'function') throw invalid();
         if (cycle.openSelection && fresh.purpose === 'customer') saveLastOrganisation(fresh.selectedBindingId, fresh.expiresAt);
@@ -2171,6 +2175,51 @@
                 const value = await call('/sign-out-others', 'POST');
                 if (!fields(value, ['signedOutOthers', 'at']) || value.signedOutOthers !== true) throw invalid();
                 return value;
+            }
+        };
+    }
+    // #778: list, create and revoke read-only share links. The server checks
+    // membership and, to create or revoke, organisation.manage; it builds the
+    // summary itself. A created token is shown once and never stored here.
+    function sharePort(cycle, snapshot) {
+        const PATH = '/api/dashboard/share-links';
+        const isCurrent = () => current(cycle) && !cycle.authorityPending;
+        const listed = value => value && Array.isArray(value.links) && value.links.length <= 50 && value.links.every(link =>
+            fields(link, ['shareId', 'status', 'createdAt', 'expiresAt', 'revokedAt', 'viewCount', 'lastViewedAt', 'createdByYou']) &&
+            UUID.test(link.shareId) && ['live', 'revoked', 'expired'].includes(link.status) && Number.isSafeInteger(link.viewCount));
+        async function call(body) {
+            if (!isCurrent()) throw invalid();
+            const result = await request(cycle, PATH, body, snapshot.generation);
+            if (!isCurrent()) throw invalid();
+            return result;
+        }
+        return {
+            isCurrent,
+            async read() {
+                const result = await call(undefined);
+                const value = result.value;
+                if (result.status !== 200 || !fields(value, ['schemaVersion', 'resultsAvailable', 'expiryDays', 'defaultExpiryDays', 'links']) ||
+                    value.schemaVersion !== 1 || typeof value.resultsAvailable !== 'boolean' || !Array.isArray(value.expiryDays) || !listed(value)) throw invalid();
+                return value;
+            },
+            async create(expiresInDays) {
+                const result = await call({ action: 'create', expiresInDays: expiresInDays });
+                const value = result.value;
+                if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
+                    return { status: 'created', url: window.location.origin + '/share/' + value.token, links: value.links };
+                }
+                const code = value && value.code;
+                if (result.status === 403) return { status: 'denied' };
+                if (result.status === 409 && code === 'share_link_no_results') return { status: 'no_results' };
+                if (result.status === 409 && code === 'share_link_limit') return { status: 'limit' };
+                throw invalid();
+            },
+            async revoke(shareId) {
+                const result = await call({ action: 'revoke', shareId: shareId });
+                if (result.status === 200 && fields(result.value, ['revoked', 'links']) && listed(result.value)) return { status: 'revoked', links: result.value.links };
+                if (result.status === 403) return { status: 'denied' };
+                if (result.status === 404) return { status: 'gone' };
+                throw invalid();
             }
         };
     }

@@ -247,7 +247,7 @@ describe('dashboard loader', () => {
     test('advertises the contact capability on session reads', async () => {
         const h = harness(); await ready(h);
         h.requests.filter(item => item.url === '/api/dashboard/session').forEach(item =>
-            expect(item.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1'));
+            expect(item.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1'));
     });
     test('without the session field no control is shown', async () => {
         const session = account(); delete session.contactRequestsAvailable;
@@ -296,6 +296,36 @@ describe('dashboard loader', () => {
             expect(JSON.parse(denied.init.body).expectedRevision).toBe(5);
             await h.reply(h.requests.indexOf(denied), 403, { code: 'organisation_profile_access_denied' });
             expect(byId(h, 'organisation-profile-status').textContent).toBe('Only an organisation admin can change these details.');
+        });
+    });
+    // #778: the share-links port, through the delivered loader.
+    describe('share links', () => {
+        const shareCalls = h => h.requests.filter(item => item.url === '/api/dashboard/share-links');
+        const walk = node => [node, ...node.children.flatMap(walk)];
+        const byId = (h, id) => walk(h.elements.dashboardApp).find(node => node.id === id) || null;
+        const ID = '66666666-6666-4666-8666-666666666666';
+        const link = { shareId: ID, status: 'live', createdAt: '2026-11-30T09:10:00.000Z', expiresAt: '2027-02-28T09:10:00.000Z',
+            revokedAt: null, viewCount: 0, lastViewedAt: null, createdByYou: true };
+        async function settings(h) { h.window.location.hash = '#settings'; h.window.dispatch('hashchange'); await settle(); }
+        test.each([false, 'true', 1, null])('a malformed shareLinksAvailable %p fails closed', async value => {
+            const h = harness(); await settle(); await h.reply(0, 200, account({ shareLinksAvailable: value }));
+            expect(h.status).toBe('unavailable'); expect(h.requests).toHaveLength(1);
+        });
+        test('without the session field Settings makes no share-links request', async () => {
+            const h = harness(); await ready(h); await settings(h);
+            expect(shareCalls(h)).toEqual([]);
+        });
+        test('Settings lists links with the generation, creates one and shows its address once', async () => {
+            const h = harness(); await ready(h, account({ shareLinksAvailable: true })); await settings(h);
+            const [read] = shareCalls(h);
+            expect(read.init.method).toBe('GET'); expect(read.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+            await h.reply(h.requests.indexOf(read), 200, { schemaVersion: 1, resultsAvailable: true, expiryDays: [30, 90, 180, 365], defaultExpiryDays: 90, links: [] });
+            const form = walk(h.elements.dashboardApp).find(node => node.tagName === 'FORM' && node.className === 'dashboard-share-form');
+            for (const fn of form.events.submit) fn({ preventDefault() {} }); await settle();
+            const create = shareCalls(h)[1];
+            expect(create.init.method).toBe('POST'); expect(JSON.parse(create.init.body)).toEqual({ action: 'create', expiresInDays: 90 });
+            await h.reply(h.requests.indexOf(create), 200, { created: link, token: 'B'.repeat(43), links: [link] });
+            expect(byId(h, 'share-link-url').value).toMatch(new RegExp('/share/' + 'B'.repeat(43) + '$'));
         });
     });
     test('an operator session cannot carry the field', async () => {
