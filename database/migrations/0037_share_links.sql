@@ -34,7 +34,7 @@ CREATE TABLE nofries.dashboard_share_links (
     created_at timestamptz(3) NOT NULL CHECK (isfinite(created_at)),
     expires_at timestamptz(3) NOT NULL CHECK (expires_at > created_at AND expires_at <= created_at + interval '366 days'),
     revoked_at timestamptz(3) CHECK (revoked_at IS NULL OR revoked_at >= created_at),
-    view_count integer NOT NULL CHECK (view_count >= 0),
+    view_count integer NOT NULL DEFAULT 0 CHECK (view_count >= 0),
     last_viewed_at timestamptz(3) CHECK (last_viewed_at IS NULL OR last_viewed_at >= created_at),
     FOREIGN KEY (tenant_id, organisation_id) REFERENCES nofries.dashboard_organisations
         (tenant_id, organisation_id) ON UPDATE RESTRICT ON DELETE RESTRICT
