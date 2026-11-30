@@ -92,7 +92,7 @@ CREATE POLICY share_links_organisation_revoke ON nofries.dashboard_share_links F
     USING (tenant_id = NULLIF(current_setting('nofries.tenant_id', true), '')
         AND organisation_id = NULLIF(current_setting('nofries.organisation_id', true), '') AND revoked_at IS NULL)
     WITH CHECK (tenant_id = NULLIF(current_setting('nofries.tenant_id', true), '')
-        AND organisation_id = NULLIF(current_setting('nofries.organisation_id', true), ''));
+        AND organisation_id = NULLIF(current_setting('nofries.organisation_id', true), '') AND revoked_at IS NOT NULL);
 -- A signed-out viewer presenting one token digest: that live row only.
 CREATE POLICY share_links_token_read ON nofries.dashboard_share_links FOR SELECT TO nofries_runtime
     USING (token_sha256 = NULLIF(current_setting('nofries.share_token_sha256', true), '')

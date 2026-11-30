@@ -107,6 +107,14 @@ module.exports = function registerShareLinkTests() {
         const updatable = (await runtimePool.query(`SELECT column_name FROM information_schema.columns WHERE table_schema='nofries' AND table_name='dashboard_share_links'
             AND has_column_privilege(current_user,'nofries.dashboard_share_links',column_name,'UPDATE') ORDER BY column_name`)).rows.map(r => r.column_name);
         expect(updatable).toEqual(['last_viewed_at', 'revoked_at', 'view_count']);
+        const wipeGrants = (await ownerPool.query(`SELECT has_table_privilege('nofries_account_wipe','nofries.dashboard_share_links','DELETE') AS "delete",
+            has_column_privilege('nofries_account_wipe','nofries.dashboard_share_links','tenant_id','SELECT') AS tenant,
+            has_column_privilege('nofries_account_wipe','nofries.dashboard_share_links','summary','SELECT') AS summary,
+            has_table_privilege('nofries_account_wipe','nofries.dashboard_share_links','INSERT,UPDATE,TRUNCATE') AS write`)).rows[0];
+        expect(wipeGrants).toEqual({ delete: true, tenant: true, summary: false, write: false });
+        const execute = (await ownerPool.query(`SELECT has_function_privilege('nofries_runtime','nofries.guard_share_link()','EXECUTE') AS runtime,
+            has_function_privilege('public','nofries.guard_share_link()','EXECUTE') AS public`)).rows[0];
+        expect(execute).toEqual({ runtime: false, public: false });
     });
 
     test('members create, list and revoke only their organisation\'s links; the creator is stamped', async () => {
@@ -116,7 +124,8 @@ module.exports = function registerShareLinkTests() {
         expect((await asTenant(tenantB, c => c.query('SELECT share_id FROM nofries.dashboard_share_links'))).value.rows).toEqual([]);
         expect((await asTenant(tenantB, c => c.query("UPDATE nofries.dashboard_share_links SET revoked_at = date_trunc('milliseconds', clock_timestamp())"))).value.rowCount).toBe(0);
         // Creating for another organisation or with someone else's subject is refused.
-        expect(String((await create(tenantA, orgB, digest())).error)).toMatch(/row-level security|foreign key/);
+        expect(String((await asTenant(tenantA, c => c.query(INSERT, [crypto.randomUUID(), tenantA, orgA, digest(), '{}', SUBJECT]),
+            { organisation: crypto.randomUUID() })).error)).toMatch(/row-level security/);
         expect(String((await asTenant(tenantA, c => c.query(INSERT, [crypto.randomUUID(), tenantA, orgA, digest(), '{}', OTHER])) ).error)).toMatch(/row-level security/);
         expect((await asTenant(tenantA, c => c.query('SELECT token_sha256 FROM nofries.dashboard_share_links'))).value.rows.map(r => r.token_sha256)).toContain(token);
         const revoked = await asTenant(tenantA, c => c.query("UPDATE nofries.dashboard_share_links SET revoked_at = date_trunc('milliseconds', clock_timestamp()) WHERE token_sha256 = $1", [token]));
@@ -140,9 +149,15 @@ module.exports = function registerShareLinkTests() {
         expect((await viewer(token, c => c.query(VIEW, [token]))).value.rowCount).toBe(0);
         const expiring = digest();
         await create(tenantA, orgA, expiring);
-        await ownerPool.query("ALTER TABLE nofries.dashboard_share_links DISABLE TRIGGER guard_share_link");
-        await ownerPool.query("UPDATE nofries.dashboard_share_links SET created_at = created_at - interval '2 days', expires_at = clock_timestamp() - interval '1 second' WHERE token_sha256 = $1", [expiring]);
-        await ownerPool.query("ALTER TABLE nofries.dashboard_share_links ENABLE TRIGGER guard_share_link");
+        // Backdating needs the trigger off; the CI owner is a superuser, so FORCE RLS does not apply to it.
+        const owner = await ownerPool.connect();
+        try {
+            await owner.query('BEGIN');
+            await owner.query('ALTER TABLE nofries.dashboard_share_links DISABLE TRIGGER guard_share_link');
+            await owner.query("UPDATE nofries.dashboard_share_links SET created_at = created_at - interval '2 days', expires_at = clock_timestamp() - interval '1 second' WHERE token_sha256 = $1", [expiring]);
+            await owner.query('ALTER TABLE nofries.dashboard_share_links ENABLE TRIGGER guard_share_link');
+            await owner.query('COMMIT');
+        } catch (error) { await owner.query('ROLLBACK'); throw error; } finally { owner.release(); }
         expect((await viewer(expiring, c => c.query(VIEW, [expiring]))).value.rowCount).toBe(0);
     });
 
@@ -165,6 +180,19 @@ module.exports = function registerShareLinkTests() {
             (share_id, tenant_id, organisation_id, token_sha256, summary, created_by, created_at, expires_at, view_count)
             VALUES ($1,$2,$3,$4,'{}'::jsonb,$5,date_trunc('milliseconds', clock_timestamp()),date_trunc('milliseconds', clock_timestamp()) + interval '400 days',0)`,
             [crypto.randomUUID(), tenantA, orgA, digest(), SUBJECT]))).error)).toMatch(/check constraint/);
+    });
+
+    test('a viewer cannot revoke, a member cannot add views, a revoke cannot be undone, and expiry cannot be changed', async () => {
+        const token = digest(); await create(tenantA, orgA, token);
+        const REVOKE = "UPDATE nofries.dashboard_share_links SET revoked_at = date_trunc('milliseconds', clock_timestamp()) WHERE token_sha256 = $1";
+        expect(String((await viewer(token, c => c.query(REVOKE, [token]))).error)).toMatch(/row-level security|share_link_invalid/);
+        expect(String((await asTenant(tenantA, c => c.query(VIEW, [token]))).error)).toMatch(/row-level security/);
+        expect(String((await asTenant(tenantA, c => c.query('UPDATE nofries.dashboard_share_links SET expires_at = expires_at + interval \'1 day\' WHERE token_sha256 = $1', [token]))).error)).toMatch(/permission denied/);
+        expect((await asTenant(tenantA, c => c.query(REVOKE, [token]))).value.rowCount).toBe(1);
+        // Un-revoking matches no row: the member policy covers live links only.
+        expect((await asTenant(tenantA, c => c.query('UPDATE nofries.dashboard_share_links SET revoked_at = NULL WHERE token_sha256 = $1', [token]))).value.rowCount).toBe(0);
+        const row = (await ownerPool.query('SELECT view_count, revoked_at IS NOT NULL AS revoked FROM nofries.dashboard_share_links WHERE token_sha256 = $1', [token])).rows[0];
+        expect(row).toEqual({ view_count: 0, revoked: true });
     });
 
     test('the account wipe role deletes one tenant\'s links and reads nothing else', async () => {
