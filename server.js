@@ -1065,6 +1065,11 @@ app.get(['/mssp', '/mssp/', '/workspace', '/workspace/', '/app', '/app/', '/app/
     res.redirect(302, '/scoping');
 });
 
+// Shared read-only security summary (#778). Registered before the legacy /share redirect below; without the flag
+// that redirect still applies.
+if (shareView) app.get(SHARE_PATH, asyncRoute(async (req, res) => {
+    sendResult(res, await handleShareRequest(req, { view: shareView, clientKey: req.ip || req.socket.remoteAddress, log: console }));
+}));
 app.get(['/sample-report.html', '/share', '/share/*splat', '/share.html'], (req, res) => {
     res.redirect(302, '/');
 });
@@ -1099,10 +1104,6 @@ app.get([
 });
 
 app.get('/index.html', (_req, res) => res.redirect(308, '/'));
-// Shared read-only security summary (#778). Without the flag it is the ordinary 404.
-if (shareView) app.get(SHARE_PATH, asyncRoute(async (req, res) => {
-    sendResult(res, await handleShareRequest(req, { view: shareView, clientKey: req.ip || req.socket.remoteAddress, log: console }));
-}));
 // Short and guessed addresses for the invoice-scam page (#697). The campaign
 // query string is kept; the destination path is fixed, so nothing in the
 // request can steer the redirect elsewhere.
