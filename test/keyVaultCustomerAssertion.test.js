@@ -41,9 +41,9 @@ afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 test('uses the pinned official keys SDK in both governed closures', () => {
     const root = require('../package-lock.json'), api = require('../api/package-lock.json');
     const installed = require('@azure/keyvault-keys/package.json');
-    expect(installed.version).toBe('4.10.2');
+    expect(installed.version).toBe('4.11.0');
     for (const lock of [root, api]) {
-        expect(lock.packages[''].dependencies['@azure/keyvault-keys']).toBe('4.10.2');
+        expect(lock.packages[''].dependencies['@azure/keyvault-keys']).toBe('4.11.0');
         expect(lock.packages['node_modules/@azure/keyvault-keys'].version).toBe(installed.version);
     }
 });
