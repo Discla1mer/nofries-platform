@@ -1011,8 +1011,9 @@
         let view = 'list';
         let declaration = '', scopeChoices = null, scopeGenerated = '';
         // #732: a correction starts a new assessment from a submitted one's scope
-        // and answers. It is held only until that new assessment is created.
-        let correction = null;
+        // and answers. It is keyed by the new assessment's ID, so a create that is
+        // retried through the save-again recovery still fills the answers in.
+        const corrections = new Map();
         let content;
         let status;
         let errorBox;
@@ -1748,17 +1749,17 @@
                 node('p', 'dashboard-muted', allowance && allowance.limit !== null ? 'Submitting the correction uses 1 assessment submission. ' + allowanceUsage() : 'Submitting the correction starts a new result; this one stays in your history.'));
             const start = button('Correct answers', function () {
                 if (!editable || busy || pending || !live() || allowanceExhausted()) return;
-                correction = { from: source.assessmentId, answers: source.responses.map(function (response) { return answer(response); }) };
+                const correction = { from: source.assessmentId, answers: source.responses.map(function (response) { return answer(response); }) };
                 declaration = source.scopePopulation.description; scopeChoices = null; scopeGenerated = '';
-                createAssessment().then(function (created) { if (!created) correction = null; });
+                createAssessment(correction);
             });
             start.id = 'ncsc-correction-start'; start.dataset.mutation = 'true'; box.append(start);
             return box;
         }
         // After the correction's assessment exists: fill in the submitted answers
         // this profile still asks, as unsaved changes. Anything else stays blank.
-        function applyCorrection() {
-            const pendingCorrection = correction; correction = null;
+        function applyCorrection(assessmentId) {
+            const pendingCorrection = corrections.get(assessmentId); corrections.delete(assessmentId);
             if (!pendingCorrection) return 0;
             let filled = 0;
             pendingCorrection.answers.forEach(function (value) {
@@ -1771,13 +1772,14 @@
             if (filled) scheduleAutosave();
             return filled;
         }
-        async function createAssessment() {
+        async function createAssessment(correction) {
             if (!editable || busy || pending || !live()) return false;
             if (allowanceExhausted()) { statusText = allowanceUsage() + (allowance.limit === 0 ? '' : ' You cannot submit another assessment.'); updateStatus(); return false; }
             if (!validText(declaration)) { errors = [{ id: 'scope', message: textError(declaration, true) }]; renderErrors(true); return false; }
             errors = []; renderErrors();
             try {
                 const command = client.normaliseCommand({ assessmentId: newId(), action: 'create', idempotencyKey: newId(), expectedRevision: null, payload: { scopePopulation: { description: declaration } } });
+                if (correction) corrections.set(command.assessmentId, correction);
                 return await perform(command, []);
             } catch (error) { fixedFailure(error); return false; }
         }
@@ -2836,7 +2838,7 @@
                 const detail = cleanDetail(result.assessment, command.assessmentId);
                 if (command.action === 'create') {
                     selected = command.assessmentId; acknowledged = detail; resetDrafts(); declaration = ''; scopeChoices = null; scopeGenerated = ''; view = 'assessment'; activeQuestion = 0;
-                    applyCorrection();
+                    applyCorrection(command.assessmentId);
                 } else if (!acknowledged || detail.revision >= acknowledged.revision) {
                     const old = acknowledged; acknowledged = detail;
                     questions.forEach(function (question) {

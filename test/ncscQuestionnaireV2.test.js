@@ -146,6 +146,25 @@ describe('v2 results in the questionnaire', () => {
         expect(h.versions.get(id).envelope.state.status).not.toBe('submitted');
     });
 
+    test('#732: a correction whose create is retried through "Try the save again" still fills in the submitted answers', async () => {
+        const { h, assessment } = await submittedV2(EXAMPLE, 'assessment-first');
+        const real = h.fetch.getMockImplementation(); let failCreate = true;
+        h.fetch.mockImplementation(async (url, init) => {
+            if (failCreate && init.method === 'POST') { failCreate = false; return reply({ code: 'ncsc_unavailable' }, 503); }
+            return real(url, init);
+        });
+        const ui = mountUi(h, { autosaveIdleMs: 5 }); await until(() => listButton(ui)); listButton(ui).click();
+        const find = text => ui.root.querySelectorAll('button').find(b => b.textContent === text);
+        await until(() => find('Correct answers')); find('Correct answers').click();
+        await until(() => find('Try the save again')); expect(h.versions.size).toBe(1);
+        find('Try the save again').click();
+        await until(() => h.versions.size === 2);
+        const id = [...h.versions.keys()].find(key => key !== 'assessment-first');
+        await until(() => (h.versions.get(id).envelope.state.responses || []).length === 16);
+        expect(h.versions.get(id).envelope.state.responses.map(r => [r.itemId, r.optionId]).sort())
+            .toEqual(assessment.responses.map(r => [r.itemId, r.optionId]).sort());
+    });
+
     test('#632 Not applicable rule: a claimed not-applicable answer is left out of the range and counts, and Results says so once', async () => {
         const answers = EXAMPLE.slice(); answers[13] = 'not_applicable';
         const base = questionnaire.resultModel((await submittedV2()).assessment, V2(), 'shared-organisation');
