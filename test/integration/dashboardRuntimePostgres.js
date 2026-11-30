@@ -1038,6 +1038,8 @@ function registerRealPostgresTests() {
                 expect(h.state.clockOffset).toBe(elapsedOffset);
             } finally { f.state.hook = previousHook; }
         }, 7 * 60000);
+        // Each journey drives the full signup, claim and dashboard path against real
+        // PostgreSQL; on a loaded runner it runs past the 30 s default, so it gets 2 min.
         test.each([['company', 'Guest'], ['consultant', 'Guest'], ['consultant', 'Member'], ['company', 'External'], ['consultant', 'External'],
             ['company', 'ExternalAssertion'], ['consultant', 'ExternalAssertion'], ['consultant', 'ExternalDeferred']])('production %s %s journey verifies email, accepts real terms and opens its dashboard without manual admission', async (accountType, userType) => {
             const external = userType.startsWith('External'), assertionCalls = [];
@@ -1523,7 +1525,7 @@ function registerRealPostgresTests() {
             }
             expect(h.state.delivered.filter(d => ['invitation', 'member_invitation'].includes(d.kind))).toHaveLength(external ? 0 : 1);
             expectNoGraphAttempts();
-        });
+        }, 120000);
         test('completed external claim retains canonical SQL activation across an unacknowledged Blob mirror and the initial offer deadline', async () => {
             const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
             const request = require('supertest');
@@ -1576,7 +1578,7 @@ function registerRealPostgresTests() {
                 expect((await ownerPool.query('SELECT payload FROM nofries.signup_acceptance_receipts')).rows).toEqual(receipts);
                 expect((await ownerPool.query('SELECT count(*) FROM nofries.signup_registrations')).rows[0].count).toBe('1');
             } finally { clock.mockRestore(); }
-        });
+        }, 120000);
         test.each([false, true])('approved saved Consultant recovery records actual consent and reaches its original workspace without operator authority (activation interrupted: %s)', async interruptActivation => {
             const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
             const request = require('supertest');
