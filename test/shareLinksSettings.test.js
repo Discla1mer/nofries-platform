@@ -42,7 +42,7 @@ test('an admin creates a link with the chosen expiry, sees it once and can revok
     const calls = [];
     const port = {
         read: async () => listing(),
-        create: async days => { calls.push(['create', days]); return { status: 'created', url: 'https://nofries.nz/share/' + 'A'.repeat(43), links: [link()] }; },
+        create: async days => { calls.push(['create', days]); return { status: 'created', url: 'https://nofries.nz/api/share/' + 'A'.repeat(43), links: [link()] }; },
         revoke: async id => { calls.push(['revoke', id]); return { status: 'revoked', links: [link({ status: 'revoked', revokedAt: '2026-11-30T10:00:00.000Z' })] }; }
     };
     const h = mount(port); await flush();
@@ -52,7 +52,7 @@ test('an admin creates a link with the chosen expiry, sees it once and can revok
     h.byId('share-link-expiry').value = '30';
     h.submit(); await flush();
     expect(calls).toEqual([['create', 30]]);
-    expect(h.byId('share-link-url').value).toBe('https://nofries.nz/share/' + 'A'.repeat(43));
+    expect(h.byId('share-link-url').value).toBe('https://nofries.nz/api/share/' + 'A'.repeat(43));
     expect(h.byId('share-links-list').textContent).toContain('1 view');
     h.click('Revoke'); await flush();
     expect(calls[1]).toEqual(['revoke', ID]);

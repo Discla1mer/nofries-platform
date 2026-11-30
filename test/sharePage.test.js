@@ -22,6 +22,8 @@ beforeEach(() => resetShareRateLimitForTests());
 
 test('the path accepts only a 43-character base64url token', () => {
     expect(PATH.test('/share/' + TOKEN)).toBe(true);
+    expect(PATH.test('/api/share/' + TOKEN)).toBe(true);
+    expect(PATH.test('/api/x/share/' + TOKEN)).toBe(false);
     for (const bad of ['/share/' + 'A'.repeat(42), '/share/' + 'A'.repeat(44), '/share/' + 'A'.repeat(42) + '=', '/share/', '/share/' + TOKEN + '/x']) expect(PATH.test(bad)).toBe(false);
 });
 

@@ -337,6 +337,11 @@ for (const useExample of [false, true]) {
             }
             // The first SWA match must preserve the API fallback response protections: the deployed paid framework
             // route carries the same robots and CSP headers as the /api/* fallback.
+            // #778: the public share page is anonymous GET at the edge, ahead of the authenticated /api/* fallback.
+            const share = matched('GET', '/api/share/' + 'A'.repeat(43));
+            assert.equal(share?.route, '/api/share/*');
+            assert.deepEqual(share.allowedRoles ?? ['anonymous'], ['anonymous']);
+            assert.match(share.headers['X-Robots-Tag'], /noindex/);
             const paidRoot = '/api/dashboard/frameworks/example-profile/1/';
             const fallback = config.routes.find(rule => rule.route === '/api/*');
             for (const [method, suffix] of [
