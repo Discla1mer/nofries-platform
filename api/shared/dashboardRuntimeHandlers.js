@@ -316,6 +316,11 @@ function createDashboardRuntimeHandlers(configuration) {
         const setupFence = configurationKeys.includes('externalCustomer')
             ? Object.fromEntries(['cancelTransaction', 'settleTransaction', 'revokeTransaction']
                 .map(name => [name, method(authOptions.store, name, true)]).filter(([, fn]) => fn)) : {};
+        // #734: the per-person sign-out epoch, when the store keeps one. Both
+        // methods or neither, so a session check never half-applies.
+        const epochStore = Object.fromEntries(['loadSignOutEpoch', 'updateSignOutEpoch']
+            .map(name => [name, method(authOptions.store, name, true)]).filter(([, fn]) => fn));
+        if (Object.keys(epochStore).length === 1) throw unavailable();
         const proof = Object.fromEntries(['createOriginalProof', 'readOriginalProof'].map(name => [name, method(supplied.proofStore, name)]));
         const connect = method(supplied.pool, 'connect'), end = method(supplied.pool, 'end');
         clock = supplied.clock; budget = supplied.requestBudgetMs;
@@ -325,7 +330,8 @@ function createDashboardRuntimeHandlers(configuration) {
         if (!Number.isSafeInteger(budget) || budget <= 0 || budget > 60000) throw unavailable();
         authOptions.store = Object.freeze({ ...Object.fromEntries(STORE.map(name => [name,
             provider(originalStore[name], { load: name === 'loadSession', consume: name === 'consumeTransaction' })])),
-            ...Object.fromEntries(Object.entries(setupFence).map(([name, fn]) => [name, provider(fn)])) });
+            ...Object.fromEntries(Object.entries(setupFence).map(([name, fn]) => [name, provider(fn)])),
+            ...Object.fromEntries(Object.entries(epochStore).map(([name, fn]) => [name, provider(fn, { load: name === 'loadSignOutEpoch' })])) });
         if (own(authOptions, 'clientApplication')) {
             const client = authOptions.clientApplication;
             const cache = method(client, 'getTokenCache', true);
@@ -1171,12 +1177,16 @@ function createDashboardRuntimeHandlers(configuration) {
         ...(customerBrowser ? { customer: Object.freeze({
             login: Object.freeze({ beginLogin: service(input => customerBrowser.beginLogin(input)) }),
             callback: Object.freeze({ completeLogin: service(input => completeForPurpose(customerSession, input, '__Host-nofries-customer'), true) }),
-            session: Object.freeze({ readSessionDetails: service(input => customerBrowser.readSessionDetails(input)) })
+            session: Object.freeze({ readSessionDetails: service(input => customerBrowser.readSessionDetails(input)) }),
+            security: Object.freeze({ signOutOthers: service(input => customerBrowser.signOutOthers(input)),
+                status: service(input => customerBrowser.securityStatus(input)) })
         }) } : {}),
         ...(externalBrowser ? { externalCustomer: Object.freeze({
             login: Object.freeze({ beginLogin: service(input => externalBrowser.beginLogin(input)) }),
             callback: Object.freeze({ completeLogin: service(input => completeForPurpose(externalSession, input, '__Host-nofries-external-customer'), true) }),
             session: Object.freeze({ readSessionDetails: service(input => externalBrowser.readSessionDetails(input)) }),
+            security: Object.freeze({ signOutOthers: service(input => externalBrowser.signOutOthers(input)),
+                status: service(input => externalBrowser.securityStatus(input)) }),
             // Setup has no dashboard authority or dashboard logout capability.
             // This separate operation may end only a provisional app session.
             setupLogout: Object.freeze({ logout: service(input => externalBrowser.logoutSetup({ cookieHeader: input.cookieHeader })) })

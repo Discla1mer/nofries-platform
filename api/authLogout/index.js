@@ -162,5 +162,6 @@ function getHeader(headers, name) {
 
 const handler = createAuthLogoutFunction();
 handler.createAuthLogoutFunction = createAuthLogoutFunction;
+handler.assertLogoutSameOriginRequest = assertLogoutSameOriginRequest;
 
 module.exports = handler;

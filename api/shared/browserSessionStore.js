@@ -17,6 +17,7 @@ class MemoryBrowserSessionStore {
         this.transactions = new Map();
         this.sessions = new Map();
         this.fences = new Map();
+        this.epochs = new Map();
     }
 
     async createTransaction(id, record) {
@@ -86,6 +87,21 @@ class MemoryBrowserSessionStore {
 
     async deleteSession(id) {
         this.sessions.delete(id);
+    }
+
+    // #734: one sign-out epoch per person, keyed by a digest of the subject.
+    async loadSignOutEpoch(key) {
+        validateOpaqueId(key);
+        const record = this.epochs.get(key);
+        return record ? validateSignOutEpoch(clone(record)) : null;
+    }
+
+    async updateSignOutEpoch(key, update) {
+        validateOpaqueId(key);
+        const existing = this.epochs.has(key) ? repairedSignOutEpoch(clone(this.epochs.get(key))) : null;
+        const next = validateSignOutEpoch(update(existing && existing.record, { repaired: !!existing && existing.repaired }));
+        this.epochs.set(key, clone(next));
+        return clone(next);
     }
 }
 
@@ -235,6 +251,45 @@ class AzureBlobBrowserSessionStore {
 
     async deleteSession(id) {
         await this.remove('sessions', id);
+    }
+
+    async loadSignOutEpoch(key) {
+        const found = await this.readWithTag('epochs', key);
+        return found ? validateSignOutEpoch(found.record) : null;
+    }
+
+    // Read, change and write back with an ETag condition, so two concurrent
+    // updates (a sign-in and a sign-out of other sessions) never lose one.
+    async updateSignOutEpoch(key, update) {
+        for (let attempt = 0; attempt < 4; attempt++) {
+            const found = await this.readWithTag('epochs', key);
+            if (found && typeof found.etag !== 'string') throw new BrowserSessionStoreError();
+            const existing = found ? repairedSignOutEpoch(found.record) : null;
+            const next = validateSignOutEpoch(update(existing && existing.record, { repaired: !!existing && existing.repaired }));
+            const body = Buffer.from(JSON.stringify(next), 'utf8');
+            try {
+                await this.blob('epochs', key).uploadData(body, {
+                    conditions: found ? { ifMatch: found.etag } : { ifNoneMatch: '*' },
+                    blobHTTPHeaders: { blobContentType: 'application/json', blobCacheControl: 'no-store' }
+                });
+                return clone(next);
+            } catch (error) {
+                if (error && (error.statusCode === 409 || error.statusCode === 412)) continue;
+                throw storeError(error);
+            }
+        }
+        throw new BrowserSessionStoreError('browser_auth_store_conflict');
+    }
+
+    async readWithTag(kind, id) {
+        await this.ensureContainer();
+        try {
+            const response = await this.blob(kind, id).download(0);
+            return { record: parseRecord(await streamToBuffer(response.readableStreamBody)), etag: response.etag };
+        } catch (error) {
+            if (error && error.statusCode === 404 && error.code === 'BlobNotFound') return null;
+            throw storeError(error);
+        }
     }
 
     async create(kind, id, record) {
@@ -470,6 +525,29 @@ function fenceOutcome(record, binding) {
     throw new BrowserSessionStoreError('browser_auth_store_record_invalid');
 }
 
+// { v, kind, notBefore, keepSessionDigest, lastSignInAt, previousSignInAt }:
+// sessions issued before notBefore are refused, except the one whose digest is
+// kept (the session that signed the others out). Sign-in times are shown to
+// the person in Settings.
+function validateSignOutEpoch(record) {
+    const time = value => value === null || Number.isSafeInteger(value) && value >= 0;
+    if (!record || typeof record !== 'object' || Array.isArray(record) || record.v !== 1 || record.kind !== 'sign_out_epoch' ||
+        Object.keys(record).sort().join(',') !== 'keepSessionDigest,kind,lastSignInAt,notBefore,previousSignInAt,v' ||
+        !Number.isSafeInteger(record.notBefore) || record.notBefore < 0 || !time(record.lastSignInAt) || !time(record.previousSignInAt) ||
+        !(record.keepSessionDigest === null || typeof record.keepSessionDigest === 'string' && /^[A-Za-z0-9_-]{43}$/.test(record.keepSessionDigest))) {
+        throw new BrowserSessionStoreError('browser_auth_store_record_invalid');
+    }
+    return record;
+}
+
+// A malformed record is replaced, trusting nothing it said; the caller is told
+// (repaired) and ends every earlier session from its own clock.
+function repairedSignOutEpoch(record) {
+    try { return { record: validateSignOutEpoch(record), repaired: false }; } catch (_) {
+        return { record: { v: 1, kind: 'sign_out_epoch', notBefore: 0, keepSessionDigest: null, lastSignInAt: null, previousSignInAt: null }, repaired: true };
+    }
+}
+
 function clone(value) {
     return JSON.parse(JSON.stringify(value));
 }
@@ -479,5 +557,6 @@ module.exports = {
     BrowserSessionStoreError,
     MemoryBrowserSessionStore,
     createBrowserSessionStore,
-    validateOpaqueId
+    validateOpaqueId,
+    validateSignOutEpoch
 };

@@ -431,6 +431,26 @@ for (const [key, route, clearTransactionCookie] of [
             } } });
         await sendFunctionResponse(callback, req, res);
     }));
+    // #734: Settings > Security. Same-origin only, rate limited, never cached.
+    if (customerAuth.security) {
+        const security = (operation, method) => asyncRoute(async (req, res) => {
+            res.set('Cache-Control', 'no-store');
+            if (method === 'POST') {
+                try { require('./api/authLogout').assertLogoutSameOriginRequest(req, authEnvironment); }
+                catch (_) { return res.status(403).json({ code: 'same_origin_required' }); }
+            }
+            const limit = checkRateLimit(method === 'POST' ? 'apiWrite' : 'apiRead', getClientKeyFromHeaders(req.headers, 'unknown'), authEnvironment);
+            if (!limit.allowed) return res.status(429).set(rateLimitHeaders(limit)).json({ code: 'rate_limited' });
+            try {
+                return res.status(200).json(await customerAuth.security[operation]({ cookieHeader: req.headers.cookie || '' }));
+            } catch (error) {
+                const status = [401, 403].includes(error?.statusCode) ? 401 : 503;
+                return res.status(status).json({ code: status === 401 ? 'signin_required' : 'security_unavailable' });
+            }
+        });
+        app.get(route + '/security', security('status', 'GET'));
+        app.post(route + '/sign-out-others', security('signOutOthers', 'POST'));
+    }
     // The provider answers with form_post. A plain browser visit (for example
     // after Cancel on a hosted sign-in page) carries no usable result, so
     // send it to the same friendly sign-in recovery page without reading it.

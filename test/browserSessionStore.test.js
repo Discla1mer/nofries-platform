@@ -70,3 +70,38 @@ test('unknown consumption purposes are refused before storage effects', async ()
     await assert.rejects(h.store.consumeTransaction(id, state, 'dashboard'), { code: 'browser_auth_store_record_invalid' });
     assert.deepEqual(h.calls, []);
 });
+
+// #734: sign-out epochs are written with ETag conditions and retried on a lost race.
+test('Azure epoch updates are conditional, retry a lost race, and refuse a malformed record', async () => {
+    let current = null, etag = 0, raceOnce = true; const uploads = [];
+    const missing = Object.assign(new Error('synthetic missing'), { statusCode: 404, code: 'BlobNotFound' });
+    const blob = {
+        async download() { if (!current) throw missing; return { etag: 'e' + etag, readableStreamBody: Readable.from([Buffer.from(JSON.stringify(current))]) }; },
+        async uploadData(body, options) {
+            uploads.push(options.conditions);
+            const ok = options.conditions.ifNoneMatch === '*' ? !current : options.conditions.ifMatch === 'e' + etag;
+            if (raceOnce && current) { raceOnce = false; throw Object.assign(new Error('synthetic race'), { statusCode: 412 }); }
+            if (!ok) throw Object.assign(new Error('synthetic condition'), { statusCode: 412 });
+            current = JSON.parse(body.toString('utf8')); etag += 1;
+        }
+    };
+    const store = new AzureBlobBrowserSessionStore({ containerClient: { getProperties: async () => ({}), getBlockBlobClient: () => blob } });
+    const base = { v: 1, kind: 'sign_out_epoch', notBefore: 0, keepSessionDigest: null, lastSignInAt: 5, previousSignInAt: null };
+    assert.equal(await store.loadSignOutEpoch(id), null);
+    assert.deepEqual(await store.updateSignOutEpoch(id, existing => { assert.equal(existing, null); return base; }), base);
+    assert.deepEqual(uploads.pop(), { ifNoneMatch: '*' });
+    const next = await store.updateSignOutEpoch(id, existing => ({ ...existing, notBefore: 9, keepSessionDigest: id }));
+    assert.equal(next.notBefore, 9);
+    assert.deepEqual(uploads, [{ ifMatch: 'e1' }, { ifMatch: 'e1' }]);
+    assert.deepEqual(await store.loadSignOutEpoch(id), next);
+    await assert.rejects(store.updateSignOutEpoch(id, existing => ({ ...existing, extra: true })), { code: 'browser_auth_store_record_invalid' });
+    current = { ...next, notBefore: -1 };
+    await assert.rejects(store.loadSignOutEpoch(id), { code: 'browser_auth_store_record_invalid' });
+});
+
+test('memory epochs validate keys and records', async () => {
+    const store = new MemoryBrowserSessionStore();
+    await assert.rejects(store.loadSignOutEpoch('short'), { code: 'browser_auth_store_identifier_invalid' });
+    await assert.rejects(store.updateSignOutEpoch(id, () => ({ v: 1 })), { code: 'browser_auth_store_record_invalid' });
+    assert.equal(await store.loadSignOutEpoch(id), null);
+});

@@ -73,6 +73,11 @@ function createDashboardSession(options, customer) {
             auth.store && typeof auth.store.settleTransaction === 'function') {
             store.settleTransaction = auth.store.settleTransaction.bind(auth.store);
         }
+        // #734: the per-person sign-out epoch, both methods or neither.
+        if (auth.store && typeof auth.store.loadSignOutEpoch === 'function' && typeof auth.store.updateSignOutEpoch === 'function') {
+            store.loadSignOutEpoch = auth.store.loadSignOutEpoch.bind(auth.store);
+            store.updateSignOutEpoch = auth.store.updateSignOutEpoch.bind(auth.store);
+        }
         fields(options.proofStore, ['createOriginalProof', 'readOriginalProof']);
         proof = Object.fromEntries(['createOriginalProof', 'readOriginalProof'].map(name => {
             if (typeof options.proofStore[name] !== 'function') throw unavailable();
@@ -90,6 +95,8 @@ function createDashboardSession(options, customer) {
     const callbacks = new AsyncLocalStorage();
     const requests = new WeakMap();
     const wrappedStore = Object.freeze({ ...store,
+        ...(typeof store.loadSignOutEpoch === 'function' ? { loadSignOutEpoch: key => store.loadSignOutEpoch(key) } : {}),
+        ...(typeof store.updateSignOutEpoch === 'function' ? { updateSignOutEpoch: (key, update) => store.updateSignOutEpoch(key, update) } : {}),
         async createSession(id, input) {
             const attempt = callbacks.getStore();
             if (!attempt || attempt.issuance) throw unavailable();
@@ -219,7 +226,12 @@ function createDashboardSession(options, customer) {
         let parentId, parentRecord, providerFailed = false;
         // Each reader invocation owns its exact load result, including when two
         // requests await the same backing store concurrently.
-        const readerStore = { ...store, async loadSession(id) {
+        // #734: keep the sign-out epoch check on dashboard reads (an object spread
+        // copies only own properties, never a store's prototype methods).
+        const readerStore = { ...store,
+            ...(typeof store.loadSignOutEpoch === 'function' ? { loadSignOutEpoch: key => store.loadSignOutEpoch(key) } : {}),
+            ...(typeof store.updateSignOutEpoch === 'function' ? { updateSignOutEpoch: (key, update) => store.updateSignOutEpoch(key, update) } : {}),
+            async loadSession(id) {
             parentId = id;
             let loaded;
             try { loaded = await store.loadSession(id); } catch (_) { providerFailed = true; throw unavailable(); }

@@ -28,6 +28,12 @@ const TRANSACTION_TTL_MS = 5 * 60 * 1000;
 // the account already existed, so only that attempt gets a longer window.
 const REGISTRATION_TRANSACTION_TTL_MS = 20 * 60 * 1000;
 const SESSION_ABSOLUTE_TTL_MS = 4 * 60 * 60 * 1000;
+// #734: per-person sign-out epoch. Keys and the kept-session marker are
+// digests, so the store holds no subject or session identifier in clear.
+const signOutEpochKey = subjectKey => crypto.createHash('sha256').update('nofries-sign-out-epoch-v1:' + subjectKey).digest('base64url');
+const keptSessionDigest = sessionId => crypto.createHash('sha256').update('nofries-kept-session-v1:' + sessionId).digest('base64url');
+const epochsSupported = store => !!store && typeof store.loadSignOutEpoch === 'function' && typeof store.updateSignOutEpoch === 'function';
+const emptyEpoch = () => ({ v: 1, kind: 'sign_out_epoch', notBefore: 0, keepSessionDigest: null, lastSignInAt: null, previousSignInAt: null });
 const MAX_COOKIE_BYTES = 4096;
 const MAX_FORM_BYTES = 16 * 1024;
 const CLOCK_SKEW_SECONDS = 60;
@@ -282,6 +288,19 @@ function createBrowserAuthService(options = {}) {
                 await storeCall(() => store.deleteSession(sessionId));
                 throw error;
             }
+            // #734: remember this sign-in for Settings. Best effort: a failed
+            // record never blocks signing in, and grants nothing.
+            if (epochsSupported(store)) {
+                await storeCall(() => store.updateSignOutEpoch(signOutEpochKey(identity.subjectKey), (existing, info) => {
+                    const epoch = existing || emptyEpoch();
+                    // A replaced malformed record ends every session issued before this one.
+                    // Keep the two latest, in order, even when sign-ins finish out of order.
+                    const [latest, before = null] = [...new Set([issuedAt, epoch.lastSignInAt, epoch.previousSignInAt]
+                        .filter(Number.isSafeInteger))].sort((x, y) => y - x);
+                    return { ...epoch, ...(info && info.repaired ? { notBefore: Math.max(0, issuedAt - 1), keepSessionDigest: null } : {}),
+                        lastSignInAt: latest, previousSignInAt: before };
+                })).catch(() => {});
+            }
             const cookie = makeCookie(sessionCookie, sessionId, Math.floor((absoluteExpiresAt - issuedAt) / 1000), 'Lax');
             // The server has just stored this session, so its first dashboard
             // request may use the verified-session rate allowance.
@@ -401,7 +420,41 @@ function createBrowserAuthService(options = {}) {
         ] };
     }
 
-    return { beginLogin, completeLogin, logout, logoutSetup, readSession, readSessionDetails };
+    // #734: end every other session of this person. The calling session stays
+    // signed in; any session issued before now, on any device, is refused at its
+    // next request. Sessions issued afterwards (a new sign-in) are not affected.
+    async function signOutOthers(input = {}) {
+        const cookieHeader = input && typeof input.cookieHeader === 'string' ? input.cookieHeader : '';
+        if (!epochsSupported(store)) throw new BrowserAuthError(503, 'browser_auth_store_unavailable');
+        const details = await readSessionDetails(cookieHeader);
+        const sessionId = optionalOpaqueCookie(cookieHeader, sessionCookie);
+        if (!details || !sessionId) throw new BrowserAuthError(401, 'browser_auth_session_invalid');
+        const at = Number(now()), kept = keptSessionDigest(sessionId);
+        const record = await storeCall(() => store.loadSession(sessionId));
+        if (!record || !Number.isFinite(record.issuedAt)) throw new BrowserAuthError(401, 'browser_auth_session_invalid');
+        await storeCall(() => store.updateSignOutEpoch(signOutEpochKey(details.identity.subjectKey), existing => {
+            // Checked against the epoch being replaced, on every retry: a session
+            // that another session has just signed out cannot make itself the kept one.
+            if (existing && record.issuedAt <= existing.notBefore && existing.keepSessionDigest !== kept) {
+                throw new BrowserAuthError(401, 'browser_auth_session_revoked');
+            }
+            return { ...(existing || emptyEpoch()), notBefore: Math.max(existing ? existing.notBefore : 0, at), keepSessionDigest: kept };
+        }));
+        return { signedOutOthers: true, at: new Date(at).toISOString() };
+    }
+
+    // #734: what Settings shows: the sign-in before this one and the session limit.
+    async function securityStatus(input = {}) {
+        const cookieHeader = input && typeof input.cookieHeader === 'string' ? input.cookieHeader : '';
+        const details = await readSessionDetails(cookieHeader);
+        if (!details) throw new BrowserAuthError(401, 'browser_auth_session_invalid');
+        const epoch = epochsSupported(store) ? await storeCall(() => store.loadSignOutEpoch(signOutEpochKey(details.identity.subjectKey))) : null;
+        const iso = value => Number.isSafeInteger(value) ? new Date(value).toISOString() : null;
+        return { lastSignInAt: iso(epoch?.lastSignInAt ?? null), previousSignInAt: iso(epoch?.previousSignInAt ?? null), signedOutOthersAt: epoch?.notBefore ? iso(epoch.notBefore) : null,
+            sessionHours: SESSION_ABSOLUTE_TTL_MS / 3600000, signOutOthersAvailable: epochsSupported(store) };
+    }
+
+    return { beginLogin, completeLogin, logout, logoutSetup, readSession, readSessionDetails, signOutOthers, securityStatus };
 }
 
 async function readBrowserSessionCookie(source, options = {}) {
@@ -442,6 +495,21 @@ async function readStoredSession(source, options) {
     assertSessionPurpose(record, options.customerPurpose);
     try {
         const details = validateSessionRecord(record, options.env, options.now, !!options.customerPolicy, options.customerProvider, options.customerTransport);
+        // #734: a session issued before this person's sign-out epoch is ended,
+        // unless it is the session that signed the others out.
+        if (epochsSupported(options.store)) {
+            let epoch;
+            try { epoch = await storeCall(() => options.store.loadSignOutEpoch(signOutEpochKey(details.identity.subjectKey))); } catch (error) {
+                // A malformed record ends the session (the next sign-in replaces
+                // the record); an unreachable store stays unavailable.
+                if (error instanceof BrowserAuthError && error.code === 'browser_auth_store_record_invalid') throw new BrowserAuthError(401, 'browser_auth_session_revoked');
+                throw error;
+            }
+            // <=: a session issued in the same millisecond as the epoch is ended too.
+            if (epoch && record.issuedAt <= epoch.notBefore && epoch.keepSessionDigest !== keptSessionDigest(sessionId)) {
+                throw new BrowserAuthError(401, 'browser_auth_session_revoked');
+            }
+        }
         if (options.customerPolicy) {
             await options.customerPolicy.recheck({ identity: details.identity, assurance: record.customerAssurance, now: Number(options.now()) });
             if (Math.min(record.idleExpiresAt, record.absoluteExpiresAt) <= Number(options.now())) throw new BrowserAuthError(401, 'browser_auth_session_expired');
