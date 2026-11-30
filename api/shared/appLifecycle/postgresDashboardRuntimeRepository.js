@@ -2031,7 +2031,8 @@ async function starterCustomerMutation(options, request, input, diagnostic) {
 // assignments staff made for it. The assignment row, checked by the 0038 guard
 // and admission policies, is the authority for this publication; staff never
 // write canonical state. Each assignment commits in its own transaction.
-const MAX_ASSIGNMENT_ACTIVATIONS = 25;
+// A few per page load keeps each activation inside the one request budget.
+const MAX_ASSIGNMENT_ACTIVATIONS = 3;
 const ASSIGNMENT_COLUMNS = assignmentActivation.ROW_FIELDS.join(',');
 async function consultantAssignmentActivations(options, request) {
     const probe = newInvocation(options, request, 'readSession', freeze({}));
@@ -2044,9 +2045,14 @@ async function consultantAssignmentActivations(options, request) {
         [subjectKey, MAX_ASSIGNMENT_ACTIVATIONS]);
         return rows.rows.map(row => freeze({ target: freeze({ tenantId: row.tenant_id, organisationId: row.organisation_id }), assignmentId: row.assignment_id }));
     });
-    let activated = 0;
-    for (const item of pending) { await activateAssignment(options, request, item); activated += 1; }
-    return freeze({ activated });
+    // One assignment that cannot activate (for example the consultant is already a
+    // member) never holds back the others; the caller logs its ID and code.
+    let activated = 0; const failed = [];
+    for (const item of pending) {
+        try { await activateAssignment(options, request, item); activated += 1; }
+        catch (error) { failed.push(freeze({ assignmentId: item.assignmentId, code: typeof error?.code === 'string' ? error.code : 'unavailable' })); }
+    }
+    return freeze({ activated, failed: freeze(failed) });
 }
 async function activateAssignment(options, request, { target, assignmentId }) {
     uuid(assignmentId);
@@ -2062,16 +2068,20 @@ async function activateAssignment(options, request, { target, assignmentId }) {
         await enter(inv, tx, target);
         await initialFences(inv, tx);
         currentInstance(inv, await loadInstance(inv, tx));
-        // The row lock serializes this assignment; the activate policy only
-        // reaches the signed-in consultant's own live, unactivated rows.
+        // The exclusive authority fence serializes concurrent activations of this
+        // assignment; the row is read after it, so a second tab sees the first's result.
+        const authority = await inv.query(tx, `SELECT authority_id FROM nofries.dashboard_consultant_assignments
+            WHERE assignment_id=$1 AND subject_key=$2`, [assignmentId, subjectKey]);
+        if (authority.rows.length !== 1) denied();
+        await fence(inv, tx, 71003, authority.rows[0].authority_id, true);
         const found = await inv.query(tx, `SELECT ${ASSIGNMENT_COLUMNS} FROM nofries.dashboard_consultant_assignments
             WHERE assignment_id=$1 AND tenant_id=$2 AND organisation_id=$3 AND subject_key=$4`, [assignmentId, target.tenantId, target.organisationId, subjectKey]);
         if (found.rows.length !== 1) denied();
         let a;
         try { a = assignmentActivation.assignmentRecord(found.rows[0]); } catch (_) { bad(); }
         if (a.subjectKey !== subjectKey || !equal(a.scope, target) || a.revokedAt !== null) denied();
+        if (a.authorityId !== authority.rows[0].authority_id) bad();
         await enter(inv, tx, target, { binding_id: a.bindingId, authority_id: a.authorityId });
-        await fence(inv, tx, 71003, a.authorityId, true);
         const bound = Object.freeze({ query: (sql, params) => inv.query(tx, sql, params) });
         let compiled;
         if (a.activation !== null) {
@@ -2081,7 +2091,7 @@ async function activateAssignment(options, request, { target, assignmentId }) {
             const clock = await inv.query(tx, `SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS occurred_at`);
             const at = instant(clock.rows[0]?.occurred_at);
             try { compiled = assignmentActivation.compileAssignmentAdmission({ assignment: a, identity, occurredAt: at }); } catch (_) { denied(); }
-            const snapshot = await dataStorage.loadSnapshotForShare(bound, target);
+            const snapshot = await dataStorage.loadSnapshotForUpdate(bound, target);
             let commands;
             try { commands = assignmentActivation.assignmentCommands(a, snapshot, assignmentActivation.revisionsOf(snapshot), at); } catch (_) { conflict(); }
             const data = createPostgresDashboardRepository({ database: { async withTenantTransaction(tenantId, callback) {

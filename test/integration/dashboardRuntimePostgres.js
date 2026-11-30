@@ -876,6 +876,15 @@ function registerRealPostgresTests() {
             const company = await starterWorkspace(f, f.customerIdentity, 'company', 'Synthetic assigned company');
             const consultant = await starterWorkspace(f, identity(nextId()), 'consultant', 'Synthetic consultant workspace');
             const ids = { assignment: nextId(), operation: nextId(), authority: nextId(), binding: nextId(), membership: nextId(), invitation: nextId(), grant: nextId() };
+            const assign = (scope, row) => ownerPool.query(`INSERT INTO nofries.dashboard_consultant_assignments (assignment_id, tenant_id, organisation_id,
+                consultant_account_id, account_type, subject_key, consultant_display_name, staff_subject, reason_code, operation_id, authority_id,
+                binding_id, membership_id, invitation_id, grant_id, created_at) VALUES ($1,$2,$3,$4,'consultant',$5,'Synthetic Consultant',$6,'onboarding',
+                $7,$8,$9,$10,$11,$12,date_trunc('milliseconds', transaction_timestamp()))`, [row.assignment, scope.tenantId, scope.organisationId,
+                consultant.accountId, consultant.subjectKey, subject(identity(nextId())), row.operation, row.authority, row.binding, row.membership,
+                row.invitation, row.grant]);
+            // An earlier assignment that can never activate: the consultant already administers its own workspace.
+            const stuck = { assignment: nextId(), operation: nextId(), authority: nextId(), binding: nextId(), membership: nextId(), invitation: nextId(), grant: nextId() };
+            await assign(consultant.scope, stuck);
             // Staff record the assignment (the /operator route is a later change).
             await ownerPool.query(`INSERT INTO nofries.dashboard_consultant_assignments (assignment_id, tenant_id, organisation_id, consultant_account_id,
                 account_type, subject_key, consultant_display_name, staff_subject, reason_code, operation_id, authority_id, binding_id, membership_id,
@@ -887,7 +896,7 @@ function registerRealPostgresTests() {
             expect(f.repository.activateConsultantAssignments).toBeUndefined();
             const runtime = instantiate({ ...f.options, clock: () => new Date().toISOString(), consultantAssignmentsEnabled: true });
             // The company's own session never activates someone else's assignment.
-            expect(await runtime.activateConsultantAssignments(f.request(company.seed))).toEqual({ activated: 0 });
+            expect(await runtime.activateConsultantAssignments(f.request(company.seed))).toEqual({ activated: 0, failed: [] });
             let activationPid, lost = false;
             if (loseCommit) f.state.hook = event => {
                 if (event.phase === 'after' && event.sql.includes('UPDATE nofries.dashboard_consultant_assignments SET activation=')) activationPid = event.backendPid;
@@ -895,9 +904,14 @@ function registerRealPostgresTests() {
                     lost = true; throw new Error('Synthetic lost response after genuine assignment activation COMMIT');
                 }
             };
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 1 });
+            const first = await runtime.activateConsultantAssignments(f.request(consultant.seed));
+            expect(first.activated).toBe(1);
+            expect(first.failed.map(item => item.assignmentId)).toEqual([stuck.assignment]);
             expect(lost).toBe(loseCommit); f.state.hook = null;
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 0 });
+            // The stuck one keeps failing on its own; nothing else is repeated.
+            const again = await runtime.activateConsultantAssignments(f.request(consultant.seed));
+            expect([again.activated, again.failed.map(item => item.assignmentId)]).toEqual([0, [stuck.assignment]]);
+            expect((await ownerPool.query('SELECT activation FROM nofries.dashboard_consultant_assignments WHERE assignment_id=$1', [stuck.assignment])).rows[0].activation).toBeNull();
             expect((await ownerPool.query(`SELECT count(*)::int AS n FROM nofries.dashboard_runtime_receipts WHERE anchor_binding_id=$1`,
                 [ids.binding])).rows[0].n).toBe(1);
             const row = (await ownerPool.query('SELECT activation FROM nofries.dashboard_consultant_assignments WHERE assignment_id=$1', [ids.assignment])).rows[0];

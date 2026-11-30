@@ -1125,8 +1125,10 @@ function createDashboardRuntimeHandlers(configuration) {
                 // #765 B: a consultant's first directory page first picks up assignments staff made.
                 // A failed activation is logged and retried next time; it never blocks the list.
                 else if (consultantAssignmentsEnabled && !directory.afterBindingId) {
-                    try { await bounded(() => runtime.activateConsultantAssignments(privateRequest), 'runtime'); }
-                    catch (error) {
+                    try {
+                        const result = await bounded(() => runtime.activateConsultantAssignments(privateRequest), 'runtime');
+                        for (const item of result.failed) console.warn('Consultant assignment activation failed: ' + JSON.stringify(item));
+                    } catch (error) {
                         try { console.warn('Consultant assignment activation failed: ' + JSON.stringify({ code: error?.code || 'unavailable' })); }
                         catch (_) { /* Logging cannot grant access. */ }
                     }
