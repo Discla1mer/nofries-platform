@@ -208,7 +208,9 @@ module.exports = function registerShareLinkTests() {
                 try {
                     await client.query('BEGIN');
                     await client.query("SELECT set_config('nofries.wipe_tenant_id', $1, true)", [tenantA]);
+                    await client.query('SAVEPOINT probe');
                     await expect(client.query('SELECT summary FROM nofries.dashboard_share_links')).rejects.toThrow(/permission denied/);
+                    await client.query('ROLLBACK TO SAVEPOINT probe');
                     await client.query('DELETE FROM nofries.dashboard_share_links');
                     await client.query('COMMIT');
                 } finally { client.release(); }
