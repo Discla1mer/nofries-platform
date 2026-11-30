@@ -1,5 +1,4 @@
--- 0037, owner approved 30 Nov 2026 (Joel, decision 4): #778 shareable security
--- summary. A link shows a frozen, customer-approved summary of one submitted
+-- 0037: #778 shareable security summary. A link shows a frozen, customer-approved summary of one submitted
 -- assessment to anyone holding its token, until it expires or is revoked.
 -- Only the SHA-256 digest of the token is stored. The summary is written once,
 -- when the link is created, and is never read back into the dashboard.
