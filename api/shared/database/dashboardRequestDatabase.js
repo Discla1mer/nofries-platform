@@ -57,8 +57,12 @@ const CONTACT_OPERATION = 'contact.request';
 const DETAILS_OPERATIONS = ['representative.read', 'representative.record'];
 // Organisation profile (#608): any member reads; saving needs organisation.manage.
 const PROFILE_OPERATIONS = ['organisation.profile.read', 'organisation.profile.write'];
+// Share links (#778): any member lists; creating or revoking needs organisation.manage.
+const SHARE_OPERATIONS = ['share.link.read', 'share.link.write'];
+const WRITE_MANAGE_OPERATIONS = ['organisation.profile.write', 'share.link.write'];
 const { RepresentativeDetailsError } = require('../customerSignup/deferredRepresentativeDetails');
 const { OrganisationProfileError } = require('../organisationProfile/organisationProfileService');
+const { ShareLinkError } = require('../shareLinks/shareLinksService');
 const SNAPSHOT_FIELDS = ['tenantAggregate', 'membershipState', 'entitlementState', 'flags', 'advisorAssignments', 'summary'];
 const deniedErrors = new WeakSet();
 const unavailableErrors = new WeakSet();
@@ -96,6 +100,10 @@ function mapped(error, operation = 'admission.read', denial = null) {
         if (isDenied) return new OrganisationProfileError('organisation_profile_access_denied', 403);
         return error instanceof OrganisationProfileError ? error : new OrganisationProfileError();
     }
+    if (SHARE_OPERATIONS.includes(operation)) {
+        if (isDenied) return new ShareLinkError('share_links_access_denied', 403);
+        return error instanceof ShareLinkError ? error : new ShareLinkError();
+    }
     if (operation === CONTACT_OPERATION) {
         if (isDenied) return new ContactRequestError('contact_request_access_denied', 403);
         if (error instanceof ContactRequestError || error instanceof RepresentativeDetailsError) return error;
@@ -121,7 +129,7 @@ function mapped(error, operation = 'admission.read', denial = null) {
 function configuration(input) {
     try {
         if (!input || isProxy(input)) throw new Error();
-        const optional = ['paidFrameworksEnabled', 'ncscEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'organisationProfileEnabled'].filter(key => Object.prototype.hasOwnProperty.call(input, key));
+        const optional = ['paidFrameworksEnabled', 'ncscEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'organisationProfileEnabled', 'shareLinksEnabled'].filter(key => Object.prototype.hasOwnProperty.call(input, key));
         fields(input, ['pool', 'clock', 'instanceId', 'historyBudget', 'captureRequest',
             'readExternalRuntimeEpoch', 'newId', 'resolveSubmissionQuota', ...optional]);
         if (optional.some(key => input[key] !== true)) throw new Error();
@@ -403,12 +411,12 @@ function currentContact(inv, operation, authority, at) {
     } catch (_) { inv.deny(); }
 }
 function currentProfile(inv, operation, authority, at) {
-    if (!PROFILE_OPERATIONS.includes(operation.name)) return;
+    if (!PROFILE_OPERATIONS.includes(operation.name) && !SHARE_OPERATIONS.includes(operation.name)) return;
     try {
         if (at < operation.context.resolvedAt) throw new Error();
         resolvePortalPermission(authority.membershipState, authority.tenantAggregate, { ...operation.context.scope,
             subjectKey: operation.context.identity.subjectKey,
-            permission: operation.name === 'organisation.profile.write' ? 'organisation.manage' : 'overview.read', module: 'overview' }, null, at);
+            permission: WRITE_MANAGE_OPERATIONS.includes(operation.name) ? 'organisation.manage' : 'overview.read', module: 'overview' }, null, at);
     } catch (_) { inv.deny(); }
 }
 async function locator(inv) {
@@ -629,10 +637,10 @@ async function writeAudit(inv, operation, event) {
         value.tenantId !== c.scope.tenantId || value.organisationId !== c.scope.organisationId) inv.deny();
     const evidenceRead = operation.name === 'evidence.read';
     const improvement = IMPROVEMENT_OPERATIONS.includes(operation.name), contact = operation.name === CONTACT_OPERATION, details = operation.name === 'representative.record';
-    const profile = operation.name === 'organisation.profile.write';
+    const profile = WRITE_MANAGE_OPERATIONS.includes(operation.name);
     const action = operation.name === 'framework.write' ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
         : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : 'assessment.read';
-    if (!['ncsc.list', 'ncsc.read', 'evidence.read', ...PAID_OPERATIONS, 'representative.record', 'organisation.profile.write', CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) ||
+    if (!['ncsc.list', 'ncsc.read', 'evidence.read', ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||
         value.module !== (improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead ? 'evidence' : 'cyber_security') ||
         value.result !== 'succeeded') inv.unavailable();
@@ -667,10 +675,11 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
     let paidDisclosureEvidence = null;
     const contact = name === CONTACT_OPERATION;
     const details = DETAILS_OPERATIONS.includes(name);
-    const profile = PROFILE_OPERATIONS.includes(name);
+    const share = SHARE_OPERATIONS.includes(name);
+    const profile = PROFILE_OPERATIONS.includes(name) || share;
     const known = OPERATIONS.includes(name) || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid;
     if (!known || paid && inv.options.paidFrameworksEnabled !== true || IMPROVEMENT_OPERATIONS.includes(name) && inv.options.improvementEnabled !== true ||
-        contact && inv.options.contactRequestsEnabled !== true || details && inv.options.representativeDetailsEnabled !== true || profile && inv.options.organisationProfileEnabled !== true || inv.owner ||
+        contact && inv.options.contactRequestsEnabled !== true || details && inv.options.representativeDetailsEnabled !== true || profile && !share && inv.options.organisationProfileEnabled !== true || share && inv.options.shareLinksEnabled !== true || inv.owner ||
         routing.portfolio && name !== 'improvement.list') {
         throw mapped(privateError(false), known ? name : 'admission.read');
     }
