@@ -1008,17 +1008,16 @@
             // A gate may release its content after the disclosure is already open.
             if (handoff.open) Promise.resolve().then(checkAssignments);
         }
-        // Lead with the reported (lower) figure and explain both figures in plain words.
+        // Lead with the reported (lower) figure. The gauge shows the range, so the
+        // words add only the upper figure (and any left-out answers); "How to read
+        // this" keeps the full explanation.
         function leadWithLowerBound(card, model) {
             const value = card.querySelector('.picture-large');
             if (!value || !model.lowerDisplay || model.lowerDisplay === model.upperDisplay || value.textContent !== model.attainment) return;
             value.textContent = model.lowerDisplay + ' in place';
             card.replaceChildren(card.querySelector('h3'), value,
-                node('p', 'picture-metric-upper', 'Up to ' + model.upperDisplay + ' if every answer still to confirm turns out to be in place.'),
-                node('p', '', model.notApplicable !== undefined && v2Profile(selectedMetadata())
-                    ? 'The first figure is what you reported as in place. The higher figure adds answers you marked I don\'t know.' +
-                        (model.notApplicable ? ' ' + questionnaire.notApplicableLeftOut(model.notApplicable) : '')
-                    : 'The first figure is what you reported as in place. The higher figure adds answers still to confirm: Unknown, and Not applicable.'));
+                node('p', 'picture-metric-upper', 'Up to ' + model.upperDisplay + ' once answers are confirmed.'),
+                ...(model.notApplicable && v2Profile(selectedMetadata()) ? [node('p', '', questionnaire.notApplicableLeftOut(model.notApplicable))] : []));
         }
         function renderResult(result) {
             const profile = selectedMetadata(), v2 = v2Profile(profile);
@@ -1027,7 +1026,7 @@
             const metrics = node('div', 'picture-metrics');
             function metric(label, value, copyText, primary) {
                 const card = node('section', primary ? 'picture-metric picture-primary' : 'picture-metric');
-                card.append(node('h3', '', label), node('strong', 'picture-large', value), node('p', '', copyText)); metrics.append(card); return card;
+                card.append(node('h3', '', label), node('strong', 'picture-large', value)); if (copyText) card.append(node('p', '', copyText)); metrics.append(card); return card;
             }
             // Mention answers marked not applicable only when there are some.
             const awaitingReview = result.pending ? ', including ' + result.pending + ' marked not applicable' : '';
@@ -1038,11 +1037,14 @@
                 : 'The lower figure is what you reported as in place. The higher figure includes unknown answers and answers marked not applicable, to confirm.';
             // A submitted result is read-only, so do not ask the customer to confirm answers here.
             const implementationMetric = questionnaire.enoughAnswersToEstimate(result)
-                ? metric('Reported implementation', result.attainment, rangeHelp, true)
+                // The gauge shows the range; a left-out note is the only words it needs.
+                ? metric('Reported implementation', result.attainment, v2 ? naNote.trim() : '', true)
                 : metric('Reported implementation', 'Not enough answers to estimate yet, confirm your Unknowns first', result.unknown + ' answers still to confirm. Only ' + result.completed + ' of ' + result.total +
                     ' answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ' + result.attainment + '. ' +
                     (typeof options.openCyber === 'function' ? 'Start a new assessment once more answers are known. ' : '') + rangeHelp, true);
-            const completionMetric = metric('Answers confirmed', result.completion, result.completed + ' of ' + result.total + ' questions have a yes, partial or no response. ' + result.unknown + ' still to confirm' + awaitingReview + '.' + naNote + ' All ' + detail.progress.answered + ' responses are saved; submission does not mean all controls are implemented.');
+            // The donut and its legend show the answer counts, so the words add only
+            // what the picture cannot: answers marked not applicable.
+            const completionMetric = metric('Answers confirmed', result.completion, (awaitingReview ? result.pending + ' marked not applicable.' : '') + naNote.trim());
             const calculation = node('details', 'picture-calculation');
             const summary = node('summary', '', 'How the implementation range is calculated');
             summary.id = id + '-reading-guide';
@@ -1054,7 +1056,7 @@
             });
             root.append(guide, metrics, informationSection(result));
             const domains = node('section', 'picture-domains');
-            domains.append(node('h3', '', 'Implementation by NCSC function'), node('p', 'dashboard-muted', 'The dark part shows what you reported as in place. The lighter part shows answers still to confirm.'));
+            domains.append(node('h3', '', 'Implementation by NCSC function'), node('p', 'dashboard-muted', 'Dark: in place. Light: to confirm.'));
             leadWithLowerBound(implementationMetric, result);
             const lowerPercent = percentNumber(result.lowerDisplay), upperPercent = percentNumber(result.upperDisplay);
             if (lowerPercent !== null && upperPercent !== null && questionnaire.enoughAnswersToEstimate(result)) {

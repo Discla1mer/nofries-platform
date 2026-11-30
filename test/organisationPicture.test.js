@@ -74,19 +74,19 @@ test('connected view preserves golden server range, uncertainty and completion w
     assert.match(dom.root.textContent, /85\.7%/);
     const reported = dom.root.querySelector('.picture-primary');
     assert.equal(reported.querySelector('.picture-large').textContent, '46.4% in place');
-    assert.equal(reported.querySelector('.picture-metric-upper').textContent, 'Up to 60.7% if every answer still to confirm turns out to be in place.');
-    assert.match(reported.textContent, /The first figure is what you reported as in place\. The higher figure adds answers still to confirm/);
-    assert.match(dom.root.textContent, /12 of 14/);
+    assert.equal(reported.querySelector('.picture-metric-upper').textContent, 'Up to 60.7% once answers are confirmed.');
+    // The gauge shows the range; the words do not repeat it (design update 30 Nov).
+    assert.doesNotMatch(reported.textContent, /The first figure is what you reported/);
+    assert.match(dom.root.textContent, /To confirm · 2/);
     assert.match(dom.root.textContent, /7 partial and 2 absent/);
-    assert.match(dom.root.textContent, /2 still to confirm/);
     assert.doesNotMatch(dom.root.textContent, /including 0 /);
-    assert.match(dom.root.textContent, /2 still to confirm, including 1 marked not applicable\./);
+    assert.match(dom.root.textContent, /1 marked not applicable\./);
     assert.doesNotMatch(dom.root.textContent, /not a performance score|This filter changes only|Counts are not a combined total/);
     assert.doesNotMatch(dom.root.textContent, /Supporting evidence|Tested or observed coverage|evidence upload/i);
     assert.equal(dom.root.querySelectorAll('meter').length, dom.fixtures.metadata.domains.length);
     assert.match(dom.root.querySelector('.picture-calculation').textContent, /does not establish risk priority, control effectiveness, audit assurance or certification/);
     assert.equal(dom.root.querySelectorAll('.picture-metric').length, 2);
-    assert.match(dom.root.textContent, /All 14 responses are saved/);
+    assert.doesNotMatch(dom.root.textContent, /responses are saved; submission does not mean/);
     assert.match(dom.root.textContent, /6.5–8.5 reported or possible credits ÷ 14/);
     assert.match(dom.root.textContent, /overall result weights questions across the five functions/);
     assert.match(dom.root.textContent, /Not applicable answers count as not yet met, and they stay in your result\. There is no review that changes that\./);
@@ -736,7 +736,7 @@ test('domain categories explicitly show no matches without presenting empty list
         const empty = category.querySelector('.picture-follow-up-empty');
         assert.equal(empty.hidden, false); assert.match(empty.textContent, /No follow-up items in this function for this category/);
     }
-    assert.match(dom.root.querySelector('.picture-metrics').textContent, /2 still to confirm, including 1 marked not applicable\./);
+    assert.match(dom.root.querySelector('.picture-metrics').textContent, /1 marked not applicable\./);
     const before = follow.textContent, visibility = follow.querySelectorAll('article').map(article => article.hidden);
     change(filter, 'unrecognised-domain');
     assert.equal(follow.textContent, before); assert.deepEqual(follow.querySelectorAll('article').map(article => article.hidden), visibility);
