@@ -1021,3 +1021,66 @@ test.each([
     await handler(context, { method: 'GET', query, headers: canonicalHeaders({ accept: 'application/json' }) });
     expect(context.res.status).toBe(400); expect(service.beginLogin).not.toHaveBeenCalled();
 });
+
+describe('#734 sign out of all other sessions', () => {
+    async function signIn(harness) {
+        const started = await harness.service.beginLogin({ returnTo: '/dashboard' });
+        const completed = await harness.service.completeLogin({
+            body: { code: 'one-time-code-' + crypto.randomUUID(), state: harness.calls.urlRequest.state },
+            cookieHeader: requestCookie(started.cookie)
+        });
+        return requestCookie(completed.cookie);
+    }
+    test('ends every earlier session but the one that asked, records sign-ins, and leaves later sign-ins alone', async () => {
+        let clock = NOW;
+        const harness = serviceHarness({ now: () => clock });
+        const first = await signIn(harness);
+        clock += 60000; const second = await signIn(harness);
+        clock += 60000; const third = await signIn(harness);
+        expect(await harness.service.securityStatus({ cookieHeader: third })).toEqual({
+            previousSignInAt: new Date(NOW + 60000).toISOString(), signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true });
+        clock += 1000;
+        expect(await harness.service.signOutOthers({ cookieHeader: second })).toEqual({ signedOutOthers: true, at: new Date(clock).toISOString() });
+        // The calling session stays signed in; the others are refused and removed.
+        await expect(harness.service.readSessionDetails(second)).resolves.toMatchObject({ identity: { subjectKey: `${TENANT_ID}:${SUBJECT_ID}` } });
+        for (const ended of [first, third]) {
+            await expect(harness.service.readSessionDetails(ended)).rejects.toMatchObject({ statusCode: 401, code: 'browser_auth_session_revoked' });
+            expect(harness.store.sessions.has(cookieValue(ended))).toBe(false);
+        }
+        // A new sign-in afterwards is not affected; signing out others from it ends the earlier kept one.
+        clock += 1000; const fourth = await signIn(harness);
+        await expect(harness.service.readSessionDetails(fourth)).resolves.toBeTruthy();
+        clock += 1000; await harness.service.signOutOthers({ cookieHeader: fourth });
+        await expect(harness.service.readSessionDetails(second)).rejects.toMatchObject({ code: 'browser_auth_session_revoked' });
+        await expect(harness.service.readSessionDetails(fourth)).resolves.toBeTruthy();
+        // The store holds digests only: no subject or session identifier in clear.
+        const stored = JSON.stringify([...harness.store.epochs.entries()]);
+        expect(stored).not.toContain(SUBJECT_ID); expect(stored).not.toContain(cookieValue(fourth));
+    });
+    test('another person is never signed out', async () => {
+        let clock = NOW;
+        const env = environment({ NOFRIES_ALLOWED_SUBJECTS: `${TENANT_ID}:${SUBJECT_ID},${TENANT_ID}:${OTHER_SUBJECT_ID}` });
+        const store = new MemoryBrowserSessionStore();
+        const mine = serviceHarness({ now: () => clock, store, env });
+        const theirs = serviceHarness({ now: () => clock, store, env, protocol: { claims: { oid: OTHER_SUBJECT_ID } }, randomBytes: length => crypto.randomBytes(length) });
+        const me = await signIn(mine); const them = await signIn(theirs);
+        const subject = (await theirs.service.readSessionDetails(them)).identity.subjectKey;
+        clock += 1000; const meAgain = await signIn(mine);
+        await mine.service.signOutOthers({ cookieHeader: meAgain });
+        await expect(mine.service.readSessionDetails(me)).rejects.toMatchObject({ code: 'browser_auth_session_revoked' });
+        await expect(theirs.service.readSessionDetails(them)).resolves.toMatchObject({ identity: { subjectKey: subject } });
+    });
+    test('needs a valid session, fails closed when the epoch cannot be read, and is unavailable without epoch storage', async () => {
+        const harness = serviceHarness();
+        await expect(harness.service.signOutOthers({ cookieHeader: '' })).rejects.toBeTruthy();
+        const session = await signIn(harness);
+        harness.store.loadSignOutEpoch = async () => { throw new Error('storage down'); };
+        await expect(harness.service.readSessionDetails(session)).rejects.toMatchObject({ statusCode: 503 });
+        const legacyStore = new MemoryBrowserSessionStore(); legacyStore.loadSignOutEpoch = undefined; legacyStore.updateSignOutEpoch = undefined;
+        const legacy = serviceHarness({ store: legacyStore });
+        const old = await signIn(legacy);
+        await expect(legacy.service.readSessionDetails(old)).resolves.toBeTruthy();
+        await expect(legacy.service.signOutOthers({ cookieHeader: old })).rejects.toMatchObject({ statusCode: 503 });
+        expect((await legacy.service.securityStatus({ cookieHeader: old })).signOutOthersAvailable).toBe(false);
+    });
+});

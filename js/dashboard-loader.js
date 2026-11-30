@@ -8,6 +8,7 @@
     // Only an explicitly composed staff document uses workforce dashboard entry.
     const customerEntry = externalCustomer ? '/login?provider=external'
         : customerProvider === 'legacy' ? '/login?provider=legacy' : '/login';
+    const securityBase = externalCustomer ? '/api/external-customer-auth' : customerProvider === 'legacy' ? '/api/customer-auth' : null;
     const customerReauthentication = externalCustomer ? '/api/external-customer-auth/login'
         : customerProvider === 'legacy' ? '/api/customer-auth/login' : '/login?reauthenticate=1';
     if (document.body.dataset.page !== 'operator-dashboard' && !gateway) return;
@@ -986,7 +987,8 @@
             ...(improvement ? { mountImprovement: improvement } : {}),
             ...(fresh.representativeDetailsAvailable === true ? { representativeDetails: detailsPort(cycle, snapshot) } : {}),
             ...(fresh.contactRequestsAvailable === true ? { contactRequest: contactSender(cycle, snapshot) } : {}),
-            ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}) });
+            ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
+            ...(fresh.purpose === 'customer' && securityBase ? { accountSecurity: securityPort(cycle) } : {}) });
         if (!controller || typeof controller.destroy !== 'function') throw invalid();
         if (cycle.openSelection && fresh.purpose === 'customer') saveLastOrganisation(fresh.selectedBindingId, fresh.expiresAt);
         elements.app.hidden = false;
@@ -2145,6 +2147,33 @@
     // #608: read and save the organisation's own profile. The server checks
     // membership and, to save, organisation.manage; this only shapes results.
     // read() resolves to the profile; save(values) to { status, profile? }.
+    // #734 (A): previous sign-in and "sign out of all other sessions" for this
+    // customer sign-in realm. Same-origin requests; the server keeps no CSRF
+    // token here and refuses any cross-site request.
+    function securityPort(cycle) {
+        const isCurrent = () => current(cycle) && !cycle.authorityPending;
+        const iso = value => value === null || typeof value === 'string' && !Number.isNaN(Date.parse(value));
+        async function call(path, method) {
+            if (!isCurrent()) throw invalid();
+            const response = await window.fetch(securityBase + path, { method: method, credentials: 'same-origin', cache: 'no-store',
+                headers: { Accept: 'application/json' } });
+            if (!isCurrent() || response.status !== 200) throw invalid();
+            return response.json();
+        }
+        return {
+            async read() {
+                const value = await call('/security', 'GET');
+                if (!fields(value, ['previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable']) ||
+                    !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean') throw invalid();
+                return value;
+            },
+            async signOutOthers() {
+                const value = await call('/sign-out-others', 'POST');
+                if (!fields(value, ['signedOutOthers', 'at']) || value.signedOutOthers !== true) throw invalid();
+                return value;
+            }
+        };
+    }
     function profilePort(cycle, snapshot) {
         const PATH = '/api/dashboard/organisation-profile';
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
