@@ -1479,13 +1479,18 @@ function registerRealPostgresTests() {
                 }
                 expect((await ownerPool.query('SELECT archived_at IS NOT NULL AS archived, activation IS NOT NULL AS active FROM nofries.dashboard_starter_scopes WHERE binding_id=$1',
                     [target.bindingId])).rows[0]).toEqual({ archived: true, active: true });
-                // A draft, a discarded draft and another account's request are refused definitively.
-                for (const requestId of [drafts[0].requestId, nextId()]) {
-                    const refused = await clientPost({ action: 'archive', requestId });
-                    expect(refused.status).toBe(409); expect(refused.body).toEqual({ code: 'starter_client_not_archivable' });
-                }
                 expect((await clientPost({ action: 'restore', requestId: target.requestId })).status).toBe(200);
                 const lost = await offer('Synthetic client 8');
+                // An undiscarded draft, a discarded draft and a request this account does not
+                // hold are refused definitively. (Another account's client is refused the same
+                // way: it is not in this account record, and 0036's policy binds the owner.)
+                for (const requestId of [lost.id, drafts[0].requestId, nextId()]) {
+                    for (const action of ['archive', 'restore']) {
+                        const refused = await clientPost({ action, requestId });
+                        expect(refused.status).toBe(409); expect(refused.body).toEqual({ code: 'starter_client_not_archivable' });
+                    }
+                }
+                expect((await ownerPool.query('SELECT count(*)::int AS n FROM nofries.dashboard_starter_scopes WHERE archived_at IS NOT NULL')).rows[0].n).toBe(0);
                 for (let n = 9; n <= 25; n++) {
                     expect((await clientPost({ action: 'create', requestId: nextId(), organisationName: 'Synthetic client ' + n, details })).status).toBe(200);
                 }

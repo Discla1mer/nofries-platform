@@ -141,6 +141,9 @@
     let controller = null;
     let portfolioButton = null;
     let lastOrganisationRoute = '#overview';
+    // #730: archived client bindings from the latest client list. Kept across
+    // refresh cycles so archived rows stay hidden before the list is reread.
+    let archivedBindingIds = new Set();
     let portfolioNavigation = null;
     let hadSession = false;
     let linkExit = null;
@@ -269,7 +272,7 @@
         if (!current(cycle)) return;
         // #730: an archived client stays set up but leaves the organisation list
         // until it is restored under Manage clients.
-        const archivedBindings = cycle.archivedBindings || new Set();
+        const archivedBindings = archivedBindingIds;
         Array.from(elements.choices.children).forEach(function (row) {
             if (row.getAttribute('data-binding-id')) row.hidden = archivedBindings.has(row.getAttribute('data-binding-id'));
         });
@@ -838,7 +841,7 @@
         if (offered || value.purpose !== 'customer' || cycle.forcePortfolio || cycle.openSelection || unresolved ||
             String(window.location.hash || '') !== '' || clientDraft(cycle)) return false;
         const bindingId = lastOrganisation();
-        if (!bindingId || !(cycle.directoryRows || []).some(function (row) { return row.bindingId === bindingId; })) return false;
+        if (!bindingId || archivedBindingIds.has(bindingId) || !(cycle.directoryRows || []).some(function (row) { return row.bindingId === bindingId; })) return false;
         const next = begin();
         try {
             const pending = command('selection', { bindingId: bindingId, expectedGeneration: value.generation, operationId: secureId() });
@@ -1338,7 +1341,7 @@
                 const slotRule = clients.some(function (client) { return Object.prototype.hasOwnProperty.call(client, 'discardable'); })
                     ? ' There is no limit on active clients. You can add up to 25 client organisations in total, including drafts and discarded drafts.' : '';
                 clientNames.clear();
-                cycle.archivedBindings = new Set(clients.filter(function (client) { return client.archived === true; })
+                archivedBindingIds = new Set(clients.filter(function (client) { return client.archived === true; })
                     .map(function (client) { return client.bindingId; }));
                 clients.forEach(function (client) {
                     clientNames.set(client.requestId, client.organisationName);
@@ -1358,8 +1361,10 @@
                     if (!readOnly && client.discardable === true) row.append(discardAction(row, client));
                     elements.choices.append(row);
                 });
-                if (!cycle.directoryRows?.length && !incomplete) {
-                    const empty = element('p', 'No organisations available yet.'); empty.className = 'consultant-organisation-empty';
+                const shownDirectory = (cycle.directoryRows || []).filter(function (row) { return !archivedBindingIds.has(row.bindingId); });
+                if (!shownDirectory.length && !incomplete) {
+                    const empty = element('p', archivedBindingIds.size ? 'All your clients are archived. Restore one under Manage clients.'
+                        : 'No organisations available yet.'); empty.className = 'consultant-organisation-empty';
                     elements.choices.append(empty);
                 }
                 cycle.clientHasMore = unlimitedList && state.nextCursor !== null;

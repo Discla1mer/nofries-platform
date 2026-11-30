@@ -1070,6 +1070,10 @@ describe('consultant client setup', () => {
         expect(directoryRow(h).hidden).toBe(true);
         expect(h.document.getElementById('clientSetupControls').textContent).toContain('Client archived. You can restore it under Manage clients.');
     });
+    test('#730: when every client is archived the list says so instead of looking empty', async () => {
+        const h = await portfolio(); await h.reply(2, 200, archivedList(true));
+        expect(h.elements.dashboardChoices.textContent).toContain('All your clients are archived. Restore one under Manage clients.');
+    });
     test('#730: without archive fields there is no Manage clients section', async () => {
         const h = await portfolio(); await h.reply(2, 200, drafts(true));
         expect(h.document.getElementById('clientManage')).toBeNull();
