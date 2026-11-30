@@ -102,7 +102,8 @@ function buildShareSummary({ organisationName, envelope }) {
 const LIST_SQL = `SELECT share_id, created_by, created_at, expires_at, revoked_at, view_count, last_viewed_at,
         expires_at <= clock_timestamp() AS expired
     FROM nofries.dashboard_share_links WHERE tenant_id=$1 AND organisation_id=$2
-    ORDER BY created_at DESC, share_id LIMIT ${MAX_LISTED}`;
+    ORDER BY (revoked_at IS NULL AND expires_at > clock_timestamp()) DESC, created_at DESC, share_id LIMIT ${MAX_LISTED}`;
+// Live links (at most MAX_LIVE_LINKS) sort first, so none drops out of the bounded list.
 const LIVE_SQL = `SELECT count(*)::int AS live FROM nofries.dashboard_share_links
     WHERE tenant_id=$1 AND organisation_id=$2 AND revoked_at IS NULL AND expires_at > clock_timestamp()`;
 const ORGANISATION_SQL = `SELECT payload->>'displayName' AS name FROM nofries.dashboard_organisations
