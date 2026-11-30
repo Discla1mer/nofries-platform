@@ -1049,6 +1049,51 @@ describe('consultant client setup', () => {
         expect(h.document.getElementById('clientSetupControls').textContent).toContain(code === 'starter_client_discarded'
             ? 'This draft has been discarded.' : 'This organisation is not a draft, so it was not discarded.');
     });
+    // #730: archiving a set-up client hides its directory row until it is restored.
+    const archivedList = archived => ({ csrfToken, state: { status: 'clients', remaining: 24, clients: [
+        { requestId: B, organisationName: 'Ready client', status: 'ready', discardable: false, archived, bindingId: A }] } });
+    const directoryRow = h => Array.from(h.elements.dashboardChoices.children).find(row => row.getAttribute && row.getAttribute('data-binding-id') === A);
+    test('#730: an archived client leaves the organisation list and is restored under Manage clients', async () => {
+        const h = await portfolio(); await h.reply(2, 200, archivedList(true));
+        expect(directoryRow(h).hidden).toBe(true);
+        const manage = h.document.getElementById('clientManage');
+        expect(manage.textContent).toContain('Manage clients (1 archived)');
+        expect(manage.textContent).toContain('Archived clients');
+        buttons(h).find(b => label(b) === 'Restore client: Ready client').click(); await flush();
+        expect(JSON.parse(h.requests[3].init.body)).toEqual({ action: 'restore', requestId: B });
+        await h.reply(3, 200, archivedList(false));
+        expect(directoryRow(h).hidden).toBe(false);
+        expect(h.document.getElementById('clientSetupControls').textContent).toContain('Client restored to your organisation list.');
+        buttons(h).find(b => label(b) === 'Archive client: Ready client').click(); await flush();
+        expect(JSON.parse(h.requests[4].init.body)).toEqual({ action: 'archive', requestId: B });
+        await h.reply(4, 200, archivedList(true));
+        expect(directoryRow(h).hidden).toBe(true);
+        expect(h.document.getElementById('clientSetupControls').textContent).toContain('Client archived. You can restore it under Manage clients.');
+    });
+    test('#730: without archive fields there is no Manage clients section', async () => {
+        const h = await portfolio(); await h.reply(2, 200, drafts(true));
+        expect(h.document.getElementById('clientManage')).toBeNull();
+        expect(directoryRow(h).hidden).toBe(false);
+    });
+    test.each([
+        ['archived on a draft', { requestId: C, organisationName: 'Draft client', status: 'pending', archived: false, bindingId: A }],
+        ['a non-boolean archived', { requestId: B, organisationName: 'Ready client', status: 'ready', archived: 'yes', bindingId: A }],
+        ['archived without a binding', { requestId: B, organisationName: 'Ready client', status: 'ready', archived: true }],
+        ['a binding that is not a UUID', { requestId: B, organisationName: 'Ready client', status: 'ready', archived: true, bindingId: 'x' }]
+    ])('#730: %s is refused as an invalid client list', async (_, client) => {
+        const h = await portfolio(); await h.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 24, clients: [client] } });
+        expect(h.document.getElementById('clientManage')).toBeNull();
+        expect(h.document.getElementById('clientSetupControls').textContent).toContain('Retry to refresh the list.');
+    });
+    test('#730: a starter_client_not_archivable refusal reloads the list without repeating the command', async () => {
+        const h = await portfolio(); await h.reply(2, 200, archivedList(false));
+        buttons(h).find(b => label(b) === 'Archive client: Ready client').click(); await flush();
+        await h.reply(3, 409, { code: 'starter_client_not_archivable' });
+        expect(h.requests[4].init.method).toBe('GET');
+        await h.reply(4, 200, archivedList(false));
+        expect(h.requests.filter(r => r.init.method === 'POST')).toHaveLength(1);
+        expect(h.document.getElementById('clientSetupControls').textContent).toContain('Only a set-up client can be archived or restored, so nothing changed.');
+    });
     test('late definitive client rejection from an abandoned cycle cannot clear the current unresolved request', async () => {
         const { h, original } = await submittedClient();
         h.window.dispatch('focus'); await flush(); await recheck(h, 4);

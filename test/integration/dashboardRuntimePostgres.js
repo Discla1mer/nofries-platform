@@ -1463,6 +1463,28 @@ function registerRealPostgresTests() {
                 list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
                 // Seven reservations: four ready clients and three discarded drafts, which still count.
                 expect(list.body.state.remaining).toBe(18); expect(list.body.state.clients.filter(c => c.status === 'ready')).toHaveLength(4);
+                // #730 with migration 0036 and the default-off archive flag turned on.
+                h.env.NOFRIES_STARTER_CLIENT_ARCHIVE_ENABLED = 'true';
+                h.recomposeWithApplication(require('../../lib/productionApplication').createProductionApplication);
+                list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
+                const readyClients = list.body.state.clients.filter(c => c.status === 'ready');
+                expect(readyClients.map(c => c.archived)).toEqual([false, false, false, false]);
+                expect(list.body.state.clients.filter(c => c.status !== 'ready').every(c => !Object.hasOwn(c, 'archived'))).toBe(true);
+                const target = readyClients[0];
+                expect((await ownerPool.query('SELECT count(*)::int AS n FROM nofries.dashboard_starter_scopes WHERE binding_id=$1', [target.bindingId])).rows[0].n).toBe(1);
+                for (const [action, archived] of [['archive', true], ['archive', true], ['restore', false], ['restore', false], ['archive', true]]) {
+                    const changed = await clientPost({ action, requestId: target.requestId });
+                    expect(changed.status).toBe(200);
+                    expect(changed.body.state.clients.find(c => c.requestId === target.requestId).archived).toBe(archived);
+                }
+                expect((await ownerPool.query('SELECT archived_at IS NOT NULL AS archived, activation IS NOT NULL AS active FROM nofries.dashboard_starter_scopes WHERE binding_id=$1',
+                    [target.bindingId])).rows[0]).toEqual({ archived: true, active: true });
+                // A draft, a discarded draft and another account's request are refused definitively.
+                for (const requestId of [drafts[0].requestId, nextId()]) {
+                    const refused = await clientPost({ action: 'archive', requestId });
+                    expect(refused.status).toBe(409); expect(refused.body).toEqual({ code: 'starter_client_not_archivable' });
+                }
+                expect((await clientPost({ action: 'restore', requestId: target.requestId })).status).toBe(200);
                 const lost = await offer('Synthetic client 8');
                 for (let n = 9; n <= 25; n++) {
                     expect((await clientPost({ action: 'create', requestId: nextId(), organisationName: 'Synthetic client ' + n, details })).status).toBe(200);
