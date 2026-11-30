@@ -104,7 +104,8 @@ testCase('simple-git uses the repaired parser to block VISUAL before spawning a 
             try {
                 const editor = path.join(dir, 'nonexecuted-editor');
                 const env = { PATH: process.env.PATH, TERM: 'xterm', VISUAL: editor };
-                const problems = parser.vulnerabilityCheck(['commit', '--amend'], env);
+                // argv-parser 3 reports environment risks from parseEnv (2.x had vulnerabilityCheck).
+                const problems = parser.parseEnv(env).vulnerabilities;
                 assert.ok(problems.some(problem => problem.category === 'allowUnsafeEditor'));
                 // A regression would try the nonexistent binary and fail with ENOENT,
                 // rather than the required unsafe-editor rejection before spawn.
