@@ -9,7 +9,6 @@
 // links all get the same plain 404. Failed lookups have their own small
 // per-client limiter so guessing is slow; tokens are 256-bit, so it is also
 // hopeless.
-const crypto = require('node:crypto');
 const { apiSecurityHeaders } = require('../securityHeaders');
 const { telemetryKey } = require('../funnelCounts');
 
@@ -51,7 +50,7 @@ const clientLimiter = createLimiter(CLIENT_MAX);
 let inFlight = 0;
 function resetShareRateLimitForTests() { failedLimiter.clear(); clientLimiter.clear(); inFlight = 0; }
 
-const tokenDigest = token => crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+const { tokenDigest } = require('./shareLinksService');
 
 function createShareViewReader({ pool }) {
     if (!pool || typeof pool.connect !== 'function') throw new Error('share_pool_invalid');
@@ -62,8 +61,9 @@ function createShareViewReader({ pool }) {
             await client.query('BEGIN');
             try {
                 await client.query('SET LOCAL ROLE nofries_runtime');
-                await client.query("SELECT set_config('nofries.share_token_sha256', $1, true)", [tokenDigest(token)]);
-                const { rows } = await client.query(VIEW_SQL, [tokenDigest(token)]);
+                const digest = tokenDigest(token);
+                await client.query("SELECT set_config('nofries.share_token_sha256', $1, true)", [digest]);
+                const { rows } = await client.query(VIEW_SQL, [digest]);
                 await client.query('COMMIT');
                 if (rows.length > 1) throw new Error('share_rows_invalid');
                 return rows[0] || null;
@@ -152,7 +152,7 @@ ${inPlace}
 
 async function handleShareRequest(req, { view, clientKey, log = console }) {
     const match = PATH.exec(req.path || '');
-    // HEAD (link previews) never reads or counts a view.
+    // HEAD never reads or counts a view. Link previews that GET the page do count as views.
     if (!view || !match || req.method !== 'GET') return notFound();
     const key = telemetryKey(clientKey);
     if (!clientLimiter.allow(key) || !failedLimiter.allow(key)) {
