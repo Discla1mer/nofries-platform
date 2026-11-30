@@ -2206,7 +2206,7 @@
                 const result = await call({ action: 'create', expiresInDays: expiresInDays });
                 const value = result.value;
                 if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
-                    return { status: 'created', url: window.location.origin + '/share/' + value.token, links: value.links };
+                    return { status: 'created', url: window.location.origin + '/api/share/' + value.token, links: value.links };
                 }
                 const code = value && value.code;
                 if (result.status === 403) return { status: 'denied' };

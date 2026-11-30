@@ -137,6 +137,16 @@ describe('public share page routing', () => {
         expect(h.pool.connect).toHaveBeenCalledTimes(1);
         expect(result.text).not.toMatch(/PRIVATE_SYNTHETIC/);
     });
+    test('flag on: the public /api/share/<token> link reaches the share page with its own headers', async () => {
+        const h = harness(), result = await request(h.app).get('/api' + PAGE);
+        expect(result.status).toBe(503);
+        expect(result.headers['x-robots-tag']).toMatch(/noindex/);
+        expect(result.headers['content-security-policy']).toMatch(/style-src 'self'/);
+        expect(h.pool.connect).toHaveBeenCalledTimes(1);
+        expect((await request(h.app).get('/api/share/short')).status).toBe(410); // the general /api catch-all
+        expect((await request(h.app).head('/api' + PAGE)).status).toBe(404);
+        expect(h.pool.connect).toHaveBeenCalledTimes(1);
+    });
     test('flag on: HEAD and a malformed token never touch the database', async () => {
         const h = harness();
         expect((await request(h.app).head(PAGE)).status).toBe(404);
@@ -146,6 +156,7 @@ describe('public share page routing', () => {
     test('flag off: the legacy redirect still applies and no database work happens', async () => {
         const h = harness({ enabled: false }), result = await request(h.app).get(PAGE);
         expect([result.status, result.headers.location]).toEqual([302, '/']);
+        expect((await request(h.app).get('/api' + PAGE)).status).toBe(410); // the general /api catch-all
         expect(h.pool.connect).not.toHaveBeenCalled();
     });
 });

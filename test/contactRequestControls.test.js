@@ -325,7 +325,7 @@ describe('dashboard loader', () => {
             const create = shareCalls(h)[1];
             expect(create.init.method).toBe('POST'); expect(JSON.parse(create.init.body)).toEqual({ action: 'create', expiresInDays: 90 });
             await h.reply(h.requests.indexOf(create), 200, { created: link, token: 'B'.repeat(43), links: [link] });
-            expect(byId(h, 'share-link-url').value).toMatch(new RegExp('/share/' + 'B'.repeat(43) + '$'));
+            expect(byId(h, 'share-link-url').value).toMatch(new RegExp('/api/share/' + 'B'.repeat(43) + '$'));
         });
     });
     test('an operator session cannot carry the field', async () => {

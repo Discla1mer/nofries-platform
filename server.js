@@ -987,6 +987,12 @@ app.post('/api/mcp-oauth-token', express.urlencoded({ extended: false, limit: '3
     sendResult(res, await handleMcpOauthTokenRequest(req));
 }));
 
+// Shared read-only security summary (#778). The public link is /api/share/<token> because the Static Web App
+// forwards only /api/* here; /share/<token> also works on the direct host. Registered before the /api catch-all
+// and the legacy /share redirect; without the flag both still apply.
+if (shareView) app.get(SHARE_PATH, asyncRoute(async (req, res) => {
+    sendResult(res, await handleShareRequest(req, { view: shareView, clientKey: req.ip || req.socket.remoteAddress, log: console }));
+}));
 app.all('/api/billing/{*splat}', (req, res) => {
     res.status(410).json({
         error: 'Public subscription billing is disabled for the tenant pilot',
@@ -1065,11 +1071,6 @@ app.get(['/mssp', '/mssp/', '/workspace', '/workspace/', '/app', '/app/', '/app/
     res.redirect(302, '/scoping');
 });
 
-// Shared read-only security summary (#778). Registered before the legacy /share redirect below; without the flag
-// that redirect still applies.
-if (shareView) app.get(SHARE_PATH, asyncRoute(async (req, res) => {
-    sendResult(res, await handleShareRequest(req, { view: shareView, clientKey: req.ip || req.socket.remoteAddress, log: console }));
-}));
 app.get(['/sample-report.html', '/share', '/share/*splat', '/share.html'], (req, res) => {
     res.redirect(302, '/');
 });

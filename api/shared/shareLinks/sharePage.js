@@ -1,6 +1,8 @@
 'use strict';
 
-// Public read-only security summary (#778): GET /share/<token>. Anyone holding
+// Public read-only security summary (#778): GET /api/share/<token>. The Static
+// Web App forwards only /api/* to this host, so that is the public link; the
+// /share/<token> alias serves direct-host requests. Anyone holding
 // the link may read the frozen summary an organisation admin chose to share.
 // The token is never stored; its SHA-256 digest is set as the only RLS context
 // (nofries.share_token_sha256), so the 0037 token policies admit at most the
@@ -12,7 +14,7 @@
 const { apiSecurityHeaders } = require('../securityHeaders');
 const { telemetryKey } = require('../funnelCounts');
 
-const PATH = /^\/share\/([A-Za-z0-9_-]{43})$/;
+const PATH = /^\/(?:api\/)?share\/([A-Za-z0-9_-]{43})$/;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const FAILED_MAX = 20;
 const CLIENT_MAX = 120;
