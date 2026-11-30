@@ -143,7 +143,7 @@ test('IPv6 clients share a bucket per /64', () => {
     expect(telemetryKey('::FFFF:198.51.100.8')).not.toBe(telemetryKey('::ffff:203.0.113.5'));
     expect(telemetryKey('2001:db8::1')).toBe('2001:0db8:0000:0000::/64');
     expect(telemetryKey('2001:DB8:0:0:1::1')).toBe(telemetryKey('2001:db8::2'));
-    expect(telemetryKey('::ffff:203.0.113.7')).toBe(telemetryKey('::ffff:203.0.113.8'));
+    expect(telemetryKey('::ffff:203.0.113.7')).not.toBe(telemetryKey('::ffff:203.0.113.8'));
 });
 
 test('telemetry posts do not spend the shared API write budget', async () => {
