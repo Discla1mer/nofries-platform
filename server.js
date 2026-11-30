@@ -63,6 +63,7 @@ const { API_SECURITY_HEADERS, assertSameOriginForMutation, clearDefaultPragmaFor
 const { requestBodySize } = require('./api/shared/requestLimits');
 const { createFunnelCountReader, createFunnelCountWriter, createServerFunnelCounter, funnelCountsEnabled, handleFunnelCountRequest,
     isAssessmentSubmit } = require('./api/shared/funnelCounts');
+const { PATH: SHARE_PATH, createShareViewReader, handleShareRequest } = require('./api/shared/shareLinks/sharePage');
 const { PATH: UNSUBSCRIBE_PATH, MAX_BODY_BYTES: UNSUBSCRIBE_BODY_BYTES, createUnsubscribeWriter, handleUnsubscribeRequest } = require('./api/shared/lifecycleEmail/unsubscribeEndpoint');
 const { PATH: EMAIL_SETTINGS_PAGE, LEGACY_PATH: EMAIL_SETTINGS_LEGACY, REWRITE_PATH: EMAIL_SETTINGS_REWRITE, MAX_BODY_BYTES: EMAIL_SETTINGS_BODY_BYTES, handleEmailSettingsRequest, legacyEmailSettingsRedirect } = require('./api/shared/lifecycleEmail/emailSettings');
 const { createEmailSettingsStore } = require('./api/shared/lifecycleEmail/emailSettingsStore');
@@ -124,7 +125,7 @@ function createNoFriesApp(configuration = {}) {
         return Object.freeze({ request: invocation.request, signal: AbortSignal.any([signal, invocation.signal]) });
     };
     let dashboardAdminSignupListService = null, dashboardAdminAccountActions = null, dashboardAdminAccountLookup = null;
-    let funnelPool = null, dashboard = null, customerSignup = null, externalCustomerSignup = null, authEnvironment = null, retainedTrialRead = null, dashboardAdminService = null, dashboardAdminRequestBudgetMs = 10000;
+    let funnelPool = null, shareView = null, dashboard = null, customerSignup = null, externalCustomerSignup = null, authEnvironment = null, retainedTrialRead = null, dashboardAdminService = null, dashboardAdminRequestBudgetMs = 10000;
     try {
         if (!configuration || typeof configuration !== 'object' || isProxy(configuration)) throw new Error();
         const keys = Reflect.ownKeys(configuration);
@@ -150,6 +151,8 @@ function createNoFriesApp(configuration = {}) {
             snapshot.browserAuthOptions = Object.freeze({ ...auth, env: authEnvironment });
             funnelPool = snapshot.pool || null;
             dashboard = createDashboardRuntimeHandlers(Object.freeze(snapshot));
+            // Public share page (#778): only with the same exact-true flag as the share-links route.
+            if (snapshot.shareLinksEnabled === true && funnelPool) shareView = createShareViewReader({ pool: funnelPool });
         }
         if (keys.includes('dashboardAdmin') && configuration.dashboardAdmin !== null) {
             if (!dashboard) throw new Error();
@@ -1062,6 +1065,11 @@ app.get(['/mssp', '/mssp/', '/workspace', '/workspace/', '/app', '/app/', '/app/
     res.redirect(302, '/scoping');
 });
 
+// Shared read-only security summary (#778). Registered before the legacy /share redirect below; without the flag
+// that redirect still applies.
+if (shareView) app.get(SHARE_PATH, asyncRoute(async (req, res) => {
+    sendResult(res, await handleShareRequest(req, { view: shareView, clientKey: req.ip || req.socket.remoteAddress, log: console }));
+}));
 app.get(['/sample-report.html', '/share', '/share/*splat', '/share.html'], (req, res) => {
     res.redirect(302, '/');
 });

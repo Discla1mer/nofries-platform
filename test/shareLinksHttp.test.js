@@ -123,3 +123,29 @@ describe('share links route refusals', () => {
         expect(h.pool.connect).not.toHaveBeenCalled();
     });
 });
+
+// #778 public page, through the real Express host: with the flag it is served
+// ahead of the legacy /share redirect; without it the redirect still applies.
+describe('public share page routing', () => {
+    const PAGE = '/share/' + 'A'.repeat(43);
+    beforeEach(() => require('../api/shared/shareLinks/sharePage').resetShareRateLimitForTests());
+    test('flag on: /share/<token> reaches the share page (here the synthetic pool is down, so 503), never the redirect', async () => {
+        const h = harness(), result = await request(h.app).get(PAGE);
+        expect(result.status).toBe(503);
+        expect(result.headers['x-robots-tag']).toMatch(/noindex/);
+        expect(result.headers['referrer-policy']).toBe('no-referrer');
+        expect(h.pool.connect).toHaveBeenCalledTimes(1);
+        expect(result.text).not.toMatch(/PRIVATE_SYNTHETIC/);
+    });
+    test('flag on: HEAD and a malformed token never touch the database', async () => {
+        const h = harness();
+        expect((await request(h.app).head(PAGE)).status).toBe(404);
+        expect((await request(h.app).get('/share/short')).status).toBe(302);
+        expect(h.pool.connect).not.toHaveBeenCalled();
+    });
+    test('flag off: the legacy redirect still applies and no database work happens', async () => {
+        const h = harness({ enabled: false }), result = await request(h.app).get(PAGE);
+        expect([result.status, result.headers.location]).toEqual([302, '/']);
+        expect(h.pool.connect).not.toHaveBeenCalled();
+    });
+});

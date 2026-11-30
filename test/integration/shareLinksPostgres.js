@@ -195,6 +195,20 @@ module.exports = function registerShareLinkTests() {
         expect(row).toEqual({ view_count: 0, revoked: true });
     });
 
+    test('the public page reader (sharePage) counts one view for a live token and finds nothing otherwise', async () => {
+        const { createShareViewReader, tokenDigest } = require('../../api/shared/shareLinks/sharePage');
+        const token = crypto.randomBytes(32).toString('base64url');
+        expect((await create(tenantA, orgA, tokenDigest(token))).error).toBeUndefined();
+        const view = createShareViewReader({ pool: runtimePool });
+        const first = await view(token);
+        expect(first.summary).toEqual(summary); expect(first.expires_at).toBeInstanceOf(Date);
+        await view(token);
+        expect((await ownerPool.query('SELECT view_count FROM nofries.dashboard_share_links WHERE token_sha256 = $1', [tokenDigest(token)])).rows[0].view_count).toBe(2);
+        expect(await view(crypto.randomBytes(32).toString('base64url'))).toBeNull();
+        await asTenant(tenantA, c => c.query("UPDATE nofries.dashboard_share_links SET revoked_at = date_trunc('milliseconds', clock_timestamp()) WHERE token_sha256 = $1", [tokenDigest(token)]));
+        expect(await view(token)).toBeNull();
+    });
+
     test('the account wipe role deletes one tenant\'s links and reads nothing else', async () => {
         const wipeRole = `share_wipe_${run}`;
         await controlPool.query(`CREATE ROLE ${quoteIdentifier(wipeRole)} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD ${quoteLiteral(password)}`);
