@@ -2163,8 +2163,8 @@
         return {
             async read() {
                 const value = await call('/security', 'GET');
-                if (!fields(value, ['previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable']) ||
-                    !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean') throw invalid();
+                if (!fields(value, ['lastSignInAt', 'previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable']) ||
+                    !iso(value.lastSignInAt) || !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean') throw invalid();
                 return value;
             },
             async signOutOthers() {

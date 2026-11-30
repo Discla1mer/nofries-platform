@@ -530,9 +530,10 @@
             section.append(previous, status);
             const nzTime = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)) + ' NZ time'; } catch (_) { return null; } };
             function show(value) {
-                const shown = value.previousSignInAt ? nzTime(value.previousSignInAt) : null;
-                previous.textContent = shown ? 'Your sign-in before this one: ' + shown + '. If that wasn\'t you, sign out of all other sessions and contact us.'
-                    : 'This is the first sign-in we have recorded for you.';
+                // Account-wide: the two latest sign-ins on any browser, not per session.
+                const latest = value.lastSignInAt ? nzTime(value.lastSignInAt) : null, before = value.previousSignInAt ? nzTime(value.previousSignInAt) : null;
+                previous.textContent = latest && before ? 'Latest sign-ins to your account: ' + latest + ', and before that ' + before + '. If one wasn\'t you, sign out of all other sessions and contact us.'
+                    : latest ? 'Latest sign-in to your account: ' + latest + '.' : 'No sign-ins have been recorded for you yet.';
                 previous.hidden = false;
                 status.textContent = value.signedOutOthersAt && nzTime(value.signedOutOthersAt) ? 'Other sessions were last signed out ' + nzTime(value.signedOutOthersAt) + '.' : '';
             }

@@ -1038,7 +1038,7 @@ describe('#734 sign out of all other sessions', () => {
         clock += 60000; const second = await signIn(harness);
         clock += 60000; const third = await signIn(harness);
         expect(await harness.service.securityStatus({ cookieHeader: third })).toEqual({
-            previousSignInAt: new Date(NOW + 60000).toISOString(), signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true });
+            lastSignInAt: new Date(NOW + 120000).toISOString(), previousSignInAt: new Date(NOW + 60000).toISOString(), signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true });
         clock += 1000;
         expect(await harness.service.signOutOthers({ cookieHeader: second })).toEqual({ signedOutOthers: true, at: new Date(clock).toISOString() });
         // The calling session stays signed in; the others are refused and removed.
@@ -1070,6 +1070,23 @@ describe('#734 sign out of all other sessions', () => {
         clock += 1000; const fresh = await signIn(harness);
         await expect(harness.service.readSessionDetails(fresh)).resolves.toBeTruthy();
         expect(harness.store.epochs.get(key).lastSignInAt).toBe(clock);
+    });
+    test('Codex P1: a session signed out while its own sign-out is in flight cannot make itself the kept session', async () => {
+        let clock = NOW;
+        const harness = serviceHarness({ now: () => clock });
+        const a = await signIn(harness); clock += 1000; const b = await signIn(harness);
+        const update = harness.store.updateSignOutEpoch.bind(harness.store);
+        let release; const gate = new Promise(resolve => { release = resolve; });
+        let first = true;
+        harness.store.updateSignOutEpoch = async (key, fn) => { if (first) { first = false; await gate; } return update(key, fn); };
+        clock += 1000; const pendingA = harness.service.signOutOthers({ cookieHeader: a });
+        await new Promise(setImmediate);
+        harness.store.updateSignOutEpoch = update;
+        clock += 1000; await harness.service.signOutOthers({ cookieHeader: b });
+        release();
+        await expect(pendingA).rejects.toMatchObject({ code: 'browser_auth_session_revoked' });
+        await expect(harness.service.readSessionDetails(b)).resolves.toBeTruthy();
+        await expect(harness.service.readSessionDetails(a)).rejects.toMatchObject({ code: 'browser_auth_session_revoked' });
     });
     test('another person is never signed out', async () => {
         let clock = NOW;

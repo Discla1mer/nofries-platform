@@ -426,10 +426,17 @@ function createBrowserAuthService(options = {}) {
         const details = await readSessionDetails(cookieHeader);
         const sessionId = optionalOpaqueCookie(cookieHeader, sessionCookie);
         if (!details || !sessionId) throw new BrowserAuthError(401, 'browser_auth_session_invalid');
-        const at = Number(now());
-        await storeCall(() => store.updateSignOutEpoch(signOutEpochKey(details.identity.subjectKey), existing => ({
-            ...(existing || emptyEpoch()), notBefore: Math.max(existing ? existing.notBefore : 0, at), keepSessionDigest: keptSessionDigest(sessionId)
-        })));
+        const at = Number(now()), kept = keptSessionDigest(sessionId);
+        const record = await storeCall(() => store.loadSession(sessionId));
+        if (!record || !Number.isFinite(record.issuedAt)) throw new BrowserAuthError(401, 'browser_auth_session_invalid');
+        await storeCall(() => store.updateSignOutEpoch(signOutEpochKey(details.identity.subjectKey), existing => {
+            // Checked against the epoch being replaced, on every retry: a session
+            // that another session has just signed out cannot make itself the kept one.
+            if (existing && record.issuedAt <= existing.notBefore && existing.keepSessionDigest !== kept) {
+                throw new BrowserAuthError(401, 'browser_auth_session_revoked');
+            }
+            return { ...(existing || emptyEpoch()), notBefore: Math.max(existing ? existing.notBefore : 0, at), keepSessionDigest: kept };
+        }));
         return { signedOutOthers: true, at: new Date(at).toISOString() };
     }
 
@@ -440,7 +447,7 @@ function createBrowserAuthService(options = {}) {
         if (!details) throw new BrowserAuthError(401, 'browser_auth_session_invalid');
         const epoch = epochsSupported(store) ? await storeCall(() => store.loadSignOutEpoch(signOutEpochKey(details.identity.subjectKey))) : null;
         const iso = value => Number.isSafeInteger(value) ? new Date(value).toISOString() : null;
-        return { previousSignInAt: iso(epoch?.previousSignInAt ?? null), signedOutOthersAt: epoch?.notBefore ? iso(epoch.notBefore) : null,
+        return { lastSignInAt: iso(epoch?.lastSignInAt ?? null), previousSignInAt: iso(epoch?.previousSignInAt ?? null), signedOutOthersAt: epoch?.notBefore ? iso(epoch.notBefore) : null,
             sessionHours: SESSION_ABSOLUTE_TTL_MS / 3600000, signOutOthersAvailable: epochsSupported(store) };
     }
 
