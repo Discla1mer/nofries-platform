@@ -49,7 +49,11 @@ function expandIpv6(address) {
 }
 
 function telemetryKey(clientKey) {
-    const key = String(clientKey || 'unknown');
+    let key = String(clientKey || 'unknown');
+    // A dual-stack listener reports IPv4 clients as ::ffff:a.b.c.d; key them by
+    // their own IPv4 address, not one shared ::/64 bucket.
+    const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(key);
+    if (mapped) key = mapped[1];
     if (!key.includes(':')) return key;
     const hextets = expandIpv6(key);
     return hextets ? hextets.slice(0, 4).join(':') + '::/64' : key;
