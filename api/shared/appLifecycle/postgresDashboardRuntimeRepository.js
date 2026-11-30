@@ -12,6 +12,7 @@ const { createPostgresSignupAcceptanceJournal } = require('../customerSignup/pos
 const { createPostgresSignupRegistrationStore, readSignupRegistrationLayout, lockSignupRegistrationHeader } = require('../customerSignup/postgresSignupRegistrationStore');
 const customerActivation = require('../customerSignup/customerActivation');
 const starterProvisioning = require('../customerSignup/starterProvisioning');
+const assignmentActivation = require('../consultantAssignments/assignmentActivation');
 const activationEmails = require('../lifecycleEmail/activationEmails');
 const { createPreparationDiagnostic, attachPreparationDiagnostic, queryCheckpoint } = require('../customerSignup/signupPreparationDiagnostic');
 const { authority: customerAuthority } = require('../customerSignup/customerAuthority');
@@ -106,6 +107,7 @@ function configuration(input, maintenance) {
     if (own(input, 'beforeQuery')) common.push('beforeQuery');
     if (!maintenance && own(input, 'readCustomerActivation')) common.push('readCustomerActivation');
     if (!maintenance && own(input, 'readStarterProvisioning')) common.push('readStarterProvisioning');
+    if (!maintenance && own(input, 'consultantAssignmentsEnabled')) common.push('consultantAssignmentsEnabled');
     const extra = maintenance ? ['authoriseMaintenanceOperation'] : ['captureRequest', 'readVerifiedOnboardingProof', 'readPreparedCaseCapability', 'authoriseOperatorOperation', 'newGenerationToken'];
     fields(input, common.concat(extra));
     if (!input.pool || typeof input.pool.connect !== 'function' || typeof input.pool.end !== 'function') invalid();
@@ -113,6 +115,7 @@ function configuration(input, maintenance) {
     if (own(input, 'beforeQuery') && typeof input.beforeQuery !== 'function') invalid();
     if (own(input, 'readCustomerActivation') && typeof input.readCustomerActivation !== 'function') invalid();
     if (own(input, 'readStarterProvisioning') && typeof input.readStarterProvisioning !== 'function') invalid();
+    if (own(input, 'consultantAssignmentsEnabled') && input.consultantAssignmentsEnabled !== true) invalid();
     uuid(input.instanceId);
     const budget = fields(copy(input.historyBudget, MAX_SMALL), ['maxRecords', 'maxBytes', 'maxDurationMs']);
     for (const [key, maximum] of [['maxRecords', 4096], ['maxBytes', 67108864], ['maxDurationMs', 60000]]) {
@@ -213,7 +216,7 @@ function permit(predicate, value) {
 function purpose(inv) {
     const kind = inv.capture.kind, op = inv.operationType;
     if ((OPERATOR_OPS.includes(op) || op === 'initializeOperatorSession') && kind !== 'operator_dashboard' &&
-            !(inv.starter === true && op === 'publishExistingMembershipBinding' && kind === 'customer') ||
+            !((inv.starter === true || inv.assigned === true) && op === 'publishExistingMembershipBinding' && kind === 'customer') ||
         op === 'activateCustomerSession' && kind !== 'customer' ||
         ['recordProofAndActivateDiscovery', 'acceptStagedOnboarding', 'readOnboardingStatus'].includes(op) && kind !== 'onboarding_discovery' ||
         ['selectBinding', 'discoverBindings'].includes(op) && kind === 'onboarding_discovery' ||
@@ -1252,7 +1255,7 @@ async function runtimeContext(inv, tx, target) {
     const policyIdentity = op === 'publishExistingMembershipBinding' ? command.identity : state && state.candidateProof ? state.candidateProof.identity : binding ? binding.identity : null;
     if (authorityId) currentAdmission(inv, admission, target, policyIdentity, expectedEffect, terminal);
     if (command.authorityRef) refMatches(command.authorityRef, admission);
-    if (OPERATOR_OPS.includes(op) && inv.starter !== true) permit(inv.options.authoriseOperatorOperation, { operationType: inv.activation ? 'customerActivation' : op,
+    if (OPERATOR_OPS.includes(op) && inv.starter !== true && inv.assigned !== true) permit(inv.options.authoriseOperatorOperation, { operationType: inv.activation ? 'customerActivation' : op,
         ...(inv.activation ? { activationId: inv.activation.approval.activationId, phase: inv.activation.phase } : {}), capture: inv.capture,
         command, instance, admission, caseState: state, currentAuthority: authority });
     if (['selectBinding', 'activateCustomerSession'].includes(op)) {
@@ -1761,7 +1764,7 @@ async function discoverBindings(inv) {
         const context = await readContext(inv, tx, null); inv.routeGate = context.gate;
         await inv.query(tx, 'SET LOCAL ROLE nofries_dashboard_subject_reader');
         const restricted = own(inv.command, 'bindingId');
-        const query = await inv.query(tx, 'SELECT binding_id, organisation_label FROM nofries.dashboard_identity_bindings WHERE identity_sha256 = $1 AND subject_key = $2 AND ($3::uuid IS NULL OR binding_id > $3::uuid)' +
+        const query = await inv.query(tx, 'SELECT binding_id, organisation_label FROM nofries.dashboard_identity_bindings WHERE identity_sha256 = $1 AND subject_key = $2 AND status = \'active\' AND ($3::uuid IS NULL OR binding_id > $3::uuid)' +
             (restricted ? ' AND binding_id = $5::uuid' : '') + ' ORDER BY binding_id LIMIT $4',
             [hash(inv.capture.identityPayload), subjectOf(inv.capture.identityPayload), inv.command.afterBindingId, inv.command.limit + 1,
                 ...(restricted ? [inv.command.bindingId] : [])]);
@@ -2024,6 +2027,88 @@ async function starterCustomerMutation(options, request, input, diagnostic) {
     }
 }
 
+// #765 B (0038): a consultant's own customer session activates the live
+// assignments staff made for it. The assignment row, checked by the 0038 guard
+// and admission policies, is the authority for this publication; staff never
+// write canonical state. Each assignment commits in its own transaction.
+const MAX_ASSIGNMENT_ACTIVATIONS = 25;
+const ASSIGNMENT_COLUMNS = assignmentActivation.ROW_FIELDS.join(',');
+async function consultantAssignmentActivations(options, request) {
+    const probe = newInvocation(options, request, 'readSession', freeze({}));
+    await capture(probe); if (probe.capture.kind !== 'customer') denied();
+    const subjectKey = subjectOf(probe.capture.identityPayload);
+    const pending = await transaction(probe, null, async tx => {
+        await enter(probe, tx, null);
+        const rows = await probe.query(tx, `SELECT tenant_id,organisation_id,assignment_id FROM nofries.dashboard_consultant_assignments
+            WHERE subject_key=$1 AND revoked_at IS NULL AND activation IS NULL ORDER BY created_at,assignment_id LIMIT $2`,
+        [subjectKey, MAX_ASSIGNMENT_ACTIVATIONS]);
+        return rows.rows.map(row => freeze({ target: freeze({ tenantId: row.tenant_id, organisationId: row.organisation_id }), assignmentId: row.assignment_id }));
+    });
+    let activated = 0;
+    for (const item of pending) { await activateAssignment(options, request, item); activated += 1; }
+    return freeze({ activated });
+}
+async function activateAssignment(options, request, { target, assignmentId }) {
+    uuid(assignmentId);
+    const operationId = assignmentActivation.derivedId(assignmentId, 'publication');
+    const inv = newInvocation(options, request, 'publishExistingMembershipBinding', freeze({ operationId }));
+    inv.assigned = true;
+    await capture(inv); if (inv.capture.kind !== 'customer') denied(); purpose(inv);
+    await externalEpoch(inv);
+    const identity = inv.capture.identityPayload, subjectKey = subjectOf(identity);
+    const work = async tx => {
+        inv.operationType = 'publishExistingMembershipBinding';
+        inv.command = freeze({ operationId });
+        await enter(inv, tx, target);
+        await initialFences(inv, tx);
+        currentInstance(inv, await loadInstance(inv, tx));
+        // The row lock serializes this assignment; the activate policy only
+        // reaches the signed-in consultant's own live, unactivated rows.
+        const found = await inv.query(tx, `SELECT ${ASSIGNMENT_COLUMNS} FROM nofries.dashboard_consultant_assignments
+            WHERE assignment_id=$1 AND tenant_id=$2 AND organisation_id=$3 AND subject_key=$4`, [assignmentId, target.tenantId, target.organisationId, subjectKey]);
+        if (found.rows.length !== 1) denied();
+        let a;
+        try { a = assignmentActivation.assignmentRecord(found.rows[0]); } catch (_) { bad(); }
+        if (a.subjectKey !== subjectKey || !equal(a.scope, target) || a.revokedAt !== null) denied();
+        await enter(inv, tx, target, { binding_id: a.bindingId, authority_id: a.authorityId });
+        await fence(inv, tx, 71003, a.authorityId, true);
+        const bound = Object.freeze({ query: (sql, params) => inv.query(tx, sql, params) });
+        let compiled;
+        if (a.activation !== null) {
+            try { compiled = assignmentActivation.retainedAssignmentActivation(a, identity); } catch (_) { denied(); }
+        } else {
+            if (inv.recovering) ambiguous();
+            const clock = await inv.query(tx, `SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS occurred_at`);
+            const at = instant(clock.rows[0]?.occurred_at);
+            try { compiled = assignmentActivation.compileAssignmentAdmission({ assignment: a, identity, occurredAt: at }); } catch (_) { denied(); }
+            const snapshot = await dataStorage.loadSnapshotForShare(bound, target);
+            let commands;
+            try { commands = assignmentActivation.assignmentCommands(a, snapshot, assignmentActivation.revisionsOf(snapshot), at); } catch (_) { conflict(); }
+            const data = createPostgresDashboardRepository({ database: { async withTenantTransaction(tenantId, callback) {
+                if (tenantId !== target.tenantId) denied(); return callback(bound);
+            } }, clock: () => at, authoriseAdministration: command => commands.some(allowed => equal(command, allowed)) });
+            for (const command of commands) await data.executeAuthorityCommand(command);
+            const changed = await inv.query(tx, `UPDATE nofries.dashboard_consultant_assignments SET activation=$1::jsonb
+                WHERE assignment_id=$2 AND activation IS NULL AND revoked_at IS NULL RETURNING assignment_id`, [JSON.stringify(compiled.activation), a.assignmentId]);
+            if (changed.rows.length !== 1) conflict();
+            await writeRow(inv, tx, 'authority', compiled.record);
+            await writeRow(inv, tx, 'admission', compiled.record);
+        }
+        inv.command = commandInput('publishExistingMembershipBinding', compiled.command);
+        const context = await runtimeContext(inv, tx, target);
+        if (context.receipt) await replayRuntime(inv, context); else await freshPublication(inv, context);
+        await externalEpoch(inv); await finalRuntime(inv, context);
+        return freeze({ status: 'activated', assignmentId: a.assignmentId, bindingId: a.bindingId, scope: target });
+    };
+    try { return await transaction(inv, target, work); }
+    catch (error) {
+        if (!(error instanceof PostgresDatabaseError) || !['postgres_commit_failed', 'postgres_rollback_failed'].includes(error.code)) throw error;
+        inv.attempt = null; inv.recovering = true; inv.committed = false;
+        try { await capture(inv); await externalEpoch(inv); return await transaction(inv, target, work); }
+        catch (recovery) { if (recovery instanceof domain.DashboardOnboardingError && recovery.statusCode === 403) throw recovery; ambiguous(); }
+    }
+}
+
 // Administrative preparation uses a genuine operator session, not an invented
 // customer or operator proof. The approval loader is a server-owned Reader port.
 // DATA receipts retain their existing types; binding publication retains its
@@ -2175,6 +2260,10 @@ function createPostgresDashboardRuntimeRepository(input) {
     };
     if (options.readCustomerActivation) api.customerActivation = async (request, input) => {
         try { return await approvedCustomerMutation(options, request, input); }
+        catch (error) { throw errorResult(error); }
+    };
+    if (options.consultantAssignmentsEnabled === true) api.activateConsultantAssignments = async request => {
+        try { return await consultantAssignmentActivations(options, request); }
         catch (error) { throw errorResult(error); }
     };
     if (options.readStarterProvisioning) api.starterProvisioning = async (request, input) => {

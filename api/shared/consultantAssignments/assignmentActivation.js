@@ -81,6 +81,16 @@ function retainedAssignmentActivation(assignment, identity) {
     return expected;
 }
 
+// The data repository's expected-revision vector for a loaded snapshot.
+function revisionsOf(snapshot) {
+    const order = (x, y) => x < y ? -1 : x > y ? 1 : 0;
+    return freeze({ tenant: snapshot.tenantAggregate.tenant.revision, organisation: snapshot.tenantAggregate.organisations[0].revision,
+        membership: snapshot.membershipState.revision, entitlement: snapshot.entitlementState.revision, flags: snapshot.flags.revision,
+        advisorAssignments: snapshot.advisorAssignments.map(item => ({ assignmentId: item.assignmentId, revision: item.revision }))
+            .sort((x, y) => order(x.assignmentId, y.assignmentId)),
+        usage: snapshot.usage.map(item => ({ grantId: item.grantId, revision: item.revision })).sort((x, y) => order(x.grantId, y.grantId)) });
+}
+
 // Canonical writes, in order, against the organisation's current snapshot. The
 // consultant is the recorded actor: the staff subject stays on the assignment row.
 function assignmentCommands(assignment, snapshot, revisions, occurredAt) {
@@ -120,5 +130,5 @@ function assignmentCommands(assignment, snapshot, revisions, occurredAt) {
     return freeze(commands);
 }
 
-module.exports = { ASSIGNMENT_VALID_UNTIL, ADVISOR_MODULES, SERVICE, FLAG, derivedId, assignmentRecord,
+module.exports = { ASSIGNMENT_VALID_UNTIL, ADVISOR_MODULES, SERVICE, FLAG, ROW_FIELDS, derivedId, assignmentRecord, revisionsOf,
     compileAssignmentAdmission, retainedAssignmentActivation, assignmentCommands };

@@ -189,7 +189,7 @@ function createDashboardRuntimeHandlers(configuration) {
     const ambiguousErrors = new WeakSet(), ambiguousResponses = new WeakSet();
     let supplied, authOptions, options, clock, budget, browser, operator, runtime, logout, resources, ncscQuota = null, customerBrowser = null, customerSession = null, customerLogout = null, activationBinding = null;
     let paidFrameworksEnabled = false;
-    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false;
+    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false;
     let activationPort = null, adminSubjects = new Set(), customerIdentityProvider, improvementEnabled = false, contactRequestsEnabled = false, contactRequestEmail = null;
     let externalBrowser = null, externalSession = null, externalLogout = null, externalBinding = null, externalAuth = null;
 
@@ -265,7 +265,7 @@ function createDashboardRuntimeHandlers(configuration) {
     }
     try {
         const configurationKeys = dataKeys(configuration);
-        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
+        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
         if (configurationKeys.includes('paidFrameworksEnabled')) {
             if (configuration.paidFrameworksEnabled !== true) throw unavailable();
             paidFrameworksEnabled = true;
@@ -287,6 +287,12 @@ function createDashboardRuntimeHandlers(configuration) {
         if (configurationKeys.includes('shareLinksEnabled')) {
             if (configuration.shareLinksEnabled !== true) throw unavailable();
             shareLinksEnabled = true;
+        }
+        // Consultant assignments (#765 B): exactly true lets a signed-in consultant's
+        // session activate staff-made assignments. Needs migration 0038 applied first.
+        if (configurationKeys.includes('consultantAssignmentsEnabled')) {
+            if (configuration.consultantAssignmentsEnabled !== true) throw unavailable();
+            consultantAssignmentsEnabled = true;
         }
         if (configurationKeys.includes('questionnaireExportGateEnabled')) {
             if (configuration.questionnaireExportGateEnabled !== true || !representativeDetailsEnabled) throw unavailable();
@@ -441,7 +447,8 @@ function createDashboardRuntimeHandlers(configuration) {
             adminSubjects.has(facts.capture.identityPayload.identityTenantId + ':' + facts.capture.identityPayload.oid),
         newGenerationToken: identifier(supplied.newGenerationToken) });
         runtime = createPostgresDashboardRuntimeRepository({ ...options, captureRequest,
-            ...(activationPort ? { readCustomerActivation: (_request, id) => activationPort.read(id) } : {}) });
+            ...(activationPort ? { readCustomerActivation: (_request, id) => activationPort.read(id) } : {}),
+            ...(consultantAssignmentsEnabled ? { consultantAssignmentsEnabled: true } : {}) });
         logout = createDashboardOperatorLogoutService({ browserAuthOptions: authOptions, captureRequest,
             runtimeOptions: options, newOperationId: identifier(supplied.newOperationId) });
         if (customerBrowser) customerLogout = createDashboardOperatorLogoutService({
@@ -1115,6 +1122,15 @@ function createDashboardRuntimeHandlers(configuration) {
                 // The subject-scoped SQL directory still filters immutable identity.
                 // Each selected binding rechecks its own current membership.
                 if (approved.accountType !== 'consultant') directory = { ...directory, bindingId: approved.bindingId };
+                // #765 B: a consultant's first directory page first picks up assignments staff made.
+                // A failed activation is logged and retried next time; it never blocks the list.
+                else if (consultantAssignmentsEnabled && !directory.afterBindingId) {
+                    try { await bounded(() => runtime.activateConsultantAssignments(privateRequest), 'runtime'); }
+                    catch (error) {
+                        try { console.warn('Consultant assignment activation failed: ' + JSON.stringify({ code: error?.code || 'unavailable' })); }
+                        catch (_) { /* Logging cannot grant access. */ }
+                    }
+                }
             }
             const value = await bounded(() => runtime.discoverBindings(privateRequest, directory), 'runtime');
             return response(200, { schemaVersion: 1, bindings: value.bindings, nextAfterBindingId: value.nextAfterBindingId });
