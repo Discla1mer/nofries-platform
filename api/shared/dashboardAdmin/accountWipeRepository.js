@@ -35,6 +35,8 @@ const DELETE_TENANT_TABLES = Object.freeze([...RESET_TABLES,
     'dashboard_deferred_agreements', 'dashboard_paid_framework_access', 'email_outbox',
     // The organisation's own profile (0035) is kept on reset, like its name.
     'dashboard_organisation_profiles',
+    // A consultant assignment (0038) is the organisation's access, so reset keeps it.
+    'dashboard_consultant_assignments',
     'dashboard_runtime_receipts', 'dashboard_runtime_audit', 'dashboard_identity_bindings',
     'dashboard_onboarding_proofs', 'dashboard_onboarding_decisions', 'dashboard_onboarding_cases',
     'dashboard_admission_decisions', 'dashboard_admission_authorities', 'dashboard_operation_receipts',
