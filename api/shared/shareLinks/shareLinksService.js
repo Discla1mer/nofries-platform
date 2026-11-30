@@ -12,7 +12,8 @@
 // The token is 32 random bytes in base64url. Only its SHA-256 digest is stored;
 // the token itself is returned once, to the admin who created it. The summary is
 // built here from stored, server-computed results, never from the browser, and
-// holds no answers, notes or gaps.
+// holds no answers or notes. It lists the controls fully in place, so a reader
+// who knows the public framework can infer which are not; the share UI says so.
 const crypto = require('node:crypto');
 const { requireTenantRequestContext } = require('../appLifecycle/tenantRequestContext');
 const { readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
