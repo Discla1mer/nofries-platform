@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { readStarterDiscardLayout, createStarterDiscardGate, readStarterClientUse, starterClientsRemaining,
-    discardStarterDraft } = require('../api/shared/customerSignup/starterClientDiscard');
+    discardStarterDraft, readStarterArchiveLayout, readStarterArchived, setStarterClientArchived } = require('../api/shared/customerSignup/starterClientDiscard');
 
 const tx = (...answers) => {
     const calls = [];
@@ -70,4 +70,38 @@ test('discard marks one unactivated draft, is repeatable, and refuses anything e
     for (const rows of [[], [{ discarded: false }]]) {
         await assert.rejects(discardStarterDraft(tx({ rows: [] }, { rows }), draft), /starter_client_not_draft/);
     }
+});
+
+test('#730: the archive layout read recognises 0036 and refuses a malformed answer', async () => {
+    assert.equal(await readStarterArchiveLayout(tx({ rows: [{ has_column: false }] })), false);
+    assert.equal(await readStarterArchiveLayout(tx({ rows: [{ has_column: true }] })), true);
+    for (const result of [{ rows: [] }, { rows: [{ has_column: 'yes' }] }, { rows: [{ has_column: true }, { has_column: true }] }, null])
+        await assert.rejects(readStarterArchiveLayout(tx(result)), /starter_archive_layout_invalid/);
+});
+
+test('#730: archived clients are read for one account and bounded by the record ceiling', async () => {
+    const accountId = crypto.randomUUID(), one = crypto.randomUUID(), t = tx({ rows: [{ organisation_id: one }] });
+    assert.deepEqual([...await readStarterArchived(t, accountId)], [one]);
+    assert.match(t.calls[0].sql, /account_id = \$1 AND ordinal > 0 AND archived_at IS NOT NULL/);
+    assert.equal(t.calls[0].params[1], 26);
+    await assert.rejects(readStarterArchived(tx({ rows: Array.from({ length: 26 }, () => ({ organisation_id: crypto.randomUUID() })) }), accountId), /starter_record_invalid/);
+    await assert.rejects(readStarterArchived(tx({ rows: [{ organisation_id: 'x' }] }), accountId));
+    await assert.rejects(readStarterArchived(tx({ rows: [] }), 'not-a-uuid'));
+});
+
+test('#730: archive and restore change only a set-up client, repeat as no-ops, and refuse anything else', async () => {
+    const client = { tenantId: crypto.randomUUID(), organisationId: crypto.randomUUID(), subjectKey: crypto.randomUUID() + ':' + crypto.randomUUID() };
+    const archive = tx({ rows: [{ tenant_id: client.tenantId }] });
+    assert.equal(await setStarterClientArchived(archive, { ...client, archived: true }), 'archived');
+    assert.match(archive.calls[0].sql, /SET archived_at = date_trunc[\s\S]*activation IS NOT NULL\s+AND discarded_at IS NULL AND archived_at IS NULL/);
+    assert.deepEqual(archive.calls[0].params, [client.tenantId, client.organisationId, client.subjectKey]);
+    const restore = tx({ rows: [{ tenant_id: client.tenantId }] });
+    assert.equal(await setStarterClientArchived(restore, { ...client, archived: false }), 'restored');
+    assert.match(restore.calls[0].sql, /SET archived_at = NULL[\s\S]*archived_at IS NOT NULL/);
+    // Repeats find the same state and change nothing.
+    assert.equal(await setStarterClientArchived(tx({ rows: [] }, { rows: [{ activated: true, discarded: false, archived: true }] }), { ...client, archived: true }), 'archived');
+    assert.equal(await setStarterClientArchived(tx({ rows: [] }, { rows: [{ activated: true, discarded: false, archived: false }] }), { ...client, archived: false }), 'restored');
+    for (const rows of [[], [{ activated: false, discarded: false, archived: false }], [{ activated: false, discarded: true, archived: false }]])
+        await assert.rejects(setStarterClientArchived(tx({ rows: [] }, { rows }), { ...client, archived: true }), /starter_client_not_archivable/);
+    await assert.rejects(setStarterClientArchived(tx(), { ...client, archived: 'yes' }), /starter_record_invalid/);
 });

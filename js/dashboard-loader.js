@@ -141,6 +141,9 @@
     let controller = null;
     let portfolioButton = null;
     let lastOrganisationRoute = '#overview';
+    // #730: archived client bindings from the latest client list. Kept across
+    // refresh cycles so archived rows stay hidden before the list is reread.
+    let archivedBindingIds = new Set();
     let portfolioNavigation = null;
     let hadSession = false;
     let linkExit = null;
@@ -266,9 +269,17 @@
         });
     }
     function filterDirectory(cycle) {
-        if (!hasDirectorySearch || !current(cycle)) return;
+        if (!current(cycle)) return;
+        // #730: an archived client stays set up but leaves the organisation list
+        // until it is restored under Manage clients.
+        const archivedBindings = archivedBindingIds;
+        Array.from(elements.choices.children).forEach(function (row) {
+            if (row.getAttribute('data-binding-id')) row.hidden = archivedBindings.has(row.getAttribute('data-binding-id'));
+        });
+        if (!hasDirectorySearch) return;
         const rows = Array.from(elements.choices.children).filter(function (row) {
-            return row.getAttribute('data-binding-id') || row.classList.contains('client-workspace-row');
+            return (row.getAttribute('data-binding-id') && !archivedBindings.has(row.getAttribute('data-binding-id'))) ||
+                row.classList.contains('client-workspace-row');
         });
         const consultant = cycle.session?.accountType === 'consultant';
         const query = consultant ? (cycle.directorySearch || '').trim().toLocaleLowerCase() : '';
@@ -830,7 +841,7 @@
         if (offered || value.purpose !== 'customer' || cycle.forcePortfolio || cycle.openSelection || unresolved ||
             String(window.location.hash || '') !== '' || clientDraft(cycle)) return false;
         const bindingId = lastOrganisation();
-        if (!bindingId || !(cycle.directoryRows || []).some(function (row) { return row.bindingId === bindingId; })) return false;
+        if (!bindingId || archivedBindingIds.has(bindingId) || !(cycle.directoryRows || []).some(function (row) { return row.bindingId === bindingId; })) return false;
         const next = begin();
         try {
             const pending = command('selection', { bindingId: bindingId, expectedGeneration: value.generation, operationId: secureId() });
@@ -1079,17 +1090,48 @@
                         state.remaining > Number.MAX_SAFE_INTEGER - state.clients.length)) throw invalid();
             const ids = new Set();
             state.clients.forEach(function (client) {
-                // discardable is sent only when the server can discard drafts (#151).
+                // discardable is sent only when the server can discard drafts (#151);
+                // archived and bindingId only for a set-up client when it can archive (#730).
                 const discard = Object.prototype.hasOwnProperty.call(client, 'discardable');
-                if (!fields(client, ['requestId','organisationName','status'].concat(discard ? ['discardable'] : [])) || !UUID.test(client.requestId) ||
+                const archive = Object.prototype.hasOwnProperty.call(client, 'archived');
+                if (!fields(client, ['requestId','organisationName','status'].concat(discard ? ['discardable'] : [], archive ? ['archived','bindingId'] : [])) || !UUID.test(client.requestId) ||
                     !validLabel(client.organisationName) || discard && typeof client.discardable !== 'boolean' ||
+                    archive && (client.status !== 'ready' || typeof client.archived !== 'boolean' || !UUID.test(client.bindingId)) ||
                     !['ready','pending','details_required'].includes(client.status) || ids.has(client.requestId)) throw invalid();
                 ids.add(client.requestId);
             });
             return state.clients;
         }
         const REFUSALS = { starter_client_limit: 'This account has reached its limit of 25 client organisations, including discarded drafts, so this client was not set up. Contact support if you need more.',
-            starter_client_discarded: 'This draft has been discarded.', starter_client_not_draft: 'This organisation is not a draft, so it was not discarded.' };
+            starter_client_discarded: 'This draft has been discarded.', starter_client_not_draft: 'This organisation is not a draft, so it was not discarded.',
+            starter_client_not_archivable: 'Only a set-up client can be archived or restored, so nothing changed.' };
+        // #730: archive or restore a set-up client. Nothing is deleted; the
+        // client leaves the organisation list until it is restored.
+        function manageClients(clients, readOnly) {
+            const managed = clients.filter(function (client) { return typeof client.archived === 'boolean'; });
+            if (!managed.length) return null;
+            const box = element('details'); box.className = 'client-manage'; box.id = 'clientManage';
+            const archivedCount = managed.filter(function (client) { return client.archived; }).length;
+            box.append(element('summary', 'Manage clients' + (archivedCount ? ' (' + archivedCount + ' archived)' : '')),
+                element('p', 'Archive a client you no longer work with to take it out of your organisation list. Its answers and results are kept, and you can restore it at any time.'));
+            [false, true].forEach(function (archivedGroup) {
+                const group = managed.filter(function (client) { return client.archived === archivedGroup; });
+                if (!group.length) return;
+                box.append(element('h3', archivedGroup ? 'Archived clients' : 'Active clients'));
+                group.forEach(function (client) {
+                    const row = element('p', client.organisationName + ' '); row.className = 'client-manage-row';
+                    if (!readOnly) {
+                        const action = button(archivedGroup ? 'Restore' : 'Archive', function () {
+                            if (available()) run({ action: archivedGroup ? 'restore' : 'archive', requestId: client.requestId });
+                        });
+                        action.setAttribute('aria-label', (archivedGroup ? 'Restore client: ' : 'Archive client: ') + client.organisationName);
+                        row.append(action);
+                    }
+                    box.append(row);
+                });
+            });
+            return box;
+        }
         // Discard asks once more in the row itself before sending anything.
         function discardAction(row, client) {
             const discard = button('Discard draft', function () {
@@ -1159,7 +1201,8 @@
                     (!body && selectedCursor ? '?cursor=' + encodeURIComponent(selectedCursor) : ''), body, undefined, csrf), refusal = null;
                 if (!current(cycle)) return;
                 if (result.status === 409 && fields(result.value, ['code']) &&
-                    ['starter_client_limit', 'starter_details_locked', 'starter_client_discarded', 'starter_client_not_draft'].includes(result.value.code)) {
+                    ['starter_client_limit', 'starter_details_locked', 'starter_client_discarded', 'starter_client_not_draft',
+                        'starter_client_not_archivable'].includes(result.value.code)) {
                     // These closed responses definitively reject this command.
                     // Reconcile with GET; never repeat it or restore its form.
                     pending = null; captureForm = null; cycle.clientDraft = null;
@@ -1179,6 +1222,9 @@
                 csrf = response.csrfToken; render(response.state, body && body.requestId);
                 // A new client setup is now a saved draft: say so before the terms.
                 if (body?.action === 'create' && response.state?.status === 'terms') status.textContent = 'Draft saved. Two steps left before this client dashboard is created.';
+                const listed = ['clients', 'clients_read_only'].includes(response.state?.status);
+                if (body?.action === 'archive' && !refusal && listed) status.textContent = 'Client archived. You can restore it under Manage clients.';
+                if (body?.action === 'restore' && !refusal && listed) status.textContent = 'Client restored to your organisation list.';
                 if (refusal) status.textContent = refusal;
                 if (!body && cursor !== undefined) {
                     const firstRow = Array.from(elements.choices.children).find(function (row) {
@@ -1296,6 +1342,11 @@
                 const slotRule = clients.some(function (client) { return Object.prototype.hasOwnProperty.call(client, 'discardable'); })
                     ? ' There is no limit on active clients. You can add up to 25 client organisations in total, including drafts and discarded drafts.' : '';
                 clientNames.clear();
+                archivedBindingIds = new Set(clients.filter(function (client) { return client.archived === true; })
+                    .map(function (client) { return client.bindingId; }));
+                // A fresh visit reopens the last organisation before this list is read,
+                // so an archived client is not kept as the one to reopen.
+                if (archivedBindingIds.has(lastOrganisation())) forgetLastOrganisation();
                 clients.forEach(function (client) {
                     clientNames.set(client.requestId, client.organisationName);
                     if (client.status === 'ready') return;
@@ -1314,8 +1365,10 @@
                     if (!readOnly && client.discardable === true) row.append(discardAction(row, client));
                     elements.choices.append(row);
                 });
-                if (!cycle.directoryRows?.length && !incomplete) {
-                    const empty = element('p', 'No organisations available yet.'); empty.className = 'consultant-organisation-empty';
+                const shownDirectory = (cycle.directoryRows || []).filter(function (row) { return !archivedBindingIds.has(row.bindingId); });
+                if (!shownDirectory.length && !incomplete) {
+                    const empty = element('p', archivedBindingIds.size ? 'All your clients are archived. Restore one under Manage clients.'
+                        : 'No organisations available yet.'); empty.className = 'consultant-organisation-empty';
                     elements.choices.append(empty);
                 }
                 cycle.clientHasMore = unlimitedList && state.nextCursor !== null;
@@ -1335,6 +1388,7 @@
                 }
                 if (unlimitedList && state.nextCursor !== null) content.append(button('More saved setups', function () { run(undefined, state.nextCursor); }));
                 if (unlimitedList && listCursor !== null) content.append(button('First saved setups', function () { run(undefined, null); }));
+                const manage = manageClients(clients, readOnly); if (manage) content.append(manage);
                 // A routine focus/cache refresh retains inputs or the exact
                 // unresolved command in memory. Session, directory and client reads
                 // must all succeed before restoring them to the page.
