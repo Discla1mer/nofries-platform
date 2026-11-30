@@ -23,6 +23,7 @@ const { ContactRequestError, normaliseContactRequest, writeContactRequest } = re
 
 const { representativeDetails, RepresentativeDetailsError } = require('./customerSignup/deferredRepresentativeDetails');
 const { organisationProfile, OrganisationProfileError } = require('./organisationProfile/organisationProfileService');
+const { shareLinks, ShareLinkError } = require('./shareLinks/shareLinksService');
 const denied = () => new DashboardPersistenceError('access_denied', 403);
 const unavailable = () => new DashboardPersistenceError('unavailable', 503);
 const ncscDenied = () => new NcscAssessmentError('ncsc_access_denied', 403);
@@ -37,6 +38,7 @@ function createDashboardResourceRuntime(options) {
     const contactRequestsEnabled = options.contactRequestsEnabled === true;
     const representativeDetailsEnabled = options.representativeDetailsEnabled === true;
     const organisationProfileEnabled = options.organisationProfileEnabled === true;
+    const shareLinksEnabled = options.shareLinksEnabled === true;
     const queueClock = options.clock;
     const requests = new WeakMap();
     // Correlation only. Authority and active SQL handles never enter this store.
@@ -188,9 +190,19 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof OrganisationProfileError ? error : new OrganisationProfileError(); }
                 finally { if (pair) pair.finish(); }
             }
+            async function shares(input) {
+                let pair;
+                try {
+                    pair = binding.createOperation(input === undefined ? 'share.link.read' : 'share.link.write', context);
+                    const result = await shareLinks({ database: pair.database, audit: pair.audit, context }, input);
+                    pair.clock(); return result;
+                } catch (error) { throw error instanceof ShareLinkError ? error : new ShareLinkError(); }
+                finally { if (pair) pair.finish(); }
+            }
             return Object.freeze({
                 requestContext,
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
+                ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {
                     const request = prepareRequest(route, body, cursor);
                     const pair = binding.createOperation(body === undefined ? 'framework.read' : 'framework.write', context, request.profileRef);

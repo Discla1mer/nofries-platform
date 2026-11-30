@@ -35,6 +35,7 @@ const DETAILS_CAPABILITIES = CONTACT_CAPABILITIES + ' starter-details-v1';
 const QUESTIONNAIRE_CAPABILITIES = DETAILS_CAPABILITIES + ' questionnaire-details-v1';
 const { RepresentativeDetailsError, normaliseRepresentativeDetails } = require('./customerSignup/deferredRepresentativeDetails');
 const { OrganisationProfileError, normaliseOrganisationProfile } = require('./organisationProfile/organisationProfileService');
+const { ShareLinkError, normaliseShareLinkCommand } = require('./shareLinks/shareLinksService');
 
 const CONFIG = ['browserAuthOptions', 'identityPolicy', 'proofStore', 'clock', 'readExternalRuntimeEpoch',
     'newRequestId', 'requestBudgetMs', 'pool', 'instanceId', 'historyBudget', 'newId', 'newGenerationToken', 'newOperationId'];
@@ -143,6 +144,11 @@ function failure(error, category) {
             organisation_profile_conflict: 409, organisation_profile_unavailable: 503 };
         code = 'organisation_profile_unavailable';
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
+    } else if (error instanceof ShareLinkError) {
+        const known = { share_link_invalid: 400, share_links_access_denied: 403, share_link_not_found: 404,
+            share_link_no_results: 409, share_link_limit: 409, share_links_unavailable: 503 };
+        code = 'share_links_unavailable';
+        if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof ContactRequestError) {
         const known = { contact_request_input_invalid: 400, contact_request_access_denied: 403,
             contact_request_operation_conflict: 409, contact_request_unavailable: 503 };
@@ -181,7 +187,7 @@ function createDashboardRuntimeHandlers(configuration) {
     const ambiguousErrors = new WeakSet(), ambiguousResponses = new WeakSet();
     let supplied, authOptions, options, clock, budget, browser, operator, runtime, logout, resources, ncscQuota = null, customerBrowser = null, customerSession = null, customerLogout = null, activationBinding = null;
     let paidFrameworksEnabled = false;
-    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false;
+    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false;
     let activationPort = null, adminSubjects = new Set(), customerIdentityProvider, improvementEnabled = false, contactRequestsEnabled = false, contactRequestEmail = null;
     let externalBrowser = null, externalSession = null, externalLogout = null, externalBinding = null, externalAuth = null;
 
@@ -257,7 +263,7 @@ function createDashboardRuntimeHandlers(configuration) {
     }
     try {
         const configurationKeys = dataKeys(configuration);
-        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
+        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
         if (configurationKeys.includes('paidFrameworksEnabled')) {
             if (configuration.paidFrameworksEnabled !== true) throw unavailable();
             paidFrameworksEnabled = true;
@@ -274,6 +280,11 @@ function createDashboardRuntimeHandlers(configuration) {
         if (configurationKeys.includes('organisationProfileEnabled')) {
             if (configuration.organisationProfileEnabled !== true) throw unavailable();
             organisationProfileEnabled = true;
+        }
+        // Share links (#778): exactly true enables the route. Needs migration 0037 applied first.
+        if (configurationKeys.includes('shareLinksEnabled')) {
+            if (configuration.shareLinksEnabled !== true) throw unavailable();
+            shareLinksEnabled = true;
         }
         if (configurationKeys.includes('questionnaireExportGateEnabled')) {
             if (configuration.questionnaireExportGateEnabled !== true || !representativeDetailsEnabled) throw unavailable();
@@ -445,7 +456,8 @@ function createDashboardRuntimeHandlers(configuration) {
             ...(paidFrameworksEnabled ? { paidFrameworksEnabled: true } : {}),
             ...(contactRequestsEnabled ? { contactRequestsEnabled: true } : {}),
             ...(representativeDetailsEnabled ? { representativeDetailsEnabled: true } : {}),
-            ...(organisationProfileEnabled ? { organisationProfileEnabled: true } : {}) });
+            ...(organisationProfileEnabled ? { organisationProfileEnabled: true } : {}),
+            ...(shareLinksEnabled ? { shareLinksEnabled: true } : {}) });
     } catch (_) { throw unavailable(); }
 
     function selectedCustomer(cookie) {
@@ -530,6 +542,7 @@ function createDashboardRuntimeHandlers(configuration) {
         const details = representativeDetailsEnabled && route === 'representative-details';
         // Default off: without the flag this path stays an unknown route (404), before any body is read.
         const profile = organisationProfileEnabled && route === 'organisation-profile';
+        const shares = shareLinksEnabled && route === 'share-links';
         let resource = null, ncscRoute = null, improvementRoute = null;
         if (improvementEnabled && ['improvement/plans', 'improvement/list', 'improvement/view', 'improvement/editor', 'improvement/execute'].includes(route)) {
             improvementRoute = route.slice('improvement/'.length);
@@ -547,11 +560,11 @@ function createDashboardRuntimeHandlers(configuration) {
             }
         }
         const methods = { ...(firstPaint ? { overview: ['GET'] } : {}), session: ['GET', 'POST'], organisations: ['GET'], selection: ['POST'], logout: ['POST'], evidence: ['GET'] };
-        if (!workQueue && !contact && !details && !profile && !paid && !paidStatusRoute && ncscRoute === null && improvementRoute === null && !own(methods, route)) {
+        if (!workQueue && !contact && !details && !profile && !shares && !paid && !paidStatusRoute && ncscRoute === null && improvementRoute === null && !own(methods, route)) {
             try { resource = hostResourceForRoute(route); } catch (_) { fail(404, 'dashboard_not_found'); }
         }
-        entry.category = profile ? 'organisation-profile' : paid || paidStatusRoute ? 'frameworks' : improvementRoute !== null ? 'improvement' : ncscRoute === null ? route : 'ncsc';
-        const allow = paid ? (paid.mutation ? ['POST'] : paid.assessmentId ? ['GET'] : ['GET', 'POST']) : details || profile ? ['GET', 'POST'] : workQueue || paidStatusRoute ? ['GET'] : contact ? ['POST'] : improvementRoute !== null ? improvementRoute === 'execute' ? ['POST'] : ['GET']
+        entry.category = profile ? 'organisation-profile' : shares ? 'share-links' : paid || paidStatusRoute ? 'frameworks' : improvementRoute !== null ? 'improvement' : ncscRoute === null ? route : 'ncsc';
+        const allow = paid ? (paid.mutation ? ['POST'] : paid.assessmentId ? ['GET'] : ['GET', 'POST']) : details || profile || shares ? ['GET', 'POST'] : workQueue || paidStatusRoute ? ['GET'] : contact ? ['POST'] : improvementRoute !== null ? improvementRoute === 'execute' ? ['POST'] : ['GET']
             : ncscRoute !== null ? (ncscRoute === '' ? ['GET', 'POST'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
         if (!allow.includes(snapshot.method)) fail(405, 'dashboard_method_not_allowed', { Allow: allow.join(', ') });
         const directory = { limit: 50, afterBindingId: null };
@@ -667,7 +680,7 @@ function createDashboardRuntimeHandlers(configuration) {
         } else if (['app.js', 'dashboard.css'].includes(route) && query !== null) {
             if (!/^v=[A-Za-z0-9_-]{43}$/.test(query)) bad();
         } else if (!firstPaint && query !== null) bad();
-        return freeze({ route, paid, paidCursor, paidStatus, contact, details, profile, resource, overviewActions: firstPaint && query === 'view=first-paint&actions=1', assetVersion: ['app.js', 'dashboard.css'].includes(route) && query ? query.slice(2) : null, directory, evidenceSelector, ncscRoute, ncscQuery, improvementRoute, improvementSelector, workQueueSelector });
+        return freeze({ route, paid, paidCursor, paidStatus, contact, details, profile, shares, resource, overviewActions: firstPaint && query === 'view=first-paint&actions=1', assetVersion: ['app.js', 'dashboard.css'].includes(route) && query ? query.slice(2) : null, directory, evidenceSelector, ncscRoute, ncscQuery, improvementRoute, improvementSelector, workQueueSelector });
     }
     async function readWire(original, entry, snapshot) {
         entry.phase = 'wire';
@@ -727,6 +740,7 @@ function createDashboardRuntimeHandlers(configuration) {
             else if (route === 'logout') fields(input, []);
             else if (route === 'representative-details') return normaliseRepresentativeDetails(input);
             else if (route === 'organisation-profile') return normaliseOrganisationProfile(input);
+            else if (route === 'share-links') return normaliseShareLinkCommand(input);
             else if (route === 'contact-requests') return normaliseContactRequest(input);
             return freeze(copy(input, MAX_WIRE));
         } catch (_) { bad(); }
@@ -820,7 +834,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 next: result.phase === 'prepared' ? 'customer_terms' : 'owner_finalisation' });
         }
         let expectedGeneration = null;
-        if (selected.route === 'overview' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.resource && selected.resource.requiresGeneration) {
+        if (selected.route === 'overview' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.shares || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.resource && selected.resource.requiresGeneration) {
             const generations = snapshot.headers['x-nofries-dashboard-generation'];
             try { if (generations.length !== 1) throw new Error(); expectedGeneration = digest(generations[0]); }
             catch (_) { fail(403, 'dashboard_access_denied'); }
@@ -960,6 +974,19 @@ function createDashboardRuntimeHandlers(configuration) {
                 return response(409, { code: 'organisation_profile_conflict', profile: result.conflict });
             }
             return response(200, result);
+        }
+        if (selected.shares) {
+            // Customer sessions only: staff do not publish an organisation's results.
+            if (!isCustomer(privateRequest.headers.cookie)) fail(403, 'dashboard_access_denied');
+            return response(200, await bounded(async () => {
+                let bound;
+                try { bound = await resources.forRequest(privateRequest, { expectedGeneration }); }
+                catch (error) {
+                    const denied = error instanceof DashboardPersistenceError && error.code === 'dashboard_access_denied' && error.statusCode === 403;
+                    throw new ShareLinkError(denied ? 'share_links_access_denied' : 'share_links_unavailable', denied ? 403 : 503);
+                }
+                return bound.shareLinks(command);
+            }));
         }
         if (selected.contact) {
             // Customer sessions only: a staff operator cannot ask on a customer's behalf.
