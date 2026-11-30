@@ -1057,6 +1057,20 @@ describe('#734 sign out of all other sessions', () => {
         const stored = JSON.stringify([...harness.store.epochs.entries()]);
         expect(stored).not.toContain(SUBJECT_ID); expect(stored).not.toContain(cookieValue(fourth));
     });
+    test('a session issued in the same millisecond as the epoch is ended; a malformed epoch signs out and the next sign-in repairs it', async () => {
+        let clock = NOW;
+        const harness = serviceHarness({ now: () => clock });
+        const same = await signIn(harness); const asker = await signIn(harness);
+        await harness.service.signOutOthers({ cookieHeader: asker });
+        await expect(harness.service.readSessionDetails(same)).rejects.toMatchObject({ code: 'browser_auth_session_revoked' });
+        await expect(harness.service.readSessionDetails(asker)).resolves.toBeTruthy();
+        const [key] = [...harness.store.epochs.keys()];
+        harness.store.epochs.set(key, { v: 1, kind: 'sign_out_epoch', notBefore: 'soon' });
+        await expect(harness.service.readSessionDetails(asker)).rejects.toMatchObject({ statusCode: 401, code: 'browser_auth_session_revoked' });
+        clock += 1000; const fresh = await signIn(harness);
+        await expect(harness.service.readSessionDetails(fresh)).resolves.toBeTruthy();
+        expect(harness.store.epochs.get(key).lastSignInAt).toBe(clock);
+    });
     test('another person is never signed out', async () => {
         let clock = NOW;
         const env = environment({ NOFRIES_ALLOWED_SUBJECTS: `${TENANT_ID}:${SUBJECT_ID},${TENANT_ID}:${OTHER_SUBJECT_ID}` });

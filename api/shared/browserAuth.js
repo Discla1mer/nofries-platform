@@ -291,9 +291,11 @@ function createBrowserAuthService(options = {}) {
             // #734: remember this sign-in for Settings. Best effort: a failed
             // record never blocks signing in, and grants nothing.
             if (epochsSupported(store)) {
-                await storeCall(() => store.updateSignOutEpoch(signOutEpochKey(identity.subjectKey), existing => {
+                await storeCall(() => store.updateSignOutEpoch(signOutEpochKey(identity.subjectKey), (existing, info) => {
                     const epoch = existing || emptyEpoch();
-                    return { ...epoch, previousSignInAt: epoch.lastSignInAt, lastSignInAt: issuedAt };
+                    // A replaced malformed record ends every session issued before this one.
+                    return { ...epoch, ...(info && info.repaired ? { notBefore: Math.max(0, issuedAt - 1), keepSessionDigest: null } : {}),
+                        previousSignInAt: epoch.lastSignInAt, lastSignInAt: issuedAt };
                 })).catch(() => {});
             }
             const cookie = makeCookie(sessionCookie, sessionId, Math.floor((absoluteExpiresAt - issuedAt) / 1000), 'Lax');
@@ -486,8 +488,15 @@ async function readStoredSession(source, options) {
         // #734: a session issued before this person's sign-out epoch is ended,
         // unless it is the session that signed the others out.
         if (epochsSupported(options.store)) {
-            const epoch = await storeCall(() => options.store.loadSignOutEpoch(signOutEpochKey(details.identity.subjectKey)));
-            if (epoch && record.issuedAt < epoch.notBefore && epoch.keepSessionDigest !== keptSessionDigest(sessionId)) {
+            let epoch;
+            try { epoch = await storeCall(() => options.store.loadSignOutEpoch(signOutEpochKey(details.identity.subjectKey))); } catch (error) {
+                // A malformed record ends the session (the next sign-in replaces
+                // the record); an unreachable store stays unavailable.
+                if (error instanceof BrowserAuthError && error.code === 'browser_auth_store_record_invalid') throw new BrowserAuthError(401, 'browser_auth_session_revoked');
+                throw error;
+            }
+            // <=: a session issued in the same millisecond as the epoch is ended too.
+            if (epoch && record.issuedAt <= epoch.notBefore && epoch.keepSessionDigest !== keptSessionDigest(sessionId)) {
                 throw new BrowserAuthError(401, 'browser_auth_session_revoked');
             }
         }

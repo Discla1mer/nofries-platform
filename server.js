@@ -438,9 +438,9 @@ for (const [key, route, clearTransactionCookie] of [
             if (method === 'POST') {
                 try { require('./api/authLogout').assertLogoutSameOriginRequest(req, authEnvironment); }
                 catch (_) { return res.status(403).json({ code: 'same_origin_required' }); }
-                const limit = checkRateLimit('apiWrite', getClientKeyFromHeaders(req.headers, 'unknown'), authEnvironment);
-                if (!limit.allowed) return res.status(429).set(rateLimitHeaders(limit)).json({ code: 'rate_limited' });
             }
+            const limit = checkRateLimit(method === 'POST' ? 'apiWrite' : 'apiRead', getClientKeyFromHeaders(req.headers, 'unknown'), authEnvironment);
+            if (!limit.allowed) return res.status(429).set(rateLimitHeaders(limit)).json({ code: 'rate_limited' });
             try {
                 return res.status(200).json(await customerAuth.security[operation]({ cookieHeader: req.headers.cookie || '' }));
             } catch (error) {

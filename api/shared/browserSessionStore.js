@@ -98,8 +98,8 @@ class MemoryBrowserSessionStore {
 
     async updateSignOutEpoch(key, update) {
         validateOpaqueId(key);
-        const existing = this.epochs.has(key) ? clone(this.epochs.get(key)) : null;
-        const next = validateSignOutEpoch(update(existing));
+        const existing = this.epochs.has(key) ? repairedSignOutEpoch(clone(this.epochs.get(key))) : null;
+        const next = validateSignOutEpoch(update(existing && existing.record, { repaired: !!existing && existing.repaired }));
         this.epochs.set(key, clone(next));
         return clone(next);
     }
@@ -264,7 +264,8 @@ class AzureBlobBrowserSessionStore {
         for (let attempt = 0; attempt < 4; attempt++) {
             const found = await this.readWithTag('epochs', key);
             if (found && typeof found.etag !== 'string') throw new BrowserSessionStoreError();
-            const next = validateSignOutEpoch(update(found ? validateSignOutEpoch(found.record) : null));
+            const existing = found ? repairedSignOutEpoch(found.record) : null;
+            const next = validateSignOutEpoch(update(existing && existing.record, { repaired: !!existing && existing.repaired }));
             const body = Buffer.from(JSON.stringify(next), 'utf8');
             try {
                 await this.blob('epochs', key).uploadData(body, {
@@ -537,6 +538,14 @@ function validateSignOutEpoch(record) {
         throw new BrowserSessionStoreError('browser_auth_store_record_invalid');
     }
     return record;
+}
+
+// A malformed record is replaced, trusting nothing it said; the caller is told
+// (repaired) and ends every earlier session from its own clock.
+function repairedSignOutEpoch(record) {
+    try { return { record: validateSignOutEpoch(record), repaired: false }; } catch (_) {
+        return { record: { v: 1, kind: 'sign_out_epoch', notBefore: 0, keepSessionDigest: null, lastSignInAt: null, previousSignInAt: null }, repaired: true };
+    }
 }
 
 function clone(value) {
