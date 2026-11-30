@@ -188,7 +188,7 @@ module.exports = function registerConsultantAssignmentTests() {
         const own = await runtime({ subject: OWNER }, client => client.query(
             'SELECT consultant_display_name FROM nofries.dashboard_consultant_assignments WHERE revoked_at IS NULL'));
         expect(own.value.rows).toEqual([{ consultant_display_name: 'Synthetic Consultant' }]);
-        for (const column of ['reason_code', 'operation_id']) {
+        for (const column of ['reason_code', 'operation_id', 'staff_subject']) {
             const hidden = await runtime({ subject: OWNER }, client => client.query(`SELECT ${column} FROM nofries.dashboard_consultant_assignments`));
             expect(hidden.error?.code).toBe('42501');
         }
@@ -205,6 +205,8 @@ module.exports = function registerConsultantAssignmentTests() {
         expect(stranger.value?.result.rowCount ?? 0).toBe(0);
         const wrongBinding = await runtime(consultantBound, client => activate(client, i, value => ({ ...value, bindingId: crypto.randomUUID() })));
         expect(wrongBinding.error?.message).toMatch(/consultant_assignment_activation_invalid/);
+        const extra = await runtime(consultantBound, client => activate(client, i, value => ({ ...value, note: 'free text' })));
+        expect(extra.error?.message).toMatch(/consultant_assignment_activation_invalid/);
         const done = await runtime(consultantBound, client => activate(client, i));
         expect(done.value.result.rowCount).toBe(1);
         // The organisation-removal policy also reaches the row, so the guard refuses a second activation outright.
@@ -249,12 +251,19 @@ module.exports = function registerConsultantAssignmentTests() {
             await admit(client, i, { admission: { payload, decisionSha256: decisionSha(payload) } });
         });
         expect(admission.error?.code).toBe('42501');
+        const self = ids(); await assign(self);
+        expect((await runtime(consultantBound, client => client.query(REVOKE, [self.assignment, CONSULTANT]))).value.rowCount).toBe(1);
         const fresh = ids(); await assign(fresh);
         expect((await staff({}, client => client.query(REVOKE, [fresh.assignment, STAFF]))).value.rowCount).toBe(1);
     });
 
     test('other columns are immutable and the wipe role deletes only its tenant', async () => {
+        const backdated = await staff({}, client => client.query(ASSIGN.replace("date_trunc('milliseconds', transaction_timestamp()))",
+            "date_trunc('milliseconds', transaction_timestamp()) - interval '1 day')"), assignValues(ids())));
+        expect(backdated.error?.message).toMatch(/consultant_assignment_insert_invalid/);
         const i = ids(); await assign(i);
+        const deleted = await staff({}, client => client.query('DELETE FROM nofries.dashboard_consultant_assignments WHERE assignment_id = $1', [i.assignment]));
+        expect(deleted.error?.code).toBe('42501');
         const renamed = await staff({}, client => client.query("UPDATE nofries.dashboard_consultant_assignments SET consultant_display_name = 'Changed' WHERE assignment_id = $1", [i.assignment]));
         expect(renamed.error?.code).toBe('42501');
         const wipe = await ownerPool.connect();

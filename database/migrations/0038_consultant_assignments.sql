@@ -105,6 +105,9 @@ BEGIN
     a := NEW.activation;
     actual_at := (a->>'occurredAt')::timestamptz;
     IF NOT (actual_at >= date_trunc('milliseconds', transaction_timestamp()) AND actual_at <= clock_timestamp()
+        AND (a - ARRAY['schemaVersion', 'assignmentId', 'subjectKey', 'bindingId', 'membershipId', 'grantId', 'scope',
+            'occurredAt', 'admission']) = '{}'::jsonb
+        AND ((a->'admission') - ARRAY['authorityId', 'revision', 'scope', 'decisionSha256', 'payload']) = '{}'::jsonb
         AND a->'schemaVersion' = '1'::jsonb
         AND a->>'assignmentId' = NEW.assignment_id::text
         AND a->>'subjectKey' = NEW.subject_key
@@ -166,8 +169,9 @@ CREATE POLICY consultant_assignment_staff_revoke ON nofries.dashboard_consultant
         AND organisation_id = nullif(current_setting('nofries.organisation_id', true), '') AND revoked_at IS NULL)
     WITH CHECK (revoked_by = nullif(current_setting('nofries.subject_key', true), ''));
 -- Runtime: the consultant reads and activates their own assignments; an organisation
--- session reads its consultant's name and can remove the consultant (the app checks
--- the admin permission; the guard records who revoked).
+-- session reads its consultant's name and can remove the consultant. Any session bound
+-- to the organisation (including the consultant) may revoke at this level; the app
+-- allows only organisation admins and staff, and the guard records who revoked.
 CREATE POLICY consultant_assignment_subject_read ON nofries.dashboard_consultant_assignments
     FOR SELECT TO nofries_runtime
     USING (subject_key = nullif(current_setting('nofries.subject_key', true), ''));
@@ -196,9 +200,9 @@ REVOKE ALL ON nofries.dashboard_consultant_assignments
 GRANT USAGE ON SCHEMA nofries TO nofries_consultant_assigner;
 GRANT SELECT, INSERT ON nofries.dashboard_consultant_assignments TO nofries_consultant_assigner;
 GRANT UPDATE (revoked_at, revoked_by) ON nofries.dashboard_consultant_assignments TO nofries_consultant_assigner;
--- The runtime never reads the reason or the staff operation ID.
+-- The runtime never reads the staff subject, the reason or the staff operation ID.
 GRANT SELECT (assignment_id, tenant_id, organisation_id, consultant_account_id, account_type, subject_key,
-    consultant_display_name, staff_subject, authority_id, binding_id, membership_id, invitation_id, grant_id,
+    consultant_display_name, authority_id, binding_id, membership_id, invitation_id, grant_id,
     created_at, activation, revoked_at, revoked_by)
     ON nofries.dashboard_consultant_assignments TO nofries_runtime;
 GRANT UPDATE (activation, revoked_at, revoked_by) ON nofries.dashboard_consultant_assignments TO nofries_runtime;
@@ -222,8 +226,13 @@ CREATE POLICY assignment_admission_insert ON nofries.dashboard_admission_decisio
         AND s.activation#>'{admission,payload}' = dashboard_admission_decisions.payload));
 
 -- Reset keeps assignments (they belong to the organisation's access, not its answers).
--- Deleting the organisation removes them. A consultant account with assignments cannot
--- be deleted until they are revoked and the organisations removed (foreign key).
+-- Deleting the organisation removes them. A consultant account with any assignment row,
+-- live or revoked, cannot be deleted (foreign key): the wipe reports a blocked
+-- reference. Consultants are No Fries staff today; erasing one needs the customers'
+-- organisations' rows removed first.
+-- Revoke ends access through the runtime's same-transaction removal of the membership,
+-- grant, advisor row and binding, which every request re-checks; the revision-0
+-- admission itself stays eligible because the runtime cannot write later revisions.
 -- Rollback: disable the staff and customer controls first, revoke every live
 -- assignment through the normal revoke (which removes membership, grant, advisor row
 -- and binding), then drop the two admission policies, the table and its guard, remove
