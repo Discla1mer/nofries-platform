@@ -830,6 +830,110 @@ function registerRealPostgresTests() {
             expect(await runtime.starterProvisioning(request, { requestId, phase: 'activate' })).toEqual(result);
             expect((await outboxRows()).map(row => [row.email_type, row.status])).toEqual([['welcome', 'pending'], ['nudge_unfinished', 'cancelled']]);
         });
+        // #765 B (0038): a real consultant workspace session activates a staff assignment to a
+        // real company workspace, then reaches it as an advisor; replay and the flag gate hold.
+        async function starterWorkspace(f, principal, accountType, organisationName) {
+            const { createStarterAccountAllocator } = require('../../api/shared/customerSignup/starterAccountAllocation');
+            const { compileStarterProvisioning } = require('../../api/shared/customerSignup/starterProvisioning');
+            const { createPostgresSignupAcceptanceJournal } = require('../../api/shared/customerSignup/postgresSignupAcceptanceJournal');
+            const { createPostgresSignupRegistrationStore } = require('../../api/shared/customerSignup/postgresSignupRegistrationStore');
+            let saved;
+            const accountStore = { load: async () => saved || null,
+                create: async (_, record) => { saved = { record, version: '1' }; return true; }, replace: async () => false };
+            const allocator = createStarterAccountAllocator({ store: accountStore, now: Date.now,
+                readActivation: async () => null, captureOwner: async () => null });
+            const requestId = nextId(), at = Date.now(), email = `synthetic-${requestId.slice(-6)}@gmail.com`;
+            const account = await allocator.reserveInitial({ schemaVersion: 1, requestId, email, organisationName, accountType,
+                status: 'verified', codeHash: null, attempts: 0, createdAt: at - 1000, verifiedAt: at, codeExpiresAt: at + 599000, expiresAt: at + 86399000 });
+            const slot = account.organisations[0], key = subject(principal);
+            const source = { offerInput: { ...Object.fromEntries(['tenantId', 'organisationId', 'organisationName', 'grantId', 'scheduleId', 'kind'].map(k => [k, slot[k]])),
+                accountType, contact: { name: 'Synthetic User', role: 'Owner', address: 'Synthetic address', registrationId: null,
+                    email: account.email, authorityEvidenceId: nextId() }, framework: { moduleId: 'cyber_security', profileId: 'synthetic', version: '1', scoringVersion: '1' } },
+                subjectKey: key, issuerSubjectKey: key, invitationId: nextId(), createdAt: new Date().toISOString() };
+            const provisioning = { account, requestId, source }, p = compileStarterProvisioning(provisioning);
+            const runtime = instantiate({ ...f.options, clock: () => new Date().toISOString(),
+                readStarterProvisioning: async () => ({ provisioning, deadline: new Date(Date.now() + 60000).toISOString() }) });
+            const seed = f.session('customer', principal);
+            await runtime.starterProvisioning(f.request(seed), { requestId, phase: 'prepare' });
+            const database = createPostgresDatabase({ pool: { end: () => runtimePool.end(), async connect() {
+                const client = await runtimePool.connect();
+                return { release: discard => client.release(discard), async query(sql, params) {
+                    const result = await client.query(sql, params);
+                    if (sql === 'BEGIN') await client.query('SET LOCAL ROLE nofries_runtime');
+                    return result;
+                } };
+            } } });
+            const receipt = { receiptId: nextId(), invitationId: p.invitationId, subjectKey: key, ...p.scope, ...p.terms,
+                scheduleId: p.schedule.scheduleId, scheduleDigest: p.schedule.scheduleDigest, acceptedAt: Date.now(), status: 'pending_admission', dashboardAccess: false };
+            await createPostgresSignupAcceptanceJournal({ database }).persist(receipt);
+            await createPostgresSignupRegistrationStore({ database }).registerAcceptance(receipt);
+            const result = await runtime.starterProvisioning(f.request(seed), { requestId, phase: 'activate' });
+            expect(result.status).toBe('activated');
+            return { seed, scope: p.scope, accountId: p.accountId, subjectKey: key, bindingId: slot.bindingId };
+        }
+        test.each([false, true])('#765 B: a consultant session activates a staff assignment once and can then select the assigned organisation (lost COMMIT: %s)', async loseCommit => {
+            const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
+            const company = await starterWorkspace(f, f.customerIdentity, 'company', 'Synthetic assigned company');
+            const consultant = await starterWorkspace(f, identity(nextId()), 'consultant', 'Synthetic consultant workspace');
+            const ids = { assignment: nextId(), operation: nextId(), authority: nextId(), binding: nextId(), membership: nextId(), invitation: nextId(), grant: nextId() };
+            const assign = (scope, row) => ownerPool.query(`INSERT INTO nofries.dashboard_consultant_assignments (assignment_id, tenant_id, organisation_id,
+                consultant_account_id, account_type, subject_key, consultant_display_name, staff_subject, reason_code, operation_id, authority_id,
+                binding_id, membership_id, invitation_id, grant_id, created_at) VALUES ($1,$2,$3,$4,'consultant',$5,'Synthetic Consultant',$6,'onboarding',
+                $7,$8,$9,$10,$11,$12,date_trunc('milliseconds', transaction_timestamp()))`, [row.assignment, scope.tenantId, scope.organisationId,
+                consultant.accountId, consultant.subjectKey, subject(identity(nextId())), row.operation, row.authority, row.binding, row.membership,
+                row.invitation, row.grant]);
+            // An earlier assignment that can never activate: the consultant already administers its own workspace.
+            const stuck = { assignment: nextId(), operation: nextId(), authority: nextId(), binding: nextId(), membership: nextId(), invitation: nextId(), grant: nextId() };
+            await assign(consultant.scope, stuck);
+            // Staff record the assignment (the /operator route is a later change).
+            await ownerPool.query(`INSERT INTO nofries.dashboard_consultant_assignments (assignment_id, tenant_id, organisation_id, consultant_account_id,
+                account_type, subject_key, consultant_display_name, staff_subject, reason_code, operation_id, authority_id, binding_id, membership_id,
+                invitation_id, grant_id, created_at) VALUES ($1,$2,$3,$4,'consultant',$5,'Synthetic Consultant',$6,'onboarding',$7,$8,$9,$10,$11,$12,
+                date_trunc('milliseconds', transaction_timestamp()))`, [ids.assignment, company.scope.tenantId, company.scope.organisationId,
+                consultant.accountId, consultant.subjectKey, subject(identity(nextId())), ids.operation, ids.authority, ids.binding, ids.membership,
+                ids.invitation, ids.grant]);
+            // Flag off: no activation entry point at all.
+            expect(f.repository.activateConsultantAssignments).toBeUndefined();
+            const runtime = instantiate({ ...f.options, clock: () => new Date().toISOString(), consultantAssignmentsEnabled: true });
+            // The company's own session never activates someone else's assignment.
+            expect(await runtime.activateConsultantAssignments(f.request(company.seed))).toEqual({ activated: 0, failed: [] });
+            let activationPid, lost = false;
+            if (loseCommit) f.state.hook = event => {
+                if (event.phase === 'after' && event.sql.includes('UPDATE nofries.dashboard_consultant_assignments SET activation=')) activationPid = event.backendPid;
+                if (!lost && activationPid === event.backendPid && event.phase === 'after' && event.sql === 'COMMIT') {
+                    lost = true; throw new Error('Synthetic lost response after genuine assignment activation COMMIT');
+                }
+            };
+            const first = await runtime.activateConsultantAssignments(f.request(consultant.seed));
+            expect(first.activated).toBe(1);
+            expect(first.failed.map(item => item.assignmentId)).toEqual([stuck.assignment]);
+            expect(lost).toBe(loseCommit); f.state.hook = null;
+            // The stuck one keeps failing on its own; nothing else is repeated.
+            const again = await runtime.activateConsultantAssignments(f.request(consultant.seed));
+            expect([again.activated, again.failed.map(item => item.assignmentId)]).toEqual([0, [stuck.assignment]]);
+            expect((await ownerPool.query('SELECT activation FROM nofries.dashboard_consultant_assignments WHERE assignment_id=$1', [stuck.assignment])).rows[0].activation).toBeNull();
+            expect((await ownerPool.query(`SELECT count(*)::int AS n FROM nofries.dashboard_runtime_receipts WHERE anchor_binding_id=$1`,
+                [ids.binding])).rows[0].n).toBe(1);
+            const row = (await ownerPool.query('SELECT activation FROM nofries.dashboard_consultant_assignments WHERE assignment_id=$1', [ids.assignment])).rows[0];
+            expect(row.activation).toMatchObject({ assignmentId: ids.assignment, bindingId: ids.binding, admission: { authorityId: ids.authority, revision: 0 } });
+            const members = (await ownerPool.query('SELECT payload FROM nofries.dashboard_membership_states WHERE tenant_id=$1 AND organisation_id=$2',
+                [company.scope.tenantId, company.scope.organisationId])).rows[0].payload.memberships;
+            expect(members.map(m => [m.subjectKey, m.roles, m.status]).sort()).toEqual([[company.subjectKey, ['admin'], 'active'],
+                [consultant.subjectKey, ['fractional_advisor'], 'active']].sort());
+            const bindings = (await ownerPool.query(`SELECT binding_id, subject_key, status, binding_origin FROM nofries.dashboard_identity_bindings
+                WHERE tenant_id=$1 ORDER BY binding_id`, [company.scope.tenantId])).rows;
+            expect(bindings).toContainEqual({ binding_id: ids.binding, subject_key: consultant.subjectKey, status: 'active', binding_origin: 'existing_membership' });
+            const listed = await runtime.discoverBindings(f.request(consultant.seed), { limit: 10, afterBindingId: null });
+            expect(listed.bindings.map(b => b.bindingId).sort()).toEqual([consultant.bindingId, ids.binding].sort());
+            const session = await runtime.readSession(f.request(consultant.seed));
+            const selected = await runtime.selectBinding(f.request(consultant.seed), { operationId: nextId(), bindingId: ids.binding,
+                expectedGeneration: session.generation });
+            expect(selected.record.selectedBindingId).toBe(ids.binding);
+            expect((await runtime.readSession(f.request(consultant.seed))).selectedBindingId).toBe(ids.binding);
+            // The company's own directory is unchanged.
+            expect((await runtime.discoverBindings(f.request(company.seed), { limit: 10, afterBindingId: null })).bindings.map(b => b.bindingId))
+                .toEqual([company.bindingId]);
+        });
         test.each([false, true])('client saved acceptance explicitly completes its original registration after interruption (lost acknowledgement: %s)', async loseAcknowledgement => {
             const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
             const request = require('supertest');

@@ -408,3 +408,19 @@ test.each([undefined, '', 'false', 'TRUE', '1', ' true ', 'true'])('organisation
     expect(response.body.code).toBe(enabled === 'true' ? 'dashboard_authentication_required' : 'dashboard_not_found');
     expect(d.pool.connect).not.toHaveBeenCalled();
 });
+
+test.each([undefined, '', 'false', 'TRUE', '1', ' true ', 'true'])('consultant assignments flag %p is passed through only for exactly true (#765 B)', async enabled => {
+    const d = dependencies(), env = environment();
+    if (enabled === undefined) delete env.NOFRIES_CONSULTANT_ASSIGNMENTS_ENABLED;
+    else env.NOFRIES_CONSULTANT_ASSIGNMENTS_ENABLED = enabled;
+    const configuration = createProductionDashboardConfiguration(env, d);
+    if (enabled === 'true') expect(configuration.consultantAssignmentsEnabled).toBe(true);
+    else expect(configuration).not.toHaveProperty('consultantAssignmentsEnabled');
+    // The host accepts the composed flag; nothing reaches SQL before sign-in.
+    const response = await require('supertest')(require('../server').createNoFriesApp({ dashboard: configuration }))
+        .get('/api/dashboard/organisations');
+    expect(response.body.code).toBe('dashboard_authentication_required');
+    expect(d.pool.connect).not.toHaveBeenCalled();
+    // Anything but exactly true is refused by the host rather than ignored.
+    expect(() => require('../server').createNoFriesApp({ dashboard: { ...configuration, consultantAssignmentsEnabled: 'true' } })).toThrow();
+});
