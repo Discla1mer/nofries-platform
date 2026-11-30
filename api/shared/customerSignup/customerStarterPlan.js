@@ -59,6 +59,11 @@ function approvedStarterPlan(planId = LEGACY_PLAN_ID) {
     return freeze({ ...plan, sha256: hash(plan) });
 }
 
+// #721 (owner decision, 29 Nov 2026; migration 0036): consultants have no
+// product limit on client organisations. The approved plan record keeps its
+// historical allowance field; this is the limit every caller applies.
+function consultantClientLimit() { return null; }
+
 function text(value, maximum) {
     if (typeof value !== 'string' || !value || value.length > maximum ||
         value !== value.trim().normalize('NFC') || /[\u0000-\u001f\u007f-\u009f<>]/u.test(value)) fail();
@@ -162,6 +167,8 @@ function compileStarterSchedule(input) {
             `Allowance: no assessment or submission cap; ${plan.usersPerOrganisation} user per organisation${open ? '' : ' for this access period'}. Editing the same assessment consumes no additional assessment run.`,
         value.accountType === 'company' ? `Company allowance: ${plan.companyOrganisations} organisation.` :
             unlimited ? `Consultant organisation policy: ${CONSULTANT_ORGANISATION_POLICY}. No product limit on the number of client organisations managed. This replaces the organisation-count allowance for this schedule; each organisation still requires its own authority, accepted scope and active access.` :
+                // Kept byte for byte: retained schedules are re-derived to check their digests.
+                // The 0036 product limit (none) is more generous than this wording.
                 `Consultant allowance: ${plan.consultantWorkspaces} workspace plus up to ${plan.consultantClientOrganisations} client organisations.`,
         'Price: NZ$0. No payment authority, automatic renewal or conversion to paid access.',
         'AI, evidence uploads and report exports: disabled. Extra services require separate express agreement.',
@@ -298,5 +305,5 @@ function compileStarterActivation(input) {
     return freeze({ nextState, activationIntent });
 }
 
-module.exports = { DETAILS_POLICY, LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID, CONSULTANT_ORGANISATION_POLICY, ACCESS_POLICY, usesUnlimitedConsultantPolicy, approvedStarterPlan, starterOfferPlan, accountWindow,
+module.exports = { consultantClientLimit, DETAILS_POLICY, LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID, CONSULTANT_ORGANISATION_POLICY, ACCESS_POLICY, usesUnlimitedConsultantPolicy, approvedStarterPlan, starterOfferPlan, accountWindow,
     starterAuthorityExpiry, compileStarterSchedule, compileStarterPreparation, compileStarterActivation };

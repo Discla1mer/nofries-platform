@@ -226,7 +226,7 @@ module.exports = function registerOrganisationAccessAcceptance() {
         test('client-only membership suspension blocks a retained selected session without disabling valid home or another customer', async () => {
             const h = await application(), consultant = await customer(h, 'consultant'), company = await customer(h, 'company');
             const client = await acceptClient(h, consultant, await offerClient(h, consultant));
-            expect((await clients(h, consultant)).state.remaining).toBe(2);
+            expect((await clients(h, consultant)).state.remaining).toBe(24);
             await select(h, consultant, client);
             const assessmentPost = command => {
                 const { action, assessmentId, ...body } = command;

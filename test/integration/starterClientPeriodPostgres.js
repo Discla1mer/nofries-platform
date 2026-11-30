@@ -137,7 +137,11 @@ module.exports = function registerStarterClientPeriodTests() {
             await client.query(SET_ACTIVATION, [JSON.stringify(a), c.slot.tenantId]);
             const stored = (await client.query('SELECT activation FROM nofries.dashboard_starter_scopes WHERE tenant_id=$1', [c.slot.tenantId])).rows[0].activation;
             expect(stored).toEqual(a);
-            expect((await client.query(SET_ACTIVATION, [JSON.stringify(a), c.slot.tenantId])).rowCount).toBe(0); // Set once.
+            // Set once. Before 0036 the activated row is not visible to this UPDATE (0 rows); from
+            // 0036 the owner's archive policy makes it visible and the guard refuses the change.
+            await client.query('SAVEPOINT set_once');
+            try { expect((await client.query(SET_ACTIVATION, [JSON.stringify(a), c.slot.tenantId])).rowCount).toBe(0); }
+            catch (error) { expect(error.message).toMatch(/starter_scope_transition_invalid/); await client.query('ROLLBACK TO SAVEPOINT set_once'); }
         });
     });
 

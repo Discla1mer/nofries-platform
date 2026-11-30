@@ -55,14 +55,15 @@ function fixture() {
         }
     };
 }
-test('Azure conditional writes retain the account, activation and three-client cap across fresh service instances', async () => {
+test('Azure conditional writes retain the account, activation and every concurrent client across fresh service instances (#721)', async () => {
     const h = fixture(); h.loseWrite(); const active = await h.active();
     const workers = Array.from({ length: 6 }, () => createStarterAccountAllocator({ ...h.options, store: new AzureStarterAccountStore(h.container) }));
     const results = await Promise.allSettled(workers.map((w, i) => w.reserveClient({}, { requestId: crypto.randomUUID(), organisationName: `Client ${i}` })));
-    assert.equal(results.filter(r => r.status === 'fulfilled').length, 3);
-    assert.ok(results.filter(r => r.status === 'rejected').every(r => r.reason.code === 'starter_client_limit'));
+    const done = results.filter(r => r.status === 'fulfilled').length;
+    assert.ok(done >= 1);
+    assert.ok(results.filter(r => r.status === 'rejected').every(r => ['starter_changed', 'starter_reconciliation_required'].includes(r.reason.code)));
     const retained = await new AzureStarterAccountStore(h.container).load(starterAccountKey(h.proof.email));
-    assert.equal(retained.record.accountId, active.accountId); assert.equal(retained.record.organisations.length, 4);
+    assert.equal(retained.record.accountId, active.accountId); assert.equal(retained.record.organisations.length, 1 + done);
     assert.deepEqual(retained.record.activation, active.activation);
     assert.ok(h.calls.every(c => c.path.startsWith('customer-starter/starter-accounts/')));
     assert.ok(h.calls.every(c => !c.path.includes(h.proof.email)));

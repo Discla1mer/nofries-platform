@@ -846,7 +846,7 @@ function registerRealPostgresTests() {
             const login = await h.loginExternal(); expect(login.response.status).toBe(303);
             expect((await h.consentExternal(login.cookie)).response.body.state.status).toBe('continue_to_dashboard');
             const list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
-            expect(list.body.state).toEqual({ status: 'clients', clients: [], remaining: 3 });
+            expect(list.body.state).toEqual({ status: 'clients', clients: [], remaining: 25 });
             const requestId = nextId(), clientPost = body => post('/api/customer-signup/clients', login.cookie, body, list.body.csrfToken);
             const offered = await clientPost({ action: 'create', requestId, organisationName: 'Saved synthetic client', details });
             expect(offered.body.state.status).toBe('terms');
@@ -873,7 +873,7 @@ function registerRealPostgresTests() {
             expect(originalReceipt).toHaveLength(1);
             expect(originalRegistration[0].payload.registrations.some(value => value.organisationId === client.scope.organisationId)).toBe(false);
             const listed = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
-            expect(listed.body.state).toMatchObject({ remaining: 2, clients: [{ requestId, status: 'pending' }] });
+            expect(listed.body.state).toMatchObject({ remaining: 24, clients: [{ requestId, status: 'pending' }] });
             expect((await clientPost({ action: 'resume', requestId })).body.state).toEqual({ status: 'resume_acceptance' });
             expect(await receipt()).toEqual(originalReceipt); expect(await registration()).toEqual(originalRegistration);
             // A fresh authenticated return discovers the same saved client;
@@ -1007,7 +1007,7 @@ function registerRealPostgresTests() {
                 // application callback, PostgreSQL and its clock are genuine.
                 login = await h.loginExternal(); expect(login.response.status).toBe(303); expect(h.state.clockOffset).toBe(elapsedOffset);
                 list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
-                expect(list.status).toBe(200); expect(list.body.state).toMatchObject({ remaining: 2, clients: [{ requestId, status: 'pending' }] });
+                expect(list.status).toBe(200); expect(list.body.state).toMatchObject({ remaining: 24, clients: [{ requestId, status: 'pending' }] });
                 const resumed = await clientPost({ action: 'resume', requestId }); expect(resumed.status).toBe(200);
                 if (afterReceiptCommit) expect(resumed.body.state).toEqual({ status: 'resume_acceptance' });
                 else expect(resumed.body.state).toEqual(offered.body.state);
@@ -1034,7 +1034,7 @@ function registerRealPostgresTests() {
                 expect(windows).toEqual(recoveryExpected ? [originalWindow, originalWindow] : [originalWindow, { start: null, stop: null }]);
                 expect([...h.getContainer('external-starter-authority').records]
                     .filter(([key]) => key.startsWith('customer-starter/starter-accounts/')).map(([key, bytes]) => [key, bytes.toString('base64')])).toEqual(savedAccount);
-                expect((await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie)).body.state.remaining).toBe(2);
+                expect((await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie)).body.state.remaining).toBe(24);
                 expect(h.state.clockOffset).toBe(elapsedOffset);
             } finally { f.state.hook = previousHook; }
         }, 7 * 60000);
@@ -1366,7 +1366,7 @@ function registerRealPostgresTests() {
             } else {
                 expect(session.body.clientSetupAvailable).toBe(true);
                 let list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
-                expect(list.body.state.remaining).toBe(3);
+                expect(list.body.state.remaining).toBe(25);
                 const { dataStorage } = require('../../api/shared/appLifecycle/postgresDashboardBootstrap');
                 const { normaliseEntitlementState } = require('../../api/shared/appLifecycle/entitlementDomain');
                 const ownScope = { tenantId: current.tenantId, organisationId: current.organisationId };
@@ -1390,7 +1390,7 @@ function registerRealPostgresTests() {
                     expect(denied.status).toBeGreaterThanOrEqual(400);
                     await enabled(true);
                     list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
-                    expect(list.body.state.remaining).toBe(3);
+                    expect(list.body.state.remaining).toBe(25);
                 }
                 h.state.clockOffset = 5 * 60000 + 1000;
                 const stale = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
@@ -1405,7 +1405,7 @@ function registerRealPostgresTests() {
                 }
                 h.state.clockOffset = 0;
                 list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
-                expect(list.body.state).toEqual({ status: 'clients', clients: [], remaining: 3 });
+                expect(list.body.state).toEqual({ status: 'clients', clients: [], remaining: 25 });
                 const requestId = nextId(), create = { action: 'create', requestId, organisationName: 'Synthetic client', details };
                 const clientPost = body => h.sameOrigin(request(h.app).post('/api/customer-signup/clients')).set('Cookie', login.cookie).set('X-CSRF-Token', list.body.csrfToken).send(body);
                 const offered = await clientPost(create); expect({ status: offered.status, body: offered.body }).toMatchObject({
@@ -1416,7 +1416,7 @@ function registerRealPostgresTests() {
                 expect(accepted.status).toBe(200); expect(accepted.body.state.status).toBe('ready');
                 const windows = (await ownerPool.query("SELECT activation->>'validFrom' AS start,activation->>'validUntil' AS stop FROM nofries.dashboard_starter_scopes ORDER BY ordinal")).rows;
                 expect(windows).toHaveLength(2); expect(windows[0]).toEqual(windows[1]);
-                list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie); expect(list.body.state.remaining).toBe(2);
+                list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie); expect(list.body.state.remaining).toBe(24);
                 const two = await request(h.app).get('/api/dashboard/organisations?limit=50').set('Cookie', login.cookie);
                 expect(two.body.bindings).toHaveLength(2);
                 const client = two.body.bindings.find(b => b.bindingId !== session.body.selectedBindingId);
@@ -1424,19 +1424,18 @@ function registerRealPostgresTests() {
                 expect(switched.status).toBe(200);
                 const foreign = await request(h.app).get('/api/dashboard/ncsc/assessments/assessment-a').set('Cookie', login.cookie).set(generationHeader, switched.body.generation);
                 expect(foreign.status).toBe(404);
-                for (let n = 2; n <= 3; n++) {
+                // #721: the fourth client no longer meets the old three-client limit.
+                for (let n = 2; n <= 4; n++) {
                     expect((await clientPost({ action: 'create', requestId: nextId(), organisationName: 'Synthetic client ' + n, details })).status).toBe(200);
                 }
-                const full = await clientPost({ action: 'create', requestId: nextId(), organisationName: 'Fourth synthetic client', details });
-                expect(full.status).toBe(409); expect(full.body.code).toBe('starter_client_limit');
                 // #151 with migration 0019 and the default-off flag turned on: drafts
                 // can be discarded and a place is used only when terms are accepted.
                 h.env.NOFRIES_STARTER_CLIENT_DISCARD_ENABLED = 'true';
                 h.recomposeWithApplication(require('../../lib/productionApplication').createProductionApplication);
                 list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
-                expect(list.body.state.remaining).toBe(2);
+                expect(list.body.state.remaining).toBe(21);
                 const ready = list.body.state.clients.find(c => c.status === 'ready'), drafts = list.body.state.clients.filter(c => c.status !== 'ready');
-                expect(ready.discardable).toBe(false); expect(drafts.map(c => c.discardable)).toEqual([true, true]);
+                expect(ready.discardable).toBe(false); expect(drafts.map(c => c.discardable)).toEqual([true, true, true]);
                 for (const draft of drafts) {
                     const gone = await clientPost({ action: 'discard', requestId: draft.requestId });
                     expect(gone.status).toBe(200); expect(gone.body.state.clients.map(c => c.requestId)).not.toContain(draft.requestId);
@@ -1449,24 +1448,29 @@ function registerRealPostgresTests() {
                 const offer = async name => { const id = nextId(), made = await clientPost({ action: 'create', requestId: id, organisationName: name, details });
                     expect(made.body.state.status).toBe('terms'); return { id, terms: { accepted: true, ...Object.fromEntries(['termsVersion', 'termsDigest', 'scheduleId', 'scheduleDigest'].map(k => [k, made.body.state[k]])) } }; };
                 const accept = draft => clientPost({ action: 'accept', requestId: draft.id, terms: draft.terms });
-                const fourth = await offer('Fourth synthetic client');
-                expect((await accept(fourth)).body.state.status).toBe('ready');
+                const fifthClient = await offer('Fifth synthetic client');
+                expect((await accept(fifthClient)).body.state.status).toBe('ready');
                 const nameless = await clientPost({ action: 'discard', requestId: nextId() });  // Not this account's draft.
                 expect(nameless.status).toBe(409); expect(nameless.body.code).toBe('starter_client_not_draft');
-                // Two tabs accept the last place at once. One is set up. The other is refused
-                // definitively (409), or meets the existing retryable registration conflict (503)
-                // and is refused definitively when retried.
-                const fifth = await offer('Fifth synthetic client'), sixth = await offer('Sixth synthetic client');
-                const race = await Promise.all([accept(fifth), accept(sixth)]), won = race.findIndex(r => r.status === 200);
-                expect(race.filter(r => r.status === 200)).toHaveLength(1);
-                const lost = won === 0 ? sixth : fifth, first = race[1 - won];
-                const refusal = first.status === 409 ? first : await accept(lost);
-                expect(refusal.status).toBe(409); expect(refusal.body).toEqual({ code: 'starter_client_limit' });
-                const again = await clientPost({ action: 'resume', requestId: lost.id });
-                expect(again.status === 409 ? again.body : again.body.state.status).toEqual(again.status === 409 ? { code: 'starter_client_limit' } : 'terms');
+                // Two tabs accept at once. With no active-client limit both are set up; the
+                // existing retryable registration conflict (503) may meet one, which then succeeds when retried.
+                const sixth = await offer('Sixth synthetic client'), seventh = await offer('Seventh synthetic client');
+                const race = await Promise.all([accept(sixth), accept(seventh)]);
+                for (const [index, result] of race.entries()) {
+                    const settled = result.status === 503 ? await accept(index === 0 ? sixth : seventh) : result;
+                    expect(settled.status).toBe(200); expect(settled.body.state.status).toBe('ready');
+                }
                 list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
-                expect(list.body.state.remaining).toBe(0); expect(list.body.state.clients.filter(c => c.status === 'ready')).toHaveLength(3);
-                expect((await clientPost({ action: 'create', requestId: nextId(), organisationName: 'Seventh synthetic client', details })).status).toBe(409);
+                // Seven reservations: four ready clients and three discarded drafts, which still count.
+                expect(list.body.state.remaining).toBe(18); expect(list.body.state.clients.filter(c => c.status === 'ready')).toHaveLength(4);
+                const lost = await offer('Synthetic client 8');
+                for (let n = 9; n <= 25; n++) {
+                    expect((await clientPost({ action: 'create', requestId: nextId(), organisationName: 'Synthetic client ' + n, details })).status).toBe(200);
+                }
+                list = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie);
+                expect(list.body.state.remaining).toBe(0);
+                const ceiling = await clientPost({ action: 'create', requestId: nextId(), organisationName: 'Synthetic client 26', details });
+                expect(ceiling.status).toBe(409); expect(ceiling.body).toEqual({ code: 'starter_client_limit' });
                 // A slot whose saved setup reads as reader-only (here: altered) is never discarded; restored, it can be.
                 const lostOrg = (await ownerPool.query("SELECT organisation_id FROM nofries.dashboard_starter_scopes WHERE preparation#>>'{slot,requestId}'=$1", [lost.id])).rows[0].organisation_id;
                 const contextKey = `customer-starter/contexts/${lostOrg}.json`, original = authorityContainer.records.get(contextKey), context = JSON.parse(original);
@@ -1477,7 +1481,7 @@ function registerRealPostgresTests() {
                 expect((await ownerPool.query('SELECT discarded_at FROM nofries.dashboard_starter_scopes WHERE organisation_id=$1', [lostOrg])).rows[0].discarded_at).toBeNull();
                 authorityContainer.records.set(contextKey, original);
                 expect((await clientPost({ action: 'discard', requestId: lost.id })).status).toBe(200);
-                expect((await ownerPool.query('SELECT count(*)::int AS n FROM nofries.dashboard_starter_scopes WHERE ordinal>0 AND activation IS NOT NULL AND subject_key=$1', [current.subjectKey])).rows[0].n).toBe(3);
+                expect((await ownerPool.query('SELECT count(*)::int AS n FROM nofries.dashboard_starter_scopes WHERE ordinal>0 AND activation IS NOT NULL AND subject_key=$1', [current.subjectKey])).rows[0].n).toBe(4);
                 // The real membership state, not a BFF or immutable plan, governs
                 // further client operations after an owner revocation.
                 await createPostgresDatabase({ pool: ownerPool }).withTenantTransaction(current.tenantId, async tx => {

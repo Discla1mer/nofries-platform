@@ -934,7 +934,7 @@ describe('consultant client setup', () => {
         expect(h.document.getElementById('clientSetupControls').querySelector('form')).toBeNull();
         await h.reply(4, 200, fullClients());
         expect(h.document.getElementById('clientSetupControls').textContent).toContain('No client slots remain.');
-        expect(h.document.getElementById('clientSetupControls').textContent).toContain('All client slots are in use, so this client was not set up.');
+        expect(h.document.getElementById('clientSetupControls').textContent).toContain('This account has reached its limit of 25 client organisations, including discarded drafts, so this client was not set up.');
         // #721: at the limit the consultant is told how to get more.
         const more = h.document.getElementById('clientSetupMore').querySelector('a');
         expect(more.textContent).toBe('Contact us'); expect(more.href).toBe('/contact.html');
@@ -1009,7 +1009,7 @@ describe('consultant client setup', () => {
     test('a discardable draft is discarded only after a confirm step, and the list is redrawn from the server', async () => {
         const h = await portfolio(); await h.reply(2, 200, drafts(true));
         const controls = h.document.getElementById('clientSetupControls');
-        expect(controls.textContent).toContain('2 client slots remain. A slot is used when a client’s terms are accepted. Drafts do not use one. You can add up to 12 client organisations in total, including discarded drafts.');
+        expect(controls.textContent).toContain('2 client slots remain. There is no limit on active clients. You can add up to 25 client organisations in total, including drafts and discarded drafts.');
         expect(buttons(h).filter(b => label(b).startsWith('Discard draft')).map(label)).toEqual(['Discard draft: Draft client']);
         buttons(h).find(b => label(b) === 'Discard draft: Draft client').click(); await flush();
         expect(h.requests).toHaveLength(3);
