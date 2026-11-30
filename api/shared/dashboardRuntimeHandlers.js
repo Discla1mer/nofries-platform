@@ -53,6 +53,8 @@ const PAID_STATUS_CAPABILITIES = CURRENT_CAPABILITIES + ' paid-status-v1';
 // A dashboard that can show the organisation profile (#608) says so; older
 // dashboards keep their exact session shape.
 const PROFILE_CAPABILITIES = PAID_STATUS_CAPABILITIES + ' organisation-profile-v1';
+// A dashboard that can show share links (#778) says so.
+const SHARE_CAPABILITIES = PROFILE_CAPABILITIES + ' share-links-v1';
 const QUEUE_CAPABILITY = 'work-queue-v1';
 const LABEL_CAPABILITY = 'work-queue-v1 account-label-v1';
 const IDENTITY_CAPABILITY = CONTACT_CAPABILITIES + ' account-identity-v1';
@@ -1072,7 +1074,7 @@ function createDashboardRuntimeHandlers(configuration) {
             const admin = activationPort && value.purpose === 'operator_dashboard' ? await bounded(() => captureRequest(privateRequest)) : null;
             const activationAvailable = admin && adminSubjects.has(admin.identityPayload.identityTenantId + ':' + admin.identityPayload.oid);
             const offered = snapshot.headers['x-nofries-dashboard-capabilities'].length === 1 ? snapshot.headers['x-nofries-dashboard-capabilities'][0] : null;
-            const paidStatusOffered = offered === PAID_STATUS_CAPABILITIES || offered === PROFILE_CAPABILITIES;
+            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES].includes(offered);
             const capabilities = paidStatusOffered ? CURRENT_CAPABILITIES : offered;
             return response(200, { schemaVersion: 1, authenticated: true, purpose: value.purpose, expiresAt: value.expiresAt,
                 generation: value.generation, selectedBindingId: value.selectedBindingId,
@@ -1093,7 +1095,9 @@ function createDashboardRuntimeHandlers(configuration) {
                     customerAccount.bindingId === value.selectedBindingId ? { questionnaireExportGateAvailable: true } : {}),
                 ...([CONTACT_CAPABILITIES, IDENTITY_CAPABILITY, DETAILS_CAPABILITIES, QUESTIONNAIRE_CAPABILITIES, CURRENT_CAPABILITIES].includes(capabilities) && contactRequestsEnabled && customerAccount ? { contactRequestsAvailable: true } : {}),
                 // Display only (#608): the route re-checks membership and, to save, organisation.manage.
-                ...(offered === PROFILE_CAPABILITIES && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
+                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
+                // Display only (#778): the route re-checks membership and, to create or revoke, organisation.manage.
+                ...(offered === SHARE_CAPABILITIES && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
                 ...(paidStatusOffered && paidFrameworksEnabled && customerAccount?.accountType === 'consultant' ? { paidFrameworkStatusAvailable: true } : {}),
                 ...(customerAccount?.clientSetupAvailable ? { clientSetupAvailable: true } : {}), ...(activationAvailable ? { activationAvailable: true } : {}) });
         }

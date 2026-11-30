@@ -520,6 +520,93 @@
             const organisation = panel('Organisation profile', model.context.displayName);
             main.append(account, security, notifications, privacy, organisation);
             if (options.organisationProfile && typeof options.organisationProfile.read === 'function') renderOrganisationProfile(organisation, options.organisationProfile);
+            if (options.shareLinks && typeof options.shareLinks.read === 'function') {
+                const sharing = panel('Share a read-only summary', 'Send a link to an insurer, client or board member. They see your overall readiness, the five NCSC functions and the controls you have fully in place, but not your answers or notes.');
+                sharing.id = 'share-links'; main.append(sharing);
+                renderShareLinks(sharing, options.shareLinks);
+            }
+        }
+        // #778: links to a frozen summary of the latest submitted assessment.
+        // Admins create and revoke; the link is shown once. Anyone with the link
+        // can open it until it expires or is revoked.
+        function renderShareLinks(section, port) {
+            const status = element('p', 'dashboard-muted', 'Loading your share links…');
+            status.setAttribute('role', 'status'); status.id = 'share-links-status';
+            const note = element('p', 'dashboard-muted', 'A reader who knows the NCSC framework can tell which controls are not listed. This is a self-assessment, not a certification.');
+            const list = element('ul', 'dashboard-share-links'); list.id = 'share-links-list';
+            const created = element('div', 'dashboard-share-created'); created.hidden = true;
+            const formSlot = element('div', '');
+            section.append(note, formSlot, created, list, status);
+            const nzDate = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+            function showLinks(links) {
+                list.replaceChildren();
+                links.forEach(function (link) {
+                    const item = element('li', '');
+                    const views = link.viewCount === 1 ? '1 view' : link.viewCount + ' views';
+                    const state = link.status === 'live' ? 'Expires ' + nzDate(link.expiresAt) : link.status === 'revoked' ? 'Revoked ' + nzDate(link.revokedAt) : 'Expired ' + nzDate(link.expiresAt);
+                    item.append(element('span', '', 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + views + '.'));
+                    if (link.status === 'live') {
+                        const revoke = button('Revoke', function () {
+                            revoke.disabled = true; status.textContent = 'Revoking…';
+                            port.revoke(link.shareId).then(function (result) {
+                                if (disposed) return;
+                                if (result.status === 'revoked') { showLinks(result.links); status.textContent = 'Link revoked. It no longer opens.'; }
+                                else if (result.status === 'denied') { revoke.disabled = false; status.textContent = 'Only an organisation admin can revoke links.'; }
+                                else { status.textContent = 'That link was already revoked.'; port.read().then(function (value) { if (!disposed) showLinks(value.links); }, function () {}); }
+                            }, function () { if (!disposed) { revoke.disabled = false; status.textContent = 'The link wasn\'t revoked. Try again.'; } });
+                        }, 'dashboard-text-button');
+                        revoke.setAttribute('aria-label', 'Revoke the link created ' + nzDate(link.createdAt));
+                        item.append(revoke);
+                    }
+                    list.append(item);
+                });
+            }
+            function showCreated(url) {
+                created.replaceChildren();
+                const label = element('label', '', 'Your new link (shown once; copy it now)'); label.htmlFor = 'share-link-url';
+                const input = element('input'); input.id = label.htmlFor; input.type = 'text'; input.readOnly = true; input.value = url;
+                const copy = button('Copy link', function () {
+                    const clipboard = window.navigator && window.navigator.clipboard;
+                    (clipboard ? clipboard.writeText(url) : Promise.reject(new Error('no clipboard'))).then(function () { status.textContent = 'Link copied.'; },
+                        function () { if (typeof input.select === 'function') input.select(); status.textContent = 'Select the link and copy it.'; });
+                });
+                created.append(label, input, copy); created.hidden = false;
+                if (typeof input.focus === 'function') input.focus();
+                if (typeof input.select === 'function') input.select();
+            }
+            port.read().then(function (value) {
+                if (disposed || !main.contains(section)) return;
+                showLinks(value.links);
+                if (!value.resultsAvailable) { status.textContent = 'Submit an assessment first. The summary is built from your latest submitted result.'; return; }
+                const form = element('form', 'dashboard-share-form'); form.noValidate = true;
+                const wrap = element('p', 'dashboard-field');
+                const caption = element('label', '', 'Link expires after'); caption.htmlFor = 'share-link-expiry';
+                const expiry = element('select'); expiry.id = caption.htmlFor;
+                value.expiryDays.forEach(function (days) {
+                    const option = element('option', '', days === 365 ? '1 year' : days + ' days'); option.value = String(days);
+                    if (days === value.defaultExpiryDays) option.selected = true; expiry.append(option);
+                });
+                expiry.value = String(value.defaultExpiryDays);
+                wrap.append(caption, expiry);
+                const create = element('button', 'dashboard-button', 'Create a share link'); create.type = 'submit';
+                form.append(wrap, create);
+                form.addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    if (create.disabled) return;
+                    create.disabled = true; status.textContent = 'Creating a link…';
+                    port.create(Number(expiry.value)).then(function (result) {
+                        if (disposed) return;
+                        if (result.status === 'created') { showLinks(result.links); showCreated(result.url); status.textContent = 'Link created. Anyone with it can view the summary until it expires or you revoke it.'; }
+                        else if (result.status === 'denied') status.textContent = 'Only an organisation admin can create share links.';
+                        else if (result.status === 'no_results') status.textContent = 'Submit an assessment first. The summary is built from your latest submitted result.';
+                        else status.textContent = 'You have 20 live links. Revoke one before creating another.';
+                    }, function () { if (!disposed) status.textContent = 'The link wasn\'t created. Try again.'; }).finally(function () { create.disabled = false; });
+                });
+                formSlot.append(form);
+                status.textContent = '';
+            }, function () {
+                if (!disposed) status.textContent = 'Your share links could not be loaded. Refresh to try again.';
+            });
         }
         // #734 (A): the previous sign-in, and ending every other session. The
         // server keeps this browser signed in and ends the others at their next request.
