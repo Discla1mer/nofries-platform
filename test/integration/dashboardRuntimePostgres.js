@@ -1038,9 +1038,9 @@ function registerRealPostgresTests() {
                 expect(h.state.clockOffset).toBe(elapsedOffset);
             } finally { f.state.hook = previousHook; }
         }, 7 * 60000);
-        test.each([['company', 'Guest'], ['consultant', 'Guest'], ['consultant', 'Member'], ['company', 'External'], ['consultant', 'External'],
         // Each journey drives the full signup, claim and dashboard path against real
         // PostgreSQL; on a loaded runner it runs past the 30 s default, so it gets 2 min.
+        test.each([['company', 'Guest'], ['consultant', 'Guest'], ['consultant', 'Member'], ['company', 'External'], ['consultant', 'External'],
             ['company', 'ExternalAssertion'], ['consultant', 'ExternalAssertion'], ['consultant', 'ExternalDeferred']])('production %s %s journey verifies email, accepts real terms and opens its dashboard without manual admission', async (accountType, userType) => {
             const external = userType.startsWith('External'), assertionCalls = [];
             const deferred = userType === 'ExternalDeferred';
