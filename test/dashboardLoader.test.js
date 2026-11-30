@@ -1074,6 +1074,19 @@ describe('consultant client setup', () => {
         const h = await portfolio(); await h.reply(2, 200, archivedList(true));
         expect(h.elements.dashboardChoices.textContent).toContain('All your clients are archived. Restore one under Manage clients.');
     });
+    test('#730: an archived client is no longer remembered as the organisation to reopen', async () => {
+        const storage = new Map([['nofries-dashboard-last-organisation', A + ' ' + new Date(Date.now() + 3600000).toISOString()]]);
+        const h = await portfolio();
+        h.window.sessionStorage = { setItem: (key, value) => storage.set(key, value), getItem: key => storage.get(key) ?? null, removeItem: key => storage.delete(key) };
+        await h.reply(2, 200, archivedList(true));
+        expect(storage.has('nofries-dashboard-last-organisation')).toBe(false);
+    });
+    test('#730: a read-only answer to Archive reports no success', async () => {
+        const h = await portfolio(); await h.reply(2, 200, archivedList(false));
+        buttons(h).find(b => label(b) === 'Archive client: Ready client').click(); await flush();
+        await h.reply(3, 200, { csrfToken, state: { status: 'setup_read_only' } });
+        expect(h.document.getElementById('clientSetupControls').textContent).not.toContain('Client archived.');
+    });
     test('#730: without archive fields there is no Manage clients section', async () => {
         const h = await portfolio(); await h.reply(2, 200, drafts(true));
         expect(h.document.getElementById('clientManage')).toBeNull();

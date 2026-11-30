@@ -1222,8 +1222,9 @@
                 csrf = response.csrfToken; render(response.state, body && body.requestId);
                 // A new client setup is now a saved draft: say so before the terms.
                 if (body?.action === 'create' && response.state?.status === 'terms') status.textContent = 'Draft saved. Two steps left before this client dashboard is created.';
-                if (body?.action === 'archive' && !refusal) status.textContent = 'Client archived. You can restore it under Manage clients.';
-                if (body?.action === 'restore' && !refusal) status.textContent = 'Client restored to your organisation list.';
+                const listed = ['clients', 'clients_read_only'].includes(response.state?.status);
+                if (body?.action === 'archive' && !refusal && listed) status.textContent = 'Client archived. You can restore it under Manage clients.';
+                if (body?.action === 'restore' && !refusal && listed) status.textContent = 'Client restored to your organisation list.';
                 if (refusal) status.textContent = refusal;
                 if (!body && cursor !== undefined) {
                     const firstRow = Array.from(elements.choices.children).find(function (row) {
@@ -1343,6 +1344,9 @@
                 clientNames.clear();
                 archivedBindingIds = new Set(clients.filter(function (client) { return client.archived === true; })
                     .map(function (client) { return client.bindingId; }));
+                // A fresh visit reopens the last organisation before this list is read,
+                // so an archived client is not kept as the one to reopen.
+                if (archivedBindingIds.has(lastOrganisation())) forgetLastOrganisation();
                 clients.forEach(function (client) {
                     clientNames.set(client.requestId, client.organisationName);
                     if (client.status === 'ready') return;
