@@ -1088,6 +1088,18 @@ describe('#734 sign out of all other sessions', () => {
         await expect(harness.service.readSessionDetails(b)).resolves.toBeTruthy();
         await expect(harness.service.readSessionDetails(a)).rejects.toMatchObject({ code: 'browser_auth_session_revoked' });
     });
+    test('Codex: sign-in times stay in order when sign-ins finish out of order', async () => {
+        let clock = NOW;
+        const harness = serviceHarness({ now: () => clock });
+        const update = harness.store.updateSignOutEpoch.bind(harness.store);
+        let release; const gate = new Promise(resolve => { release = resolve; }); let first = true;
+        harness.store.updateSignOutEpoch = async (key, fn) => { if (first) { first = false; await gate; } return update(key, fn); };
+        const pending = signIn(harness); await new Promise(setImmediate);
+        clock += 1000; const later = await signIn(harness);
+        release(); await pending;
+        expect(await harness.service.securityStatus({ cookieHeader: later })).toMatchObject({
+            lastSignInAt: new Date(NOW + 1000).toISOString(), previousSignInAt: new Date(NOW).toISOString() });
+    });
     test('another person is never signed out', async () => {
         let clock = NOW;
         const env = environment({ NOFRIES_ALLOWED_SUBJECTS: `${TENANT_ID}:${SUBJECT_ID},${TENANT_ID}:${OTHER_SUBJECT_ID}` });

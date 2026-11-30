@@ -532,8 +532,9 @@
             function show(value) {
                 // Account-wide: the two latest sign-ins on any browser, not per session.
                 const latest = value.lastSignInAt ? nzTime(value.lastSignInAt) : null, before = value.previousSignInAt ? nzTime(value.previousSignInAt) : null;
-                previous.textContent = latest && before ? 'Latest sign-ins to your account: ' + latest + ', and before that ' + before + '. If one wasn\'t you, sign out of all other sessions and contact us.'
-                    : latest ? 'Latest sign-in to your account: ' + latest + '.' : 'No sign-ins have been recorded for you yet.';
+                // Sign-in times are kept only briefly (about a day) with the session records.
+                previous.textContent = latest && before ? 'Recent sign-ins to your account: ' + latest + ', and before that ' + before + '. If one wasn\'t you, sign out of all other sessions and contact us.'
+                    : latest ? 'Recent sign-in to your account: ' + latest + '.' : 'No recent sign-ins have been recorded for you.';
                 previous.hidden = false;
                 status.textContent = value.signedOutOthersAt && nzTime(value.signedOutOthersAt) ? 'Other sessions were last signed out ' + nzTime(value.signedOutOthersAt) + '.' : '';
             }

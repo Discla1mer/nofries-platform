@@ -29,7 +29,7 @@ test('shows the previous sign-in and signs out other sessions only after confirm
     const calls = [];
     const h = mount({ read: async () => status(), signOutOthers: async () => { calls.push('out'); return { signedOutOthers: true, at: '2026-11-30T02:00:00.000Z' }; } });
     await flush();
-    expect(h.byId('account-previous-signin').textContent).toContain('Latest sign-ins to your account: 30 Nov 2026, 2:00 pm NZ time, and before that 30 Nov 2026, 9:15 am NZ time.');
+    expect(h.byId('account-previous-signin').textContent).toContain('Recent sign-ins to your account: 30 Nov 2026, 2:00 pm NZ time, and before that 30 Nov 2026, 9:15 am NZ time.');
     h.byId('account-sign-out-others').click(); await flush();
     expect(calls).toEqual([]);
     expect(h.dom.root.textContent).toContain('This browser stays signed in.');
@@ -45,7 +45,7 @@ test('shows the previous sign-in and signs out other sessions only after confirm
 test('a first sign-in, an unavailable store and a failed request are all stated plainly', async () => {
     const first = mount({ read: async () => status({ lastSignInAt: null, previousSignInAt: null, signOutOthersAvailable: false }), signOutOthers: async () => ({}) });
     await flush();
-    expect(first.byId('account-previous-signin').textContent).toBe('No sign-ins have been recorded for you yet.');
+    expect(first.byId('account-previous-signin').textContent).toBe('No recent sign-ins have been recorded for you.');
     expect(first.byId('account-sign-out-others')).toBeNull();
     first.controller.destroy();
     const failing = mount({ read: async () => status(), signOutOthers: async () => { throw new Error('nope'); } });

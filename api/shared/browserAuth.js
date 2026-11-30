@@ -294,8 +294,11 @@ function createBrowserAuthService(options = {}) {
                 await storeCall(() => store.updateSignOutEpoch(signOutEpochKey(identity.subjectKey), (existing, info) => {
                     const epoch = existing || emptyEpoch();
                     // A replaced malformed record ends every session issued before this one.
+                    // Keep the two latest, in order, even when sign-ins finish out of order.
+                    const [latest, before = null] = [...new Set([issuedAt, epoch.lastSignInAt, epoch.previousSignInAt]
+                        .filter(Number.isSafeInteger))].sort((x, y) => y - x);
                     return { ...epoch, ...(info && info.repaired ? { notBefore: Math.max(0, issuedAt - 1), keepSessionDigest: null } : {}),
-                        previousSignInAt: epoch.lastSignInAt, lastSignInAt: issuedAt };
+                        lastSignInAt: latest, previousSignInAt: before };
                 })).catch(() => {});
             }
             const cookie = makeCookie(sessionCookie, sessionId, Math.floor((absoluteExpiresAt - issuedAt) / 1000), 'Lax');
