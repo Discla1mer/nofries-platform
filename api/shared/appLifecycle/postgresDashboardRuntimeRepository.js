@@ -2045,6 +2045,20 @@ async function consultantAssignmentActivations(options, request) {
         [subjectKey, MAX_ASSIGNMENT_ACTIVATIONS]);
         return rows.rows.map(row => freeze({ target: freeze({ tenantId: row.tenant_id, organisationId: row.organisation_id }), assignmentId: row.assignment_id }));
     });
+    // First retire the bindings of recently removed assignments, so the organisation
+    // leaves this consultant's list and a fresh assignment can bind again.
+    const retired = await transaction(probe, null, async tx => {
+        await enter(probe, tx, null);
+        const rows = await probe.query(tx, `SELECT tenant_id,organisation_id,assignment_id FROM nofries.dashboard_consultant_assignments
+            WHERE subject_key=$1 AND revoked_at IS NOT NULL AND activation IS NOT NULL
+                AND revoked_at > transaction_timestamp() - make_interval(days => $3)
+            ORDER BY revoked_at DESC, assignment_id LIMIT $2`, [subjectKey, MAX_ASSIGNMENT_ACTIVATIONS, RETIRE_WINDOW_DAYS]);
+        return rows.rows.map(row => freeze({ target: freeze({ tenantId: row.tenant_id, organisationId: row.organisation_id }), assignmentId: row.assignment_id }));
+    });
+    for (const item of retired) {
+        try { await retireAssignmentBinding(options, request, item); }
+        catch (_) { /* Access already ended with the membership; the next page load retries. */ }
+    }
     // One assignment that cannot activate (for example the consultant is already a
     // member) never holds back the others; the caller logs its ID and code.
     let activated = 0; const failed = [];
@@ -2053,6 +2067,33 @@ async function consultantAssignmentActivations(options, request) {
         catch (error) { failed.push(freeze({ assignmentId: item.assignmentId, code: typeof error?.code === 'string' ? error.code : 'unavailable' })); }
     }
     return freeze({ activated, failed: freeze(failed) });
+}
+// Removal by an organisation admin (#765 B) ends the canonical membership, so the
+// runtime already denies this binding. The consultant's own session then marks the
+// binding revoked, under that binding's own row policy.
+const RETIRE_WINDOW_DAYS = 30;
+async function retireAssignmentBinding(options, request, { target, assignmentId }) {
+    uuid(assignmentId);
+    const inv = newInvocation(options, request, 'readSession', freeze({}));
+    await capture(inv); if (inv.capture.kind !== 'customer') denied();
+    await externalEpoch(inv);
+    const subjectKey = subjectOf(inv.capture.identityPayload);
+    return transaction(inv, target, async tx => {
+        await enter(inv, tx, target);
+        await initialFences(inv, tx);
+        currentInstance(inv, await loadInstance(inv, tx));
+        const found = await inv.query(tx, `SELECT binding_id FROM nofries.dashboard_consultant_assignments
+            WHERE assignment_id=$1 AND subject_key=$2 AND tenant_id=$3 AND organisation_id=$4 AND revoked_at IS NOT NULL AND activation IS NOT NULL`,
+        [assignmentId, subjectKey, target.tenantId, target.organisationId]);
+        if (found.rows.length !== 1) denied();
+        const bindingId = found.rows[0].binding_id; uuid(bindingId);
+        await enter(inv, tx, target, { binding_id: bindingId });
+        const changed = await inv.query(tx, `UPDATE nofries.dashboard_identity_bindings
+            SET status='revoked', revision=1, updated_at=date_trunc('milliseconds', clock_timestamp())
+            WHERE binding_id=$1 AND tenant_id=$2 AND organisation_id=$3 AND subject_key=$4 AND status='active' RETURNING binding_id`,
+        [bindingId, target.tenantId, target.organisationId, subjectKey]);
+        return changed.rows.length === 1;
+    });
 }
 async function activateAssignment(options, request, { target, assignmentId }) {
     uuid(assignmentId);
