@@ -22,7 +22,8 @@ test('an unknown or already-removed assignment is not found and writes nothing',
     const audit = { createEvent: jest.fn(), writeEvent: jest.fn() };
     await expect(consultantAssignments({ database, context, audit, clock: () => context.resolvedAt }, { action: 'remove', assignmentId: ID }))
         .rejects.toEqual(expect.objectContaining({ code: 'consultant_not_found', statusCode: 404 }));
-    expect(queries).toHaveLength(1);
+    expect(queries).toHaveLength(2);
+    expect(queries.every(sql => /^SELECT/.test(sql))).toBe(true);
     expect(queries[0]).toMatch(/FOR UPDATE/);
     expect(audit.writeEvent).not.toHaveBeenCalled();
 });

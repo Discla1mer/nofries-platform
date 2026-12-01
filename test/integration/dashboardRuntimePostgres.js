@@ -950,8 +950,8 @@ function registerRealPostgresTests() {
             };
             const clock = () => new Date().toISOString();
             const runtime = instantiate({ ...f.options, clock, consultantAssignmentsEnabled: true });
-            const first = await assign();
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 1, failed: [] });
+            // A pending assignment removed before the consultant signs in never activates.
+            const pending = await assign();
             const resources = (extra = {}) => createDashboardResourceRuntime({ pool: f.restrictedPool, clock, instanceId: f.instanceId,
                 historyBudget: clone(f.options.historyBudget), captureRequest: f.options.captureRequest,
                 readExternalRuntimeEpoch: f.options.readExternalRuntimeEpoch, newId: f.options.newId, resolveSubmissionQuota: () => null, ...extra });
@@ -962,6 +962,11 @@ function registerRealPostgresTests() {
             // Flag off: no port.
             const session = await runtime.readSession(f.request(company.seed));
             expect((await resources().forRequest(f.request(company.seed), { expectedGeneration: session.generation })).consultantAssignments).toBeUndefined();
+            expect((await (await owner()).consultantAssignments()).consultants).toEqual([expect.objectContaining({ assignmentId: pending.assignment, status: 'pending' })]);
+            expect((await (await owner()).consultantAssignments({ action: 'remove', assignmentId: pending.assignment })).consultants).toEqual([]);
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 0, failed: [] });
+            const first = await assign();
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 1, failed: [] });
             const listed = await (await owner()).consultantAssignments();
             expect(listed.consultants).toEqual([expect.objectContaining({ assignmentId: first.assignment, displayName: 'Synthetic Consultant', status: 'active' })]);
             // The consultant selects the organisation and reads it as an advisor.
@@ -981,7 +986,9 @@ function registerRealPostgresTests() {
                 .rejects.toMatchObject({ code: 'consultant_access_denied', statusCode: 403 });
             const removed = await (await owner()).consultantAssignments({ action: 'remove', assignmentId: first.assignment });
             expect(removed).toEqual({ removed: first.assignment, consultants: [] });
-            await expect((await owner()).consultantAssignments({ action: 'remove', assignmentId: first.assignment }))
+            // A retry by the same admin (lost response) succeeds without repeating anything.
+            expect(await (await owner()).consultantAssignments({ action: 'remove', assignmentId: first.assignment })).toEqual(removed);
+            await expect((await owner()).consultantAssignments({ action: 'remove', assignmentId: nextId() }))
                 .rejects.toMatchObject({ code: 'consultant_not_found', statusCode: 404 });
             const row = (await ownerPool.query('SELECT revoked_by FROM nofries.dashboard_consultant_assignments WHERE assignment_id=$1', [first.assignment])).rows[0];
             expect(row.revoked_by).toBe(company.subjectKey);
