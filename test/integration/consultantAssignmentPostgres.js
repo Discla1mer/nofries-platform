@@ -152,7 +152,9 @@ module.exports = function registerConsultantAssignmentTests() {
     }, 60000);
     afterAll(async () => {
         await runtimePool?.end(); await staffPool?.end(); await ownerPool?.end();
-        if (databaseCreated) await controlPool.query(`DROP DATABASE ${quoteIdentifier(databaseName)} WITH (FORCE)`);
+        // No FORCE: every pool above has ended, so a leaked session fails loudly here instead of
+        // being terminated while its client is still closing (an unhandled 57P01 in CI).
+        if (databaseCreated) await controlPool.query(`DROP DATABASE ${quoteIdentifier(databaseName)}`);
         for (const login of [runtimeLogin, staffLogin]) await controlPool?.query(`DROP ROLE IF EXISTS ${quoteIdentifier(login)}`);
         await controlPool?.end();
     }, 60000);

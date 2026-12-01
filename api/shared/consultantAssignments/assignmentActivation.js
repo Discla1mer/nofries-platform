@@ -130,5 +130,45 @@ function assignmentCommands(assignment, snapshot, revisions, occurredAt) {
     return freeze(commands);
 }
 
+// Revoke an activated assignment against the organisation's current snapshot:
+// the advisor row and the service grant are revoked (status-only history), the
+// organisation flag is cleared only when no other active advisory grant remains,
+// and the membership is removed last, which ends access on the next request.
+// Parts already gone are skipped, so a partly cleaned organisation still revokes.
+function assignmentRevokeCommands(assignment, snapshot, revisions, occurredAt, actorSubjectKey) {
+    const a = assignment, at = instant(occurredAt); subject(actorSubjectKey);
+    let expected = copy(revisions, 65536);
+    const commands = [];
+    function add(suffix, type, payload, next) {
+        commands.push({ ...a.scope, operationId: `assignment:${a.assignmentId}:revoke:${suffix}`, actorSubjectKey,
+            type, expectedRevisions: expected, payload });
+        expected = { ...expected, ...next };
+    }
+    const advisor = snapshot.advisorAssignments.find(row => row.assignmentId === a.assignmentId);
+    if (advisor && advisor.status !== 'revoked') {
+        add('advisor', 'advisor.put', { ...advisor, status: 'revoked', revision: advisor.revision + 1, updatedAt: at },
+            { advisorAssignments: expected.advisorAssignments.map(row => row.assignmentId === a.assignmentId ? { ...row, revision: advisor.revision + 1 } : row) });
+    }
+    const entitlement = snapshot.entitlementState;
+    const grant = entitlement.grants.find(row => row.grantId === a.grantId);
+    if (grant && grant.status !== 'revoked') {
+        add('grant', 'entitlement.update', { ...entitlement, revision: entitlement.revision + 1,
+            grants: entitlement.grants.map(row => row.grantId === a.grantId ? { ...row, status: 'revoked' } : row) },
+        { entitlement: entitlement.revision + 1 });
+    }
+    const others = entitlement.grants.some(row => row.grantId !== a.grantId && row.code === SERVICE && row.status === 'active');
+    if (!others && snapshot.flags.enabled[FLAG] === true) {
+        add('flag', 'flags.update', { ...snapshot.flags, revision: snapshot.flags.revision + 1,
+            enabled: { ...snapshot.flags.enabled, [FLAG]: false } }, { flags: snapshot.flags.revision + 1 });
+    }
+    const member = snapshot.membershipState.memberships.find(row => row.membershipId === a.membershipId);
+    if (member && member.status !== 'removed') {
+        if (member.subjectKey !== a.subjectKey) fail();
+        add('member', 'membership.command', { action: 'remove', payload: { membershipId: a.membershipId } },
+            { membership: snapshot.membershipState.revision + 1 });
+    }
+    return freeze(commands);
+}
+
 module.exports = { ASSIGNMENT_VALID_UNTIL, ADVISOR_MODULES, SERVICE, FLAG, ROW_FIELDS, derivedId, assignmentRecord, revisionsOf,
-    compileAssignmentAdmission, retainedAssignmentActivation, assignmentCommands };
+    compileAssignmentAdmission, retainedAssignmentActivation, assignmentCommands, assignmentRevokeCommands };

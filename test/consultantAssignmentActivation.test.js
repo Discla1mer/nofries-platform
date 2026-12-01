@@ -102,3 +102,39 @@ test('an already enabled flag is not rewritten, and a reused grant or advisor ID
     const advised = { ...f, advisorAssignments: [{ assignmentId: a.assignmentId, revision: 0 }] };
     expect(() => A.assignmentCommands(a, advised, revisions(f), AT)).toThrow();
 });
+
+test('revoke commands end the advisor role, the grant and (when last) the flag, removing the membership last', () => {
+    const { f, a } = setup();
+    const activated = apply(f, A.assignmentCommands(a, f, revisions(f), AT));
+    const snapshot = { ...f, membershipState: activated.membership, entitlementState: activated.entitlement, flags: activated.flags,
+        advisorAssignments: [activated.advisor] };
+    const later = new Date(Date.parse(AT) + 5000).toISOString();
+    const vector = { ...revisions(f), membership: activated.membership.revision, entitlement: activated.entitlement.revision,
+        flags: activated.flags.revision, advisorAssignments: [{ assignmentId: a.assignmentId, revision: 0 }] };
+    const OWNER = f.membershipState.memberships[0].subjectKey;
+    const commands = A.assignmentRevokeCommands(a, snapshot, vector, later, OWNER);
+    expect(commands.map(c => c.type + (c.payload.action ? ':' + c.payload.action : ''))).toEqual(
+        ['advisor.put', 'entitlement.update', 'flags.update', 'membership.command:remove']);
+    for (const c of commands) expect(c.actorSubjectKey).toBe(OWNER);
+    let membership = activated.membership, entitlement = activated.entitlement, flags = activated.flags, advisor = activated.advisor;
+    for (const c of commands) {
+        if (c.type === 'advisor.put') advisor = normaliseAdvisorAssignment({ ...c.payload, updatedAt: later });
+        else if (c.type === 'entitlement.update') entitlement = normaliseEntitlementState(c.payload, f.tenantAggregate);
+        else if (c.type === 'flags.update') flags = c.payload;
+        else membership = applyMembershipCommand(membership, f.tenantAggregate, { ...f.scope, expectedRevision: membership.revision,
+            actorSubjectKey: c.actorSubjectKey, now: later, ...c.payload });
+    }
+    expect(advisor.status).toBe('revoked');
+    expect(entitlement.grants.find(g => g.grantId === a.grantId).status).toBe('revoked');
+    expect(flags.enabled[A.FLAG]).toBe(false);
+    expect(membership.memberships.find(m => m.membershipId === a.membershipId).status).toBe('removed');
+    expect(() => resolvePortalPermission(membership, f.tenantAggregate, { ...f.scope, subjectKey: SUBJECT, permission: 'assessment.read',
+        module: 'cyber_security' }, advisor, later)).toThrow();
+    // Another active advisory grant keeps the organisation flag on; nothing already gone is repeated.
+    const shared = { ...snapshot, entitlementState: { ...snapshot.entitlementState, grants: [...snapshot.entitlementState.grants,
+        { grantId: id(9), code: A.SERVICE, status: 'active' }] } };
+    expect(A.assignmentRevokeCommands(a, shared, vector, later, OWNER).map(c => c.type)).not.toContain('flags.update');
+    const gone = { ...snapshot, advisorAssignments: [{ ...activated.advisor, status: 'revoked' }],
+        entitlementState: entitlement, flags, membershipState: membership };
+    expect(A.assignmentRevokeCommands(a, gone, vector, later, OWNER)).toEqual([]);
+});

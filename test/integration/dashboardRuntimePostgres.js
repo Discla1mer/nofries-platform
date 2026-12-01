@@ -934,6 +934,78 @@ function registerRealPostgresTests() {
             expect((await runtime.discoverBindings(f.request(company.seed), { limit: 10, afterBindingId: null })).bindings.map(b => b.bindingId))
                 .toEqual([company.bindingId]);
         });
+        test('#765 B: an organisation admin removes an activated consultant; access ends on the next request', async () => {
+            const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
+            const company = await starterWorkspace(f, f.customerIdentity, 'company', 'Synthetic assigned company');
+            const consultant = await starterWorkspace(f, identity(nextId()), 'consultant', 'Synthetic consultant workspace');
+            const assign = async () => {
+                const row = { assignment: nextId(), operation: nextId(), authority: nextId(), binding: nextId(), membership: nextId(), invitation: nextId(), grant: nextId() };
+                await ownerPool.query(`INSERT INTO nofries.dashboard_consultant_assignments (assignment_id, tenant_id, organisation_id, consultant_account_id,
+                    account_type, subject_key, consultant_display_name, staff_subject, reason_code, operation_id, authority_id, binding_id, membership_id,
+                    invitation_id, grant_id, created_at) VALUES ($1,$2,$3,$4,'consultant',$5,'Synthetic Consultant',$6,'onboarding',$7,$8,$9,$10,$11,$12,
+                    date_trunc('milliseconds', transaction_timestamp()))`, [row.assignment, company.scope.tenantId, company.scope.organisationId,
+                    consultant.accountId, consultant.subjectKey, subject(identity(nextId())), row.operation, row.authority, row.binding, row.membership,
+                    row.invitation, row.grant]);
+                return row;
+            };
+            const clock = () => new Date().toISOString();
+            const runtime = instantiate({ ...f.options, clock, consultantAssignmentsEnabled: true });
+            // A pending assignment removed before the consultant signs in never activates.
+            const pending = await assign();
+            const resources = (extra = {}) => createDashboardResourceRuntime({ pool: f.restrictedPool, clock, instanceId: f.instanceId,
+                historyBudget: clone(f.options.historyBudget), captureRequest: f.options.captureRequest,
+                readExternalRuntimeEpoch: f.options.readExternalRuntimeEpoch, newId: f.options.newId, resolveSubmissionQuota: () => null, ...extra });
+            const owner = async () => {
+                const session = await runtime.readSession(f.request(company.seed));
+                return resources({ consultantAssignmentsEnabled: true }).forRequest(f.request(company.seed), { expectedGeneration: session.generation });
+            };
+            // Flag off: no port.
+            const session = await runtime.readSession(f.request(company.seed));
+            expect((await resources().forRequest(f.request(company.seed), { expectedGeneration: session.generation })).consultantAssignments).toBeUndefined();
+            expect((await (await owner()).consultantAssignments()).consultants).toEqual([expect.objectContaining({ assignmentId: pending.assignment, status: 'pending' })]);
+            expect((await (await owner()).consultantAssignments({ action: 'remove', assignmentId: pending.assignment })).consultants).toEqual([]);
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 0, failed: [] });
+            const first = await assign();
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 1, failed: [] });
+            const listed = await (await owner()).consultantAssignments();
+            expect(listed.consultants).toEqual([expect.objectContaining({ assignmentId: first.assignment, displayName: 'Synthetic Consultant', status: 'active' })]);
+            // The consultant selects the organisation and reads it as an advisor.
+            const before = await runtime.readSession(f.request(consultant.seed));
+            await runtime.selectBinding(f.request(consultant.seed), { operationId: nextId(), bindingId: first.binding, expectedGeneration: before.generation });
+            const advisorSession = await runtime.readSession(f.request(consultant.seed));
+            const advisorContext = async () => {
+                const original = f.request(consultant.seed);
+                const facade = await resources().forRequest(original, { expectedGeneration: advisorSession.generation });
+                const context = await facade.requestContext.resolve(original);
+                return facade.admission.readAdmissionSnapshot(context.scope, context.identity);
+            };
+            await expect(advisorContext()).resolves.toBeTruthy();
+            // A consultant cannot remove itself here: removal needs organisation.manage.
+            await expect((await resources({ consultantAssignmentsEnabled: true }).forRequest(f.request(consultant.seed),
+                { expectedGeneration: advisorSession.generation })).consultantAssignments({ action: 'remove', assignmentId: first.assignment }))
+                .rejects.toMatchObject({ code: 'consultant_access_denied', statusCode: 403 });
+            const removed = await (await owner()).consultantAssignments({ action: 'remove', assignmentId: first.assignment });
+            expect(removed).toEqual({ removed: first.assignment, consultants: [] });
+            // A retry by the same admin (lost response) succeeds without repeating anything.
+            expect(await (await owner()).consultantAssignments({ action: 'remove', assignmentId: first.assignment })).toEqual(removed);
+            await expect((await owner()).consultantAssignments({ action: 'remove', assignmentId: nextId() }))
+                .rejects.toMatchObject({ code: 'consultant_not_found', statusCode: 404 });
+            const row = (await ownerPool.query('SELECT revoked_by FROM nofries.dashboard_consultant_assignments WHERE assignment_id=$1', [first.assignment])).rows[0];
+            expect(row.revoked_by).toBe(company.subjectKey);
+            const state = async () => {
+                const q = table => ownerPool.query(`SELECT payload FROM nofries.${table} WHERE tenant_id=$1 AND organisation_id=$2`,
+                    [company.scope.tenantId, company.scope.organisationId]).then(r => r.rows[0].payload);
+                return { members: await q('dashboard_membership_states'), grants: await q('dashboard_entitlement_states'), flags: await q('dashboard_feature_flags') };
+            };
+            const after = await state();
+            expect(after.members.memberships.find(m => m.subjectKey === consultant.subjectKey).status).toBe('removed');
+            expect(after.grants.grants.find(g => g.grantId === first.grant).status).toBe('revoked');
+            expect(after.flags.enabled['service:fractional_advisory']).toBe(false);
+            // Access ends on the consultant's next request.
+            await expect(advisorContext()).rejects.toMatchObject({ statusCode: 403 });
+            // The owner keeps full access.
+            expect((await (await owner()).consultantAssignments()).consultants).toEqual([]);
+        });
         test.each([false, true])('client saved acceptance explicitly completes its original registration after interruption (lost acknowledgement: %s)', async loseAcknowledgement => {
             const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
             const request = require('supertest');
