@@ -934,7 +934,7 @@ function registerRealPostgresTests() {
             expect((await runtime.discoverBindings(f.request(company.seed), { limit: 10, afterBindingId: null })).bindings.map(b => b.bindingId))
                 .toEqual([company.bindingId]);
         });
-        test('#765 B: an organisation admin removes an activated consultant; access ends on the next request', async () => {
+        test('#765 B: an organisation admin removes an activated consultant; access ends on the next request and a fresh assignment binds again', async () => {
             const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
             const company = await starterWorkspace(f, f.customerIdentity, 'company', 'Synthetic assigned company');
             const consultant = await starterWorkspace(f, identity(nextId()), 'consultant', 'Synthetic consultant workspace');
@@ -1005,6 +1005,16 @@ function registerRealPostgresTests() {
             await expect(advisorContext()).rejects.toMatchObject({ statusCode: 403 });
             // The owner keeps full access.
             expect((await (await owner()).consultantAssignments()).consultants).toEqual([]);
+            // The consultant's next page load retires the stale binding: the organisation leaves the
+            // list, and a fresh assignment for the same organisation activates and binds again.
+            const directory = async () => (await runtime.discoverBindings(f.request(consultant.seed), { limit: 10, afterBindingId: null }))
+                .bindings.map(b => b.bindingId).sort();
+            const second = await assign();
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 1, failed: [] });
+            expect((await ownerPool.query('SELECT status, revision::int AS revision FROM nofries.dashboard_identity_bindings WHERE binding_id=$1', [first.binding])).rows[0])
+                .toEqual({ status: 'revoked', revision: 1 });
+            expect(await directory()).toEqual([consultant.bindingId, second.binding].sort());
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 0, failed: [] });
         });
         test.each([false, true])('client saved acceptance explicitly completes its original registration after interruption (lost acknowledgement: %s)', async loseAcknowledgement => {
             const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
