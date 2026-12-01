@@ -63,8 +63,11 @@
     "@hono/node-server": "2.1.8",
     "fast-xml-parser": "5.12.0",
     "follow-redirects": "1.16.2",
-    "glob": "14.0.3",
-    "minimatch": "11.0.3"
+    "glob": "14.0.7",
+    "minimatch": "11.0.10",
+    "ws": "8.23.1",
+    "engine.io": "6.6.13",
+    "cross-spawn": "7.1.2"
   },
   "jest": {
     "setupFiles": [
