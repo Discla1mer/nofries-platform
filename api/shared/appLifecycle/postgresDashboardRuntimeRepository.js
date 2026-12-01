@@ -2045,23 +2045,32 @@ async function consultantAssignmentActivations(options, request) {
         [subjectKey, MAX_ASSIGNMENT_ACTIVATIONS]);
         return rows.rows.map(row => freeze({ target: freeze({ tenantId: row.tenant_id, organisationId: row.organisation_id }), assignmentId: row.assignment_id }));
     });
-    // First retire the bindings of recently removed assignments, so the organisation
-    // leaves this consultant's list and a fresh assignment can bind again.
-    const retired = await transaction(probe, null, async tx => {
+    // First retire the still-active bindings of removed assignments, so the organisation
+    // leaves this consultant's list and a fresh assignment can bind again. Only bindings
+    // the subject reader still sees as active cost a transaction.
+    const retiring = await transaction(probe, null, async tx => {
         await enter(probe, tx, null);
-        const rows = await probe.query(tx, `SELECT tenant_id,organisation_id,assignment_id FROM nofries.dashboard_consultant_assignments
-            WHERE subject_key=$1 AND revoked_at IS NOT NULL AND activation IS NOT NULL
-                AND revoked_at > transaction_timestamp() - make_interval(days => $3)
-            ORDER BY revoked_at DESC, assignment_id LIMIT $2`, [subjectKey, MAX_ASSIGNMENT_ACTIVATIONS, RETIRE_WINDOW_DAYS]);
-        return rows.rows.map(row => freeze({ target: freeze({ tenantId: row.tenant_id, organisationId: row.organisation_id }), assignmentId: row.assignment_id }));
+        const removed = await probe.query(tx, `SELECT tenant_id,organisation_id,assignment_id,binding_id FROM nofries.dashboard_consultant_assignments
+            WHERE subject_key=$1 AND revoked_at IS NOT NULL AND activation IS NOT NULL`, [subjectKey]);
+        if (!removed.rows.length) return [];
+        await probe.query(tx, 'SET LOCAL ROLE nofries_dashboard_subject_reader');
+        const active = await probe.query(tx, `SELECT binding_id FROM nofries.dashboard_identity_bindings
+            WHERE identity_sha256=$1 AND subject_key=$2 AND status='active' AND binding_id = ANY($3::uuid[])`,
+        [hash(probe.capture.identityPayload), subjectKey, removed.rows.map(row => row.binding_id)]);
+        const stale = new Set(active.rows.map(row => row.binding_id));
+        return removed.rows.filter(row => stale.has(row.binding_id)).sort((x, y) => x.assignment_id < y.assignment_id ? -1 : 1)
+            .slice(0, MAX_ASSIGNMENT_ACTIVATIONS)
+            .map(row => freeze({ target: freeze({ tenantId: row.tenant_id, organisationId: row.organisation_id }), assignmentId: row.assignment_id }));
     });
-    for (const item of retired) {
+    const failed = [];
+    for (const item of retiring) {
+        // Access already ended with the membership; a failure is reported and retried next load.
         try { await retireAssignmentBinding(options, request, item); }
-        catch (_) { /* Access already ended with the membership; the next page load retries. */ }
+        catch (error) { failed.push(freeze({ assignmentId: item.assignmentId, code: 'retire_' + (typeof error?.code === 'string' ? error.code : 'unavailable') })); }
     }
     // One assignment that cannot activate (for example the consultant is already a
     // member) never holds back the others; the caller logs its ID and code.
-    let activated = 0; const failed = [];
+    let activated = 0;
     for (const item of pending) {
         try { await activateAssignment(options, request, item); activated += 1; }
         catch (error) { failed.push(freeze({ assignmentId: item.assignmentId, code: typeof error?.code === 'string' ? error.code : 'unavailable' })); }
@@ -2071,7 +2080,6 @@ async function consultantAssignmentActivations(options, request) {
 // Removal by an organisation admin (#765 B) ends the canonical membership, so the
 // runtime already denies this binding. The consultant's own session then marks the
 // binding revoked, under that binding's own row policy.
-const RETIRE_WINDOW_DAYS = 30;
 async function retireAssignmentBinding(options, request, { target, assignmentId }) {
     uuid(assignmentId);
     const inv = newInvocation(options, request, 'readSession', freeze({}));
