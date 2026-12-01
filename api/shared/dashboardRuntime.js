@@ -24,6 +24,7 @@ const { ContactRequestError, normaliseContactRequest, writeContactRequest } = re
 const { representativeDetails, RepresentativeDetailsError } = require('./customerSignup/deferredRepresentativeDetails');
 const { organisationProfile, OrganisationProfileError } = require('./organisationProfile/organisationProfileService');
 const { shareLinks, ShareLinkError } = require('./shareLinks/shareLinksService');
+const { consultantAssignments, ConsultantAssignmentError } = require('./consultantAssignments/consultantAssignmentService');
 const denied = () => new DashboardPersistenceError('access_denied', 403);
 const unavailable = () => new DashboardPersistenceError('unavailable', 503);
 const ncscDenied = () => new NcscAssessmentError('ncsc_access_denied', 403);
@@ -39,6 +40,7 @@ function createDashboardResourceRuntime(options) {
     const representativeDetailsEnabled = options.representativeDetailsEnabled === true;
     const organisationProfileEnabled = options.organisationProfileEnabled === true;
     const shareLinksEnabled = options.shareLinksEnabled === true;
+    const consultantAssignmentsEnabled = options.consultantAssignmentsEnabled === true;
     const queueClock = options.clock;
     const requests = new WeakMap();
     // Correlation only. Authority and active SQL handles never enter this store.
@@ -199,8 +201,18 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ShareLinkError ? error : new ShareLinkError(); }
                 finally { if (pair) pair.finish(); }
             }
+            async function consultants(input) {
+                let pair;
+                try {
+                    pair = binding.createOperation(input === undefined ? 'consultant.read' : 'consultant.remove', context);
+                    const result = await consultantAssignments({ database: pair.database, audit: pair.audit, clock: pair.clock, context }, input);
+                    pair.clock(); return result;
+                } catch (error) { throw error instanceof ConsultantAssignmentError ? error : new ConsultantAssignmentError(); }
+                finally { if (pair) pair.finish(); }
+            }
             return Object.freeze({
                 requestContext,
+                ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {
