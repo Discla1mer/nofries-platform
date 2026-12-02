@@ -4692,7 +4692,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/fast-xml-builder",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "license": "MIT",
       "development": false,
       "optional": false
@@ -4700,7 +4700,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/fast-xml-parser",
-      "version": "5.12.0",
+      "version": "5.12.1",
       "license": "MIT",
       "development": false,
       "optional": false
@@ -8828,7 +8828,7 @@
     {
       "lockfile": "api/package-lock.json",
       "path": "node_modules/fast-xml-builder",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "license": "MIT",
       "development": false,
       "optional": false
@@ -8836,7 +8836,7 @@
     {
       "lockfile": "api/package-lock.json",
       "path": "node_modules/fast-xml-parser",
-      "version": "5.12.0",
+      "version": "5.12.1",
       "license": "MIT",
       "development": false,
       "optional": false
