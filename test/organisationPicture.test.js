@@ -419,6 +419,8 @@ test('#724: a consultant sees organisation wording, not owner wording, on first 
     const withGaps = setup({ accountType: 'consultant' }); await flush();
     assert.match(withGaps.root.querySelector('.picture-gap-help').textContent, /^You can plan these with this organisation in the Improvement Plan\.$/);
     assert.doesNotMatch(withGaps.root.querySelector('.picture-ranked-gaps').textContent, /No Fries can help you fix any of these/);
+    assert.ok(withGaps.root.querySelector('.picture-summary'));
+    assert.equal(withGaps.root.querySelector('.picture-next-steps-help'), null);
     withGaps.controller.destroy();
     // A company account keeps the owner wording.
     const company = setup({ accountType: 'company' }); await flush();

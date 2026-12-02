@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname, '..');
 const BUNDLE = ['api/shared/protectedAssets/dashboardRegistry.js',
     'api/shared/protectedAssets/dashboardShell.js',
     'api/shared/protectedAssets/ncscAssessmentClient.js',
-    'api/shared/protectedAssets/ncscQuestionnaire.js',
+    'api/shared/reporting/questionnaireAnswerPack.js', 'api/shared/protectedAssets/ncscQuestionnaire.js',
     'api/shared/protectedAssets/organisationPicture.js'];
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 const cspHash = value => `'sha256-${crypto.createHash('sha256').update(value).digest('base64')}'`;

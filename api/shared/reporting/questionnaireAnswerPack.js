@@ -1,10 +1,18 @@
+// Project one already-authorised submission with its own published profile.
+(function (root, factory) {
+    'use strict';
+    const project = factory();
+    if (typeof module === 'object' && module.exports) {
+        const { ATTRIBUTION } = require('../assessmentEngine/ncscAcceptedFrameworkProfile');
+        const { ncscProfileContext, ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../assessmentEngine/ncscProfileSet');
+        module.exports = { projectAnswerPack: project, buildQuestionnaireAnswerPack(assessment) {
+            const context = assessment?.status === 'submitted' && ncscProfileContext(assessment.profileRef);
+            const version = context === ACCEPTED_NCSC_CONTEXT ? 1 : context === NCSC_V2_CONTEXT ? 2 : 0;
+            return project(assessment, context?.profile, version, ATTRIBUTION);
+        } };
+    } else root.NoFriesProjectAnswerPack = project;
+}(globalThis, function () {
 'use strict';
-
-// Step 1 of #779: a pure projection of one submitted, already-authorised
-// NCSC assessment. No user, tenant or entitlement decisions belong here.
-const { ATTRIBUTION } = require('../assessmentEngine/ncscAcceptedFrameworkProfile');
-const { ncscProfileContext, ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../assessmentEngine/ncscProfileSet');
-
 const mc = key => 'NF-NCSC-MCSS-' + key + '-01-Q1';
 const cc = key => 'NF-NCSC-CC-' + key + '-01-Q1';
 const methodId = 'NF-NCSC-MCSS-MF-01-Q2';
@@ -104,13 +112,11 @@ function suggestion(rule, version, option, coverage, method) {
     return ['not_confirmed', 'We have not confirmed this detail.'];
 }
 
-function buildQuestionnaireAnswerPack(assessment) {
-    const context = assessment?.status === 'submitted' && ncscProfileContext(assessment.profileRef);
-    const version = context === ACCEPTED_NCSC_CONTEXT ? 1 : context === NCSC_V2_CONTEXT ? 2 : 0;
-    if (!version || !Array.isArray(assessment.responses)) return { supported: false, items: [] };
-    const get = id => singleOption(assessment.responses, id, context.profile);
+function projectAnswerPack(assessment, profile, version, attribution) {
+    if (assessment?.status !== 'submitted' || ![1, 2].includes(version) || !Array.isArray(assessment.responses)) return { supported: false, items: [] };
+    const get = id => singleOption(assessment.responses, id, profile);
     const coverage = get(mc('MF')), method = get(methodId);
-    return { supported: true, attribution: ATTRIBUTION, licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    return { supported: true, attribution, licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
         note: 'These are self-assessed answers. Check the wording and scope before using them.',
         items: rules.map(rule => {
             const sourceQuestionId = rule.sources[version - 1];
@@ -120,4 +126,5 @@ function buildQuestionnaireAnswerPack(assessment) {
         }) };
 }
 
-module.exports = { buildQuestionnaireAnswerPack };
+return projectAnswerPack;
+}));

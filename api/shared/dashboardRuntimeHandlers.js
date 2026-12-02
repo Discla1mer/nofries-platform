@@ -192,6 +192,7 @@ function failure(error, category) {
 
 function createDashboardRuntimeHandlers(configuration) {
     const ledger = new AsyncLocalStorage(), requests = new WeakMap();
+    const ACTIVATION_SHARE = 0.4;
     const ambiguousErrors = new WeakSet(), ambiguousResponses = new WeakSet();
     let supplied, authOptions, options, clock, budget, browser, operator, runtime, logout, resources, ncscQuota = null, customerBrowser = null, customerSession = null, customerLogout = null, activationBinding = null;
     let paidFrameworksEnabled = false;
@@ -1149,7 +1150,11 @@ function createDashboardRuntimeHandlers(configuration) {
                 // A failed activation is logged and retried next time; it never blocks the list.
                 else if (consultantAssignmentsEnabled && !directory.afterBindingId) {
                     try {
-                        const result = await bounded(() => runtime.activateConsultantAssignments(privateRequest), 'runtime');
+                        // At most 40% of what is left, so a slow or locked company cannot use up the
+                        // time the organisation list itself needs (#765 B).
+                        const entry = ledger.getStore(), at = Date.parse(hostClock());
+                        const deadline = new Date(at + Math.floor((entry.deadline - at) * ACTIVATION_SHARE)).toISOString();
+                        const result = await bounded(() => runtime.activateConsultantAssignments(privateRequest, { deadline }), 'runtime');
                         for (const item of result.failed) console.warn('Consultant assignment activation failed: ' + JSON.stringify(item));
                     } catch (error) {
                         try { console.warn('Consultant assignment activation failed: ' + JSON.stringify({ code: error?.code || 'unavailable' })); }

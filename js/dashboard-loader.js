@@ -1124,8 +1124,11 @@
                 const group = managed.filter(function (client) { return client.archived === archivedGroup; });
                 if (!group.length) return;
                 box.append(element('h3', archivedGroup ? 'Archived clients' : 'Active clients'));
+                const list = element('ul'); list.className = 'client-workspace-list';
+                box.append(list);
                 group.forEach(function (client) {
-                    const row = element('p', client.organisationName + ' '); row.className = 'client-manage-row';
+                    const row = element('li'); row.className = 'client-manage-row'; row.classList.add('client-workspace-row');
+                    row.append(element('strong', client.organisationName));
                     if (!readOnly) {
                         const action = button(archivedGroup ? 'Restore' : 'Archive', function () {
                             if (available()) run({ action: archivedGroup ? 'restore' : 'archive', requestId: client.requestId });
@@ -1133,7 +1136,7 @@
                         action.setAttribute('aria-label', (archivedGroup ? 'Restore client: ' : 'Archive client: ') + client.organisationName);
                         row.append(action);
                     }
-                    box.append(row);
+                    list.append(row);
                 });
             });
             return box;
@@ -1609,12 +1612,21 @@
                 const item = element('li');
                 item.append(element('strong', org.organisationLabel));
                 const found = assessmentRows.find(function (row) { return row.bindingId === org.bindingId; });
-                item.append(element('p', found && found.paidStatus || 'Paid assessment status not available here.'));
+                if (found && typeof found.paidStatus === 'string') {
+                    const reported = found.paidStatus.split(' · ');
+                    Object.values(PAID_STATUS_PROFILES).forEach(function (profile) {
+                        const label = profile[1] + ': ';
+                        item.append(element('p', reported.find(function (entry) { return entry.startsWith(label); }) || label + 'Not reported'));
+                    });
+                } else {
+                    item.append(element('p', 'Paid assessment status not available here.'));
+                }
                 // A checked first group on a continuation page may have started
                 // on an earlier page. Do not retain past rows across authority reads.
                 const full = org.state === 'checked' && (cursor === null || index > 0);
                 const count = page.rows.filter(function (row) { return row.bindingId === org.bindingId && row.status !== 'completed'; }).length;
                 item.append(element('p', org.state === 'unavailable' ? 'Open actions: unavailable.' :
+                    full && org.plansChecked === 0 && count === 0 ? 'No improvement plan found.' :
                     full ? 'Open actions: ' + count + '.' : 'Open actions on this page: ' + count + ' (not a total).'));
                 clients.append(item);
             });
@@ -1640,7 +1652,7 @@
             list.replaceChildren();
             const rows = page.rows.filter(visible);
             status.textContent = rows.length + (rows.length === 1 ? ' action shown' : ' actions shown') + ' · ' + page.coverage.checkedOrganisations +
-                (page.coverage.checkedOrganisations === 1 ? ' organisation fully checked on this page.' : ' organisations fully checked on this page.') +
+                (page.coverage.checkedOrganisations === 1 ? ' organisation’s action list checked on this page.' : ' organisations’ action lists checked on this page.') +
                 (page.coverage.partialOrganisations ? ' ' + page.coverage.partialOrganisations + ' partly checked.' : '') +
                 (page.coverage.unavailableOrganisations ? ' ' + page.coverage.unavailableOrganisations + ' unavailable; their actions are not shown.' : '') +
                 (page.nextCursor !== null ? ' More actions or organisations are available.' : ' No further pages.');

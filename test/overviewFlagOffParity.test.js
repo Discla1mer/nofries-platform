@@ -69,7 +69,7 @@ const { renderV1Parity } = require('./fixtures/overviewParity');
 // the charts already show. Models, requests and actions are unchanged.
 // #666 changes four result-bearing DOMs: the coverage heading, percentage label
 // and donut count now distinguish questions answered from the implementation range.
-// Compared with b202cbe: no other DOM text, structure, model, request or action changed.
+// Compared with main including #850: no other DOM text, structure, model, request or action changed.
 const EXPECTED_V1 = {
     "mixed single result": {"dom": "0b1548366de96e5d844c5c9eda24d8efba4e94d631a2eb101d9acdd5e5abecb2", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
     "three results and a draft, compared": {"dom": "8be211a0128fe64ff39fc43c36265cccddfc37f867e3b3198105d8a6a026e342", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
