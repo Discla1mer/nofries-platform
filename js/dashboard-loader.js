@@ -1124,8 +1124,11 @@
                 const group = managed.filter(function (client) { return client.archived === archivedGroup; });
                 if (!group.length) return;
                 box.append(element('h3', archivedGroup ? 'Archived clients' : 'Active clients'));
+                const list = element('ul'); list.className = 'client-workspace-list';
+                box.append(list);
                 group.forEach(function (client) {
-                    const row = element('p', client.organisationName + ' '); row.className = 'client-manage-row';
+                    const row = element('li'); row.className = 'client-manage-row'; row.classList.add('client-workspace-row');
+                    row.append(element('strong', client.organisationName));
                     if (!readOnly) {
                         const action = button(archivedGroup ? 'Restore' : 'Archive', function () {
                             if (available()) run({ action: archivedGroup ? 'restore' : 'archive', requestId: client.requestId });
@@ -1133,7 +1136,7 @@
                         action.setAttribute('aria-label', (archivedGroup ? 'Restore client: ' : 'Archive client: ') + client.organisationName);
                         row.append(action);
                     }
-                    box.append(row);
+                    list.append(row);
                 });
             });
             return box;
