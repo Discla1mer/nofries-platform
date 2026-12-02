@@ -4039,6 +4039,19 @@ describe('campaign Results next steps', () => {
             expect(dom.window.fetch).toHaveBeenCalledTimes(1);
         } finally { ui.controller.destroy(); }
     });
+    test.each(['', 'scam', 'insurance'])('consultant result keeps the report and has no sales link or enquiry probe (%s)', async campaign => {
+        const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
+        const dom = campaignDom(campaign); dom.document.body = { dataset: { dashboardAccountType: 'consultant' } };
+        const ui = await resumeUi(h, { dom });
+        try {
+            const panel = ui.root.querySelector('.ncsc-results');
+            expect(panel.querySelector('.picture-ranked-gaps')).toBeTruthy();
+            expect(control(ui, 'Copy board summary')).toBeTruthy();
+            expect(panel.querySelector('.picture-next-steps-help')).toBeFalsy();
+            expect(panel.querySelectorAll('a').some(a => /managed_security_90|mailto:hello@/.test(a.href))).toBe(false);
+            expect(dom.window.fetch).not.toHaveBeenCalled();
+        } finally { ui.controller.destroy(); }
+    });
     test('supplier Results links to the first existing evidence suggestion', async () => {
         const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
         const ui = await resumeUi(h, { dom: campaignDom('supplier') });
