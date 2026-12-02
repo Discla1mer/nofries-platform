@@ -26,6 +26,7 @@
         }
         return value;
     };
+    form.querySelector('.it-estimate-setup').textContent = 'One-off set-up: from ' + money(Number(form.dataset.setup)) + '.';
     const rows = tiers.map(tier => {
         const li = document.createElement('li');
         if (tier.recommended) li.classList.add('is-recommended');
@@ -39,8 +40,8 @@
     function update(event) {
         // A new keystroke clears the note; the change event that follows a capped entry keeps it.
         if (capNote && (!event || event.type === 'input')) capNote.hidden = true;
-        const users = read('users', 1, 200), computers = read('computers', 0, 200), locations = read('locations', 0, 20);
-        const totals = rows.map(row => row.tier.rate * users + computers * extraComputer + locations * extraLocation);
+        const users = read('users', 1, 200), computers = read('computers', 0, 200), sites = read('sites', 1, 21);
+        const totals = rows.map(row => row.tier.rate * users + computers * extraComputer + (sites - 1) * extraLocation);
         const top = Math.max(...totals);
         rows.forEach((row, index) => {
             row.fill.style.width = (top ? totals[index] / top * 100 : 0).toFixed(1) + '%';

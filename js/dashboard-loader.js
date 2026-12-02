@@ -1609,12 +1609,21 @@
                 const item = element('li');
                 item.append(element('strong', org.organisationLabel));
                 const found = assessmentRows.find(function (row) { return row.bindingId === org.bindingId; });
-                item.append(element('p', found && found.paidStatus || 'Paid assessment status not available here.'));
+                if (found && typeof found.paidStatus === 'string') {
+                    const reported = found.paidStatus.split(' · ');
+                    Object.values(PAID_STATUS_PROFILES).forEach(function (profile) {
+                        const label = profile[1] + ': ';
+                        item.append(element('p', reported.find(function (entry) { return entry.startsWith(label); }) || label + 'Not reported'));
+                    });
+                } else {
+                    item.append(element('p', 'Paid assessment status not available here.'));
+                }
                 // A checked first group on a continuation page may have started
                 // on an earlier page. Do not retain past rows across authority reads.
                 const full = org.state === 'checked' && (cursor === null || index > 0);
                 const count = page.rows.filter(function (row) { return row.bindingId === org.bindingId && row.status !== 'completed'; }).length;
                 item.append(element('p', org.state === 'unavailable' ? 'Open actions: unavailable.' :
+                    full && org.plansChecked === 0 && count === 0 ? 'No improvement plan found.' :
                     full ? 'Open actions: ' + count + '.' : 'Open actions on this page: ' + count + ' (not a total).'));
                 clients.append(item);
             });
@@ -1640,7 +1649,7 @@
             list.replaceChildren();
             const rows = page.rows.filter(visible);
             status.textContent = rows.length + (rows.length === 1 ? ' action shown' : ' actions shown') + ' · ' + page.coverage.checkedOrganisations +
-                (page.coverage.checkedOrganisations === 1 ? ' organisation fully checked on this page.' : ' organisations fully checked on this page.') +
+                (page.coverage.checkedOrganisations === 1 ? ' organisation’s action list checked on this page.' : ' organisations’ action lists checked on this page.') +
                 (page.coverage.partialOrganisations ? ' ' + page.coverage.partialOrganisations + ' partly checked.' : '') +
                 (page.coverage.unavailableOrganisations ? ' ' + page.coverage.unavailableOrganisations + ' unavailable; their actions are not shown.' : '') +
                 (page.nextCursor !== null ? ' More actions or organisations are available.' : ' No further pages.');

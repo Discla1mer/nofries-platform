@@ -3838,7 +3838,7 @@ describe('reconciled persona journey', () => {
         }
     });
 
-    test('choices never overwrite a hand-edited scope statement until asked', async () => {
+    test('choices never overwrite a hand-edited scope statement without explicit replacement', async () => {
         const h = await backend(), ui = mountUi(h, { startNew: true });
         try {
             await until(() => byId(ui, 'ncsc-scope'));
@@ -3849,6 +3849,11 @@ describe('reconciled persona journey', () => {
             expect(byId(ui, 'ncsc-scope').value).toBe('Synthetic own line.');
             expect(byId(ui, 'ncsc-scope-update').hidden).toBe(false);
             control(ui, 'Update from my choices').click();
+            expect(byId(ui, 'ncsc-scope').value).toBe('Synthetic own line.');
+            control(ui, 'Keep my text').click();
+            expect(byId(ui, 'ncsc-scope').value).toBe('Synthetic own line.');
+            control(ui, 'Update from my choices').click();
+            control(ui, 'Replace with my choices').click();
             expect(byId(ui, 'ncsc-scope').value).toBe('Devices: laptops and tablets.');
             expect(h.records).toHaveLength(0);
         } finally { ui.controller.destroy(); }
@@ -3943,14 +3948,17 @@ describe('insurer and customer questionnaire answers', () => {
         const ui = await resumeUi(h, { dom });
         try {
             const before = h.calls.length, input = byId(ui, 'ncsc-questionnaire-answer-text');
-            expect(ui.root.querySelector('.ncsc-questionnaire-answers').querySelectorAll('li')).toHaveLength(9);
+            expect(ui.root.querySelector('.ncsc-questionnaire-answers').querySelectorAll('li')).toHaveLength(21);
             expect(input.readOnly).toBe(true);
-            control(ui, 'Copy answers').click(); await until(() => ui.root.textContent.includes('Summary copied.'));
+            expect(input.hidden).toBe(true);
+            expect(input.value).toContain('The broader check is only partly in place.');
+            expect(input.value).not.toContain('View suggested improvement');
+            control(ui, 'Copy all').click(); await until(() => ui.root.textContent.includes('Summary copied.'));
             expect(writeText).toHaveBeenCalledWith(input.value);
             writeText.mockRejectedValueOnce(new Error('denied'));
-            control(ui, 'Copy answers').click(); await until(() => ui.root.textContent.includes('Summary selected.'));
+            control(ui, 'Copy all').click(); await until(() => ui.root.textContent.includes('Summary selected.'));
             expect(ui.document.activeElement).toBe(input);
-            dom.window.navigator = {}; control(ui, 'Copy answers').click(); expect(ui.document.activeElement).toBe(input);
+            dom.window.navigator = {}; control(ui, 'Copy all').click(); expect(ui.document.activeElement).toBe(input);
             // #662: only the answers go to paper; everything else is hidden for print, then restored.
             const answers = ui.root.querySelector('.ncsc-questionnaire-answers');
             dom.window.print.mockImplementationOnce(() => {
@@ -3976,13 +3984,15 @@ describe('insurer and customer questionnaire answers', () => {
         try {
             const section = ui.root.querySelector('.ncsc-questionnaire-answers');
             await until(() => control(ui, initial === 'unavailable' ? 'Retry' : 'Add your details'));
-            expect(section.querySelectorAll('li')).toHaveLength(9);
+            expect(section.querySelectorAll('li')).toHaveLength(21);
             expect(section.getAttribute('data-export-ready')).toBe('false');
             expect(byId(ui, 'ncsc-questionnaire-answer-text')).toBeFalsy();
-            expect(control(ui, 'Copy answers')).toBeFalsy(); expect(control(ui, 'Print answers')).toBeFalsy();
+            expect(section.querySelectorAll('a').some(link => link.getAttribute('download'))).toBe(false);
+            expect(control(ui, 'Copy all')).toBeFalsy(); expect(control(ui, 'Print answers')).toBeFalsy();
             status = 'ready'; control(ui, initial === 'unavailable' ? 'Retry' : 'Add your details').click();
-            await until(() => control(ui, 'Copy answers'));
+            await until(() => control(ui, 'Copy all'));
             expect(section.getAttribute('data-export-ready')).toBe('true');
+            expect(section.querySelectorAll('a').some(link => link.getAttribute('download') === 'questionnaire-answers.csv')).toBe(true);
             expect(port.read.mock.calls.length).toBeGreaterThanOrEqual(2); expect(port.save).not.toHaveBeenCalled();
         } finally { ui.controller.destroy(); }
     });
@@ -4015,7 +4025,7 @@ describe('campaign Results next steps', () => {
             const panel = ui.root.querySelector('.ncsc-results');
             expect(panel.children.slice(1, 1 + order.length).map(node => node.className)).toEqual(order);
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
-            expect(control(ui, 'Copy answers')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
+            expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
             // #698: where the summary is below the gaps, one control near the top focuses its heading.
             const jump = panel.querySelector('.ncsc-summary-jump');
             expect(Boolean(jump)).toBe(!['board', 'insurance'].includes(campaign));
@@ -4039,15 +4049,28 @@ describe('campaign Results next steps', () => {
             expect(dom.window.fetch).toHaveBeenCalledTimes(1);
         } finally { ui.controller.destroy(); }
     });
+    test.each(['', 'scam', 'insurance'])('consultant result keeps the report and has no sales link or enquiry probe (%s)', async campaign => {
+        const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
+        const dom = campaignDom(campaign); dom.document.body = { dataset: { dashboardAccountType: 'consultant' } };
+        const ui = await resumeUi(h, { dom });
+        try {
+            const panel = ui.root.querySelector('.ncsc-results');
+            expect(panel.querySelector('.picture-ranked-gaps')).toBeTruthy();
+            expect(control(ui, 'Copy board summary')).toBeTruthy();
+            expect(panel.querySelector('.picture-next-steps-help')).toBeFalsy();
+            expect(panel.querySelectorAll('a').some(a => /managed_security_90|mailto:hello@/.test(a.href))).toBe(false);
+            expect(dom.window.fetch).not.toHaveBeenCalled();
+        } finally { ui.controller.destroy(); }
+    });
     test('supplier Results links to the first existing evidence suggestion', async () => {
         const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
         const ui = await resumeUi(h, { dom: campaignDom('supplier') });
         try {
             control(ui, 'Jump to the first answer to verify').click();
             const target = byId(ui, 'ncsc-supplier-first-evidence');
-            const first = renderer.questionnaireAnswers(projectNcscDetail([...h.versions.values()][0]), metadata()).items.find(item => item.evidence);
+            const first = require('../api/shared/reporting/questionnaireAnswerPack').buildQuestionnaireAnswerPack(projectNcscDetail([...h.versions.values()][0])).items.find(item => item.followUp);
             expect(target.textContent).toBe(first.question);
-            expect(target.parentElement.textContent).toContain(first.evidence);
+            expect(target.parentElement.textContent).toContain(first.followUp);
             expect(target.tabIndex).toBe(-1);
             expect(ui.document.activeElement).toBe(target);
         } finally { ui.controller.destroy(); }
@@ -4103,12 +4126,12 @@ describe('campaign Results next steps', () => {
         try {
             const label = initial === 'unavailable' ? 'Retry' : 'Add your details';
             await until(() => control(ui, label));
-            expect(control(ui, 'Copy answers')).toBeFalsy(); expect(control(ui, 'Print answers')).toBeFalsy();
+            expect(control(ui, 'Copy all')).toBeFalsy(); expect(control(ui, 'Print answers')).toBeFalsy();
             expect(control(ui, 'Copy board summary')).toBeFalsy(); expect(control(ui, 'Print board summary')).toBeFalsy();
             // #657: the offer link opens a public page, so it shows before details are saved.
             expect(ui.root.querySelector('.picture-next-steps-help').querySelector('a')).toBeTruthy();
             status = 'ready'; ui.root.querySelectorAll('button').filter(b => b.textContent === label).forEach(b => b.click());
-            await until(() => control(ui, 'Copy answers'));
+            await until(() => control(ui, 'Copy all'));
             if (campaign === 'board' || campaign === 'insurance') expect(control(ui, 'Copy board summary')).toBeTruthy();
             if (campaign === 'scam') expect(ui.root.querySelector('.picture-next-steps-help').querySelector('a')).toBeTruthy();
         } finally { ui.controller.destroy(); }
