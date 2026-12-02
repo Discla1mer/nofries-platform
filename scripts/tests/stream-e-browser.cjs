@@ -15,7 +15,7 @@ const artifacts = path.resolve(process.env.NOFRIES_STREAM_E_ARTIFACTS || '/tmp/s
 const campaign = process.env.NOFRIES_STREAM_E_CAMPAIGN || '';
 assert.ok(['', 'board', 'scam'].includes(campaign));
 assert.ok(path.relative(root, artifacts).startsWith('..' + path.sep)); fs.mkdirSync(artifacts, { recursive: true });
-const app = ['dashboardRegistry.js','dashboardShell.js','ncscAssessmentClient.js','ncscQuestionnaire.js','assessmentExplanation.js',
+const app = ['dashboardRegistry.js','dashboardShell.js','ncscAssessmentClient.js','../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js','assessmentExplanation.js',
     'organisationPicture.js','improvementActionPlanView.js','improvementActionPlanClient.js'].map(file => read('api/shared/protectedAssets/' + file)).join('\n');
 const signup = buildSignupDocument({ clientSource: read('api/shared/customerSignup/signupClient.js'),
     journeySource: read('api/shared/customerSignup/signupJourney.js'), customerLogin: true, customerTransport: 'external' });
@@ -107,7 +107,7 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
                 status = result.status; body = JSON.parse(await result.text());
             }
         } else if (pathname === '/api/enquiry') body = { available: true };
-        else if (/^\/(?:style.css|home.css|favicon.svg|favicon.ico|apple-touch-icon.png|images\/[\w.-]+|assets\/fonts\/[\w.-]+)$/.test(pathname) && fs.existsSync(path.join(root, pathname))) {
+        else if (/^\/(?:style\.css|home\.css|board-paper\.css|images\/illustrations\/overview-empty\.webp|favicon.svg|favicon.ico|apple-touch-icon.png|images\/[\w.-]+|assets\/fonts\/[\w.-]+)$/.test(pathname) && fs.existsSync(path.join(root, pathname))) {
             body = fs.readFileSync(path.join(root, pathname)); type = pathname.endsWith('.css') ? 'text/css' : pathname.endsWith('.woff2') ? 'font/woff2' : pathname.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
         } else { blocked.push(req.method + ' ' + pathname); status = 404; body = {}; }
         res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(type === 'application/json' ? JSON.stringify(body) : body);
@@ -147,15 +147,15 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
             assert.equal(await section.isVisible(), expected);
             const pdf = path.join(artifacts, name + '.pdf');
             await page.pdf({ path: pdf, format: 'A4', printBackground: true, margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' } });
-            const printed = execFileSync('pdftotext', ['-layout', pdf, '-'], { encoding: 'utf8' }).replace(/\s+/g, ' ');
+            const printed = execFileSync('pdftotext', ['-layout', pdf, '-'], { encoding: 'utf8' }).replace(/-\s*\n\s*/g, '-').replace(/\s+/g, ' ');
             assert.equal(printed.includes('Answers for your insurer or customer questionnaire'), expected);
-            assert.equal(printed.includes('not a guarantee an insurer or customer accepts them'), expected);
+            assert.equal(printed.includes('No NCSC endorsement is implied'), expected);
             for (const question of await section.locator('h4').allTextContents()) assert.equal(printed.includes(question), expected);
             prints.push({ file: name + '.pdf', questionnaireIncluded: expected });
             await page.emulateMedia({ media: 'screen' });
         }
         async function copyAnswers(section) {
-            await section.getByRole('button', { name: 'Copy answers', exact: true }).click();
+            await section.getByRole('button', { name: 'Copy all', exact: true }).click();
             await section.getByRole('status').filter({ hasText: 'Summary copied.' }).waitFor();
             assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await section.getByLabel('Answers to copy').inputValue());
         }
@@ -184,7 +184,7 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
         await capture('06-summary-gate', boardGate);
         // D has no flag. With E off, its original exports work even with outstanding details.
         enabled = false; let section = await openResult();
-        assert.equal(await section.locator('li').count(), 9); assert.equal(evidence(), null);
+        assert.equal(await section.locator('li').count(), 21); assert.equal(evidence(), null);
         await copyAnswers(section);
         await section.getByRole('button', { name: 'Print answers', exact: true }).click();
         assert.equal(await page.evaluate(() => window.syntheticPrints), 1);
@@ -216,12 +216,12 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
             assert.equal(await promoted.locator('textarea, a, pre').count(), 0);
         }
         await section.getByText('Your details could not be checked.').waitFor();
-        assert.equal(await section.locator('li').count(), 9);
-        assert.equal(await section.getByRole('button', { name: /^(Copy|Print) answers$/ }).count(), 0);
+        assert.equal(await section.locator('li').count(), 21);
+        assert.equal(await section.getByRole('button', { name: /^(Copy all|Print answers)$/ }).count(), 0);
         await page.emulateMedia({ media: 'print' }); assert.equal(await section.isVisible(), false); await page.emulateMedia({ media: 'screen' });
         denyRead = false; await section.getByRole('button', { name: 'Retry', exact: true }).click();
         const gate = section.locator('.dashboard-details-gate'); await gate.getByRole('button', { name: 'Add your details' }).waitFor();
-        assert.equal(await section.locator('li').count(), 9);
+        assert.equal(await section.locator('li').count(), 21);
         assert.equal(await section.locator('textarea').count(), 0);
         await section.locator('h3').evaluate(node => node.scrollIntoView({ block: 'start' }));
         await capture('09-questionnaire-readable'); await capture('10-questionnaire-export-gate', gate);
@@ -241,7 +241,7 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
         loseSave = true; await gate.getByRole('button', { name: 'Save details and continue' }).click();
         await gate.getByText(/Your details could not be confirmed/).waitFor();
         await gate.getByRole('button', { name: 'Save details and continue' }).click();
-        await gate.getByRole('button', { name: 'Copy answers', exact: true }).waitFor();
+        await gate.getByRole('button', { name: 'Copy all', exact: true }).waitFor();
         assert.deepEqual(evidence().payload.details, DATA);
         await copyAnswers(section); await capture('11-questionnaire-exports-ready', gate);
         await section.getByRole('button', { name: 'Print answers', exact: true }).click();
@@ -250,7 +250,7 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
         const readsBeforeReload = detailReads, storedBytes = fs.readFileSync(evidenceFile, 'utf8');
         await page.reload();
         section = page.locator('.ncsc-questionnaire-answers');
-        await section.getByRole('button', { name: 'Copy answers', exact: true }).waitFor();
+        await section.getByRole('button', { name: 'Copy all', exact: true }).waitFor();
         if (campaign === 'board') await page.locator('.ncsc-board-next-step').getByRole('button', { name: 'Copy board summary' }).waitFor();
         if (campaign === 'scam') await page.locator('.ncsc-results .picture-next-steps-help').getByRole('link', { name: 'Fix these with No Fries' }).waitFor();
         assert.ok(detailReads > readsBeforeReload); assert.equal(fs.readFileSync(evidenceFile, 'utf8'), storedBytes);
@@ -263,7 +263,7 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
         hiddenAfterReset = true;
         section = await openResult();
         await section.getByText('Your details could not be checked.').waitFor();
-        assert.equal(await section.getByRole('button', { name: /^(Copy|Print) answers$/ }).count(), 0);
+        assert.equal(await section.getByRole('button', { name: /^(Copy all|Print answers)$/ }).count(), 0);
         await printEvidence('questionnaire-hidden-scope-after-reset', section, false);
         assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
         fs.writeFileSync(path.join(artifacts, 'receipt.json'), JSON.stringify({ campaign, viewport: { width: 375, height: 844 }, captures, prints, writes, audits, detailReads,
