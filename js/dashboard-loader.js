@@ -2191,16 +2191,14 @@
             }
         };
     }
-    // #778: list, create and revoke read-only share links. The server checks
-    // membership and, to create or revoke, organisation.manage; it builds the
-    // summary itself. A created token is shown once and never stored here.
     // #765 B: the consultant No Fries assigned to this company; admins can remove them.
     function consultantPort(cycle, snapshot) {
         const PATH = '/api/dashboard/consultants';
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
         const listed = value => value && Array.isArray(value.consultants) && value.consultants.length <= 10 && value.consultants.every(item =>
             fields(item, ['assignmentId', 'displayName', 'assignedAt', 'status']) && UUID.test(item.assignmentId) && canonicalDate(item.assignedAt) &&
-            typeof item.displayName === 'string' && item.displayName.length > 0 && item.displayName.length <= 160 && ['active', 'pending'].includes(item.status));
+            typeof item.displayName === 'string' && item.displayName === item.displayName.trim() && item.displayName.length > 0 && item.displayName.length <= 160 &&
+            !/[\u0000-\u001f\u007f-\u009f\p{Cf}]/u.test(item.displayName) && ['active', 'pending'].includes(item.status));
         async function call(body) {
             if (!isCurrent()) throw invalid();
             const result = await request(cycle, PATH, body, snapshot.generation);
@@ -2225,6 +2223,9 @@
             }
         };
     }
+    // #778: list, create and revoke read-only share links. The server checks
+    // membership and, to create or revoke, organisation.manage; it builds the
+    // summary itself. A created token is shown once and never stored here.
     function sharePort(cycle, snapshot) {
         const PATH = '/api/dashboard/share-links';
         const isCurrent = () => current(cycle) && !cycle.authorityPending;

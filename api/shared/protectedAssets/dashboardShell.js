@@ -547,11 +547,11 @@
                     row.append(element('span', '', item.displayName + (item.status === 'pending' ? ' (not signed in yet)' : '') + '. Assigned ' + nzDate(item.assignedAt) + '.'));
                     let confirming = false;
                     const remove = button('Remove', function () {
-                        if (!confirming) { confirming = true; remove.textContent = 'Confirm removal'; remove.setAttribute('aria-label', 'Confirm removing ' + item.displayName); status.textContent = item.displayName + ' will lose access to this organisation.'; return; }
+                        if (!confirming) { confirming = true; remove.textContent = 'Confirm removal'; remove.setAttribute('aria-label', 'Confirm removal of ' + item.displayName); status.textContent = item.displayName + ' will lose access to this organisation.'; return; }
                         remove.disabled = true; status.textContent = 'Removing…';
                         port.remove(item.assignmentId).then(function (result) {
                             if (disposed) return;
-                            if (result.status === 'removed') { show(result.consultants); status.textContent = item.displayName + ' no longer has access.'; }
+                            if (result.status === 'removed') { show(result.consultants); status.textContent = item.displayName + ' no longer has access.'; status.tabIndex = -1; if (typeof status.focus === 'function') status.focus(); }
                             else if (result.status === 'denied') { remove.disabled = false; status.textContent = 'Only an organisation admin can remove a consultant.'; }
                             else { status.textContent = 'That consultant was already removed.'; port.read().then(function (value) { if (!disposed) show(value); }, function () {}); }
                         }, function () { if (!disposed) { remove.disabled = false; status.textContent = 'The consultant wasn\'t removed. Try again.'; } });

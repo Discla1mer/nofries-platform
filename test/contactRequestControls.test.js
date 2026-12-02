@@ -340,6 +340,12 @@ describe('dashboard loader', () => {
             const h = harness(); await settle(); await h.reply(0, 200, account({ consultantsAvailable: value }));
             expect(h.status).toBe('unavailable'); expect(h.requests).toHaveLength(1);
         });
+        test('a name with control or format characters fails closed', async () => {
+            const h = harness(); await ready(h, account({ consultantsAvailable: true })); await settings(h);
+            const [read] = calls(h);
+            await h.reply(h.requests.indexOf(read), 200, { schemaVersion: 1, consultants: [{ ...item, displayName: 'Joel\u202eelpmaxE' }] });
+            expect(byId(h, 'consultants-status').textContent).toBe('Your consultant couldn\'t be loaded. Refresh to try again.');
+        });
         test('a consultant workspace cannot carry the field', async () => {
             const h = harness(); await settle(); await h.reply(0, 200, account({ accountType: 'consultant', consultantsAvailable: true }));
             expect(h.status).toBe('unavailable');
