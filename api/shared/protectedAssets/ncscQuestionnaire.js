@@ -2136,7 +2136,8 @@
             const boardExportGate = options.boardExportGate || (content => content());
             const gated = typeof options.detailsGate === 'function' ? options.detailsGate : content => content();
             // Keep the same gated anchor and keyboard focus while one shared probe settles.
-            const availability = enquiryAvailable(win);
+            const showOffer = !consultantViewer(doc);
+            const availability = showOffer ? enquiryAvailable(win) : null;
             let offered = false;
             const resultHelp = (label, full = false) => {
                 const slot = node('div', full ? 'picture-next-steps-help' : 'ncsc-results-contact');
@@ -2186,7 +2187,8 @@
                     node('li', '', 'Check payment and bank-detail changes using a known phone number or another trusted, separate route. Do not use contact details from the new request.'),
                     node('li', '', 'Record who confirmed the details and when. If you cannot confirm the change, do not pay yet.'));
                 section.append(paymentChecks);
-                panel.append(section, resultHelp('', true)); offered = true;
+                panel.append(section);
+                if (showOffer) { panel.append(resultHelp('', true)); offered = true; }
             }
             const questionnaireFirst = campaign === 'insurance' || campaign === 'supplier';
             if (questionnaireFirst) renderQuestionnaireAnswers(panel);
@@ -2194,7 +2196,7 @@
             if (results) {
                 // #657: one offer block straight after the gaps, not a button on every gap.
                 panel.append(rankedGapSection(node, results, metadata, 'ncsc-results-top-gaps', undefined, undefined, gapHelp(doc)));
-                if (!offered) { panel.append(resultHelp('', true)); offered = true; }
+                if (showOffer && !offered) { panel.append(resultHelp('', true)); offered = true; }
             }
             if (results && options.appendFrameworkComparison) options.appendFrameworkComparison(panel);
             renderNextSteps(panel, results ? topGaps(results, metadata) : undefined);
@@ -2273,7 +2275,7 @@
                     }); detail.append(item);
                 }); panel.append(detail);
             });
-            if (!offered) panel.append(resultHelp('', true));
+            if (showOffer && !offered) panel.append(resultHelp('', true));
         }
         // Show the reported (lower) figure first; the upper figure follows in a plain sentence.
         function leadWithLowerBound(card, valueSelector, model) {
@@ -2290,7 +2292,7 @@
             const plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
             // One plain verdict before any percentages. The list follows answer groups, not risk.
             if (toFix || toCheck) section.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
-            if (toCheck) section.append(node('p', 'dashboard-muted', 'Not sure who to ask? No Fries can check these with you.'));
+            if (toCheck && !consultantViewer(doc)) section.append(node('p', 'dashboard-muted', 'Not sure who to ask? No Fries can check these with you.'));
             const list = node('ol'), summary = providerSummary(acknowledged, metadata, gaps);
             summary.items.forEach(function (entry) {
                 const item = node('li'); item.append(node('strong', '', entry.title)); if (entry.owner) item.append(node('p', 'dashboard-muted', entry.owner)); item.append(node('p', '', entry.action)); list.append(item);
