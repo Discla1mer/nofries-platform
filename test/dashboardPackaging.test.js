@@ -40,6 +40,7 @@ for (const builder of ['build-static.js', 'build-app-service.js']) {
             if (name === 'fs') return fakeFs;
             if (name === 'path' || name === 'crypto') return require(name);
             if (name === '../lib/publicAssets') return require('../lib/publicAssets');
+            if (name === '../api/shared/protectedDashboardApplication') return require(name);
             if (name === '../lib/frontendReleaseInfo') return require('../lib/frontendReleaseInfo');
             if (name.endsWith('Document') || name === '../demo/try/document') return new Proxy({}, { get: () => () => ({ html: '<html></html>', contentSecurityPolicy: "default-src 'none'" }) });
             throw new Error('Unexpected build dependency: ' + name);
@@ -62,7 +63,7 @@ for (const builder of ['build-static.js', 'build-app-service.js']) {
         } else {
             assert.ok(copied.includes(path.join(root, 'app/dashboard.html')));
             for (const file of ['app/dashboard.css', 'js/dashboard-loader.js', 'api/shared/protectedAssets/dashboardRegistry.js', 'api/shared/protectedAssets/dashboardShell.js',
-                'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/protectedAssets/ncscQuestionnaire.js', 'api/shared/protectedAssets/assessmentExplanation.js', 'api/shared/protectedAssets/organisationPicture.js', 'api/shared/protectedAssets/improvementActionPlanView.js', 'api/shared/protectedAssets/improvementActionPlanClient.js']) {
+                'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/reporting/questionnaireAnswerPack.js', 'api/shared/protectedAssets/ncscQuestionnaire.js', 'api/shared/protectedAssets/assessmentExplanation.js', 'api/shared/protectedAssets/organisationPicture.js', 'api/shared/protectedAssets/improvementActionPlanView.js', 'api/shared/protectedAssets/improvementActionPlanClient.js']) {
                 const candidate = path.join(root, file);
                 assert.ok(!copied.some(source => source === candidate || candidate.startsWith(source + path.sep)), `${file} was exposed in the static package`);
             }
@@ -118,7 +119,7 @@ test('real static and App Service builds bind their distinct customer entry mode
             customerLogin: true,
             template: read(serviceRoot, 'app/dashboard.html'),
             loaderSource: read(serviceRoot, 'js/dashboard-loader.js'),
-            protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+            protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
                 .map(file => read(serviceRoot, 'api/shared/protectedAssets/' + file)).join('\n'),
             protectedStyleSource: read(serviceRoot, 'app/dashboard.css')
         };
@@ -144,7 +145,7 @@ test('real static and App Service builds bind their distinct customer entry mode
         assert.ok(config.routes.some(route => route.route === '/app/*' && route.redirect) && !fs.existsSync(path.join(serviceRoot, 'demo')));
         for (const file of ['app/dashboard.html', 'app/dashboard.css', 'js/dashboard-loader.js', 'lib/dashboardDocument.js',
             'api/shared/protectedAssets/dashboardRegistry.js', 'api/shared/protectedAssets/dashboardShell.js',
-            'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/protectedAssets/ncscQuestionnaire.js', 'api/shared/protectedAssets/assessmentExplanation.js', 'api/shared/protectedAssets/organisationPicture.js', 'api/shared/protectedAssets/improvementActionPlanView.js', 'api/shared/protectedAssets/improvementActionPlanClient.js',
+            'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/reporting/questionnaireAnswerPack.js', 'api/shared/protectedAssets/ncscQuestionnaire.js', 'api/shared/protectedAssets/assessmentExplanation.js', 'api/shared/protectedAssets/organisationPicture.js', 'api/shared/protectedAssets/improvementActionPlanView.js', 'api/shared/protectedAssets/improvementActionPlanClient.js',
             'api/shared/dashboardService.js', 'api/shared/dashboardRuntimeHandlers.js', 'api/shared/dashboardOperatorSession.js',
             'api/shared/dashboardOperatorLogout.js']) {
             assert.equal(read(serviceRoot, file), read(directory, file), `${file} changed while packaging`);

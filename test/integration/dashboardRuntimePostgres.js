@@ -59,6 +59,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+// Activation runs only within a caller-supplied deadline (#765 B); tests not about it pass a far one.
+const LATER = '9999-12-31T00:00:00.000Z';
 const domain = require('../../api/shared/appLifecycle/dashboardOnboardingDomain');
 const { createTenantAggregate } = require('../../api/shared/appLifecycle/tenantDomain');
 const { createMembershipState, applyMembershipCommand } = require('../../api/shared/appLifecycle/membershipDomain');
@@ -896,7 +898,7 @@ function registerRealPostgresTests() {
             expect(f.repository.activateConsultantAssignments).toBeUndefined();
             const runtime = instantiate({ ...f.options, clock: () => new Date().toISOString(), consultantAssignmentsEnabled: true });
             // The company's own session never activates someone else's assignment.
-            expect(await runtime.activateConsultantAssignments(f.request(company.seed))).toEqual({ activated: 0, failed: [] });
+            expect(await runtime.activateConsultantAssignments(f.request(company.seed), { deadline: LATER })).toEqual({ activated: 0, failed: [] });
             let activationPid, lost = false;
             if (loseCommit) f.state.hook = event => {
                 if (event.phase === 'after' && event.sql.includes('UPDATE nofries.dashboard_consultant_assignments SET activation=')) activationPid = event.backendPid;
@@ -904,12 +906,12 @@ function registerRealPostgresTests() {
                     lost = true; throw new Error('Synthetic lost response after genuine assignment activation COMMIT');
                 }
             };
-            const first = await runtime.activateConsultantAssignments(f.request(consultant.seed));
+            const first = await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER });
             expect(first.activated).toBe(1);
             expect(first.failed.map(item => item.assignmentId)).toEqual([stuck.assignment]);
             expect(lost).toBe(loseCommit); f.state.hook = null;
             // The stuck one keeps failing on its own; nothing else is repeated.
-            const again = await runtime.activateConsultantAssignments(f.request(consultant.seed));
+            const again = await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER });
             expect([again.activated, again.failed.map(item => item.assignmentId)]).toEqual([0, [stuck.assignment]]);
             expect((await ownerPool.query('SELECT activation FROM nofries.dashboard_consultant_assignments WHERE assignment_id=$1', [stuck.assignment])).rows[0].activation).toBeNull();
             expect((await ownerPool.query(`SELECT count(*)::int AS n FROM nofries.dashboard_runtime_receipts WHERE anchor_binding_id=$1`,
@@ -964,9 +966,14 @@ function registerRealPostgresTests() {
             expect((await resources().forRequest(f.request(company.seed), { expectedGeneration: session.generation })).consultantAssignments).toBeUndefined();
             expect((await (await owner()).consultantAssignments()).consultants).toEqual([expect.objectContaining({ assignmentId: pending.assignment, status: 'pending' })]);
             expect((await (await owner()).consultantAssignments({ action: 'remove', assignmentId: pending.assignment })).consultants).toEqual([]);
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 0, failed: [] });
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER })).toEqual({ activated: 0, failed: [] });
             const first = await assign();
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 1, failed: [] });
+            // No deadline, or one already passed: nothing runs, and the next page load still activates.
+            await expect(runtime.activateConsultantAssignments(f.request(consultant.seed))).rejects.toMatchObject({ statusCode: 503 });
+            await expect(runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: new Date(Date.now() - 1000).toISOString() }))
+                .rejects.toMatchObject({ statusCode: 503 });
+            expect((await ownerPool.query('SELECT activation FROM nofries.dashboard_consultant_assignments WHERE assignment_id=$1', [first.assignment])).rows[0].activation).toBeNull();
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER })).toEqual({ activated: 1, failed: [] });
             const listed = await (await owner()).consultantAssignments();
             expect(listed.consultants).toEqual([expect.objectContaining({ assignmentId: first.assignment, displayName: 'Synthetic Consultant', status: 'active' })]);
             // The consultant selects the organisation and reads it as an advisor.
@@ -1010,11 +1017,11 @@ function registerRealPostgresTests() {
             const directory = async () => (await runtime.discoverBindings(f.request(consultant.seed), { limit: 10, afterBindingId: null }))
                 .bindings.map(b => b.bindingId).sort();
             const second = await assign();
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 1, failed: [] });
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER })).toEqual({ activated: 1, failed: [] });
             expect((await ownerPool.query('SELECT status, revision::int AS revision FROM nofries.dashboard_identity_bindings WHERE binding_id=$1', [first.binding])).rows[0])
                 .toEqual({ status: 'revoked', revision: 1 });
             expect(await directory()).toEqual([consultant.bindingId, second.binding].sort());
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 0, failed: [] });
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER })).toEqual({ activated: 0, failed: [] });
         });
         test.each([false, true])('client saved acceptance explicitly completes its original registration after interruption (lost acknowledgement: %s)', async loseAcknowledgement => {
             const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
@@ -2653,7 +2660,7 @@ function registerRealPostgresTests() {
                 for (const route of ['app.js', 'dashboard.css']) {
                     const call = host(f, route), before = await exportAll(), response = await call.invoke();
                     expect(response.status).toBe(200); expect(response.isRaw).toBe(true);
-                    const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+                    const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
                     expect(response.body).toBe(expectedBytes);
@@ -4382,7 +4389,7 @@ function registerRealPostgresTests() {
             // Administration below is explicit synthetic setup, never a route.
             async function httpSetup({ rawRuntimePool = runtimePool, base = null, principal: suppliedPrincipal = null,
                 requestBudgetMs = 60000, publish = true, prepareCanonical = null, ncsc = null, membershipValidUntil = END,
-                customerProvider = false, customerAccountType = null, ownDeferredAgreement = false, improvementEnabled = false, paidFrameworksEnabled = false, contactRequestsEnabled = false, representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, contactRequestEmail = null, scope = null,
+                customerProvider = false, customerAccountType = null, ownDeferredAgreement = false, improvementEnabled = false, paidFrameworksEnabled = false, contactRequestsEnabled = false, representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, consultantAssignmentsEnabled = false, contactRequestEmail = null, scope = null,
                 appFactory = options => require('../../server').createNoFriesApp(options) } = {}) {
                 const { MemoryBrowserSessionStore } = require('../../api/shared/browserSessionStore');
                 const tenant = base ? base.operatorIdentity.identityTenantId : nextId();
@@ -4466,6 +4473,7 @@ function registerRealPostgresTests() {
                 if (paidFrameworksEnabled) dashboard.paidFrameworksEnabled = true;
                 if (contactRequestsEnabled) dashboard.contactRequestsEnabled = true;
                 if (organisationProfileEnabled) dashboard.organisationProfileEnabled = true;
+                if (consultantAssignmentsEnabled) dashboard.consultantAssignmentsEnabled = true;
                 if (representativeDetailsEnabled) dashboard.representativeDetailsEnabled = true;
                 if (questionnaireExportGateEnabled) dashboard.questionnaireExportGateEnabled = true;
                 if (contactRequestEmail) dashboard.contactRequestEmail = contactRequestEmail;
@@ -4643,9 +4651,9 @@ function registerRealPostgresTests() {
             });
             async function ncscHttpSetup({ capacity = 1, role = 'admin', configured = true, membershipValidUntil = END,
                 separateAdvisorWriteUntil = null, customerProvider = false, customerAccountType = null, ownDeferredAgreement = false, improvementEnabled = false,
-                contactRequestsEnabled = false, representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, contactRequestEmail = null, appFactory, scope = null } = {}) {
+                contactRequestsEnabled = false, representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, consultantAssignmentsEnabled = false, contactRequestEmail = null, appFactory, scope = null } = {}) {
                 const quota = createNcscAdapters({ now: () => NOW });
-                const h = await httpSetup({ membershipValidUntil, customerProvider, customerAccountType, ownDeferredAgreement, improvementEnabled, contactRequestsEnabled, representativeDetailsEnabled, questionnaireExportGateEnabled, organisationProfileEnabled, contactRequestEmail, appFactory, scope, ncsc: configured ? { resolveSubmissionQuota: quota.resolveSubmissionQuota } : null, prepareCanonical(initial) {
+                const h = await httpSetup({ membershipValidUntil, customerProvider, customerAccountType, ownDeferredAgreement, improvementEnabled, contactRequestsEnabled, representativeDetailsEnabled, questionnaireExportGateEnabled, organisationProfileEnabled, consultantAssignmentsEnabled, contactRequestEmail, appFactory, scope, ncsc: configured ? { resolveSubmissionQuota: quota.resolveSubmissionQuota } : null, prepareCanonical(initial) {
                     // Domain-created membership rows are frozen. Replace this
                     // synthetic seed's values without mutating domain output.
                     initial.membershipState = { ...initial.membershipState,
@@ -4937,7 +4945,7 @@ function registerRealPostgresTests() {
                     const response = await h.get(route); expect(response.status).toBe(200);
                     expect(response.headers['cache-control']).toMatch(/private.*no-store/);
                     expect(response.headers['content-type']).toMatch(route === 'app.js' ? /javascript/ : /^text\/css/);
-                    const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+                    const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
                     expect(response.text).toBe(expected);
@@ -5309,6 +5317,7 @@ function registerRealPostgresTests() {
                     loginClean, subject, nextId, generationHeader });
                 require('./organisationProfileHttpPostgres')({ ncscHttpSetup, httpJson, getOwnerPool: () => ownerPool,
                     loginClean, subject, generationHeader });
+                require('./consultantSettingsHttpPostgres')({ ncscHttpSetup, httpJson, loginClean, generationHeader });
 
                 test('HTTP Improvement Plan stays absent by default without private native reads', async () => {
                     const h = await ncscHttpSetup(), boundary = h.f.state.trace.length, before = await improvementSnapshot(h);

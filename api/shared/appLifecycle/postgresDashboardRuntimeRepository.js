@@ -2034,8 +2034,15 @@ async function starterCustomerMutation(options, request, input, diagnostic) {
 // A few per page load keeps each activation inside the one request budget.
 const MAX_ASSIGNMENT_ACTIVATIONS = 3;
 const ASSIGNMENT_COLUMNS = assignmentActivation.ROW_FIELDS.join(',');
-async function consultantAssignmentActivations(options, request) {
-    const probe = newInvocation(options, request, 'readSession', freeze({}));
+// The caller's own deadline for this best-effort work (#765 B): every invocation
+// intersects it, so statement and lock waits end in time for the organisation list.
+function activationLane(deadline) {
+    try { instant(deadline); } catch (_) { bad(); }
+    return inv => { inv.intersect(deadline); return inv; };
+}
+async function consultantAssignmentActivations(options, request, deadline) {
+    const within = activationLane(deadline);
+    const probe = within(newInvocation(options, request, 'readSession', freeze({})));
     await capture(probe); if (probe.capture.kind !== 'customer') denied();
     const subjectKey = subjectOf(probe.capture.identityPayload);
     const pending = await transaction(probe, null, async tx => {
@@ -2065,14 +2072,14 @@ async function consultantAssignmentActivations(options, request) {
     const failed = [];
     for (const item of retiring) {
         // Access already ended with the membership; a failure is reported and retried next load.
-        try { await retireAssignmentBinding(options, request, item); }
+        try { await retireAssignmentBinding(options, request, item, within); }
         catch (error) { failed.push(freeze({ assignmentId: item.assignmentId, code: 'retire_' + (typeof error?.code === 'string' ? error.code : 'unavailable') })); }
     }
     // One assignment that cannot activate (for example the consultant is already a
     // member) never holds back the others; the caller logs its ID and code.
     let activated = 0;
     for (const item of pending) {
-        try { await activateAssignment(options, request, item); activated += 1; }
+        try { await activateAssignment(options, request, item, within); activated += 1; }
         catch (error) { failed.push(freeze({ assignmentId: item.assignmentId, code: typeof error?.code === 'string' ? error.code : 'unavailable' })); }
     }
     return freeze({ activated, failed: freeze(failed) });
@@ -2080,9 +2087,9 @@ async function consultantAssignmentActivations(options, request) {
 // Removal by an organisation admin (#765 B) ends the canonical membership, so the
 // runtime already denies this binding. The consultant's own session then marks the
 // binding revoked, under that binding's own row policy.
-async function retireAssignmentBinding(options, request, { target, assignmentId }) {
+async function retireAssignmentBinding(options, request, { target, assignmentId }, within) {
     uuid(assignmentId);
-    const inv = newInvocation(options, request, 'readSession', freeze({}));
+    const inv = within(newInvocation(options, request, 'readSession', freeze({})));
     await capture(inv); if (inv.capture.kind !== 'customer') denied();
     await externalEpoch(inv);
     const subjectKey = subjectOf(inv.capture.identityPayload);
@@ -2103,10 +2110,10 @@ async function retireAssignmentBinding(options, request, { target, assignmentId 
         return changed.rows.length === 1;
     });
 }
-async function activateAssignment(options, request, { target, assignmentId }) {
+async function activateAssignment(options, request, { target, assignmentId }, within) {
     uuid(assignmentId);
     const operationId = assignmentActivation.derivedId(assignmentId, 'publication');
-    const inv = newInvocation(options, request, 'publishExistingMembershipBinding', freeze({ operationId }));
+    const inv = within(newInvocation(options, request, 'publishExistingMembershipBinding', freeze({ operationId })));
     inv.assigned = true;
     await capture(inv); if (inv.capture.kind !== 'customer') denied(); purpose(inv);
     await externalEpoch(inv);
@@ -2321,8 +2328,8 @@ function createPostgresDashboardRuntimeRepository(input) {
         try { return await approvedCustomerMutation(options, request, input); }
         catch (error) { throw errorResult(error); }
     };
-    if (options.consultantAssignmentsEnabled === true) api.activateConsultantAssignments = async request => {
-        try { return await consultantAssignmentActivations(options, request); }
+    if (options.consultantAssignmentsEnabled === true) api.activateConsultantAssignments = async (request, { deadline } = {}) => {
+        try { return await consultantAssignmentActivations(options, request, deadline); }
         catch (error) { throw errorResult(error); }
     };
     if (options.readStarterProvisioning) api.starterProvisioning = async (request, input) => {

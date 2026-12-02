@@ -56,6 +56,8 @@ const PAID_STATUS_CAPABILITIES = CURRENT_CAPABILITIES + ' paid-status-v1';
 const PROFILE_CAPABILITIES = PAID_STATUS_CAPABILITIES + ' organisation-profile-v1';
 // A dashboard that can show share links (#778) says so.
 const SHARE_CAPABILITIES = PROFILE_CAPABILITIES + ' share-links-v1';
+// A dashboard that can show an assigned consultant (#765 B) says so.
+const CONSULTANT_CAPABILITIES = SHARE_CAPABILITIES + ' consultants-v1';
 const QUEUE_CAPABILITY = 'work-queue-v1';
 const LABEL_CAPABILITY = 'work-queue-v1 account-label-v1';
 const IDENTITY_CAPABILITY = CONTACT_CAPABILITIES + ' account-identity-v1';
@@ -192,6 +194,7 @@ function failure(error, category) {
 
 function createDashboardRuntimeHandlers(configuration) {
     const ledger = new AsyncLocalStorage(), requests = new WeakMap();
+    const ACTIVATION_SHARE = 0.4;
     const ambiguousErrors = new WeakSet(), ambiguousResponses = new WeakSet();
     let supplied, authOptions, options, clock, budget, browser, operator, runtime, logout, resources, ncscQuota = null, customerBrowser = null, customerSession = null, customerLogout = null, activationBinding = null;
     let paidFrameworksEnabled = false;
@@ -1104,7 +1107,7 @@ function createDashboardRuntimeHandlers(configuration) {
             const admin = activationPort && value.purpose === 'operator_dashboard' ? await bounded(() => captureRequest(privateRequest)) : null;
             const activationAvailable = admin && adminSubjects.has(admin.identityPayload.identityTenantId + ':' + admin.identityPayload.oid);
             const offered = snapshot.headers['x-nofries-dashboard-capabilities'].length === 1 ? snapshot.headers['x-nofries-dashboard-capabilities'][0] : null;
-            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES].includes(offered);
+            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES].includes(offered);
             const capabilities = paidStatusOffered ? CURRENT_CAPABILITIES : offered;
             return response(200, { schemaVersion: 1, authenticated: true, purpose: value.purpose, expiresAt: value.expiresAt,
                 generation: value.generation, selectedBindingId: value.selectedBindingId,
@@ -1125,9 +1128,11 @@ function createDashboardRuntimeHandlers(configuration) {
                     customerAccount.bindingId === value.selectedBindingId ? { questionnaireExportGateAvailable: true } : {}),
                 ...([CONTACT_CAPABILITIES, IDENTITY_CAPABILITY, DETAILS_CAPABILITIES, QUESTIONNAIRE_CAPABILITIES, CURRENT_CAPABILITIES].includes(capabilities) && contactRequestsEnabled && customerAccount ? { contactRequestsAvailable: true } : {}),
                 // Display only (#608): the route re-checks membership and, to save, organisation.manage.
-                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
+                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
                 // Display only (#778): the route re-checks membership and, to create or revoke, organisation.manage.
-                ...(offered === SHARE_CAPABILITIES && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
+                ...([SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES].includes(offered) && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
+                // Display only (#765 B): company workspaces; the route re-checks membership and, to remove, organisation.manage.
+                ...(offered === CONSULTANT_CAPABILITIES && consultantAssignmentsEnabled && customerAccount?.accountType === 'company' ? { consultantsAvailable: true } : {}),
                 ...(paidStatusOffered && paidFrameworksEnabled && customerAccount?.accountType === 'consultant' ? { paidFrameworkStatusAvailable: true } : {}),
                 ...(customerAccount?.clientSetupAvailable ? { clientSetupAvailable: true } : {}), ...(activationAvailable ? { activationAvailable: true } : {}) });
         }
@@ -1149,7 +1154,11 @@ function createDashboardRuntimeHandlers(configuration) {
                 // A failed activation is logged and retried next time; it never blocks the list.
                 else if (consultantAssignmentsEnabled && !directory.afterBindingId) {
                     try {
-                        const result = await bounded(() => runtime.activateConsultantAssignments(privateRequest), 'runtime');
+                        // At most 40% of what is left, so a slow or locked company cannot use up the
+                        // time the organisation list itself needs (#765 B).
+                        const entry = ledger.getStore(), at = Date.parse(hostClock());
+                        const deadline = new Date(at + Math.floor((entry.deadline - at) * ACTIVATION_SHARE)).toISOString();
+                        const result = await bounded(() => runtime.activateConsultantAssignments(privateRequest, { deadline }), 'runtime');
                         for (const item of result.failed) console.warn('Consultant assignment activation failed: ' + JSON.stringify(item));
                     } catch (error) {
                         try { console.warn('Consultant assignment activation failed: ' + JSON.stringify({ code: error?.code || 'unavailable' })); }

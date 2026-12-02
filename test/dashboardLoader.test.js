@@ -1059,6 +1059,11 @@ describe('consultant client setup', () => {
         const manage = h.document.getElementById('clientManage');
         expect(manage.textContent).toContain('Manage clients (1 archived)');
         expect(manage.textContent).toContain('Archived clients');
+        const rows = manage.querySelectorAll('.client-workspace-list');
+        expect(rows).toHaveLength(1);
+        expect(rows[0].tagName).toBe('UL');
+        expect(rows[0].children[0].tagName).toBe('LI');
+        expect(rows[0].children[0].classList.contains('client-workspace-row')).toBe(true);
         buttons(h).find(b => label(b) === 'Restore client: Ready client').click(); await flush();
         expect(JSON.parse(h.requests[3].init.body)).toEqual({ action: 'restore', requestId: B });
         await h.reply(3, 200, archivedList(false));

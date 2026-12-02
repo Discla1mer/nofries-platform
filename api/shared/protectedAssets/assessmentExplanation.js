@@ -147,7 +147,7 @@
         function announce(text) { if (live.textContent !== text) live.textContent = text; }
         function state() { return busy ? 'loading' : retry ? 'failed' : detail ? 'ready' : 'idle'; }
         function button(label, action, key) {
-            const item = node('button', label); item.type = 'button'; item.className = 'dashboard-button';
+            const item = node('button', label); item.type = 'button'; item.className = options.secondaryActions ? 'dashboard-button dashboard-button-secondary' : 'dashboard-button';
             item.dataset.explanationControl = key;
             // Keep the load control focusable while busy. Its handler guards
             // repeated activation, and aria-disabled communicates its state.

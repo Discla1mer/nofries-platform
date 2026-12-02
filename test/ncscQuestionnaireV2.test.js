@@ -204,11 +204,11 @@ describe('v2 results in the questionnaire', () => {
         expect(panel.textContent).toContain('Limit supplier access');
         expect(panel.textContent).toContain('Saved answer: Text or email code only. Weight: 2.');
         expect(panel.textContent).toContain('Saved answer: Sometimes, but not written down or checked. Weight: 2.');
-        const report = questionnaire.questionnaireAnswers(assessment, V2());
+        const report = require('../api/shared/reporting/questionnaireAnswerPack').buildQuestionnaireAnswerPack(assessment);
         const output = panel.querySelector('.ncsc-questionnaire-answers');
-        expect(output.querySelectorAll('li')).toHaveLength(12);
-        expect(output.querySelector('textarea').value).toBe(report.text);
-        expect(output.textContent).toContain(report.footer);
+        expect(output.querySelectorAll('li').map(row => row.querySelector('p').textContent)).toEqual(report.items.map(item => item.answer));
+        expect(output.querySelector('textarea').value).toContain(report.items[0].answer);
+        expect(output.textContent).toContain(report.attribution);
         // 9 graded part-credit answers and 5 No: 14 gaps to fix, 2 "I don't know" to check.
         expect(panel.querySelector('.ncsc-verdict').textContent).toBe('You have 14 gaps to fix and 2 answers to check.');
         ui.controller.destroy();
@@ -536,3 +536,18 @@ test('every v2 "Why it matters" line names a harm in 25 words or fewer and holds
     const accepted = createNcscQuestionnaireMetadata();
     expect(client.gapWhy(accepted, accepted.questions[0])).toBe(accepted.questions[0].guidance.summary);
 });
+
+test.each([['mfa_text_code', true], ['mfa_mixed', true], ['mfa_push', true], ['mfa_key', false]])(
+    '#701: the coverage gap reports the saved method without changing the coverage answer (%s)', async (method, needsAdvice) => {
+        const metadata = V2(), answers = metadata.questions.map(q => q.responseOptionIds[0]);
+        answers[4] = 'partly'; answers[5] = method;
+        const { h, assessment } = await submittedV2(answers);
+        const gaps = questionnaire.topGaps(questionnaire.resultModel(assessment, metadata, h.organisationId), metadata, 5);
+        const gap = gaps.find(g => g.itemId.endsWith('MF-01-Q1'));
+        expect(/Move those accounts off|Replace tap-only/.test(gap.firstCheck)).toBe(needsAdvice);
+        const label = metadata.responseOptions.find(o => o.id === method).label;
+        expect(questionnaire.boardSummary(assessment, metadata, gaps).text).toContain('weakest method: ' + label);
+        const insurer = questionnaire.questionnaireAnswers(assessment, metadata).items.find(i => i.id === 'mfa');
+        expect(insurer.answer).toBe('Partly');
+        expect(insurer.basis).toContain('Weakest method: ' + label);
+    });

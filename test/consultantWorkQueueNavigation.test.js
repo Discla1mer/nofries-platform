@@ -132,7 +132,7 @@ test('new client negotiates the optional field on every session read, not queue 
     for (const item of h.requests) {
         expect(item.init.method).toBe('GET');
         if (item.url === '/api/dashboard/session') {
-            expect(item.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1');
+            expect(item.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1');
         } else expect(item.init.headers).not.toHaveProperty('X-NoFries-Dashboard-Capabilities');
     }
 });
@@ -144,7 +144,7 @@ test.each(['#organisations', '#work-queue'])('unadvertised queue at %s returns t
     expect(h.window.location.hash).toBe('#organisations');
     expect(h.requests.map(item => item.url)).toEqual(['/api/dashboard/session', '/api/dashboard/organisations?limit=50']);
     expect(h.requests.every(item => item.init.method === 'GET')).toBe(true);
-    expect(h.requests[0].init.headers['X-NoFries-Dashboard-Capabilities']).toBe('work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1');
+    expect(h.requests[0].init.headers['X-NoFries-Dashboard-Capabilities']).toBe('work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1');
 });
 
 test.each([true, false])('selected organisation keeps its overview with queue availability %s independent of module readiness', async enabled => {
@@ -221,7 +221,7 @@ test('queue reads current authority without directory or selection writes and hi
     await h.reply(3, 200, state());
     expect(h.status).toBe('queue'); expect(titles(h)).toEqual(['Review backups']);
     expect(h.queue.textContent).toContain('1 action shown');
-    expect(h.queue.textContent).toContain('1 organisation fully checked on this page');
+    expect(h.queue.textContent).toContain('1 organisation’s action list checked on this page');
     expect(h.queue.textContent).toContain('Dates use UTC');
     expect(h.queue.textContent).toContain('Assigned (eligibility not checked)');
     expect(button(h, 'Work queue').getAttribute('aria-current')).toBe('page');
@@ -466,7 +466,7 @@ test.each([true, false])('client overview only publishes confirmed status for th
     const h = harness(), account = state(A, GA, { paidFrameworkStatusAvailable: true });
     await flush(); await h.reply(0, 200, account); await h.reply(1, 200, account);
     await h.reply(2, 200, page([action('Check devices'), action('Already done', { status: 'completed' })], {
-        organisations: [organisation(), organisation(B, 'Other client')]
+        organisations: [organisation(), organisation(B, 'Other client', { plansChecked: 0 })]
     }));
     expect(h.requests[3].url).toBe('/api/dashboard/organisations?limit=10');
     await h.reply(3, 200, { schemaVersion: 1, bindings: [{ bindingId: A, organisationLabel: 'Kauri client' },
@@ -477,8 +477,11 @@ test.each([true, false])('client overview only publishes confirmed status for th
     expect(h.queue.textContent).not.toContain('Open actions:');
     await h.reply(5, 200, account);
     const clients = h.queue.querySelectorAll('li');
-    expect(clients[0].textContent).toContain('Kauri client Paid assessment status not available here. Open actions: 1.');
-    expect(clients[1].textContent).toContain('Open actions: 0.');
+    expect(clients[0].textContent).toContain(ok ? 'NIST CSF 2.0: Not reported' : 'Paid assessment status not available here.');
+    expect(clients[0].textContent).toContain('Open actions: 1.');
+    expect(clients[0].textContent).not.toMatch(/Locked|Not started/);
+    expect(clients[1].textContent).toContain('No improvement plan found.');
+    expect(h.queue.textContent).not.toContain('fully checked');
     expect(clients[1].textContent.includes('NIST CSF 2.0: Submitted')).toBe(ok);
     expect(h.queue.textContent).toContain('does not report the latest NCSC assessment or last submission date');
     expect(h.requests.every(item => item.init.method === 'GET')).toBe(true);
