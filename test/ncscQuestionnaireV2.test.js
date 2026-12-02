@@ -536,3 +536,18 @@ test('every v2 "Why it matters" line names a harm in 25 words or fewer and holds
     const accepted = createNcscQuestionnaireMetadata();
     expect(client.gapWhy(accepted, accepted.questions[0])).toBe(accepted.questions[0].guidance.summary);
 });
+
+test.each([['mfa_text_code', true], ['mfa_mixed', true], ['mfa_push', true], ['mfa_key', false]])(
+    '#701: the coverage gap reports the saved method without changing the coverage answer (%s)', async (method, needsAdvice) => {
+        const metadata = V2(), answers = metadata.questions.map(q => q.responseOptionIds[0]);
+        answers[4] = 'partly'; answers[5] = method;
+        const { h, assessment } = await submittedV2(answers);
+        const gaps = questionnaire.topGaps(questionnaire.resultModel(assessment, metadata, h.organisationId), metadata, 5);
+        const gap = gaps.find(g => g.itemId.endsWith('MF-01-Q1'));
+        expect(/Move those accounts off|Replace tap-only/.test(gap.firstCheck)).toBe(needsAdvice);
+        const label = metadata.responseOptions.find(o => o.id === method).label;
+        expect(questionnaire.boardSummary(assessment, metadata, gaps).text).toContain('weakest method: ' + label);
+        const insurer = questionnaire.questionnaireAnswers(assessment, metadata).items.find(i => i.id === 'mfa');
+        expect(insurer.answer).toBe('Partly');
+        expect(insurer.basis).toContain('Weakest method: ' + label);
+    });

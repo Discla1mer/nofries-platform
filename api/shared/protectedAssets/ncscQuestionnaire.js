@@ -306,6 +306,20 @@
         }
         return names;
     }
+    const MFA_COVERAGE = 'NF-NCSC-MCSS-MF-01-Q1', MFA_METHOD = 'NF-NCSC-MCSS-MF-01-Q2';
+    function methodLabel(metadata, optionId) {
+        const method = isV2(metadata) && metadata.questions.find(q => q.id === MFA_METHOD);
+        const option = method && method.responseOptionIds.includes(optionId) && metadata.responseOptions.find(o => o.id === optionId);
+        return option && option.id.startsWith('mfa_') ? option.label : '';
+    }
+    function methodAdvice(optionId) {
+        if (['mfa_text_code', 'mfa_mixed'].includes(optionId)) return 'Move those accounts off text or email codes to an app with number matching, a passkey or a security key.';
+        if (optionId === 'mfa_push') return 'Replace tap-only approvals with number matching, a passkey or a security key.';
+        return '';
+    }
+    function boardGap(gap) {
+        return gap.title + ' (your answer: ' + gap.answer + (gap.methodLabel ? '; weakest method: ' + gap.methodLabel : '') + ')';
+    }
     function boardSummary(assessment, metadata, gaps, previousInput) {
         const optionOf = function (id) { const response = assessment.responses.find(function (item) { return item.itemId === id; }); return response ? response.optionId : null; };
         const previous = earlierSubmission(assessment, previousInput);
@@ -315,7 +329,7 @@
             'Assessed: ' + localDate(assessment.submission.submittedAt),
             ...(previous ? ['This summary updates and supersedes the summary assessed ' + localDate(previous.submission.submittedAt) + '.'] : []),
             'Basis: self-assessment using the No Fries questionnaire adapted from New Zealand NCSC guidance. Not certification or independent assurance.'];
-        if (Array.isArray(gaps) && gaps.length) lines.push('', 'What needs attention first:', ...gaps.map(function (gap, index) { return (index + 1) + '. ' + gap.title + ' (your answer: ' + gap.answer + ')'; }));
+        if (Array.isArray(gaps) && gaps.length) lines.push('', 'What needs attention first:', ...gaps.map(function (gap, index) { return (index + 1) + '. ' + boardGap(gap); }));
         if (previous) {
             // The answers that moved, in question order, by plain title (#733).
             const label = function (optionId) { const option = (metadata.responseOptions || []).find(function (item) { return item.id === optionId; }); return option ? option.label : 'Not answered'; };
@@ -419,7 +433,9 @@
                 : answer === 'Not answered' ? 'The saved answers do not confirm this detail.'
                 : v2 ? 'Your saved answer: ' + metadata.responseOptions.find(item => item.id === saved).label + '.'
                 : 'Based on your saved ' + (option === 'partial' ? 'Partial' : answer) + ' answer; check the exact coverage before using it.';
-            return { id: id, question: question, answer: answer, basis: basis, action: 'To answer Yes: ' + action,
+            const methods = supported && id === 'mfa' ? assessment.responses.filter(r => r.itemId === MFA_METHOD) : [];
+            const label = methods.length === 1 && methodLabel(metadata, methods[0].optionId);
+            return { id: id, question: question, answer: answer, basis: basis + (label ? ' Weakest method: ' + label + '.' : ''), action: 'To answer Yes: ' + action,
                 evidence: answer === 'Yes' ? '' : 'What to gather: ' + evidence };
         });
         const scope = 'Scope: ' + assessment.scopePopulation.description;
@@ -467,7 +483,7 @@
             const assessed = node('time', '', 'Assessment date: ' + localDate(detail.submission.submittedAt));
             assessed.setAttribute('datetime', detail.submission.submittedAt); header.append(assessed);
             const ranked = node('ol');
-            (gaps || []).forEach(gap => ranked.append(node('li', '', gap.title + ' (your answer: ' + gap.answer + ')')));
+            (gaps || []).forEach(gap => ranked.append(node('li', '', boardGap(gap))));
             paper.replaceChildren(header, node('h2', '', 'What needs attention first'),
                 ranked.children.length ? ranked : node('p', '', 'No priority gaps identified in this result.'));
             if (enoughAnswersToEstimate(score) && score.lowerDisplay) paper.append(node('p', '', 'Reported in place: ' + score.lowerDisplay +
@@ -580,9 +596,12 @@
             const control = controls.get(question.controlId), guidance = question.guidance || {};
             const plain = question.smallBusiness || {};
             const title = firstText(control && control.title, question.prompt);
-            return { itemId: question.id, title: questionTitle(metadata, question, title.split(' — ').pop()), answer: row.answer,
+            const method = rows.get(MFA_METHOD)?.responseOptionId;
+            const label = question.id === MFA_COVERAGE && methodLabel(metadata, method);
+            const advice = label && methodAdvice(method);
+            return { itemId: question.id, ...(label ? { methodLabel: label } : {}), title: questionTitle(metadata, question, title.split(' — ').pop()), answer: row.answer,
                 responseOptionId: row.responseOptionId,
-                firstCheck: firstText((plain.checks || [])[0], (guidance.startingActions || [])[0]) || GAP_NEXT,
+                firstCheck: (firstText((plain.checks || [])[0], (guidance.startingActions || [])[0]) || GAP_NEXT) + (advice ? ' ' + advice : ''),
                 why: gapWhy(metadata, question),
                 next: firstText(plain.meaning, (guidance.startingActions || [])[0]) || GAP_NEXT };
         });
