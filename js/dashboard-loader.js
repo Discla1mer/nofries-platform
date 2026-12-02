@@ -1127,7 +1127,7 @@
                 const list = element('ul'); list.className = 'client-workspace-list';
                 box.append(list);
                 group.forEach(function (client) {
-                    const row = element('li'); row.className = 'client-manage-row client-workspace-row';
+                    const row = element('li'); row.className = 'client-manage-row'; row.classList.add('client-workspace-row');
                     row.append(element('strong', client.organisationName));
                     if (!readOnly) {
                         const action = button(archivedGroup ? 'Restore' : 'Archive', function () {
