@@ -1668,10 +1668,11 @@
             function refresh(fromChoices) {
                 const done = scopeSectionsDone(scopeChoices); meter.dataset.done = String(done);
                 meter.textContent = done === 5 ? 'Scope ready' : done + ' of 5 sections chosen';
-                if (!fromChoices) return;
+                confirmReplace.hidden = true;
+                if (!fromChoices) { update.hidden = input.value === scopeGenerated; return; }
                 const text = composeScope(scopeChoices);
                 // Rewrite the statement only while it is still ours, so hand edits are never lost.
-                if (input.value === scopeGenerated || !input.value.trim()) { input.value = text; declaration = text; scopeGenerated = text; edited(); update.hidden = true; }
+                if (input.value === scopeGenerated) { input.value = text; declaration = text; scopeGenerated = text; edited(); update.hidden = true; }
                 else update.hidden = false;
             }
             function select(key, label) {
@@ -1724,10 +1725,20 @@
                 event.preventDefault(); if (!start.disabled) createAssessment();
             });
             const update = button('Update from my choices', function () {
-                if (locked()) return; scopeGenerated = input.value; refresh(true); input.focus();
+                if (locked()) return;
+                confirmReplace.hidden = false; keep.focus();
             }, 'dashboard-text-button'); update.id = 'ncsc-scope-update'; update.hidden = true;
+            const confirmReplace = node('fieldset', 'ncsc-scope-group');
+            const keep = button('Keep my text', function () {
+                if (locked()) return; confirmReplace.hidden = true; input.focus();
+            }, 'dashboard-text-button');
+            const replace = button('Replace with my choices', function () {
+                if (locked() || confirmReplace.hidden) return;
+                scopeGenerated = input.value; refresh(true); input.focus();
+            }, 'dashboard-text-button');
+            confirmReplace.append(node('legend', '', 'Replace your edited statement?'), keep, replace);
             const help = node('p', 'dashboard-muted', 'Press Ctrl+Enter, or Cmd+Enter on a Mac, to start.'); help.id = 'ncsc-scope-help';
-            content.append(meter, label, note, input, update, help);
+            content.append(meter, label, note, input, update, confirmReplace, help);
             refresh(false);
             const usage = allowanceNote(); if (usage) content.append(usage);
             controls = node('div', 'ncsc-actions');

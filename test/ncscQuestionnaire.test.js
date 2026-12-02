@@ -3838,7 +3838,7 @@ describe('reconciled persona journey', () => {
         }
     });
 
-    test('choices never overwrite a hand-edited scope statement until asked', async () => {
+    test('choices never overwrite a hand-edited scope statement without explicit replacement', async () => {
         const h = await backend(), ui = mountUi(h, { startNew: true });
         try {
             await until(() => byId(ui, 'ncsc-scope'));
@@ -3849,6 +3849,11 @@ describe('reconciled persona journey', () => {
             expect(byId(ui, 'ncsc-scope').value).toBe('Synthetic own line.');
             expect(byId(ui, 'ncsc-scope-update').hidden).toBe(false);
             control(ui, 'Update from my choices').click();
+            expect(byId(ui, 'ncsc-scope').value).toBe('Synthetic own line.');
+            control(ui, 'Keep my text').click();
+            expect(byId(ui, 'ncsc-scope').value).toBe('Synthetic own line.');
+            control(ui, 'Update from my choices').click();
+            control(ui, 'Replace with my choices').click();
             expect(byId(ui, 'ncsc-scope').value).toBe('Devices: laptops and tablets.');
             expect(h.records).toHaveLength(0);
         } finally { ui.controller.destroy(); }
