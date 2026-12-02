@@ -309,7 +309,8 @@
     const MFA_COVERAGE = 'NF-NCSC-MCSS-MF-01-Q1', MFA_METHOD = 'NF-NCSC-MCSS-MF-01-Q2';
     function methodLabel(metadata, optionId) {
         const method = isV2(metadata) && metadata.questions.find(q => q.id === MFA_METHOD);
-        const option = method && method.responseOptionIds.includes(optionId) && metadata.responseOptions.find(o => o.id === optionId);
+        const option = method && Array.isArray(method.responseOptionIds) && method.responseOptionIds.includes(optionId)
+            && Array.isArray(metadata.responseOptions) && metadata.responseOptions.find(o => o.id === optionId);
         return option && option.id.startsWith('mfa_') ? option.label : '';
     }
     function methodAdvice(optionId) {
