@@ -495,6 +495,8 @@ app.use('/api', applyApiSecurityHeaders, applyPrivateHeaders, rateLimitApiReques
 // already make carries this marker. Flag off: no marker, so no browser counts.
 app.use('/api', (req, res, next) => {
     if (funnelCountsEnabled(apiEnvironment)) res.setHeader('X-NoFries-Funnel', 'on');
+    // #784: a second marker tells the page its beacons may carry the tab's campaign label.
+    if (funnelCampaignCountsEnabled(apiEnvironment)) res.setHeader('X-NoFries-Funnel-Campaign', 'on');
     next();
 });
 // These exact protected routes own their bounded wire parsing before the

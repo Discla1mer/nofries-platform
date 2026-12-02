@@ -177,3 +177,33 @@ describe('server counter', () => {
         expect(record).toHaveBeenCalledTimes(2);
     });
 });
+
+describe('server marker and route', () => {
+    const request = require('supertest');
+    const NAMES = ['NOFRIES_FUNNEL_COUNTS_ENABLED', 'NOFRIES_FUNNEL_CAMPAIGN_COUNTS_ENABLED'];
+    const saved = Object.fromEntries(NAMES.map(name => [name, process.env[name]]));
+    const set = (funnel, campaign) => [funnel, campaign].forEach((value, index) => {
+        if (value === undefined) delete process.env[NAMES[index]]; else process.env[NAMES[index]] = value;
+    });
+    afterEach(() => NAMES.forEach(name => { if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name]; }));
+
+    test.each([[undefined, undefined, undefined], ['true', undefined, undefined], ['true', 'TRUE', undefined], [undefined, 'true', undefined],
+        ['true', 'true', 'on']])('funnel %s and campaign %s give campaign marker %s on API responses only', async (funnel, campaign, marker) => {
+        set(funnel, campaign);
+        const app = require('../server').createNoFriesApp();
+        expect((await request(app).get('/api/enquiry')).headers['x-nofries-funnel-campaign']).toBe(marker);
+        expect((await request(app).get('/')).headers['x-nofries-funnel-campaign']).toBeUndefined();
+    });
+
+    test('the route takes a labelled beacon only while campaign counts are on', async () => {
+        const send = app => request(app).post('/api/telemetry').set('Sec-Fetch-Site', 'same-origin').set('Sec-GPC', '1')
+            .send({ event: 'signup_started', campaign: 'x'.repeat(40) + '/' + 'y'.repeat(40) + '/' + 'z'.repeat(40) });
+        set('true', 'true');
+        // Accepted and, because of the privacy signal, not counted: the answer is the same 204.
+        expect((await send(require('../server').createNoFriesApp())).status).toBe(204);
+        set('true', undefined);
+        expect((await send(require('../server').createNoFriesApp())).status).toBe(413);
+        set(undefined, 'true');
+        expect((await send(require('../server').createNoFriesApp())).status).toBe(410);
+    });
+});
