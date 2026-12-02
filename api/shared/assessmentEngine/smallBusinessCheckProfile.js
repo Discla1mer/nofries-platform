@@ -4,14 +4,14 @@ const { createHash } = require('node:crypto');
 const { publishFrameworkProfile } = require('./frameworkProfileRegistry');
 
 const version = '1.0.0';
-const date = '2026-11-26';
+const originalDate = '2026-11-26';
 const authority = 'No Fries Limited';
 const responseOptions = [
     ['yes', 'Yes', 1], ['partial', 'Partly', 0.5], ['no', 'No', 0], ['unknown', 'Unknown', null]
 ].map(([id, label, implementationFactor]) => ({ id, label, applicable: true, implementationFactor }));
 
 // A row describes one check, one piece of evidence and one achievable next step.
-function createSmallBusinessCheck({ id, title, description, file, groups }, catalogueSha256) {
+function createSmallBusinessCheck({ id, title, description, file, groups, date = originalDate }, catalogueSha256) {
     const sourceId = id + '_source';
     const sourceIds = [sourceId];
     const domains = [], controls = [], questions = [];
