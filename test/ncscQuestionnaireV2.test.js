@@ -204,11 +204,11 @@ describe('v2 results in the questionnaire', () => {
         expect(panel.textContent).toContain('Limit supplier access');
         expect(panel.textContent).toContain('Saved answer: Text or email code only. Weight: 2.');
         expect(panel.textContent).toContain('Saved answer: Sometimes, but not written down or checked. Weight: 2.');
-        const report = questionnaire.questionnaireAnswers(assessment, V2());
+        const report = require('../api/shared/reporting/questionnaireAnswerPack').buildQuestionnaireAnswerPack(assessment);
         const output = panel.querySelector('.ncsc-questionnaire-answers');
-        expect(output.querySelectorAll('li')).toHaveLength(12);
-        expect(output.querySelector('textarea').value).toBe(report.text);
-        expect(output.textContent).toContain(report.footer);
+        expect(output.querySelectorAll('li').map(row => row.querySelector('p').textContent)).toEqual(report.items.map(item => item.answer));
+        expect(output.querySelector('textarea').value).toContain(report.items[0].answer);
+        expect(output.textContent).toContain(report.attribution);
         // 9 graded part-credit answers and 5 No: 14 gaps to fix, 2 "I don't know" to check.
         expect(panel.querySelector('.ncsc-verdict').textContent).toBe('You have 14 gaps to fix and 2 answers to check.');
         ui.controller.destroy();
