@@ -61,8 +61,8 @@ const { createEnquiryService, isHoneypotEnquiry } = require('./api/shared/enquir
 const { errorResult: enquiryErrorResult } = require('./api/enquiry');
 const { API_SECURITY_HEADERS, assertSameOriginForMutation, clearDefaultPragmaForImmutable } = require('./api/shared/securityHeaders');
 const { requestBodySize } = require('./api/shared/requestLimits');
-const { createFunnelCountReader, createFunnelCountWriter, createServerFunnelCounter, funnelCountsEnabled, handleFunnelCountRequest,
-    isAssessmentSubmit } = require('./api/shared/funnelCounts');
+const { createFunnelCountReader, createFunnelCountWriter, createServerFunnelCounter, funnelCampaignCountsEnabled, funnelCountsEnabled,
+    handleFunnelCountRequest, isAssessmentSubmit, MAX_CAMPAIGN_REQUEST_BYTES } = require('./api/shared/funnelCounts');
 const { PATH: SHARE_PATH, createShareViewReader, handleShareRequest } = require('./api/shared/shareLinks/sharePage');
 const { PATH: UNSUBSCRIBE_PATH, MAX_BODY_BYTES: UNSUBSCRIBE_BODY_BYTES, createUnsubscribeWriter, handleUnsubscribeRequest } = require('./api/shared/lifecycleEmail/unsubscribeEndpoint');
 const { PATH: EMAIL_SETTINGS_PAGE, LEGACY_PATH: EMAIL_SETTINGS_LEGACY, REWRITE_PATH: EMAIL_SETTINGS_REWRITE, MAX_BODY_BYTES: EMAIL_SETTINGS_BODY_BYTES, handleEmailSettingsRequest, legacyEmailSettingsRedirect } = require('./api/shared/lifecycleEmail/emailSettings');
@@ -679,7 +679,7 @@ for (const [prefix, setup, customerAuth, signup] of [
 // a 64-byte {event} POST and writes one aggregate daily count (issue #151).
 app.all('/api/telemetry', (req, res, next) => funnelCountsEnabled(apiEnvironment) ? next()
     : sendResult(res, { status: 410, body: { error: 'Public acquisition telemetry is disabled', code: 'telemetry_disabled' } }),
-express.json({ limit: 64 }), asyncRoute(async (req, res) => {
+express.json({ limit: funnelCampaignCountsEnabled(apiEnvironment) ? MAX_CAMPAIGN_REQUEST_BYTES : 64 }), asyncRoute(async (req, res) => {
     const result = await handleFunnelCountRequest(req, { env: apiEnvironment, record: recordFunnelCount,
         clientKey: req.ip || req.socket.remoteAddress, log: console });
     if (result.status === 204) {
@@ -806,7 +806,7 @@ app.post('/api/enquiry', asyncRoute(async (req, res) => {
         return sendResult(res, enquiryErrorResult(error, { log: console }));
     }
     res.status(200).json(sent);
-    if (!isHoneypotEnquiry(req.body)) countFunnelEvent('enquiry_sent', req.headers);
+    if (!isHoneypotEnquiry(req.body)) countFunnelEvent('enquiry_sent', req.headers, req.body && req.body.campaign);
 }));
 
 app.post('/api/scope/verify', asyncRoute(async (req, res) => {
