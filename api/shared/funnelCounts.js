@@ -249,6 +249,15 @@ const FUNNEL_VIEW_DAYS = 30;
 const READ_SQL = `SELECT to_char(day, 'YYYY-MM-DD') AS day, event, count FROM nofries.funnel_daily_counts
     WHERE day BETWEEN $1::date AND $2::date ORDER BY day, event`;
 
+// #784: 30-day totals for the 50 campaign labels with the most counted steps.
+// A label is either wholly in the result (all of its steps) or not in it.
+const CAMPAIGN_VIEW_LIMIT = 50;
+const CAMPAIGN_READ_SQL = `SELECT campaign, event, total AS count FROM (
+        SELECT campaign, event, total, dense_rank() OVER (ORDER BY campaign_total DESC, campaign) AS position FROM (
+            SELECT campaign, event, sum(count)::bigint AS total, sum(sum(count)) OVER (PARTITION BY campaign) AS campaign_total
+            FROM nofries.funnel_campaign_daily_counts WHERE day BETWEEN $1::date AND $2::date GROUP BY campaign, event) totals) ranked
+    WHERE position <= ${CAMPAIGN_VIEW_LIMIT} ORDER BY position, event`;
+
 function funnelWindow(now = new Date()) {
     const to = aucklandDay(now);
     const [year, month, date] = to.split('-').map(Number);
@@ -273,8 +282,27 @@ function projectFunnelView(rows, window) {
         days: window.days.map(day => ({ day, counts: byDay.get(day) })) };
 }
 
+// Rows arrive grouped by label, most counted first. Anything that is not a
+// stored label, a labelled step or a plausible total refuses the whole view.
+function projectCampaignView(rows) {
+    const byCampaign = new Map();
+    for (const row of Array.isArray(rows) ? rows : []) {
+        const campaign = campaignLabel(row && row.campaign), value = Number(row && row.count);
+        if (!campaign || !CAMPAIGN_EVENTS.includes(row.event) || !Number.isSafeInteger(value) || value < 0 || value > 10000000 * FUNNEL_VIEW_DAYS) {
+            throw new Error('funnel_counts_row_invalid');
+        }
+        if (!byCampaign.has(campaign)) byCampaign.set(campaign, Object.fromEntries(CAMPAIGN_EVENTS.map(event => [event, 0])));
+        byCampaign.get(campaign)[row.event] = value;
+    }
+    if (byCampaign.size > CAMPAIGN_VIEW_LIMIT) throw new Error('funnel_counts_row_invalid');
+    return [...byCampaign].map(([campaign, counts]) => ({ campaign, counts }));
+}
+
 // Read-only, under the runtime role, with the same short timeouts as writes.
-function createFunnelCountReader({ pool, now = () => new Date(), acquireTimeoutMs = ACQUIRE_TIMEOUT_MS }) {
+// With campaign counts on (#784) the view also carries `campaigns`: the totals
+// per label, or null when they could not be read. The daily totals never
+// depend on that second read.
+function createFunnelCountReader({ pool, now = () => new Date(), acquireTimeoutMs = ACQUIRE_TIMEOUT_MS, env = null }) {
     if (!pool || typeof pool.connect !== 'function') throw new Error('funnel_counts_pool_invalid');
     return async function readFunnelView() {
         const window = funnelWindow(now());
@@ -287,8 +315,22 @@ function createFunnelCountReader({ pool, now = () => new Date(), acquireTimeoutM
                 await client.query('SET LOCAL ROLE nofries_runtime');
                 await client.query("SET LOCAL statement_timeout = '1000ms'");
                 const result = await client.query(READ_SQL, [window.from, window.to]);
+                const view = projectFunnelView(result.rows, window);
+                if (funnelCampaignCountsEnabled(env)) {
+                    await client.query('SAVEPOINT campaign_read');
+                    try {
+                        const labelled = await client.query(CAMPAIGN_READ_SQL, [window.from, window.to]);
+                        await client.query('RELEASE SAVEPOINT campaign_read');
+                        view.campaignEvents = [...CAMPAIGN_EVENTS];
+                        view.campaigns = projectCampaignView(labelled.rows);
+                    } catch (_) {
+                        await client.query('ROLLBACK TO SAVEPOINT campaign_read');
+                        view.campaignEvents = [...CAMPAIGN_EVENTS];
+                        view.campaigns = null;
+                    }
+                }
                 await client.query('COMMIT');
-                return projectFunnelView(result.rows, window);
+                return view;
             } catch (error) {
                 try { await client.query('ROLLBACK'); } catch (_) { discard = true; }
                 throw error;
@@ -360,6 +402,9 @@ function result(status, body, extraHeaders = {}) {
 }
 
 module.exports = {
+    CAMPAIGN_READ_SQL,
+    CAMPAIGN_VIEW_LIMIT,
+    projectCampaignView,
     CAMPAIGN_EVENTS,
     CAMPAIGN_PATTERN,
     CAMPAIGN_UPSERT_SQL,
