@@ -1051,7 +1051,7 @@
                     (typeof options.openCyber === 'function' ? 'Start a new assessment once more answers are known. ' : '') + rangeHelp, true);
             // The donut and its legend show the answer counts, so the words add only
             // what the picture cannot: answers marked not applicable.
-            const completionMetric = metric('Answers confirmed', result.completion, (awaitingReview ? result.pending + ' marked not applicable.' : '') + naNote.trim());
+            const completionMetric = metric('Questions answered', result.completion + ' answered', (awaitingReview ? result.pending + ' marked not applicable.' : '') + naNote.trim());
             const calculation = node('details', 'picture-calculation');
             const summary = node('summary', '', 'How the implementation range is calculated');
             summary.id = id + '-reading-guide';
@@ -1077,7 +1077,7 @@
                 const item = node('li', 'picture-answer-' + entry[2], entry[0] + ' · ' + entry[1]); legend.append(item);
             });
             answers.append(draw(doc, donutSpec([{ value: yes, tone: 'solid' }, { value: result.partial, tone: 'partial' }, { value: result.no, tone: 'no' }, { value: toConfirm, tone: 'unknown' }],
-                result.total, 'Answers: ' + yes + ' yes, ' + result.partial + ' partial, ' + result.no + ' no, ' + toConfirm + ' to confirm')), legend);
+                result.completed + ' of ' + result.total, 'Answers: ' + yes + ' yes, ' + result.partial + ' partial, ' + result.no + ' no, ' + toConfirm + ' to confirm')), legend);
             afterHeading(completionMetric, answers);
             result.domains.forEach(domain => {
                 const row = node('div', 'picture-domain');
