@@ -67,13 +67,16 @@ const { renderV1Parity } = require('./fixtures/overviewParity');
 // The design update of 30 Nov (picture and words duplicate) updates the four
 // result-bearing DOM digests: the gauge and answer-mix cards drop the sentences
 // the charts already show. Models, requests and actions are unchanged.
+// #718 moves Get help outside the ranked gaps, keeps the summary with the gaps,
+// and demotes secondary controls. Only the four submitted-result DOMs change;
+// draft, empty, and all model, request and action digests match b202cbe.
 const EXPECTED_V1 = {
-    "mixed single result": {"dom": "76c4f37854390715181a70cab3849bdc8f09bfee86e4ac0e982950baac12b81a", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
-    "three results and a draft, compared": {"dom": "60d2cde499bf74a298304d9966ae54fc10256d4dc616b990a0ce24daf00171b2", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
+    "mixed single result": {"dom": "391453dcd584babda2b76770416f954cbb96d3091dd98d285dd386ad259502a0", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
+    "three results and a draft, compared": {"dom": "3248a48a8454e064e60ef8fde64968ba216080877db69924439fd5d4f3fe1458", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
     "draft only": {"dom": "19dd2dc08b683324e28380d0a1177718b211998f359c59bfa7e1a5bcb3cc2bc1", "models": "2772bcc0d42c03eee0cc71978e76ca33cba06678d81d480bce411aae65809881", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
     "empty organisation": {"dom": "27cd08e8cdb5a86dbfb6877ae2c92118fdb0de77de8fc724d936f5f62e8af8f1", "models": "3780390742e7759777266b571cc73e3936831d9932af25d137babd5ca79c5934", "requests": "9d958ad5c85eeed7346a66959c79d22e6c4551a3b2f3a623487e26109fa09d0c", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
-    "mostly unknown, with actions and plan links": {"dom": "5b3907706811163762322bb8b7de878abdf0794a5b65d990b36a4fb8235986b4", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
-    "two gaps only": {"dom": "eb56fa5e5ea95e634fd6c1e792e2aa995e05605cbbe3858504257c2e7984a10d", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
+    "mostly unknown, with actions and plan links": {"dom": "a3fe903c2e78a95dc88b1125be63c009ed39f8129c586bf6b790465a0ff12637", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
+    "two gaps only": {"dom": "a27f5ebc687e83733ffb3883b81a24a1082e0d25bf11b4a56b7f0d3785680ee2", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
 };
 
 test('flag off: v1 Overview, Actions summary, client models and requests match the recorded v1 baseline', async () => {
