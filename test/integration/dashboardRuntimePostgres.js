@@ -59,6 +59,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+// Activation runs only within a caller-supplied deadline (#765 B); tests not about it pass a far one.
+const LATER = '9999-12-31T00:00:00.000Z';
 const domain = require('../../api/shared/appLifecycle/dashboardOnboardingDomain');
 const { createTenantAggregate } = require('../../api/shared/appLifecycle/tenantDomain');
 const { createMembershipState, applyMembershipCommand } = require('../../api/shared/appLifecycle/membershipDomain');
@@ -896,7 +898,7 @@ function registerRealPostgresTests() {
             expect(f.repository.activateConsultantAssignments).toBeUndefined();
             const runtime = instantiate({ ...f.options, clock: () => new Date().toISOString(), consultantAssignmentsEnabled: true });
             // The company's own session never activates someone else's assignment.
-            expect(await runtime.activateConsultantAssignments(f.request(company.seed))).toEqual({ activated: 0, failed: [] });
+            expect(await runtime.activateConsultantAssignments(f.request(company.seed), { deadline: LATER })).toEqual({ activated: 0, failed: [] });
             let activationPid, lost = false;
             if (loseCommit) f.state.hook = event => {
                 if (event.phase === 'after' && event.sql.includes('UPDATE nofries.dashboard_consultant_assignments SET activation=')) activationPid = event.backendPid;
@@ -904,12 +906,12 @@ function registerRealPostgresTests() {
                     lost = true; throw new Error('Synthetic lost response after genuine assignment activation COMMIT');
                 }
             };
-            const first = await runtime.activateConsultantAssignments(f.request(consultant.seed));
+            const first = await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER });
             expect(first.activated).toBe(1);
             expect(first.failed.map(item => item.assignmentId)).toEqual([stuck.assignment]);
             expect(lost).toBe(loseCommit); f.state.hook = null;
             // The stuck one keeps failing on its own; nothing else is repeated.
-            const again = await runtime.activateConsultantAssignments(f.request(consultant.seed));
+            const again = await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER });
             expect([again.activated, again.failed.map(item => item.assignmentId)]).toEqual([0, [stuck.assignment]]);
             expect((await ownerPool.query('SELECT activation FROM nofries.dashboard_consultant_assignments WHERE assignment_id=$1', [stuck.assignment])).rows[0].activation).toBeNull();
             expect((await ownerPool.query(`SELECT count(*)::int AS n FROM nofries.dashboard_runtime_receipts WHERE anchor_binding_id=$1`,
@@ -964,9 +966,14 @@ function registerRealPostgresTests() {
             expect((await resources().forRequest(f.request(company.seed), { expectedGeneration: session.generation })).consultantAssignments).toBeUndefined();
             expect((await (await owner()).consultantAssignments()).consultants).toEqual([expect.objectContaining({ assignmentId: pending.assignment, status: 'pending' })]);
             expect((await (await owner()).consultantAssignments({ action: 'remove', assignmentId: pending.assignment })).consultants).toEqual([]);
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 0, failed: [] });
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER })).toEqual({ activated: 0, failed: [] });
             const first = await assign();
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 1, failed: [] });
+            // No deadline, or one already passed: nothing runs, and the next page load still activates.
+            await expect(runtime.activateConsultantAssignments(f.request(consultant.seed))).rejects.toMatchObject({ statusCode: 503 });
+            await expect(runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: new Date(Date.now() - 1000).toISOString() }))
+                .rejects.toMatchObject({ statusCode: 503 });
+            expect((await ownerPool.query('SELECT activation FROM nofries.dashboard_consultant_assignments WHERE assignment_id=$1', [first.assignment])).rows[0].activation).toBeNull();
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER })).toEqual({ activated: 1, failed: [] });
             const listed = await (await owner()).consultantAssignments();
             expect(listed.consultants).toEqual([expect.objectContaining({ assignmentId: first.assignment, displayName: 'Synthetic Consultant', status: 'active' })]);
             // The consultant selects the organisation and reads it as an advisor.
@@ -1010,11 +1017,11 @@ function registerRealPostgresTests() {
             const directory = async () => (await runtime.discoverBindings(f.request(consultant.seed), { limit: 10, afterBindingId: null }))
                 .bindings.map(b => b.bindingId).sort();
             const second = await assign();
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 1, failed: [] });
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER })).toEqual({ activated: 1, failed: [] });
             expect((await ownerPool.query('SELECT status, revision::int AS revision FROM nofries.dashboard_identity_bindings WHERE binding_id=$1', [first.binding])).rows[0])
                 .toEqual({ status: 'revoked', revision: 1 });
             expect(await directory()).toEqual([consultant.bindingId, second.binding].sort());
-            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed))).toEqual({ activated: 0, failed: [] });
+            expect(await runtime.activateConsultantAssignments(f.request(consultant.seed), { deadline: LATER })).toEqual({ activated: 0, failed: [] });
         });
         test.each([false, true])('client saved acceptance explicitly completes its original registration after interruption (lost acknowledgement: %s)', async loseAcknowledgement => {
             const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
