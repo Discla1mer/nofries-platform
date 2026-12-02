@@ -78,3 +78,74 @@ test('the browser transport has one exact anonymous GET/POST handoff before the 
     // Admission is not authentication. The actual source/built first-match
     // transport tests still require the production purpose-bound BFF session.
 });
+
+// #682: a saved 16-question result is shown with its own profile's questions and answers.
+describe('saved result on the 16-question profile', () => {
+    const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../api/shared/assessmentEngine/ncscProfileSet');
+    const EXAMPLE = ['no', 'ad_hoc', 'partly', 'partly', 'partly', 'mfa_text_code', 'unknown', 'partly', 'partly', 'no', 'no',
+        'no', 'ad_hoc', 'partly', 'no', 'unknown'];
+    const v2Responses = NCSC_V2_CONTEXT.questionIds.map((itemId, index) => ({ itemId, optionId: EXAMPLE[index], rationale: null }));
+    const row = ref => ({ moduleId: 'cyber_security', profileId: ref.profileId, version: ref.profileVersion });
+    const original = process.env.NOFRIES_NCSC_PROFILE_V2;
+    afterEach(() => {
+        if (original === undefined) delete process.env.NOFRIES_NCSC_PROFILE_V2;
+        else process.env.NOFRIES_NCSC_PROFILE_V2 = original;
+    });
+    async function v2Result() {
+        process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
+        const f = await retainedTrialFixture({ profileContext: NCSC_V2_CONTEXT, responses: v2Responses });
+        for (const fact of f.scopes.values()) {
+            fact.snapshot.entitlementState.grants.find(grant => grant.code === 'dashboard_score').frameworks = [row(NCSC_V2_CONTEXT.profileRef)];
+            fact.snapshot.flags.frameworks = [row(NCSC_V2_CONTEXT.profileRef)];
+        }
+        return { f, result: JSON.parse(JSON.stringify(await createRetainedTrialAssessmentReader(f.options).read({}, f.input))) };
+    }
+    const decode = text => text.replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+
+    test('renders all 16 questions, the four new ones included, with the answers given', async () => {
+        const { f, result } = await v2Result();
+        const html = buildRetainedTrialReadDocument({ selection: f.input, result, status: 'result' });
+        const items = [...html.matchAll(/<li><h3>(.*?)<\/h3><p><strong>(.*?)<\/strong><\/p>/g)].map(match => [decode(match[1]), decode(match[2])]);
+        assert.equal(items.length, 16);
+        const profile = NCSC_V2_CONTEXT.profile, labels = new Map(profile.responseOptions.map(item => [item.id, item.label]));
+        const prompts = new Map(profile.questions.map(question => [question.id, question.prompt]));
+        // Each saved answer sits under its own question, in the saved order.
+        assert.deepEqual(items, result.assessment.responses.map(response => [prompts.get(response.itemId), labels.get(response.optionId)]));
+        assert.deepEqual(new Set(result.assessment.responses.map(response => response.itemId)), new Set(NCSC_V2_CONTEXT.questionIds));
+        assert.deepEqual(result.assessment.responses.map(response => response.optionId).sort(), [...EXAMPLE].sort());
+        for (const itemId of ['MF-01-Q2', 'DR-01-Q2', 'CC-SU-01-Q1', 'CC-EM-01-Q1']) {
+            const question = profile.questions.find(item => item.id.endsWith(itemId));
+            assert.ok(question, itemId); assert.ok(items.some(([prompt]) => prompt === question.prompt), itemId);
+        }
+        assert.ok(html.includes(profile.profile.title + ' · Submitted'));
+        assert.match(html, /Reported attainment: <strong>26\.1%/);
+        assert.doesNotMatch(html, /<(?:script|input|textarea|select)\b/i);
+    });
+
+    test('a 14-question result still shows the 14-question profile while the flag is on', async () => {
+        process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
+        const f = await retainedTrialFixture(), result = await createRetainedTrialAssessmentReader(f.options).read({}, f.input);
+        const html = buildRetainedTrialReadDocument({ selection: f.input, result, status: 'result' });
+        assert.equal((html.match(/<li>/g) || []).length, ACCEPTED_NCSC_CONTEXT.questionIds.length);
+        assert.ok(html.includes(ACCEPTED_NCSC_CONTEXT.profile.profile.title + ' · Submitted'));
+        assert.match(html, /Reported attainment: <strong>100.0%<\/strong>/);
+    });
+
+    test('refuses a result whose profile, question or answer does not belong together', async () => {
+        const { f, result } = await v2Result(), build = changed => () => buildRetainedTrialReadDocument({ selection: f.input, result: changed, status: 'result' });
+        const change = edit => { const copy = JSON.parse(JSON.stringify(result)); edit(copy.assessment); return copy; };
+        const invalid = { message: 'retained_read_document_invalid' };
+        // The 16 answers are never read against the 14-question profile, or the reverse.
+        assert.throws(build(change(a => { a.profileRef = { ...ACCEPTED_NCSC_CONTEXT.profileRef }; })), invalid);
+        assert.throws(build(change(a => { a.profileRef = { ...a.profileRef, profileVersion: '2026-01-01.1' }; })), invalid);
+        assert.throws(build(change(a => { delete a.profileRef; })), invalid);
+        assert.throws(build(change(a => { a.responses[0].itemId = 'NF-NCSC-NOT-A-QUESTION'; })), invalid);
+        // An answer that exists in the profile but is not offered for that question.
+        assert.throws(build(change(a => { a.responses[0].optionId = 'mfa_text_code'; })), invalid);
+        assert.throws(build(change(a => { a.responses[1] = { ...a.responses[0] }; })), invalid);
+        assert.throws(build(change(a => { a.responses.push({ ...a.responses[0] }); })), invalid);
+        // With the flag off the 16-question profile cannot be read at all.
+        delete process.env.NOFRIES_NCSC_PROFILE_V2;
+        assert.throws(build(result), invalid);
+    });
+});
