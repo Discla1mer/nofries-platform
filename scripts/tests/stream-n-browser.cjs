@@ -7,7 +7,7 @@ const { ncscFixture, allResponses, createCommand, saveCommand, submitCommand, SU
 const { makeVersion } = require('../../api/shared/assessmentLifecycle/postgresNcscAssessmentStore');
 const { projectNcscDetail } = require('../../api/shared/ncscAssessmentService');
 const root = path.resolve(__dirname, '../..'), fixtures = buildFixtures(), seed = fixtures.tenants[0];
-const files = ['style.css', 'home.css', 'app/dashboard.css', 'api/shared/protectedAssets/dashboardShell.js', 'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/protectedAssets/ncscQuestionnaire.js'];
+const files = ['style.css', 'home.css', 'app/dashboard.css', 'api/shared/protectedAssets/dashboardShell.js', 'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/reporting/questionnaireAnswerPack.js', 'api/shared/protectedAssets/ncscQuestionnaire.js'];
 const assets = ['assets/fonts/fraunces-latin-opsz-normal.woff2', 'assets/fonts/fraunces-latin-opsz-italic.woff2', 'images/paper-texture.webp'];
 const artifacts = process.env.NOFRIES_STREAM_N_ARTIFACTS || '/tmp/nofries-stream-n';
 function assessment(option, submitted) {
@@ -111,11 +111,11 @@ async function main() {
             if (gate) {
                 assert.equal(await panel.locator('a[href^="mailto:"]').count(), 0);
                 await panel.getByRole('button', { name: 'Add your details' }).first().waitFor();
-                assert.equal(await panel.getByRole('button', { name: /Copy answers|Print answers|Copy board summary|Print board summary/ }).count(), 0);
+                assert.equal(await panel.getByRole('button', { name: /Copy all|Print answers|Copy board summary|Print board summary/ }).count(), 0);
                 assert.equal(await panel.getByRole('link', { name: 'Fix these with No Fries' }).count(), 0);
                 await page.evaluate(() => { window.fixtureGate = 'ready'; });
                 while (await panel.getByRole('button', { name: 'Add your details' }).count()) await panel.getByRole('button', { name: 'Add your details' }).first().click();
-                await panel.getByRole('button', { name: 'Copy answers', exact: true }).waitFor();
+                await panel.getByRole('button', { name: 'Copy all', exact: true }).waitFor();
             }
             if (available) await panel.locator(':scope > :last-child a[href^="/contact"]').waitFor();
             const gapLinks = panel.locator('.picture-top-gap .ncsc-results-contact a');
@@ -130,8 +130,9 @@ async function main() {
             }
             if (['insurance', 'supplier', 'board'].includes(campaign)) {
                 const input = panel.locator(campaign === 'board' ? '#ncsc-board-summary' : '#ncsc-questionnaire-answer-text');
-                await input.focus(); await page.keyboard.press('Tab');
-                const copy = panel.getByRole('button', { name: campaign === 'board' ? 'Copy board summary' : 'Copy answers', exact: true });
+                if (campaign === 'board') { await input.focus(); await page.keyboard.press('Tab'); }
+                const copy = panel.getByRole('button', { name: campaign === 'board' ? 'Copy board summary' : 'Copy all', exact: true });
+                if (campaign !== 'board') await copy.focus();
                 assert.equal(await copy.evaluate(el => document.activeElement === el), true); await page.keyboard.press('Enter');
                 assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), await input.inputValue());
                 await page.keyboard.press('Tab');

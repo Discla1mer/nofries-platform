@@ -13,7 +13,7 @@ function inputs() {
     return {
         template: read('app/dashboard.html'),
         loaderSource: read('js/dashboard-loader.js'),
-        protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+        protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
             .map(file => read('api/shared/protectedAssets/' + file)).join('\n'),
         protectedStyleSource: read('app/dashboard.css')
     };
@@ -94,15 +94,16 @@ test('protected application ordering and joining LF are part of the application 
     const registry = read('api/shared/protectedAssets/dashboardRegistry.js');
     const shell = read('api/shared/protectedAssets/dashboardShell.js');
     const client = read('api/shared/protectedAssets/ncscAssessmentClient.js');
+    const pack = read('api/shared/reporting/questionnaireAnswerPack.js');
     const questionnaire = read('api/shared/protectedAssets/ncscQuestionnaire.js');
     const explanation = read('api/shared/protectedAssets/assessmentExplanation.js');
     const picture = read('api/shared/protectedAssets/organisationPicture.js');
     const improvementView = read('api/shared/protectedAssets/improvementActionPlanView.js');
     const improvementClient = read('api/shared/protectedAssets/improvementActionPlanClient.js');
     const built = buildDashboardDocument(options);
-    assert.equal(built.appIntegrity, digest([registry, shell, client, questionnaire, explanation, picture, improvementView, improvementClient].join('\n')));
-    assert.notEqual(built.appIntegrity, digest([registry, shell, client, questionnaire, explanation, picture, improvementView, improvementClient].join('')));
-    assert.notEqual(built.appIntegrity, digest([shell, registry, client, questionnaire, explanation, picture, improvementView, improvementClient].join('\n')));
+    assert.equal(built.appIntegrity, digest([registry, shell, client, pack, questionnaire, explanation, picture, improvementView, improvementClient].join('\n')));
+    assert.notEqual(built.appIntegrity, digest([registry, shell, client, pack, questionnaire, explanation, picture, improvementView, improvementClient].join('')));
+    assert.notEqual(built.appIntegrity, digest([shell, registry, client, pack, questionnaire, explanation, picture, improvementView, improvementClient].join('\n')));
 });
 
 test('loader replacement preserves literal replacement tokens and Unicode bytes', () => {

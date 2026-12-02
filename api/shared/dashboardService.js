@@ -1,5 +1,6 @@
 'use strict';
 
+const { protectedDashboardApplication } = require('./protectedDashboardApplication');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createDashboardAdmission, DashboardAdmissionError,
@@ -60,9 +61,7 @@ function createDashboardBufferedService(adapters) {
 
 function resourceResponse(projection, route, resource) {
     if (route === 'app.js') {
-        const assets = path.join(__dirname, 'protectedAssets');
-        return response(200, ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
-            .map(file => fs.readFileSync(path.join(assets, file), 'utf8')).join('\n'),
+        return response(200, protectedDashboardApplication(),
         { 'Content-Type': 'application/javascript; charset=utf-8' }, true);
     }
     if (route === 'dashboard.css') {
