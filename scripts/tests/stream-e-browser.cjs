@@ -107,7 +107,7 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
                 status = result.status; body = JSON.parse(await result.text());
             }
         } else if (pathname === '/api/enquiry') body = { available: true };
-        else if (/^\/(?:style.css|home.css|favicon.svg|favicon.ico|apple-touch-icon.png|images\/[\w.-]+|assets\/fonts\/[\w.-]+)$/.test(pathname) && fs.existsSync(path.join(root, pathname))) {
+        else if (/^\/(?:style\.css|home\.css|board-paper\.css|images\/illustrations\/overview-empty\.webp|favicon.svg|favicon.ico|apple-touch-icon.png|images\/[\w.-]+|assets\/fonts\/[\w.-]+)$/.test(pathname) && fs.existsSync(path.join(root, pathname))) {
             body = fs.readFileSync(path.join(root, pathname)); type = pathname.endsWith('.css') ? 'text/css' : pathname.endsWith('.woff2') ? 'font/woff2' : pathname.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
         } else { blocked.push(req.method + ' ' + pathname); status = 404; body = {}; }
         res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(type === 'application/json' ? JSON.stringify(body) : body);
@@ -147,7 +147,7 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
             assert.equal(await section.isVisible(), expected);
             const pdf = path.join(artifacts, name + '.pdf');
             await page.pdf({ path: pdf, format: 'A4', printBackground: true, margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' } });
-            const printed = execFileSync('pdftotext', ['-layout', pdf, '-'], { encoding: 'utf8' }).replace(/\s+/g, ' ');
+            const printed = execFileSync('pdftotext', ['-layout', pdf, '-'], { encoding: 'utf8' }).replace(/-\s*\n\s*/g, '-').replace(/\s+/g, ' ');
             assert.equal(printed.includes('Answers for your insurer or customer questionnaire'), expected);
             assert.equal(printed.includes('No NCSC endorsement is implied'), expected);
             for (const question of await section.locator('h4').allTextContents()) assert.equal(printed.includes(question), expected);

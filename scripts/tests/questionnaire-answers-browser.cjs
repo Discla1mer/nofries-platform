@@ -29,7 +29,7 @@ async function main() {
     const app = protectedDashboardApplication(), css = read('app/dashboard.css').toString();
     const dashboard = buildDashboardDocument({ template: read('app/dashboard.html').toString(), customerLogin: true,
         loaderSource: read('js/dashboard-loader.js').toString(), protectedAppSource: app, protectedStyleSource: css });
-    const binding = '10000000-0000-4000-8000-000000000001', requests = [], errors = [];
+    const binding = '10000000-0000-4000-8000-000000000001', requests = [], errors = [], missing = [];
     const server = http.createServer(async (req, res) => {
         const url = new URL(req.url, 'http://localhost'), route = url.pathname;
         requests.push([req.method, route]); let body, type = 'application/json';
@@ -50,10 +50,10 @@ async function main() {
         else if (route.startsWith('/api/dashboard/ncsc/assessments')) {
             const result = await transport.fetch(req.url); res.statusCode = result.status; body = JSON.parse(await result.text());
         } else if (route === '/api/enquiry') body = { available: true };
-        else if (/^\/(?:style\.css|home\.css|favicon\.svg|images\/[\w.-]+|assets\/fonts\/[\w.-]+)$/.test(route)) {
+        else if (/^\/(?:style\.css|home\.css|board-paper\.css|images\/illustrations\/overview-empty\.webp|favicon\.svg|images\/[\w.-]+|assets\/fonts\/[\w.-]+)$/.test(route)) {
             type = route.endsWith('.css') ? 'text/css' : route.endsWith('.woff2') ? 'font/woff2' : 'image/' + path.extname(route).slice(1);
             body = read(route);
-        } else res.statusCode = 404;
+        } else { res.statusCode = 404; missing.push(route); }
         res.setHeader('Content-Type', type); res.end(type === 'application/json' ? JSON.stringify(body) : body);
     });
     let browser;
@@ -138,7 +138,7 @@ async function main() {
         for (const item of pack.items) assert.ok(printed.includes(item.answer), item.id);
         assert.equal(requests.length, before);
         assert.ok(requests.every(([method]) => method === 'GET'));
-        assert.deepEqual(errors, []); assert.deepEqual(await page.evaluate(() => window.answerCspErrors), []);
+        assert.deepEqual(missing, []); assert.deepEqual(errors, []); assert.deepEqual(await page.evaluate(() => window.answerCspErrors), []);
         console.log(JSON.stringify({ questions: pack.items.length, csvRows: downloaded.length - 1, widths: [375, 390, 1280],
             clipboard: 'copied and selected on denial', nativePrint: true, writes: 0, browser: browser.version(), artifacts }));
     } finally {

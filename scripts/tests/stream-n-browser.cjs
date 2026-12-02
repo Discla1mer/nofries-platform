@@ -74,17 +74,17 @@ async function main() {
                 for (const method of ['setItem', 'removeItem', 'clear']) Storage.prototype[method] = function () { window.storageWrites.push(method); throw new Error('Unexpected storage mutation'); };
             }, { campaign, gate });
             await page.goto(origin + '/?answer=' + answer + '&utm_campaign=board');
-            await page.getByRole('button', { name: 'Review and submit', exact: true }).click();
+            await page.locator('#ncsc-navigation-review').click();
             await page.getByRole('button', { name: 'Save and submit assessment' }).click();
             await page.getByRole('dialog').getByRole('button', { name: 'Submit', exact: true }).click();
             const panel = page.locator('.ncsc-results'); await panel.waitFor();
             if (!gate) {
-                const initial = panel.locator(':scope > :last-child a');
+                const initial = panel.locator('.picture-next-steps-help a.dashboard-button');
                 await initial.waitFor(); assert.equal(await initial.getAttribute('href'), 'mailto:hello@nofries.nz');
             }
             settle();
-            if (!gate && available) await panel.locator(':scope > :last-child a[href^="/contact"]').waitFor();
-            const headings = await panel.locator(':scope > section > h3').allTextContents();
+            if (available) await panel.locator('.picture-next-steps-help a.dashboard-button[href^="/contact"]').waitFor();
+            const headings = await panel.locator(':scope > section > h3, :scope > .picture-ranked-gaps > header > h3').allTextContents();
             const first = campaign === 'insurance' || campaign === 'supplier' ? 'Answers for your insurer or customer questionnaire' : campaign === 'board' ? 'Summary for your board or insurer' : campaign === 'scam' ? (answer === 'no' ? 'Payment-check gap and next step' : 'Check payment changes safely') : 'Your top three gaps';
             assert.equal(headings[0], first);
             if (campaign === 'insurance') assert.equal(headings[1], 'Summary for your board or insurer');
@@ -105,34 +105,30 @@ async function main() {
             if (!campaign) defaultMarkup = await panel.innerHTML();
             if (campaign === 'unknown') assert.equal(await panel.innerHTML(), defaultMarkup);
             await page.evaluate(() => document.fonts.ready);
-            await panel.locator('h2').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+            await panel.locator(':scope > h2').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
             const name = (campaign || 'none') + (answer === 'unknown' ? '-unknown-answer' : '') + (gate ? '-gated' : '');
             await page.screenshot({ path: path.join(artifacts, name + (available ? '' : '-offline') + '-375.png') });
             if (gate) {
-                assert.equal(await panel.locator('a[href^="mailto:"]').count(), 0);
+                assert.equal(await panel.locator('a[href^="mailto:"]').count(), available ? 0 : 1);
                 await panel.getByRole('button', { name: 'Add your details' }).first().waitFor();
                 assert.equal(await panel.getByRole('button', { name: /Copy all|Print answers|Copy board summary|Print board summary/ }).count(), 0);
-                assert.equal(await panel.getByRole('link', { name: 'Fix these with No Fries' }).count(), 0);
+                assert.equal(await panel.getByRole('link', { name: 'Download CSV' }).count(), 0);
                 await page.evaluate(() => { window.fixtureGate = 'ready'; });
                 while (await panel.getByRole('button', { name: 'Add your details' }).count()) await panel.getByRole('button', { name: 'Add your details' }).first().click();
                 await panel.getByRole('button', { name: 'Copy all', exact: true }).waitFor();
             }
-            if (available) await panel.locator(':scope > :last-child a[href^="/contact"]').waitFor();
-            const gapLinks = panel.locator('.picture-top-gap .ncsc-results-contact a');
-            assert.equal(await gapLinks.count(), answer === 'no' ? 3 : 0);
+            if (available) await panel.locator('.picture-next-steps-help a.dashboard-button[href^="/contact"]').waitFor();
+            const offer = panel.locator('.picture-next-steps-help');
+            assert.equal(await panel.locator('.picture-top-gap .ncsc-results-contact a').count(), 0);
             const destination = available ? '/contact.html?service=managed_security_90' : 'mailto:hello@nofries.nz';
-            for (const link of await gapLinks.all()) assert.equal(await link.getAttribute('href'), destination);
-            assert.equal(await panel.locator(':scope > :last-child a').getAttribute('href'), destination);
-            if (await gapLinks.count()) {
-                await gapLinks.first().focus();
-                await page.keyboard.press('Tab');
-                assert.ok(await gapLinks.nth(1).evaluate(el => el === document.activeElement));
-            }
+            assert.equal(await offer.locator('a.dashboard-button').getAttribute('href'), destination);
+            await offer.locator('a.dashboard-button').focus();
+            await page.keyboard.press('Tab');
+            assert.ok(await offer.getByRole('link', { name: 'See pricing and what’s included' }).evaluate(el => el === document.activeElement));
             if (['insurance', 'supplier', 'board'].includes(campaign)) {
                 const input = panel.locator(campaign === 'board' ? '#ncsc-board-summary' : '#ncsc-questionnaire-answer-text');
-                if (campaign === 'board') { await input.focus(); await page.keyboard.press('Tab'); }
                 const copy = panel.getByRole('button', { name: campaign === 'board' ? 'Copy board summary' : 'Copy all', exact: true });
-                if (campaign !== 'board') await copy.focus();
+                await copy.focus();
                 assert.equal(await copy.evaluate(el => document.activeElement === el), true); await page.keyboard.press('Enter');
                 assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), await input.inputValue());
                 await page.keyboard.press('Tab');
@@ -140,7 +136,7 @@ async function main() {
                 if (campaign === 'board') {
                     await page.evaluate(() => { window.boardPrint = null; addEventListener('beforeprint', () => { window.boardPrint = document.querySelector('.picture-print-only')?.textContent; }); });
                     await page.keyboard.press('Enter');
-                    assert.equal(await page.evaluate(() => window.boardPrint), await input.inputValue());
+                    assert.equal(await page.evaluate(() => window.boardPrint), await panel.locator('.board-paper').textContent());
                     await panel.getByRole('button', { name: 'Go to your top gaps' }).focus();
                     await page.keyboard.press('Enter');
                     assert.equal(await page.evaluate(() => document.activeElement.id), 'ncsc-results-top-gaps');
