@@ -10,7 +10,7 @@ const PUBLIC_REPOSITORY = Object.freeze({ full_name: 'Discla1mer/nofries-platfor
 const CI_PATH = '.github/workflows/ci.yml';
 const CI_WORKFLOW_SHA256 = '090f984cfa7f7d20b62b8d8c4293155dea455302a15c2dba46162b8d884189c8';
 const CI_SOURCES = Object.freeze({
-    'package.json': 'cdf0c9415b1f65169f78c08577b551a28b390a3a9611a96b5a9aca6231bb1f13',
+    'package.json': '9a96ad8adf5d3f09a5db2f881366a93daed15e68f39eb8a74569cd08e3397cf9',
     'scripts/ci-journey-sequencer.js': '0cfe1e2f72d1694b604621b65d85ab7617032dcc985b8f13ce666f2c65f00306',
     'scripts/ci-journey-order.js': 'b09a4f16700a0ea6558b7208375e9d347f6f6a6e23b69922ce63491d7d8d9d81',
     'scripts/check-dependency-audit.js': 'e3da99144014100de64904a0f35fc5965cbd6ca7ef411fd93cc13fc2fde8f40f'
