@@ -7,10 +7,20 @@
     // page already makes carries X-NoFries-Funnel: on (the flag is on). One
     // same-origin POST per step per page view, with no cookies, referrer or
     // identifiers. After any refusal or error this page sends nothing more.
-    let funnelOn = false, funnelOff = false;
+    let funnelOn = false, funnelOff = false, funnelCampaignOn = false;
     const funnelSent = new Set();
     function funnelMarked(response) {
         try { if (response && response.headers && response.headers.get('x-nofries-funnel') === 'on') funnelOn = true; } catch (_) { /* no marker */ }
+        // #784: a second marker says a count may carry this tab's campaign label.
+        try { if (funnelOn && response.headers.get('x-nofries-funnel-campaign') === 'on') funnelCampaignOn = true; } catch (_) { /* no marker */ }
+    }
+    // The ad label kept in this tab by the landing page (source/medium/campaign only; never a click ID).
+    function funnelCampaign() {
+        if (!funnelCampaignOn) return null;
+        try {
+            const tag = String(window.sessionStorage.getItem('nofries-enquiry-campaign') || '');
+            return /^[a-z0-9._-]{1,40}\/[a-z0-9._-]{0,40}\/[a-z0-9._-]{0,40}$/.test(tag) ? tag : null;
+        } catch (_) { return null; }
     }
     function funnelPrivacySignal() {
         try {
@@ -23,10 +33,11 @@
         // Owner decision: Global Privacy Control or Do Not Track means no count.
         if (funnelPrivacySignal()) return;
         funnelSent.add(step);
+        const campaign = funnelCampaign();
         try {
             window.fetch('/api/telemetry', { method: 'POST', keepalive: true, credentials: 'omit', mode: 'same-origin',
                 cache: 'no-store', redirect: 'error', referrerPolicy: 'strict-origin',
-                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: step }) })
+                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(campaign ? { event: step, campaign: campaign } : { event: step }) })
                 .then(function (response) { if (!response || !response.ok) funnelOff = true; }, function () { funnelOff = true; });
         } catch (_) { funnelOff = true; }
     }
