@@ -71,7 +71,8 @@ test('an explanation that cannot start leaves the saved results in place', async
 test('connected view preserves golden server range, uncertainty and completion without an always-empty evidence measure', async () => {
     const dom = setup(); await flush();
     assert.match(dom.root.textContent, /46\.4%–60\.7%/);
-    assert.match(dom.root.textContent, /85\.7%/);
+    assert.match(dom.root.textContent, /85\.7% answered/);
+    assert.match(dom.root.querySelectorAll('.picture-metric')[1].textContent, /Questions answered/);
     const reported = dom.root.querySelector('.picture-primary');
     assert.equal(reported.querySelector('.picture-large').textContent, '46.4% in place');
     assert.equal(reported.querySelector('.picture-metric-upper').textContent, 'Up to 60.7% once answers are confirmed.');
@@ -824,7 +825,7 @@ test('metric review actions reveal all matching items and focus the correct nati
     for (const [index, categoryIndex] of [[0, 1], [1, 0]]) {
         const control = actions[index], category = categories[categoryIndex];
         assert.equal(control.parentElement.querySelector('h3').textContent,
-            ['Reported implementation', 'Answers confirmed'][index]);
+            ['Reported implementation', 'Questions answered'][index]);
         assert.equal(control.tagName, 'BUTTON'); assert.equal(control.type, 'button');
         assert.equal(control.classList.contains('dashboard-button-secondary'), true);
         assert.equal(control.getAttribute('aria-controls'), category.id);

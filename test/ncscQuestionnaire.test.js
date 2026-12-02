@@ -1687,10 +1687,10 @@ describe('submitted assessment results', () => {
         const panel = ui.root.querySelector('.ncsc-results');
         expect(panel.getAttribute('aria-label')).toBe('Assessment results');
         const metrics = panel.querySelectorAll('.ncsc-result-metric');
-        expect(metrics.map(card => card.querySelector('h3').textContent)).toEqual(['Reported implementation', 'Answers confirmed']);
+        expect(metrics.map(card => card.querySelector('h3').textContent)).toEqual(['Reported implementation', 'Questions answered']);
         expect(metrics[0].querySelector('.ncsc-result-value').textContent).toBe('100.0%');
         // One figure is shown, so the caption does not talk about a lower and a higher figure.
-        expect(metrics[0].textContent).toContain('Every answer is Yes, Partial or No, so there is one figure.');
+        expect(metrics[0].textContent).toContain('This is what you reported as in place.');
         expect(metrics[0].textContent).not.toMatch(/lower figure|higher figure/);
         // Internal calculation provenance and the always-empty evidence measure stay out of customer results.
         expect(panel.querySelector('.ncsc-result-provenance')).toBeNull();
@@ -1723,8 +1723,8 @@ describe('submitted assessment results', () => {
         expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46.4% in place');
         expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 60.7% if every answer still to confirm turns out to be in place.');
         expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-result-upper', '']);
-        expect(reported.textContent).toContain('The lower figure is what you reported as in place. The higher figure adds answers still to confirm');
-        const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Answers confirmed');
+        expect(reported.textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
+        const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions answered');
         expect(resolved.textContent).toContain('12 of 14'); expect(resolved.textContent).toContain('85.7%');
         const assessment = (await h.client.read('assessment-a')).assessment;
         const projected = resultModel(assessment, metadata(), h.organisationId);
