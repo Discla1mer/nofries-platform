@@ -4,6 +4,7 @@
 // The generated lane list stays in the page as the no-script and screen reader source.
 (function () {
     const STAGES = [['Done', 5.2], ['In progress', 1.7], ['Next', 2.3], ['Later', 3.2]];
+    const laneLabel = lane => document.querySelector('.roadmap-lane[data-lane="' + lane + '"] h2').textContent;
     const NAMES = { check: 'Check', fix: 'Fix', prove: 'Prove', run: 'Run' };
     const SVG = 'http://www.w3.org/2000/svg';
 
@@ -67,7 +68,7 @@
             const link = selected.article.querySelector('a');
             if (link) { body.append(' '); body.append(link.cloneNode(true)); }
             const pill = document.createElement('p'); pill.className = 'roadmap-pill';
-            pill.textContent = NAMES[selected.theme] + ' · ' + selected.lane;
+            pill.textContent = NAMES[selected.theme] + ' · ' + laneLabel(selected.lane);
             detail.append(head, pill, body);
         }
 
@@ -82,7 +83,7 @@
                 const w = (W - left - 12) * weight / total;
                 band[lane] = { x, w }; x += w;
                 svg.append(el('rect', { x: band[lane].x + 2, y: 8, width: w - 4, height: H - 16, rx: 12, class: 'roadmap-zone', 'data-lane': lane }));
-                svg.append(el('text', { x: band[lane].x + 12, y: 32, class: 'roadmap-zone-label' }, lane));
+                svg.append(el('text', { x: band[lane].x + 12, y: 32, class: 'roadmap-zone-label' }, laneLabel(lane)));
             }
             const rows = Object.keys(NAMES), rowH = (H - top - bottom) / rows.length;
             rows.forEach((theme, row) => {
@@ -106,7 +107,7 @@
                 for (const point of points) {
                     const { item } = point, on = item === selected;
                     const stop = el('g', { class: 'roadmap-stop', tabindex: 0, role: 'button', 'data-id': item.id, 'data-lane': item.lane,
-                        'aria-label': `${item.short}: ${item.title}, ${item.lane}`, 'aria-pressed': String(on) });
+                        'aria-label': `${item.short}: ${item.title}, ${laneLabel(item.lane)}`, 'aria-pressed': String(on) });
                     if (item.lane === 'In progress') stop.append(el('circle', { cx: point.x, cy: point.y, r: 9, class: 'roadmap-pulse' }));
                     stop.append(el('circle', { cx: point.x, cy: point.y, r: 20, class: 'roadmap-hit' }));
                     if (on) stop.append(el('circle', { cx: point.x, cy: point.y, r: 16, class: 'roadmap-selected' }));
