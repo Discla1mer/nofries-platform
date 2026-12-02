@@ -1100,7 +1100,8 @@
                 row.append(node('p', 'picture-domain-detail', domain.completed + ' of ' + domain.total + ' answers confirmed'));
                 domains.append(row);
             }); root.append(domains);
-            if (displayedGaps.length) root.append(helpPanel());
+            // #858: a consultant viewing a client sees no sales offer, so no help panel.
+            if (displayedGaps.length && !questionnaire.consultantViewer(doc)) root.append(helpPanel());
             root.append(trendSection(result));
             const follow = node('section', 'picture-follow-up ncsc-results');
             follow.append(node('h3', '', 'What to do next'));

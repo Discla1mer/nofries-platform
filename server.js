@@ -1,3 +1,4 @@
+const { protectedDashboardApplication } = require('./api/shared/protectedDashboardApplication');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -300,8 +301,7 @@ const dashboardInputs = {
     customerLogin: true,
     template: fs.readFileSync(path.join(__dirname, 'app', 'dashboard.html'), 'utf8'),
     loaderSource: fs.readFileSync(path.join(__dirname, 'js', 'dashboard-loader.js'), 'utf8'),
-    protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
-        .map(file => fs.readFileSync(path.join(__dirname, 'api', 'shared', 'protectedAssets', file), 'utf8')).join('\n'),
+    protectedAppSource: protectedDashboardApplication(),
     protectedStyleSource: fs.readFileSync(path.join(__dirname, 'app', 'dashboard.css'), 'utf8')
 };
 const dashboardDocument = buildDashboardDocument(dashboardInputs);
@@ -310,8 +310,7 @@ const gatewayInputs = {
     customerLogin: true,
     template: fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'),
     loaderSource: fs.readFileSync(path.join(__dirname, 'js', 'dashboard-loader.js'), 'utf8'),
-    protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
-        .map(file => fs.readFileSync(path.join(__dirname, 'api', 'shared', 'protectedAssets', file), 'utf8')).join('\n'),
+    protectedAppSource: protectedDashboardApplication(),
     protectedStyleSource: fs.readFileSync(path.join(__dirname, 'app', 'dashboard.css'), 'utf8')
 };
 const gatewayDocument = buildGatewayDocument(gatewayInputs);
