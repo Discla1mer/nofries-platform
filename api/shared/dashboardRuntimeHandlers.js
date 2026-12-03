@@ -162,6 +162,10 @@ function failure(error, category) {
             consultant_conflict: 409, consultant_unavailable: 503 };
         code = 'consultant_unavailable';
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
+    } else if (error instanceof ActivityLogError) {
+        const known = { activity_access_denied: 403, activity_unavailable: 503 };
+        code = 'activity_unavailable';
+        if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof ContactRequestError) {
         const known = { contact_request_input_invalid: 400, contact_request_access_denied: 403,
             contact_request_operation_conflict: 409, contact_request_unavailable: 503 };
