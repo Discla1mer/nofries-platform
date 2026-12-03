@@ -96,7 +96,10 @@ function suggestion(rule, version, option, coverage, method) {
     if (option === 'not_applicable') return ['check_applicability', 'We marked the source question as not applicable. Check that this also fits the question on the form.'];
     if (rule.id === 'mfa-method') {
         if (option === 'mfa_none') return ['not_in_place', 'We reported no extra sign-in step on these accounts.'];
-        if (coverage !== 'yes' || !methodAnswers.has(option)) return ['not_confirmed', 'We need to check which accounts are covered before describing a method.'];
+        if (!methodAnswers.has(option)) return ['not_confirmed', 'We have not confirmed this detail.'];
+        // #874: partial coverage still names the reported method, with the coverage caveat.
+        if (['partial', 'partly', 'ad_hoc'].includes(coverage)) return ['partly', 'Where it is used, the weakest method we reported was ' + methodAnswers.get(option) + '. Coverage is only partly in place, so we need to confirm which accounts are covered.'];
+        if (coverage !== 'yes') return ['not_confirmed', 'We need to check which accounts are covered before describing a method.'];
         return ['reported_method', 'For important accounts, the weakest method we reported was ' + methodAnswers.get(option) + '.'];
     }
     if (rule.id === 'mfa' && option === 'yes' && method === 'mfa_none') {

@@ -91,3 +91,17 @@ test('duplicates, missing options and extra notes are not evidence; ordering can
     const noisy = { ...fixture, notes: text, responses: fixture.responses.map(r => ({ ...r, rationale: { text } })) };
     expect(pack(noisy)).toEqual(pack(fixture));
 });
+
+test('#874: partial MFA coverage still names the reported method, with a coverage caveat', () => {
+    const partly = withValue(fixture, 'NF-NCSC-MCSS-MF-01-Q1', 'partly');
+    const mixed = withValue(partly, 'NF-NCSC-MCSS-MF-01-Q2', 'mfa_mixed');
+    expect(item(mixed, 'mfa-method')).toMatchObject({ status: 'partly',
+        answer: expect.stringContaining('a mix of methods, including text or email codes'),
+        followUp: expect.stringMatching(/\.$/) });
+    expect(item(mixed, 'mfa-method').answer).toContain('confirm which accounts are covered');
+    expect(positives).not.toContain(item(mixed, 'mfa-method').status);
+    const unknownMethod = withValue(partly, 'NF-NCSC-MCSS-MF-01-Q2', 'unknown');
+    expect(item(unknownMethod, 'mfa-method')).toMatchObject({ status: 'not_confirmed', answer: 'We have not confirmed this detail.' });
+    const unknownCoverage = withValue(mixed, 'NF-NCSC-MCSS-MF-01-Q1', 'unknown');
+    expect(item(unknownCoverage, 'mfa-method').status).toBe('not_confirmed');
+});
