@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const pages = ['index.html', 'managed-it.html', 'board.html', 'insurance.html', 'invoice-scams.html', 'supplier-questionnaire.html'];
+const pages = ['index.html', 'managed-it.html', 'board.html', 'insurance.html', 'invoice-scams.html', 'supplier-questionnaire.html', 'law-firms.html', 'accountants.html'];
 
 function meta(html, attribute, name) {
     const match = html.match(new RegExp('<meta ' + attribute + '="' + name.replace(/[:]/g, '\\:') + '" content="([^"]*)">'));
@@ -48,4 +48,13 @@ describe.each(pages)('%s social preview', page => {
         expect(buffer.length).toBeLessThan(400 * 1024);
         expect(jpegSize(buffer)).toEqual({ width: 1200, height: 630 });
     });
+});
+
+// #871: every page's preview image is its own picture, not a copy of another page's.
+test('each social preview image is distinct', () => {
+    const crypto = require('crypto');
+    const images = pages.map(page => meta(fs.readFileSync(path.join(root, page), 'utf8'), 'property', 'og:image'));
+    expect(new Set(images).size).toBe(images.length);
+    const hashes = images.map(url => crypto.createHash('md5').update(fs.readFileSync(path.join(root, new URL(url).pathname))).digest('hex'));
+    expect(new Set(hashes).size).toBe(hashes.length);
 });
