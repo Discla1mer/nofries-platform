@@ -4269,8 +4269,42 @@ describe('#653 an unfinished sign-up is offered its set-up form, not an access r
         expect(h.elements.dashboardSignIn.href).toBe('/login?provider=external');
         expect(h.document.getElementById('dashboardSetupSwitch')).toBeNull();
     });
+    // The pages nofries.nz actually serves are built with provider "auto"
+    // (scripts/build-static.js). #777 only handled "external", so it never ran there.
+    test.each([[{ provider: 'auto' }, 'dashboard'], [{ provider: 'auto', gateway: true }, 'home page']])(
+        'the public site\'s %j page (%s) offers Finish setting up', async options => {
+            const h = harness(options); await flush();
+            await h.reply(0, 403, { code: 'dashboard_access_denied' });
+            expect(h.requests).toHaveLength(2);
+            expect(h.requests[1].url).toBe(SETUP);
+            await h.reply(1, 200, pending('setup_details'));
+            expect(h.status).toBe('setup');
+            expect(h.elements.dashboardHeading.textContent).toBe('Finish setting up your account');
+            expect(h.elements.dashboardStatusPanel.hidden).toBe(false);
+            expect(h.elements.dashboardSignIn.href).toBe('/signup?provider=external');
+            expect(h.elements.dashboardSignIn.textContent).toBe('Finish setting up');
+            expect(h.document.getElementById('dashboardSetupSwitch').hidden).toBe(false);
+        });
+    test('the built public pages carry the provider this fix handles', () => {
+        const build = require('node:fs').readFileSync(require('node:path').join(__dirname, '../scripts/build-static.js'), 'utf8');
+        expect(build.match(/customerTransport: '([a-z]+)'/g)).toEqual(["customerTransport: 'auto'", "customerTransport: 'auto'"]);
+        const loader = require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/dashboard-loader.js'), 'utf8');
+        expect(loader).toContain("const setupResumeEntry = externalCustomer || customerProvider === 'auto';");
+    });
+    test('a refusal of the first initialise, after the session read asks for one, is offered set-up too', async () => {
+        const h = harness({ provider: 'auto' }); await flush();
+        await h.reply(0, 409, { code: 'dashboard_initialization_required' });
+        const last = h.requests.length - 1;
+        expect(h.requests[last].init.method).toBe('POST');
+        await h.reply(last, 403, { code: 'dashboard_access_denied' });
+        expect(h.status).toBe('denied');
+        const probe = h.requests.length - 1;
+        expect(h.requests[probe].url).toBe(SETUP);
+        await h.reply(probe, 200, pending('setup_details'));
+        expect(h.status).toBe('setup');
+    });
     test('staff and legacy sign-ins never ask the sign-up service', async () => {
-        for (const options of [{}, { provider: 'legacy' }]) {
+        for (const options of [{}, { provider: 'staff' }, { provider: 'legacy' }, { provider: undefined }]) {
             const h = harness(options); await flush();
             await h.reply(0, 403, { code: 'dashboard_access_denied' });
             expect(h.status).toBe('denied'); expect(h.requests).toHaveLength(1);
