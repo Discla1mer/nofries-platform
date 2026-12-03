@@ -456,7 +456,8 @@ function createBrowserAuthService(options = {}) {
         }
         const iso = value => Number.isSafeInteger(value) ? new Date(value).toISOString() : null;
         return { lastSignInAt: iso(epoch?.lastSignInAt ?? null), previousSignInAt: iso(epoch?.previousSignInAt ?? null), signedOutOthersAt: epoch?.notBefore ? iso(epoch.notBefore) : null,
-            sessionHours: SESSION_ABSOLUTE_TTL_MS / 3600000, signOutOthersAvailable: available };
+            sessionHours: SESSION_ABSOLUTE_TTL_MS / 3600000, signOutOthersAvailable: available,
+            signInHistoryAvailable: available };
     }
 
     return { beginLogin, completeLogin, logout, logoutSetup, readSession, readSessionDetails, signOutOthers, securityStatus };

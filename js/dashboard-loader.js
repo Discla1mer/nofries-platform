@@ -2218,8 +2218,9 @@
         return {
             async read() {
                 const found = await call('/security', 'GET'), value = found.value;
-                if (!fields(value, ['lastSignInAt', 'previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable']) ||
-                    !iso(value.lastSignInAt) || !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean') throw invalid();
+                if (!fields(value, ['lastSignInAt', 'previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable', 'signInHistoryAvailable']) ||
+                    !iso(value.lastSignInAt) || !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean' ||
+                    typeof value.signInHistoryAvailable !== 'boolean') throw invalid();
                 base = found.root; // Kept for sign-out only once its answer checks out.
                 return value;
             },
