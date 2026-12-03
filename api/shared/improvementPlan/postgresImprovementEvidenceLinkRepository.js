@@ -74,7 +74,8 @@ function createPostgresImprovementEvidenceLinkRepository(options) {
                     if (metadata.schemaVersion !== 1 || metadata.evidence.artefactId !== selector.artefactId) fail();
                     const version = metadata.evidence.versions.find(item => item.versionId === selector.evidenceVersionId);
                     if (!version) fail('improvement_evidence_not_found', 404);
-                    if (version.quarantine.state !== 'quarantined' || version.quarantine.reason !== 'content-unverified') fail();
+                    // The domain has validated history; links never allow download here.
+                    if (!['quarantined', 'clean', 'malicious'].includes(version.quarantine.state)) fail();
                     const result = freeze(copy({ schemaVersion: 1, status: 'unpersisted',
                         evidenceVerification: 'not_verified', downloadAllowed: false, scoreEffect: 'none',
                         scope: context.scope,
