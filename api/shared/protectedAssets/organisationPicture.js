@@ -974,18 +974,22 @@
                     const actions = await options.readBoardPlan(source);
                     if (read !== attempt || !current()) return;
                     const list = node('ol'), lines = [];
-                    displayedGaps.forEach((gap, index) => {
+                    const profile = selectedMetadata();
+                    const reportGaps = questionnaire.topGaps(questionnaire.resultModel(detail, profile, organisationId), profile, profile.questions.length);
+                    const statusLabels = { open: 'Open', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed' };
+                    reportGaps.forEach((gap, index) => {
                         const question = selectedMetadata().questions.find(row => row.id === gap.itemId);
                         const matches = (actions || []).filter(row => row.itemId === gap.itemId);
                         if (matches.length !== 1) return;
                         const action = matches[0], kind = gap.responseOptionId === 'unknown' ? 'assessment' : 'implementation';
                         if (action.controlId !== question.controlId || action.kind !== kind) return;
-                        const title = displayedGaps.some(other => other !== gap && other.title === gap.title) ? question.prompt : gap.title;
+                        const title = reportGaps.some(other => other !== gap && other.title === gap.title) ? question.prompt : gap.title;
                         const item = node('li'); item.value = index + 1;
                         item.append(node('strong', '', title));
-                        const saved = (action.owner || 'Unassigned') + ' · ' + (action.dueDate ? 'Due ' + displayDay(action.dueDate) : 'No due date');
+                        const saved = (action.owner || 'Unassigned') + ' · ' + (action.dueDate ? 'Due ' + displayDay(action.dueDate) : 'No due date')
+                            + (statusLabels[action.status] ? ' · ' + statusLabels[action.status] : '');
                         item.append(node('p', '', saved));
-                        if (action.owner && action.dueDate) lines.push((index + 1) + '. ' + title + ' — ' + saved);
+                        lines.push((index + 1) + '. ' + title + ' — ' + saved);
                         if (action.editTarget) {
                             const edit = button('Set owner and due date', async () => {
                                 if (!currentSubmitted(token, binding, edit) || read !== attempt || edit.disabled) return;
@@ -1002,7 +1006,7 @@
                         list.append(item);
                     });
                     if (list.children.length) {
-                        assignments.append(node('h4', '', 'Owners and due dates for your top gaps'), list);
+                        assignments.append(node('h4', '', 'Progress on this plan'), list);
                         note.textContent = list.querySelector('button') ? 'Save changes in Improvement Plan, then return to Overview to print.' : '';
                     } else {
                         note.textContent = 'There are no matching saved actions for these gaps.';
@@ -1013,7 +1017,7 @@
                             assignments.append(open);
                         }
                     }
-                    setText(lines.length ? '\n' + lines.join('\n') : '');
+                    setText(lines.length ? '\nProgress on this plan (submitted answers unchanged):\n' + lines.join('\n') : '');
                 } catch (_) {
                     if (read !== attempt || !current()) return;
                     note.textContent = 'Couldn’t check saved owners and due dates. Close and reopen this summary to try again.';

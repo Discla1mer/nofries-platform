@@ -536,6 +536,7 @@ describe('board summary reads the selected assessment plan', () => {
             const item = actions.find(action => action.itemId === row.itemId);
             expect(item.editTarget).toEqual(canWrite && index !== 0 ? { actionId: row.actionId, planId, planRevision: 2 } : null);
             expect(item.dueDate).toBe(row.dueDate);
+            expect(item.status).toBe(row.status);
             expect(item.owner).toBe(row.ownerLabel || (row.ownerSubjectKey ? 'Assigned in Improvement Plan' : null));
         }
         expect(actions.map(item => item.owner)).toContain('Moana');
