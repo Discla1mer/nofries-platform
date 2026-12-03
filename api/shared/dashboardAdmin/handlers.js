@@ -105,6 +105,10 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
     // suspend/restore) instead of the read budget's 503.
     const frameworkControl = env.NOFRIES_PAID_FRAMEWORKS_ENABLED === 'true' &&
         env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && typeof accountActions?.execute === 'function';
+    // #765 B: staff assign and unassign a consultant. Default off; needs the
+    // assigner bind (applied 3 Dec 2026) and account actions.
+    const consultantControl = env.NOFRIES_OPERATOR_CONSULTANT_ASSIGNMENT_ENABLED === 'true' &&
+        env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && typeof accountActions?.execute === 'function';
     const mutations = new WeakSet();
     const accountWipe = accountWipeRoute && (async (input, actor, request, signal) => {
         if (input && typeof input === 'object' && input.step === 'execute') { signal.throwIfAborted(); mutations.add(request); }
@@ -175,7 +179,7 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
     }
 
     async function execute(request, route, checked, signal) {
-        let frameworkAccess = false;
+        let frameworkAccess = false, consultantAccess = false;
         try {
             if (['accounts/lookup', 'accounts/app.js'].includes(route)) {
                 if (!accountLookup) fail(404, 'dashboard_admin_not_found');
@@ -219,6 +223,16 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
                     mutations.add(request);
                     return response(200, await accountActions.execute(operator, input.frameworkAccess, { request, signal }, 'framework-access'));
                 }
+                if (route === 'lookup' && input && Object.hasOwn(input, 'consultantAssignment')) {
+                    if (!consultantControl) fail(404, 'dashboard_admin_not_found');
+                    consultantAccess = true;
+                    if (Object.keys(input).length !== 1) fail(400, 'dashboard_admin_input_invalid');
+                    const target = normaliseSelector(input.consultantAssignment?.selector);
+                    const operator = await checked(() => principal(request, actor));
+                    await checked(() => permission(operator, 'lookup', target, checked));
+                    mutations.add(request);
+                    return response(200, await accountActions.execute(operator, input.consultantAssignment, { request, signal }, 'consultant-assignment'));
+                }
                 selector = action ? normaliseSelector(input?.selector) : route === 'lookup' ? normaliseSelector(input) : signupListInput(input);
                 const currentActor = await checked(() => principal(request, actor));
                 if (action) {
@@ -233,11 +247,13 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
             } else if (route === 'entry-capabilities') body = { entry: true,
                 ...(env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && accountActions?.execute ? { accountActions: true } : {}),
                 ...(frameworkControl ? { frameworkAccess: true } : {}),
+                ...(consultantControl ? { consultantAssignment: true } : {}),
                 ...(accountLookup && accountWipe ? { accountWipe: true } : {}) };
             else if (route === 'entry') { body = buildDashboardAdminEntryDocument(); contentType = 'text/html; charset=utf-8'; }
             else if (route === 'entry.js') {
                 body = fs.readFileSync(path.join(__dirname, '../protectedAssets/dashboardAdminEntry.js'), 'utf8');
                 if (frameworkControl) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/frameworkActions.js'), 'utf8');
+                if (consultantControl) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/consultantAssignmentActions.js'), 'utf8');
                 if (env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && accountActions?.execute)
                     body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/accountActions.js'), 'utf8');
                 if (accountLookup && accountWipe) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/accountWipe.js'), 'utf8');
@@ -260,6 +276,8 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
             const result = failure(error);
             if (isAccountAction(route)) {
                 try { console.warn('[dashboard-admin-account-actions] ' + result.body.code); } catch (_) { /* No logging authority. */ }
+            } else if (consultantAccess) {
+                try { console.warn('[dashboard-admin-account-actions] consultant-assignment ' + result.status + ' ' + result.body.code); } catch (_) { /* No logging authority. */ }
             } else if (frameworkAccess) {
                 // Category, status and bounded code only: no selector, email, reason or operation ID.
                 try { console.warn('[dashboard-admin-account-actions] framework-access ' + result.status + ' ' + result.body.code); } catch (_) { /* No logging authority. */ }

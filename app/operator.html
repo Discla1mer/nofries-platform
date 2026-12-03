@@ -103,6 +103,20 @@
             </form>
             <p id="frameworkAccessStatus" role="status" aria-live="polite"></p>
         </section>
+        <section id="consultantAssignmentPanel" class="operator-loading-panel" hidden aria-labelledby="consultantAssignmentHeading">
+            <h2 id="consultantAssignmentHeading">No Fries consultant</h2>
+            <p id="consultantAssignmentTarget">Choose Show dashboard access for the intended company.</p>
+            <form id="consultantAssignmentForm" autocomplete="off">
+                <label>Action <select name="action" required><option value="">Choose an action</option><option value="assign">Assign</option><option value="unassign">Unassign</option></select></label>
+                <label>Consultant account email <input name="consultantEmail" type="email" autocomplete="off" required maxlength="254" spellcheck="false"></label>
+                <label>Name the customer sees <input name="displayName" required maxlength="80" spellcheck="false"></label>
+                <label>Reason <select name="reasonCode" required><option value="">Choose a reason</option><option value="customer_request">The customer asked</option><option value="onboarding">Onboarding</option><option value="support">Support</option></select></label>
+                <label>Type the company account email to confirm <input name="email" type="email" autocomplete="off" required maxlength="254"></label>
+                <button type="submit">Approve change</button>
+                <button type="button" id="consultantAssignmentApply" disabled>Apply approved change</button>
+            </form>
+            <p id="consultantAssignmentStatus" role="status" aria-live="polite"></p>
+        </section>
         <section id="accountWipePanel" class="operator-loading-panel" hidden aria-labelledby="accountWipeHeading">
             <h2 id="accountWipeHeading">Reset or delete account</h2>
             <p>Reset clears the selected account's assessments, evidence and improvement plans and keeps its sign-in, email and organisations. Delete removes the account, its email and all its data, including its External ID sign-in user. Neither can be undone. Approve by typing the account email and the action word; the approval lasts 15 minutes in this staff session and works once.</p>

@@ -259,6 +259,39 @@ module.exports = function registerConsultantAssignmentTests() {
         expect((await staff({}, client => client.query(REVOKE, [fresh.assignment, STAFF]))).value.rowCount).toBe(1);
     });
 
+    // #765 B: the /operator repository's own SQL, in its transaction shape: runtime
+    // first (probe and locked read), then SET LOCAL ROLE to the assigner to write.
+    test('the /operator repository statements assign and revoke through the SET-only capability', async () => {
+        const repository = require('../../api/shared/dashboardAdmin/consultantAssignmentRepository');
+        const ids = repository.assignmentIds(crypto.randomUUID()), operation = crypto.randomUUID();
+        const asStaff = work => as(staffPool, { subject: STAFF }, work);
+        const assigned = await asStaff(async client => {
+            expect((await client.query(repository.CAPABILITY_SQL)).rows[0].available).toBe(true);
+            expect((await client.query(repository.LIVE_SQL, [tenantA, orgA])).rows).toEqual([]);
+            // Before the role switch the runtime cannot insert.
+            await client.query('SAVEPOINT before');
+            await expect(client.query(repository.INSERT_SQL, [ids.assignmentId, tenantA, orgA, consultantAccount, CONSULTANT, 'Synthetic Adviser', STAFF,
+                'onboarding', operation, ids.authorityId, ids.bindingId, ids.membershipId, ids.invitationId, ids.grantId])).rejects.toMatchObject({ code: '42501' });
+            await client.query('ROLLBACK TO SAVEPOINT before');
+            await client.query('SET LOCAL ROLE nofries_consultant_assigner');
+            return client.query(repository.INSERT_SQL, [ids.assignmentId, tenantA, orgA, consultantAccount, CONSULTANT, 'Synthetic Adviser', STAFF,
+                'onboarding', operation, ids.authorityId, ids.bindingId, ids.membershipId, ids.invitationId, ids.grantId]);
+        });
+        expect(assigned.error).toBeUndefined();
+        expect(assigned.value.rowCount).toBe(1);
+        created.push(ids.assignmentId);
+        const revoked = await asStaff(async client => {
+            const live = (await client.query(repository.LIVE_SQL, [tenantA, orgA])).rows;
+            expect(live.map(row => row.assignment_id)).toEqual([ids.assignmentId]);
+            await client.query('SET LOCAL ROLE nofries_consultant_assigner');
+            return client.query(repository.REVOKE_SQL, [ids.assignmentId, STAFF]);
+        });
+        expect(revoked.error).toBeUndefined();
+        expect(revoked.value.rows).toEqual([{ assignment_id: ids.assignmentId }]);
+        const after = await ownerPool.query('SELECT revoked_by FROM nofries.dashboard_consultant_assignments WHERE assignment_id = $1', [ids.assignmentId]);
+        expect(after.rows[0].revoked_by).toBe(STAFF);
+    });
+
     test('other columns are immutable and the wipe role deletes only its tenant', async () => {
         const backdated = await staff({}, client => client.query(ASSIGN.replace("date_trunc('milliseconds', transaction_timestamp()))",
             "date_trunc('milliseconds', transaction_timestamp()) - interval '1 day')"), assignValues(ids())));
