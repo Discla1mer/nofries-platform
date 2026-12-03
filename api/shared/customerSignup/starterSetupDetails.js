@@ -43,7 +43,7 @@ const starterSetupKey = organisationId => 'starter-setups/' + uuid(organisationI
 // This service records the person's deliberate authority assertion after mailbox
 // verification. It does not accept dashboard terms, invite a user or grant access.
 // The only HTTP caller resolves proof from the original opaque setup cookie.
-function createStarterSetupDetails({ accounts, store, framework, deferDetails = false, now = Date.now, newId = crypto.randomUUID }) {
+function createStarterSetupDetails({ accounts, store, framework, deferDetails = false, nzProviders = false, now = Date.now, newId = crypto.randomUUID }) {
     if (!accounts || !['readInitial', 'reserveInitial'].every(k => typeof accounts[k] === 'function') ||
         !store || !['load', 'create'].every(k => typeof store[k] === 'function') || typeof framework !== 'function') fail('starter_details_configuration_invalid');
     function proof(input) {
@@ -97,7 +97,7 @@ function createStarterSetupDetails({ accounts, store, framework, deferDetails = 
                 organisationName: slot.organisationName, grantId: slot.grantId, scheduleId: slot.scheduleId,
                 kind: 'own', accountType: account.accountType,
                 ...(deferred ? { detailsPolicy: DETAILS_POLICY } : {}),
-                ...(plan.schemaVersion === 2 ? { planId: plan.planId } : {}), accessPolicy: ACCESS_POLICY, providersPolicy: PROVIDERS_POLICY,
+                ...(plan.schemaVersion === 2 ? { planId: plan.planId } : {}), accessPolicy: ACCESS_POLICY, ...(nzProviders === true ? { providersPolicy: PROVIDERS_POLICY } : {}),
                 contact: { ...supplied, email: snapshot.email, authorityEvidenceId: evidenceId }, framework: await framework() };
             proof(input);
             const candidate = starterSetupRecord({ schemaVersion: 1, accountId: account.accountId, requestId: slot.requestId,

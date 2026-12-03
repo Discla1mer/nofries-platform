@@ -30,6 +30,7 @@ const ACCESS_POLICY = 'no-fixed-end-v1';
 const DETAILS_POLICY = 'after-first-result-v1';
 // #760: storage moved to Azure New Zealand North on 28 Nov 2026. Additive like the
 // policies above: schedules compiled without it keep their exact text and digest.
+// Selected only for Microsoft Entra External ID sign-ups, which send no B2B invitation.
 const PROVIDERS_POLICY = 'nz-north-v1';
 const preparations = new WeakMap();
 const sha = value => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
@@ -186,8 +187,7 @@ function compileStarterSchedule(input) {
         ...(nzProviders ? [
             'Providers: application/assessment data — Microsoft Azure, New Zealand North; authentication sessions,',
             'invitations and agreement/access archives — private Azure Storage, New Zealand North; identity — Microsoft Entra',
-            'External ID (sign-in identities kept in Australia); invitation messages — Microsoft Entra B2B through Microsoft Graph;',
-            'verification email — Resend.'] : [
+            'External ID (sign-in identities kept in Australia); verification email — Resend.'] : [
             'Providers: application/assessment data — Microsoft Azure, New Zealand North; authentication sessions,',
             'invitations and agreement/access archives — private Azure Storage, Australia East; identity — Microsoft Entra ID;',
             'invitation messages — Microsoft Entra B2B through Microsoft Graph; verification email — Resend.']),
