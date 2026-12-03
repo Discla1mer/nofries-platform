@@ -1126,4 +1126,13 @@ describe('#734 sign out of all other sessions', () => {
         await expect(legacy.service.signOutOthers({ cookieHeader: old })).rejects.toMatchObject({ statusCode: 503 });
         expect((await legacy.service.securityStatus({ cookieHeader: old })).signOutOthersAvailable).toBe(false);
     });
+    test('Settings status withholds sign-out instead of failing when the epoch read for the card fails', async () => {
+        const harness = serviceHarness();
+        const session = await signIn(harness);
+        const real = harness.store.loadSignOutEpoch.bind(harness.store);
+        let calls = 0;
+        harness.store.loadSignOutEpoch = async key => { calls += 1; if (calls > 1) throw new Error('storage blip'); return real(key); };
+        await expect(harness.service.securityStatus({ cookieHeader: session })).resolves.toMatchObject({
+            lastSignInAt: null, previousSignInAt: null, signedOutOthersAt: null, signOutOthersAvailable: false });
+    });
 });

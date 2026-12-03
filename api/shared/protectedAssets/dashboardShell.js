@@ -663,6 +663,7 @@
                 previous.hidden = false;
                 status.textContent = value.signedOutOthersAt && nzTime(value.signedOutOthersAt) ? 'Other sessions were last signed out ' + nzTime(value.signedOutOthersAt) + '.' : '';
             }
+            function load() {
             port.read().then(function (value) {
                 show(value);
                 if (value.signOutOthersAvailable !== true) return;
@@ -685,7 +686,11 @@
                 start.id = 'account-sign-out-others'; section.append(start);
             }).catch(function () {
                 status.textContent = 'Your recent sign-ins could not be loaded just now.';
+                const retry = button('Try again', function () { retry.remove(); status.textContent = 'Checking your recent sign-ins…'; load(); }, 'dashboard-text-button');
+                retry.id = 'account-security-retry'; section.append(retry);
             });
+            }
+            load();
         }
         // #608: the organisation's website, industry, region and size. The
         // server decides who may save (organisation admins); a stale form gets

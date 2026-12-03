@@ -312,6 +312,32 @@
       }
     },
     {
+      "route": "/api/external-customer-auth/security",
+      "methods": [
+        "GET"
+      ],
+      "allowedRoles": [
+        "anonymous"
+      ],
+      "headers": {
+        "Cache-Control": "private, no-store, max-age=0",
+        "X-Robots-Tag": "noindex, nofollow"
+      }
+    },
+    {
+      "route": "/api/external-customer-auth/sign-out-others",
+      "methods": [
+        "POST"
+      ],
+      "allowedRoles": [
+        "anonymous"
+      ],
+      "headers": {
+        "Cache-Control": "private, no-store, max-age=0",
+        "X-Robots-Tag": "noindex, nofollow"
+      }
+    },
+    {
       "route": "/api/external-customer-auth/callback",
       "methods": [
         "GET",
@@ -392,6 +418,32 @@
       ],
       "headers": {
         "Cache-Control": "private, no-store, max-age=0"
+      }
+    },
+    {
+      "route": "/api/customer-auth/security",
+      "methods": [
+        "GET"
+      ],
+      "allowedRoles": [
+        "anonymous"
+      ],
+      "headers": {
+        "Cache-Control": "private, no-store, max-age=0",
+        "X-Robots-Tag": "noindex, nofollow"
+      }
+    },
+    {
+      "route": "/api/customer-auth/sign-out-others",
+      "methods": [
+        "POST"
+      ],
+      "allowedRoles": [
+        "anonymous"
+      ],
+      "headers": {
+        "Cache-Control": "private, no-store, max-age=0",
+        "X-Robots-Tag": "noindex, nofollow"
       }
     },
     {

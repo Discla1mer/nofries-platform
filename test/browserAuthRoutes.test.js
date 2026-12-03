@@ -51,6 +51,22 @@ describe.each([
         });
     });
 
+    // #734 (A): Settings > Security calls these from the browser. Without an
+    // anonymous block before /api/*, Static Web Apps answers 401 itself and the
+    // app never sees the request (SAM-R20-02, Tom r22).
+    test('lets the customer Security card reach the app on both customer auth bases', () => {
+        const wildcardIndex = config.routes.findIndex((route) => route.route === '/api/*');
+        ['/api/external-customer-auth', '/api/customer-auth'].forEach((base) => {
+            [['/security', ['GET']], ['/sign-out-others', ['POST']]].forEach(([suffix, methods]) => {
+                const matches = config.routes.filter((route) => route.route === base + suffix);
+                expect(matches).toHaveLength(1);
+                expect(config.routes.indexOf(matches[0])).toBeLessThan(wildcardIndex);
+                expect(matches[0]).toMatchObject({ methods, allowedRoles: ['anonymous'],
+                    headers: { 'Cache-Control': 'private, no-store, max-age=0', 'X-Robots-Tag': 'noindex, nofollow' } });
+            });
+        });
+    });
+
     test('opens only the three BFF shells and four exact API transport groups', () => {
         ['/scoping', '/support', '/operator'].forEach((routePath) => {
             expect(config.routes.find((route) => route.route === routePath).allowedRoles)

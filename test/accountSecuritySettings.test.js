@@ -58,4 +58,12 @@ test('a first sign-in, an unavailable store and a failed request are all stated 
     await flush();
     expect(unread.byId('account-security-status').textContent).toBe('Your recent sign-ins could not be loaded just now.');
     unread.controller.destroy();
+    let attempts = 0;
+    const retried = mount({ read: async () => { attempts += 1; if (attempts === 1) throw new Error('down'); return status(); }, signOutOthers: async () => ({}) });
+    await flush();
+    retried.byId('account-security-retry').click(); await flush(); await flush();
+    expect(attempts).toBe(2);
+    expect(retried.byId('account-security-retry')).toBeNull();
+    expect(retried.byId('account-previous-signin').hidden).toBe(false);
+    retried.controller.destroy();
 });
