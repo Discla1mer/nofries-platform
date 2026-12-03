@@ -322,6 +322,10 @@
     // #653: a signed-in person who has not finished creating their account.
     // These fixed local destinations are the only ones offered; the sign-up
     // page re-reads the state itself and decides what the person may do.
+    // The public site's own pages (home and /dashboard on nofries.nz) are built
+    // with the provider "auto", not "external", so both count as customer entries
+    // here. Staff and legacy pages never ask the sign-up service.
+    const setupResumeEntry = externalCustomer || customerProvider === 'auto';
     const SETUP_STATE = '/api/external-customer-signup/state';
     const SETUP_RESUME = '/signup?provider=external';
     const SETUP_PENDING = ['setup_details', 'resume_setup', 'continue_authentication', 'terms', 'resume_acceptance', 'pending_preparation'];
@@ -506,7 +510,7 @@
         else {
             show(cycle, error && error.status === 403 ? 'denied' : 'unavailable');
             if (error && error.status >= 500 && error.supportReference) elements.status.textContent += ' Support reference: ' + error.supportReference + '.';
-            if (error && error.status === 403 && externalCustomer && firstRead) offerSetupResume(cycle);
+            if (error && error.status === 403 && setupResumeEntry && firstRead) offerSetupResume(cycle);
         }
     }
     function invalid(transport) { const error = new Error('dashboard_response_invalid'); error.validation = !transport; return error; }
