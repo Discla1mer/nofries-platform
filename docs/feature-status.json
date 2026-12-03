@@ -44,10 +44,15 @@
       "availabilityClaims": ["improvement plans?", "action plans?", "plan the way forward", "start improving", "track (?:your )?(?:improvements|remediation)"]
     },
     {
+      "id": "correct-submitted-answers",
+      "name": "Correct answers by starting a new assessment; the original stays read-only",
+      "status": "live",
+      "roadmapTitle": "Correct submitted answers"
+    },
+    {
       "id": "edit-submitted-answers",
-      "name": "Edit a submitted assessment and refresh scores",
-      "status": "coming-next",
-      "roadmapTitle": "Update submitted answers",
+      "name": "Edit a submitted assessment in place",
+      "status": "planned",
       "availabilityClaims": ["edit (?:a |your )?submitted"]
     },
     {
