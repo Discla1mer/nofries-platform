@@ -230,3 +230,18 @@ test('the count policy predicate recognises only the consultant policy marker', 
         {accountType:'consultant'}, {accountType:'consultant',consultantOrganisationPolicy:'future'},
         {accountType:'consultant',consultantOrganisationPolicy:true}]) assert.equal(usesUnlimitedConsultantPolicy(value),false);
 });
+test('#760: new schedules name New Zealand North storage and the 28 November privacy notice; retained ones keep their text', () => {
+    const source = offerInput({ accessPolicy: 'no-fixed-end-v1' });
+    const retained = compileStarterSchedule(source).schedule.scheduleText;
+    const current = compileStarterSchedule({ ...source, providersPolicy: 'nz-north-v1' }).schedule.scheduleText;
+    assert.match(retained, /agreement\/access archives — private Azure Storage, Australia East; identity — Microsoft Entra ID;/);
+    assert.match(retained, /Privacy notice: privacy\.html, 29 September 2026\./);
+    assert.doesNotMatch(current, /Australia East|29 September 2026/);
+    assert.match(current, /agreement\/access archives — private Azure Storage, New Zealand North; identity — Microsoft Entra\nExternal ID \(sign-in identities kept in Australia\); verification email — Resend\.\n/);
+    assert.doesNotMatch(current, /B2B/);
+    assert.match(current, /Privacy notice: privacy\.html, 28 November 2026\./);
+    assert.equal(retained.replace(/\nProviders:[\s\S]*?Privacy notice:[^\n]*/, ''), current.replace(/\nProviders:[\s\S]*?Privacy notice:[^\n]*/, ''));
+    for (const providersPolicy of [null, false, '', 'nz-north', 'nz-north-v2', 'no-fixed-end-v1']) {
+        assert.throws(() => compileStarterSchedule({ ...source, providersPolicy }));
+    }
+});

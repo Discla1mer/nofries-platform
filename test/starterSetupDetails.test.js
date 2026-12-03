@@ -166,3 +166,14 @@ test('HTTP details require the verified opaque session and same origin, and GET 
     records.set(requestKey, { record: { ...record, status: 'awaiting_code' }, version: 'v2' });
     assert.equal((await setup.handle(request)).status, 403); assert.equal(saves, 1);
 });
+test('#760: only External ID sign-ups get the New Zealand North providers wording', async () => {
+    const legacy = fixture('company'), saved = await legacy.service.save(legacy.proof, DATA);
+    assert.equal(Object.hasOwn(saved.offerInput, 'providersPolicy'), false);
+    assert.match(saved.offer.schedule.scheduleText, /private Azure Storage, Australia East; identity — Microsoft Entra ID;/);
+    const external = fixture('company'), service = createStarterSetupDetails({ ...external.options, nzProviders: true });
+    const current = await service.save(external.proof, DATA);
+    assert.equal(current.offerInput.providersPolicy, 'nz-north-v1');
+    assert.match(current.offer.schedule.scheduleText, /private Azure Storage, New Zealand North; identity — Microsoft Entra\nExternal ID/);
+    assert.doesNotMatch(current.offer.schedule.scheduleText, /Australia East|B2B/);
+    assert.deepEqual(await service.read(external.proof), current);
+});
