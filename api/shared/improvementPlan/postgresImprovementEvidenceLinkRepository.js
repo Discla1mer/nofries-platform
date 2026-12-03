@@ -76,7 +76,9 @@ function createPostgresImprovementEvidenceLinkRepository(options) {
                     if (!version) fail('improvement_evidence_not_found', 404);
                     // The domain has validated history; links never allow download here,
                     // and content found malicious cannot be offered as evidence.
-                    if (version.quarantine.state === 'malicious') fail('improvement_evidence_selection_conflict', 409);
+                    // The verdict is a later version, so also refuse an upload whose bytes were found malicious.
+                    if (metadata.evidence.versions.some(item => item.quarantine.state === 'malicious' &&
+                        item.declaredContent.sha256 === version.declaredContent.sha256)) fail('improvement_evidence_selection_conflict', 409);
                     if (!['quarantined', 'clean'].includes(version.quarantine.state)) fail();
                     const result = freeze(copy({ schemaVersion: 1, status: 'unpersisted',
                         evidenceVerification: 'not_verified', downloadAllowed: false, scoreEffect: 'none',
