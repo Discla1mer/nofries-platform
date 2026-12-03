@@ -155,3 +155,25 @@ test('the composed action configuration is deeply frozen and carries only source
     expect(() => { 'use strict'; configuration.readApprovedAction = async () => ({}); }).toThrow(TypeError);
     expect(() => { 'use strict'; configuration.sources.push({}); }).toThrow(TypeError);
 });
+
+test.each([undefined, 'false', 'TRUE'])('consultant assignment is an unknown request unless its flag is exactly true (%p) (#765 B)', async flag => {
+    const h = host();
+    if (flag === undefined) delete h.env.NOFRIES_OPERATOR_CONSULTANT_ASSIGNMENT_ENABLED; else h.env.NOFRIES_OPERATOR_CONSULTANT_ASSIGNMENT_ENABLED = flag;
+    const { app, cookie } = await signedIn(h);
+    const capabilities = await h.send('get', '/api/dashboard-admin/entry-capabilities', app).set('Cookie', cookie).expect(200);
+    expect(capabilities.body).not.toHaveProperty('consultantAssignment');
+    const result = await post(h, app, cookie, 'lookup', { consultantAssignment: { selector: h.selector, step: 'approve' } });
+    expect([result.status, result.body.code]).toEqual([404, 'dashboard_admin_not_found']);
+    expect(h.bucket('syntheticdata', 'account-action-audit').size).toBe(0);
+});
+
+test('with its flag on, the console advertises consultant assignment and refuses bad input before any audit record', async () => {
+    const h = host();
+    h.env.NOFRIES_OPERATOR_CONSULTANT_ASSIGNMENT_ENABLED = 'true';
+    const { app, cookie } = await signedIn(h);
+    const capabilities = await h.send('get', '/api/dashboard-admin/entry-capabilities', app).set('Cookie', cookie).expect(200);
+    expect(capabilities.body.consultantAssignment).toBe(true);
+    const result = await post(h, app, cookie, 'lookup', { consultantAssignment: { selector: h.selector, step: 'approve', action: 'assign' } });
+    expect([result.status, result.body.code]).toEqual([400, 'dashboard_admin_input_invalid']);
+    expect(h.bucket('syntheticdata', 'account-action-audit').size).toBe(0);
+});
