@@ -539,7 +539,8 @@
         // #734 B: the signed-in person's own changes here, newest first. Reads
         // are not listed; sign-ins are shown under Security.
         function renderActivity(section, port) {
-            const labels = { 'assessment.write': 'Changed assessment answers', 'improvement.write': 'Changed the improvement plan',
+            const labels = { 'ncsc.create': 'Started an assessment', 'ncsc.save': 'Saved assessment answers', 'ncsc.submit': 'Submitted an assessment',
+                'assessment.write': 'Changed assessment answers', 'improvement.write': 'Changed the improvement plan',
                 'organisation.manage': 'Changed organisation settings', 'representative.record': 'Saved your contact details',
                 'contact.request': 'Sent a request to No Fries' };
             const outcome = { denied: ' (not allowed)', failed: ' (did not complete)', succeeded: '' };

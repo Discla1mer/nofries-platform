@@ -2238,7 +2238,7 @@
     // #765 B: the consultant No Fries assigned to this company; admins can remove them.
     // #734 B: the signed-in person's own recent changes in this organisation.
     function activityPort(cycle, snapshot) {
-        const ACTIONS = ['assessment.write', 'improvement.write', 'organisation.manage', 'representative.record', 'contact.request'];
+        const ACTIONS = ['ncsc.create', 'ncsc.save', 'ncsc.submit', 'assessment.write', 'improvement.write', 'organisation.manage', 'representative.record', 'contact.request'];
         return {
             async read() {
                 if (!current(cycle) || cycle.authorityPending) throw invalid();

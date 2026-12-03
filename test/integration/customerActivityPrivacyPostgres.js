@@ -108,6 +108,25 @@ module.exports = function registerCustomerActivityPrivacyTests() {
         });
     });
 
+    test('the Settings activity query returns this person\'s audit events and NCSC receipts, newest first', async () => {
+        const { LIST_SQL, ACTIONS } = require('../../api/shared/activityLog/activityLogService');
+        await inTransaction(async client => {
+            const me = subject(), colleague = subject();
+            await operationEvent(client, { tenantId: 't-a', organisationId: 'o-a', actor: me, action: 'organisation.manage', at: new Date(Date.now() - 3600000).toISOString() });
+            await operationEvent(client, { tenantId: 't-a', organisationId: 'o-a', actor: me, action: 'assessment.read', at: new Date(Date.now() - 1800000).toISOString() });
+            const receipt = (actor, action, at, key) => client.query(`INSERT INTO nofries.dashboard_ncsc_assessment_receipts
+                (tenant_id,organisation_id,assessment_id,idempotency_key,schema_version,intent_sha256,result_sha256,result_revision,version_sha256,payload)
+                VALUES ('t-a','o-a','a-1',$1,1,$2,$2,0,$2,$3::jsonb)`, [key, 'c'.repeat(64), JSON.stringify({ schemaVersion: 1, tenantId: 't-a', organisationId: 'o-a', assessmentId: 'a-1',
+                    idempotencyKey: key, intentSha256: 'c'.repeat(64), resultSha256: 'c'.repeat(64), resultRevision: 0, versionSha256: 'c'.repeat(64),
+                    event: { tenantId: 't-a', organisationId: 'o-a' }, actorSubjectKey: actor, action, executionAt: at })]);
+            await receipt(me, 'submit', new Date(Date.now() - 600000).toISOString(), 'k-1');
+            await receipt(colleague, 'save', new Date(Date.now() - 300000).toISOString(), 'k-2');
+            await asRuntime(client, { 'nofries.tenant_id': 't-a', 'nofries.organisation_id': 'o-a', 'nofries.subject_key': me });
+            const rows = (await client.query(LIST_SQL, ['t-a', 'o-a', me, ACTIONS.filter(action => !action.startsWith('ncsc.'))])).rows;
+            expect(rows.map(row => [row.action, row.result])).toEqual([['ncsc.submit', 'succeeded'], ['organisation.manage', 'succeeded']]);
+        });
+    });
+
     test('the runtime still cannot update or delete audit events', async () => {
         await inTransaction(async client => {
             const me = subject();
