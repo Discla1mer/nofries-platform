@@ -254,7 +254,7 @@ function createNoFriesApp(configuration = {}) {
         accountLookupReader: dashboardAdminAccountLookup,
         readOperatorSession: dashboard ? cookie => dashboard.authServices.session.readSessionDetails(cookie) : null,
         // #151 F5: aggregate counts only; the handler adds the route only with the flag on.
-        funnelReader: funnelPool ? createFunnelCountReader({ pool: funnelPool }) : null,
+        funnelReader: funnelPool ? createFunnelCountReader({ pool: funnelPool, env: apiEnvironment }) : null,
         env: apiEnvironment, requestBudgetMs: dashboardAdminRequestBudgetMs });
 
 const app = express();
