@@ -688,7 +688,8 @@ test('E32 ownership captures actual canonical facts and bounds arrays without us
 test('E33 exact exports and isolated execution use only hashing proxy detection and existing ownership resolution', () => {
     assert.deepEqual(Object.keys(domain).sort(), ['SCHEMA_VERSION', 'EVIDENCE_LIMITS', 'EvidenceDomainError',
         'normaliseEvidenceSelector', 'normaliseEvidenceCommand', 'normaliseEvidenceState', 'createEvidence',
-        'applyEvidenceCommand', 'evidenceCommandFingerprint'].sort());
+        'applyEvidenceCommand', 'evidenceCommandFingerprint', 'normaliseScanCommand', 'recordScanVerdict',
+        'evidenceContentStatus', 'scanVersionId', 'normaliseAnyEvidenceCommand', 'applyAnyEvidenceCommand'].sort());
     assert.equal(SCHEMA_VERSION, 1);
     const source = fs.readFileSync(require.resolve('../api/shared/evidenceLifecycle/evidenceDomain'), 'utf8');
     const imports = [], effects = [];
@@ -744,4 +745,110 @@ test('E34 finite errors expose fixed status and message without input identifier
     }
     // Output is an executed assertion-call count, not a claim about table rows or live controls.
     console.info(`Evidence domain executed assertion calls: ${assertionCalls}`);
+});
+
+function scan(state, overrides = {}) {
+    const current = state.versions[state.versions.length - 1];
+    return { tenantId: state.tenantId, organisationId: state.organisationId, artefactId: state.artefactId,
+        action: 'record-scan', expectedRevision: state.revision, actorSubjectKey: ACTOR, now: LATER,
+        idempotencyKey: `scan:${state.revision}`, versionId: current.versionId,
+        sha256: current.declaredContent.sha256, verdict: 'clean', scannedAt: overrides.now || LATER, contentVersionId: 'blob-version:1',
+        ...overrides };
+}
+test('E40 a scan verdict settles the unverified current version once, as a new revision', () => {
+    const state = created();
+    assert.deepEqual(domain.evidenceContentStatus(state), { versionId: 'version:0', uploadedVersionId: 'version:0', sha256: SHA,
+        state: 'quarantined', contentVersionId: null, downloadable: false });
+    for (const verdict of ['clean', 'malicious']) {
+        const next = domain.recordScanVerdict(state, ownership(), scan(state, { verdict }));
+        assert.equal(next.revision, 1);
+        assert.equal(next.versions.length, 2);
+        const last = next.versions[1];
+        assert.equal(last.versionId, domain.scanVersionId('version:0'));
+        assert.match(last.versionId, /^scan-[0-9a-f]{40}$/);
+        assert.equal(last.previousVersionId, 'version:0');
+        assert.deepEqual(last.quarantine, { state: verdict, reason: 'malware-scan', scannedAt: LATER, contentVersionId: 'blob-version:1' });
+        assert.deepEqual(last.declaredContent, state.versions[0].declaredContent);
+        assert.deepEqual(domain.evidenceContentStatus(next), { versionId: last.versionId, uploadedVersionId: 'version:0', sha256: SHA,
+            state: verdict, contentVersionId: 'blob-version:1', downloadable: verdict === 'clean' });
+        assert.deepEqual(domain.normaliseEvidenceState(clone(next)), next);
+        // Settled versions cannot be re-scanned or flipped.
+        rejects(() => domain.recordScanVerdict(next, ownership(), scan(next, { verdict: 'clean' })), 'revision_conflict');
+    }
+});
+test('E41 verdicts must name the exact version, content and revision, and only clean or malicious', () => {
+    const state = created();
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { sha256: OTHER_SHA })), 'revision_conflict');
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { versionId: 'version:9' })), 'revision_conflict');
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { expectedRevision: 1 })), 'revision_conflict');
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { now: '2026-09-08T00:00:00.000Z', scannedAt: '2026-09-08T00:00:00.000Z' })), 'time_invalid');
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { artefactId: 'evidence:B' })), 'not_found');
+    for (const verdict of ['quarantined', 'error', 'Not scanned', '', null]) {
+        rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { verdict })), 'action_invalid');
+    }
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { action: 'append-version' })), 'action_invalid');
+    rejects(() => domain.recordScanVerdict(state, ownership(), { ...scan(state), extra: 1 }), 'shape_invalid');
+    const inactive = ownership(); inactive.organisations[0].recordStatus = 'archived';
+    assert.throws(() => domain.recordScanVerdict(state, inactive, scan(state)));
+});
+test('E42 a new upload after a verdict is unverified again and can be scanned', () => {
+    const scanned = domain.recordScanVerdict(created(), ownership(), scan(created()));
+    const next = domain.applyEvidenceCommand(scanned, ownership(), append(scanned, { now: LATEST }));
+    assert.deepEqual(domain.evidenceContentStatus(next).state, 'quarantined');
+    const settled = domain.recordScanVerdict(next, ownership(), scan(next, { now: LATEST, verdict: 'malicious' }));
+    assert.equal(domain.evidenceContentStatus(settled).downloadable, false);
+});
+test('E43 forged verdict history is rejected', () => {
+    const next = domain.recordScanVerdict(created(), ownership(), scan(created()));
+    const changed = clone(next); changed.versions[1].declaredContent.sha256 = OTHER_SHA;
+    rejects(() => domain.normaliseEvidenceState(changed), 'history_invalid');
+    const renamed = clone(next); renamed.versions[1].versionId = 'version:1'; renamed.currentVersionId = 'version:1';
+    rejects(() => domain.normaliseEvidenceState(renamed), 'history_invalid');
+    const first = clone(created()); first.versions[0].quarantine = { state: 'clean', reason: 'malware-scan', scannedAt: NOW, contentVersionId: 'b' };
+    rejects(() => domain.normaliseEvidenceState(first), 'history_invalid');
+    const wrongReason = clone(next); wrongReason.versions[1].quarantine.reason = 'content-unverified';
+    rejects(() => domain.normaliseEvidenceState(wrongReason), 'shape_invalid');
+    const unscanned = clone(next); unscanned.versions[1].quarantine = { state: 'quarantined', reason: 'content-unverified' };
+    rejects(() => domain.normaliseEvidenceState(unscanned), 'history_invalid');
+    const doubled = clone(next);
+    doubled.versions.push({ ...clone(next.versions[1]), introducedRevision: 2, previousVersionId: next.versions[1].versionId,
+        versionId: domain.scanVersionId(next.versions[1].versionId) });
+    doubled.revision = 2; doubled.currentVersionId = doubled.versions[2].versionId;
+    rejects(() => domain.normaliseEvidenceState(doubled), 'history_invalid');
+    // Callers cannot declare a version in the reserved verdict namespace.
+    rejects(() => domain.applyEvidenceCommand(created(), ownership(),
+        append(created(), { payload: payload(domain.scanVersionId('version:0')) })), 'identifier_invalid');
+});
+
+test('E44 scan proof is required and bounded; content once malicious is never clean; fingerprints differ by kind', () => {
+    const state = created();
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { scannedAt: LATEST })), 'time_invalid');
+    // A scan older than the upload cannot settle it, live or in stored history.
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { scannedAt: '2026-09-08T00:00:00.000Z' })), 'time_invalid');
+    const stale = clone(domain.recordScanVerdict(state, ownership(), scan(state))); stale.versions[1].quarantine.scannedAt = '2026-09-08T00:00:00.000Z';
+    rejects(() => domain.normaliseEvidenceState(stale), 'history_invalid');
+    const missing = scan(state); delete missing.contentVersionId;
+    rejects(() => domain.recordScanVerdict(state, ownership(), missing), 'shape_invalid');
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { contentVersionId: '' })), 'identifier_invalid');
+    const bad = domain.recordScanVerdict(state, ownership(), scan(state, { verdict: 'malicious' }));
+    // The same bytes uploaded again stay unverified and cannot be recorded clean.
+    const again = domain.applyEvidenceCommand(bad, ownership(), append(bad, { now: LATEST }));
+    rejects(() => domain.recordScanVerdict(again, ownership(), scan(again, { now: LATEST })), 'policy_conflict');
+    const forged = clone(domain.recordScanVerdict(again, ownership(), scan(again, { now: LATEST, verdict: 'malicious' })));
+    forged.versions[3].quarantine.state = 'clean';
+    rejects(() => domain.normaliseEvidenceState(forged), 'history_invalid');
+    const late = clone(domain.recordScanVerdict(state, ownership(), scan(state))); late.versions[1].quarantine.scannedAt = LATEST;
+    rejects(() => domain.normaliseEvidenceState(late), 'history_invalid');
+    const extra = clone(domain.recordScanVerdict(state, ownership(), scan(state))); extra.versions[1].quarantine.note = 'x';
+    rejects(() => domain.normaliseEvidenceState(extra), 'shape_invalid');
+    const plain = clone(created()); plain.versions[0].quarantine.scannedAt = NOW;
+    rejects(() => domain.normaliseEvidenceState(plain), 'shape_invalid');
+    const scanFingerprint = domain.evidenceCommandFingerprint(scan(state));
+    assert.match(scanFingerprint, /^[0-9a-f]{64}$/);
+    assert.equal(domain.evidenceCommandFingerprint(scan(state, { now: LATEST, scannedAt: LATER, idempotencyKey: 'other' })), scanFingerprint);
+    assert.notEqual(domain.evidenceCommandFingerprint(scan(state, { verdict: 'malicious' })), scanFingerprint);
+    assert.notEqual(domain.evidenceCommandFingerprint(command()), scanFingerprint);
+    assert.deepEqual(domain.applyAnyEvidenceCommand(state, ownership(), scan(state)),
+        domain.recordScanVerdict(state, ownership(), scan(state)));
+    assert.deepEqual(domain.applyAnyEvidenceCommand(null, ownership(), command()), created());
 });
