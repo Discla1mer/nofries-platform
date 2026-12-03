@@ -320,9 +320,10 @@ function createFunnelCountReader({ pool, now = () => new Date(), acquireTimeoutM
                     await client.query('SAVEPOINT campaign_read');
                     try {
                         const labelled = await client.query(CAMPAIGN_READ_SQL, [window.from, window.to]);
+                        const campaigns = projectCampaignView(labelled.rows);
                         await client.query('RELEASE SAVEPOINT campaign_read');
                         view.campaignEvents = [...CAMPAIGN_EVENTS];
-                        view.campaigns = projectCampaignView(labelled.rows);
+                        view.campaigns = campaigns;
                     } catch (_) {
                         await client.query('ROLLBACK TO SAVEPOINT campaign_read');
                         view.campaignEvents = [...CAMPAIGN_EVENTS];

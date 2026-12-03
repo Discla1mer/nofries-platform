@@ -41,8 +41,12 @@ describe('projection', () => {
 describe('reader', () => {
     function client({ campaignRows = [], failCampaign = false } = {}) {
         const queries = [];
+        let savepoint = false;
         return { queries, release: jest.fn(), query: jest.fn(async (sql, params) => {
             queries.push(params ? [sql, params] : sql);
+            if (sql === 'SAVEPOINT campaign_read') savepoint = true;
+            if (sql === 'RELEASE SAVEPOINT campaign_read') savepoint = false;
+            if (sql === 'ROLLBACK TO SAVEPOINT campaign_read' && !savepoint) throw Object.assign(new Error('savepoint "campaign_read" does not exist'), { code: '3B001' });
             if (sql === READ_SQL) return { rows: [{ day: '2026-12-02', event: 'visit', count: 9 }] };
             if (sql === CAMPAIGN_READ_SQL) { if (failCampaign) throw Object.assign(new Error('relation does not exist'), { code: '42P01' }); return { rows: campaignRows }; }
             return {};
@@ -76,6 +80,7 @@ describe('reader', () => {
             expect(view.days[29].counts.visit).toBe(9);
             expect(c.queries.slice(-2)).toEqual(['ROLLBACK TO SAVEPOINT campaign_read', 'COMMIT']);
             expect(c.queries).not.toContain('ROLLBACK');
+            expect(c.queries).not.toContain('RELEASE SAVEPOINT campaign_read');
         }
     });
 });
