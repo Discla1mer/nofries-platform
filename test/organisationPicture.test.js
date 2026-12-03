@@ -1583,8 +1583,8 @@ test('scoring v2 (#399): top gaps rank by weight × gap factor, count "I don\'t 
     // v2 shows up to five by default (#399, 18 Nov); the accepted profile keeps three.
     assert.deepEqual(picture.topGaps(result, metadata).map(gap => gap.itemId), ['NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1',
         'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1']);
-    // Logging (I don't know, 1 × 0.85) misses the top five, so it is confirmed next.
-    assert.deepEqual(picture.confirmNext(result, metadata).map(gap => gap.itemId), ['NF-NCSC-MCSS-DU-01-Q1']);
+    // Every I don't know is confirmed next, in gap order, including email (top five) and logging (#877).
+    assert.deepEqual(picture.confirmNext(result, metadata).map(gap => gap.itemId), ['NF-NCSC-CC-EM-01-Q1', 'NF-NCSC-MCSS-DU-01-Q1']);
     const supplier = picture.topGaps(result, metadata, 4)[3];
     assert.deepEqual([supplier.title, supplier.next], ['Limit supplier access',
         'List who has access, turn on the extra login step, and add a breach-notice clause.']);
@@ -1977,5 +1977,36 @@ test('an empty organisation hears that there are no saved assessments yet', asyn
     const status = dom.root.querySelector('.picture-status');
     assert.equal(status.textContent, 'No saved assessments yet.');
     assert.ok(status.classList.contains('picture-status-quiet'));
+    dom.controller.destroy();
+});
+
+// #878: actions from a plan whose assessment has a later submitted one say so.
+test('Next open actions labels actions from a plan built on an earlier assessment', async () => {
+    const current = mixed();
+    const older = planList([planAction('old-mfa', 'open', '2026-12-20', { ownerLabel: 'Named owner' })]);
+    older.scope = { planId: 'plan-old' }; older.planRevision = 2;
+    older.source = { assessmentId: 'assessment-earlier', scoreAsOf: '2020-01-01T00:00:00.000Z' };
+    const fresh = planList([planAction('new-one', 'open', '2026-12-21')]);
+    fresh.scope = { planId: 'plan-new' }; fresh.planRevision = 0;
+    fresh.source = { assessmentId: current.assessmentId, scoreAsOf: current.updatedAt };
+    const dom = actionsCard({ records: [current], value: { more: false, lists: [older, fresh] } }); await flush();
+    const card = dom.root.querySelector('.picture-actions');
+    const rows = card.querySelector('.picture-actions-next').children;
+    const text = id => rows.find(row => row.textContent.includes('Synthetic action ' + id)).textContent;
+    assert.match(text('old-mfa'), /Owner: Named owner · From the earlier assessment submitted 1 Jan 2020/);
+    assert.doesNotMatch(text('new-one'), /earlier assessment/);
+    assert.match(card.querySelector('.picture-actions-superseded').textContent, /come from an earlier assessment and may be out of date/);
+    dom.controller.destroy();
+});
+
+test('Next open actions adds no label when the plan is from the latest assessment', async () => {
+    const current = mixed();
+    const list = planList([planAction('only', 'open', '2026-12-20')]);
+    list.scope = { planId: 'plan-only' }; list.planRevision = 0;
+    list.source = { assessmentId: current.assessmentId, scoreAsOf: current.updatedAt };
+    const dom = actionsCard({ records: [current], value: { more: false, lists: [list] } }); await flush();
+    const card = dom.root.querySelector('.picture-actions');
+    assert.doesNotMatch(card.textContent, /earlier assessment/);
+    assert.equal(card.querySelector('.picture-actions-superseded'), null);
     dom.controller.destroy();
 });

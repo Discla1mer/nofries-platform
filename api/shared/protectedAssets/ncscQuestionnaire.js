@@ -261,7 +261,8 @@
                 const control = metadata.controls.find(function (item) { return item.id === question.controlId; });
                 const action = optionId === 'unknown' ? 'Not sure? No Fries can check what is in place with you.' : optionId === 'not_applicable' ? 'Not sure this applies? No Fries can confirm it with you.' : question.smallBusiness && question.smallBusiness.checks.join(' ') || question.guidance && question.guidance.startingActions && question.guidance.startingActions[0] || 'Talk to No Fries about the next improvement.';
                 const ownerStart = ['no', 'partial'].includes(optionId) && /^NF-NCSC-MCSS-(RM|SA|AI|RP)-01-Q1$|^NF-NCSC-CC-SV-01-Q1$/.test(question.id);
-                items.push({ title: (control ? control.title : question.prompt) + ' — ' + labels.get(optionOf(question.id)), action: action,
+                const targets = optionId === 'not_applicable' ? '' : patchingTargets(metadata, question.id);
+                items.push({ title: (control ? control.title : question.prompt) + ' — ' + labels.get(optionOf(question.id)), action: action + (targets ? ' ' + targets : ''),
                     owner: ownerStart ? 'You can start this with your team.' : '' });
             });
         });
@@ -321,6 +322,12 @@
         if (['mfa_text_code', 'mfa_mixed'].includes(optionId)) return 'Move those accounts off text or email codes to an app with number matching, a passkey or a security key.';
         if (optionId === 'mfa_push') return 'Replace tap-only approvals with number matching, a passkey or a security key.';
         return '';
+    }
+    // #872: NCSC NZ patching targets, shown wherever v2 asks someone to act on patching.
+    const PATCHING = 'NF-NCSC-MCSS-PA-01-Q1';
+    const PATCHING_TARGETS = 'Install critical fixes within 2 days for anything reachable from the internet or already being attacked, and within 2 weeks for everything else.';
+    function patchingTargets(metadata, questionId) {
+        return isV2(metadata) && questionId === PATCHING ? PATCHING_TARGETS : '';
     }
     function boardGap(gap) {
         return gap.title + ' (your answer: ' + gap.answer + (gap.methodLabel ? '; weakest method: ' + gap.methodLabel : '') + ')';
@@ -613,7 +620,7 @@
             const title = firstText(control && control.title, question.prompt);
             const method = rows.get(MFA_METHOD)?.responseOptionId;
             const label = question.id === MFA_COVERAGE && methodLabel(metadata, method);
-            const advice = label && methodAdvice(method);
+            const advice = label && methodAdvice(method) || patchingTargets(metadata, question.id);
             return { itemId: question.id, ...(label ? { methodLabel: label } : {}), title: questionTitle(metadata, question, title.split(' — ').pop()), answer: row.answer,
                 responseOptionId: row.responseOptionId,
                 firstCheck: (firstText((plain.checks || [])[0], (guidance.startingActions || [])[0]) || GAP_NEXT) + (advice ? ' ' + advice : ''),
@@ -625,11 +632,12 @@
     function topGaps(result, metadata, limit) {
         return rankedGaps(result, metadata).slice(0, limit === undefined ? isV2(metadata) ? V2_GAP_LIMIT : GAP_LIMIT : limit);
     }
-    // Scoring v2 only: "I don't know" answers that miss the top five. Empty for
-    // the accepted profile, where unknown answers are not gaps.
+    // Scoring v2 only: every "I don't know" answer, in gap order, so the list
+    // matches the unresolved-answer count (#877). Empty for the accepted
+    // profile, where unknown answers are not gaps.
     function confirmNext(result, metadata) {
         if (!isV2(metadata)) return [];
-        return rankedGaps(result, metadata).slice(V2_GAP_LIMIT).filter(gap => gap.responseOptionId === 'unknown');
+        return rankedGaps(result, metadata).filter(gap => gap.responseOptionId === 'unknown');
     }
     function rankedGapSection(node, result, metadata, headingId, controls, gaps = topGaps(result, metadata), help = GAP_HELP) {
         const v2 = isV2(metadata);
@@ -680,7 +688,9 @@
             confirmHeading.id = headingId + '-confirm-next'; confirm.setAttribute('aria-labelledby', confirmHeading.id);
             const confirmList = node('ul', 'picture-confirm-next-list');
             unconfirmed.forEach(gap => {
-                const item = node('li', '', gap.title); item.dataset.gapItem = gap.itemId; confirmList.append(item);
+                const rank = gaps.findIndex(shown => shown.itemId === gap.itemId);
+                const item = node('li', '', gap.title + (rank < 0 ? '' : ' (gap ' + (rank + 1) + ' above)'));
+                item.dataset.gapItem = gap.itemId; confirmList.append(item);
             });
             confirm.append(confirmHeading, node('p', 'dashboard-muted', 'You answered "I don\'t know" to ' +
                 (unconfirmed.length === 1 ? 'this question' : 'these questions') + '. Find out what is in place, because ' +

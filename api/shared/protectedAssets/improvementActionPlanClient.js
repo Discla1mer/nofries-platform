@@ -266,6 +266,35 @@
         let selected = null, selectedRevision = null, generatedPlanId = null, pending = null, rendered = null, message = '', controller;
         let model = null, editor = null, selectedAction = null, draft = null, draftForm = null, staleDraft = false;
         const content = doc.createElement('div'); content.className = 'improvement-plan-content';
+        // #878: the selected plan's assessment may have a later submitted one.
+        // Checked after the plan shows, so it never slows the plan down.
+        const readNewest = typeof options.latestSource === 'function' ? options.latestSource : null;
+        const newerNotice = doc.createElement('section'); newerNotice.className = 'dashboard-panel improvement-plan-newer';
+        newerNotice.setAttribute('aria-label', 'Newer assessment available'); newerNotice.hidden = true;
+        let newerCheck = 0;
+        function hideNewer() { newerCheck++; newerNotice.hidden = true; newerNotice.replaceChildren(); }
+        async function checkNewer(planId, planSource) {
+            hideNewer();
+            const check = newerCheck;
+            if (!readNewest || !planSource || typeof planSource.scoreAsOf !== 'string') return;
+            let newest = null;
+            try { newest = latestSource(await readNewest()); } catch (_) { return; /* Saying nothing is safe; the plan names its own date. */ }
+            if (check !== newerCheck || !active() || selected !== planId || !newest ||
+                newest.assessmentId === planSource.assessmentId || !(Date.parse(newest.submittedAt) > Date.parse(planSource.scoreAsOf))) return;
+            const newerPlanId = identifier('overview-plan-' + newest.revisionSha256);
+            newerNotice.append(node('h2', 'A newer assessment exists'),
+                node('p', 'This plan is from the assessment submitted ' + nzDateTime(planSource.scoreAsOf) + '. A newer assessment was submitted ' +
+                    nzDateTime(newest.submittedAt) + ', so this plan may be out of date. A gap you have since fixed can still show here as open.'));
+            if (rows.some(row => row.planId === newerPlanId)) {
+                newerNotice.append(button('Open the plan for the newer assessment', () => select(newerPlanId)));
+            } else if (!initialSource) {
+                newerNotice.append(button('Create improvement plan from newer assessment', () => { latest = newest; return generate(); }),
+                    node('p', 'Owners and due dates are not copied. Creating it does not change your results.'));
+            } else {
+                newerNotice.append(node('p', 'To plan from it, open Overview, choose the newer assessment and select Plan improvements for this assessment.'));
+            }
+            newerNotice.hidden = false;
+        }
         function active() {
             if (!alive || mounted.get(root) !== controller) return false;
             let current = false; try { current = isCurrent() === true; } catch (_) { /* No authority is inferred. */ }
@@ -311,6 +340,7 @@
         });
         let focusAfterRead = null;
         function clearView() {
+            hideNewer();
             if (rendered) rendered.destroy(); rendered = null; model = null; editor = null; content.replaceChildren();
         }
         function selectedDetail() { return model && model.actions.find(action => action.actionId === selectedAction); }
@@ -718,6 +748,7 @@
                 if (!Array.from(content.querySelectorAll('section')).some(section => section.getAttribute('aria-label') === 'Improvement action plan')) invalid();
                 accepted();
                 model = value; message = 'Checking current action options…'; render();
+                checkNewer(planId, value.source).catch(() => {});
                 let editorResult = response(await (earlyEditor || request(editorPath)));
                 if (!active() || token !== serial) return false;
                 // The editor must not describe the plan at an earlier moment than
@@ -863,7 +894,7 @@
         let resolveReady;
         const ready = new Promise(resolve => { resolveReady = resolve; });
         controller = Object.freeze({ ready, destroy, requestLeave, refresh, select, openTarget, generate, execute, retry });
-        mounted.set(root, controller); root.replaceChildren(toolbar, status, editorPanel, jobs, content); render();
+        mounted.set(root, controller); root.replaceChildren(toolbar, status, newerNotice, editorPanel, jobs, content); render();
         readPage(null, false).then(resolveReady, function () { resolveReady(false); });
         return controller;
     }
