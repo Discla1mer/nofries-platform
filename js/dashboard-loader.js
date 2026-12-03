@@ -527,6 +527,7 @@
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'contactRequestsAvailable') ? ['contactRequestsAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'organisationProfileAvailable') ? ['organisationProfileAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'shareLinksAvailable') ? ['shareLinksAvailable'] : []),
+            ...(Object.prototype.hasOwnProperty.call(value || {}, 'consultantsAvailable') ? ['consultantsAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'accountType') ? ['accountType'] : [])]) ||
             Object.prototype.hasOwnProperty.call(value, 'accountLabel') && (value.purpose !== 'customer' || typeof value.accountLabel !== 'string' || !value.accountLabel.trim() || value.accountLabel.length > 254 || /[\u0000-\u001f\u007f-\u009f]/u.test(value.accountLabel)) ||
             Object.prototype.hasOwnProperty.call(value, 'accountName') && (value.purpose !== 'customer' || typeof value.accountName !== 'string' || value.accountName !== value.accountName.trim() || !value.accountName || value.accountName.length > 160 || /[\u0000-\u001f\u007f-\u009f\p{Cf}]/u.test(value.accountName)) ||
@@ -541,6 +542,7 @@
             Object.prototype.hasOwnProperty.call(value, 'contactRequestsAvailable') && (value.contactRequestsAvailable !== true || value.purpose !== 'customer') ||
             Object.prototype.hasOwnProperty.call(value, 'organisationProfileAvailable') && (value.organisationProfileAvailable !== true || value.purpose !== 'customer') ||
             Object.prototype.hasOwnProperty.call(value, 'shareLinksAvailable') && (value.shareLinksAvailable !== true || value.purpose !== 'customer') ||
+            Object.prototype.hasOwnProperty.call(value, 'consultantsAvailable') && (value.consultantsAvailable !== true || value.accountType !== 'company') ||
             !canonicalDate(value.expiresAt) || typeof value.generation !== 'string' || !DIGEST.test(value.generation) ||
             value.selectedBindingId !== null && (typeof value.selectedBindingId !== 'string' || !UUID.test(value.selectedBindingId))) throw invalid();
         if (Date.parse(value.expiresAt) <= Date.now()) { const error = invalid(); error.expired = true; throw error; }
@@ -554,12 +556,13 @@
             ...(value.contactRequestsAvailable === true ? { contactRequestsAvailable: true } : {}),
             ...(value.organisationProfileAvailable === true ? { organisationProfileAvailable: true } : {}),
             ...(value.shareLinksAvailable === true ? { shareLinksAvailable: true } : {}),
+            ...(value.consultantsAvailable === true ? { consultantsAvailable: true } : {}),
             ...(value.accountType ? { accountType: value.accountType } : {}),
             ...(value.accountLabel ? { accountLabel: value.accountLabel } : {}),
             ...(value.accountName ? { accountName: value.accountName } : {}) });
     }
     function sameSession(left, right) {
-        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
+        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
             .every(function (key) { return left[key] === right[key]; });
     }
     function displayContract(model) {
@@ -666,7 +669,7 @@
             const headers = { Accept: 'application/json' };
             if (body === undefined) headers['X-NoFries-Support-Receipt'] = '1';
             if (body === undefined && path === '/api/dashboard/session') {
-                headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1';
+                headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1';
             }
             if (body !== undefined) headers['Content-Type'] = 'application/json';
             if (generation !== undefined) headers['X-NoFries-Dashboard-Generation'] = generation;
@@ -992,6 +995,7 @@
             ...(fresh.contactRequestsAvailable === true ? { contactRequest: contactSender(cycle, snapshot) } : {}),
             ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
             ...(fresh.shareLinksAvailable === true ? { shareLinks: sharePort(cycle, snapshot) } : {}),
+            ...(fresh.consultantsAvailable === true ? { consultants: consultantPort(cycle, snapshot) } : {}),
             ...(fresh.purpose === 'customer' && securityBase ? { accountSecurity: securityPort(cycle) } : {}) });
         if (!controller || typeof controller.destroy !== 'function') throw invalid();
         if (cycle.openSelection && fresh.purpose === 'customer') saveLastOrganisation(fresh.selectedBindingId, fresh.expiresAt);
@@ -2187,6 +2191,38 @@
                 const value = await call('/sign-out-others', 'POST');
                 if (!fields(value, ['signedOutOthers', 'at']) || value.signedOutOthers !== true) throw invalid();
                 return value;
+            }
+        };
+    }
+    // #765 B: the consultant No Fries assigned to this company; admins can remove them.
+    function consultantPort(cycle, snapshot) {
+        const PATH = '/api/dashboard/consultants';
+        const isCurrent = () => current(cycle) && !cycle.authorityPending;
+        const listed = value => value && Array.isArray(value.consultants) && value.consultants.length <= 10 && value.consultants.every(item =>
+            fields(item, ['assignmentId', 'displayName', 'assignedAt', 'status']) && UUID.test(item.assignmentId) && canonicalDate(item.assignedAt) &&
+            typeof item.displayName === 'string' && item.displayName === item.displayName.trim() && item.displayName.length > 0 && item.displayName.length <= 160 &&
+            !/[\u0000-\u001f\u007f-\u009f\p{Cf}]/u.test(item.displayName) && ['active', 'pending'].includes(item.status));
+        async function call(body) {
+            if (!isCurrent()) throw invalid();
+            const result = await request(cycle, PATH, body, snapshot.generation);
+            if (!isCurrent()) throw invalid();
+            return result;
+        }
+        return {
+            isCurrent,
+            async read() {
+                const result = await call(undefined);
+                if (result.status !== 200 || !fields(result.value, ['schemaVersion', 'consultants']) || result.value.schemaVersion !== 1 || !listed(result.value)) throw invalid();
+                return result.value.consultants;
+            },
+            async remove(assignmentId) {
+                if (!UUID.test(assignmentId)) throw invalid();
+                const result = await call({ action: 'remove', assignmentId: assignmentId });
+                const value = result.value;
+                if (result.status === 200 && fields(value, ['removed', 'consultants']) && value.removed === assignmentId && listed(value)) return { status: 'removed', consultants: value.consultants };
+                if (result.status === 403) return { status: 'denied' };
+                if (result.status === 404) return { status: 'gone' };
+                throw invalid();
             }
         };
     }
