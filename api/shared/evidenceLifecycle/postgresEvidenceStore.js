@@ -57,7 +57,10 @@ function owned(row, scope) { return row.tenant_id === scope.tenantId &&
 function rows(result) { if (!result || !Array.isArray(result.rows)) fail(); return result.rows; }
 function event(command, state, digest) {
     const binding = parts => crypto.createHash('sha256').update(canonical(parts), 'utf8').digest('hex');
-    return { type: 'evidence.metadata-recorded', tenantId: state.tenantId,
+    // Verdicts are told apart in the audit trail by type and result.
+    const verdict = command.action === 'record-scan'
+        ? { type: 'evidence.scan-recorded', verdict: command.verdict } : { type: 'evidence.metadata-recorded' };
+    return { ...verdict, tenantId: state.tenantId,
         organisationId: state.organisationId, artefactId: state.artefactId,
         operationId: command.idempotencyKey, actorSubjectKey: command.actorSubjectKey,
         recordedAt: command.now, revision: state.revision, versionSha256: digest,

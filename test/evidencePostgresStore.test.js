@@ -158,6 +158,8 @@ test('a scan verdict is persisted, reloaded through full history replay, and rep
     expect(settled.revision).toBe(1);
     expect(settled.versions[1].quarantine).toEqual({ state: 'clean', reason: 'malware-scan', scannedAt: LATER, contentVersionId: 'blob-version:1' });
     expect(await h.store.read(SCOPE)).toEqual(settled);
+    expect(h.state.receipts.map(r => [r.payload.event.type, r.payload.event.verdict]))
+        .toEqual([['evidence.metadata-recorded', undefined], ['evidence.scan-recorded', 'clean']]);
     const writes = h.calls.filter(tag => tag.startsWith('insert')).length;
     expect(await h.store.execute({ ...scan, now: '2026-09-10T02:00:00.000Z' })).toEqual(settled);
     expect(await h.store.reconcile(scan)).toEqual(settled);

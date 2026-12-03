@@ -752,7 +752,7 @@ function scan(state, overrides = {}) {
     return { tenantId: state.tenantId, organisationId: state.organisationId, artefactId: state.artefactId,
         action: 'record-scan', expectedRevision: state.revision, actorSubjectKey: ACTOR, now: LATER,
         idempotencyKey: `scan:${state.revision}`, versionId: current.versionId,
-        sha256: current.declaredContent.sha256, verdict: 'clean', scannedAt: LATER, contentVersionId: 'blob-version:1',
+        sha256: current.declaredContent.sha256, verdict: 'clean', scannedAt: overrides.now || LATER, contentVersionId: 'blob-version:1',
         ...overrides };
 }
 test('E40 a scan verdict settles the unverified current version once, as a new revision', () => {
@@ -781,7 +781,7 @@ test('E41 verdicts must name the exact version, content and revision, and only c
     rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { sha256: OTHER_SHA })), 'revision_conflict');
     rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { versionId: 'version:9' })), 'revision_conflict');
     rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { expectedRevision: 1 })), 'revision_conflict');
-    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { now: '2026-09-08T00:00:00.000Z', scannedAt: '2026-09-08T00:00:00.000Z' })), 'time_regression');
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { now: '2026-09-08T00:00:00.000Z', scannedAt: '2026-09-08T00:00:00.000Z' })), 'time_invalid');
     rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { artefactId: 'evidence:B' })), 'not_found');
     for (const verdict of ['quarantined', 'error', 'Not scanned', '', null]) {
         rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { verdict })), 'action_invalid');
@@ -823,6 +823,10 @@ test('E43 forged verdict history is rejected', () => {
 test('E44 scan proof is required and bounded; content once malicious is never clean; fingerprints differ by kind', () => {
     const state = created();
     rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { scannedAt: LATEST })), 'time_invalid');
+    // A scan older than the upload cannot settle it, live or in stored history.
+    rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { scannedAt: '2026-09-08T00:00:00.000Z' })), 'time_invalid');
+    const stale = clone(domain.recordScanVerdict(state, ownership(), scan(state))); stale.versions[1].quarantine.scannedAt = '2026-09-08T00:00:00.000Z';
+    rejects(() => domain.normaliseEvidenceState(stale), 'history_invalid');
     const missing = scan(state); delete missing.contentVersionId;
     rejects(() => domain.recordScanVerdict(state, ownership(), missing), 'shape_invalid');
     rejects(() => domain.recordScanVerdict(state, ownership(), scan(state, { contentVersionId: '' })), 'identifier_invalid');
@@ -841,7 +845,7 @@ test('E44 scan proof is required and bounded; content once malicious is never cl
     rejects(() => domain.normaliseEvidenceState(plain), 'shape_invalid');
     const scanFingerprint = domain.evidenceCommandFingerprint(scan(state));
     assert.match(scanFingerprint, /^[0-9a-f]{64}$/);
-    assert.equal(domain.evidenceCommandFingerprint(scan(state, { now: LATEST, idempotencyKey: 'other' })), scanFingerprint);
+    assert.equal(domain.evidenceCommandFingerprint(scan(state, { now: LATEST, scannedAt: LATER, idempotencyKey: 'other' })), scanFingerprint);
     assert.notEqual(domain.evidenceCommandFingerprint(scan(state, { verdict: 'malicious' })), scanFingerprint);
     assert.notEqual(domain.evidenceCommandFingerprint(command()), scanFingerprint);
     assert.deepEqual(domain.applyAnyEvidenceCommand(state, ownership(), scan(state)),

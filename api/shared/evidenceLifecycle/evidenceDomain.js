@@ -115,6 +115,7 @@ function normaliseEvidenceState(input) {
                     previous.quarantine.state !== 'quarantined' ||
                     value.versionId !== scanVersionId(previous.versionId) ||
                     canonicalJson(declarationOf(value)) !== canonicalJson(declarationOf(previous)) ||
+                    value.quarantine.scannedAt < previous.recordedAt ||
                     (value.quarantine.state === 'clean' && malicious.has(value.declaredContent.sha256)))) fail('history_invalid');
                 if (value.quarantine.reason !== 'malware-scan' && value.versionId.startsWith('scan-')) fail('history_invalid');
                 if (value.quarantine.state === 'malicious') malicious.add(value.declaredContent.sha256);
@@ -232,6 +233,8 @@ function recordScanVerdict(stateInput, tenantAggregate, commandInput) {
     // The verdict must name the exact version and content that was scanned.
     if (current.versionId !== command.versionId || current.declaredContent.sha256 !== command.sha256 ||
         current.quarantine.state !== 'quarantined') fail('revision_conflict');
+    // A scan that finished before this upload was recorded cannot be about it.
+    if (command.scannedAt < current.recordedAt) fail('time_invalid');
     if (command.now < state.updatedAt) fail('time_regression');
     if (state.versions.length === EVIDENCE_LIMITS.versions) fail('capacity_reached');
     if (command.verdict === 'clean' && state.versions.some(version => version.quarantine.state === 'malicious' &&
