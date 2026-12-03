@@ -32,7 +32,7 @@ test('an export request is sent once per click and confirmed with the response t
     expect(h.byId('privacy-request-status').textContent).toBe('We have your request for a copy of your information. We will reply by email within 20 working days.');
     send.mockResolvedValueOnce('already_requested');
     h.byId('privacy-request-export').click(); await flush();
-    expect(h.byId('privacy-request-status').textContent).toContain('You already sent this request today.');
+    expect(h.byId('privacy-request-status').textContent).toContain('A request like this was already sent for your organisation today.');
     send.mockResolvedValueOnce('failed');
     h.byId('privacy-request-export').click(); await flush();
     expect(h.byId('privacy-request-status').textContent).toContain('Your request was not sent.');

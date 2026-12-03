@@ -660,7 +660,7 @@
                 send(topic).then(function (result) {
                     control.disabled = false;
                     status.textContent = result === 'requested' ? sent[topic] + ' We will reply by email within 20 working days.'
-                        : result === 'already_requested' ? 'You already sent this request today. We will reply by email within 20 working days.'
+                        : result === 'already_requested' ? 'A request like this was already sent for your organisation today. We will reply by email within 20 working days. If it wasn\'t you, email hello@nofries.nz.'
                             : 'Your request was not sent. Try again, or email hello@nofries.nz.';
                 }, function () { control.disabled = false; status.textContent = 'Your request was not sent. Try again, or email hello@nofries.nz.'; });
             }
