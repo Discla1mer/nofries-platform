@@ -29,6 +29,7 @@ const { apiSecurityHeaders } = require('./securityHeaders');
 const { OVERVIEW_PLAN_LIMIT } = require('./dashboardReadCost');
 const { parsePaidRoute, PaidAssessmentError } = require('./assessmentLifecycle/paidAssessments');
 const { ContactRequestError, normaliseContactRequest } = require('./contactRequests');
+const { ActivityLogError } = require('./activityLog/activityLogService');
 // Dashboards before the signed-in name advertise all three; they keep their exact session shape.
 const CONTACT_CAPABILITIES = 'work-queue-v1 account-label-v1 contact-request-v1';
 const DETAILS_CAPABILITIES = CONTACT_CAPABILITIES + ' starter-details-v1';
@@ -58,6 +59,8 @@ const PROFILE_CAPABILITIES = PAID_STATUS_CAPABILITIES + ' organisation-profile-v
 const SHARE_CAPABILITIES = PROFILE_CAPABILITIES + ' share-links-v1';
 // A dashboard that can show an assigned consultant (#765 B) says so.
 const CONSULTANT_CAPABILITIES = SHARE_CAPABILITIES + ' consultants-v1';
+// A dashboard that can show the person's own activity (#734 B) says so.
+const ACTIVITY_CAPABILITIES = CONSULTANT_CAPABILITIES + ' activity-v1';
 const QUEUE_CAPABILITY = 'work-queue-v1';
 const LABEL_CAPABILITY = 'work-queue-v1 account-label-v1';
 const IDENTITY_CAPABILITY = CONTACT_CAPABILITIES + ' account-identity-v1';
@@ -198,7 +201,7 @@ function createDashboardRuntimeHandlers(configuration) {
     const ambiguousErrors = new WeakSet(), ambiguousResponses = new WeakSet();
     let supplied, authOptions, options, clock, budget, browser, operator, runtime, logout, resources, ncscQuota = null, customerBrowser = null, customerSession = null, customerLogout = null, activationBinding = null;
     let paidFrameworksEnabled = false;
-    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false;
+    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false;
     let activationPort = null, adminSubjects = new Set(), customerIdentityProvider, improvementEnabled = false, contactRequestsEnabled = false, contactRequestEmail = null;
     let externalBrowser = null, externalSession = null, externalLogout = null, externalBinding = null, externalAuth = null;
 
@@ -274,7 +277,7 @@ function createDashboardRuntimeHandlers(configuration) {
     }
     try {
         const configurationKeys = dataKeys(configuration);
-        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
+        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
         if (configurationKeys.includes('paidFrameworksEnabled')) {
             if (configuration.paidFrameworksEnabled !== true) throw unavailable();
             paidFrameworksEnabled = true;
@@ -302,6 +305,12 @@ function createDashboardRuntimeHandlers(configuration) {
         if (configurationKeys.includes('consultantAssignmentsEnabled')) {
             if (configuration.consultantAssignmentsEnabled !== true) throw unavailable();
             consultantAssignmentsEnabled = true;
+        }
+        // Own activity (#734 B): exactly true lists the signed-in person's own
+        // recent changes in Settings. Needs migration 0040 applied first.
+        if (configurationKeys.includes('activityLogEnabled')) {
+            if (configuration.activityLogEnabled !== true) throw unavailable();
+            activityLogEnabled = true;
         }
         if (configurationKeys.includes('questionnaireExportGateEnabled')) {
             if (configuration.questionnaireExportGateEnabled !== true || !representativeDetailsEnabled) throw unavailable();
@@ -476,7 +485,8 @@ function createDashboardRuntimeHandlers(configuration) {
             ...(representativeDetailsEnabled ? { representativeDetailsEnabled: true } : {}),
             ...(organisationProfileEnabled ? { organisationProfileEnabled: true } : {}),
             ...(shareLinksEnabled ? { shareLinksEnabled: true } : {}),
-            ...(consultantAssignmentsEnabled ? { consultantAssignmentsEnabled: true } : {}) });
+            ...(consultantAssignmentsEnabled ? { consultantAssignmentsEnabled: true } : {}),
+            ...(activityLogEnabled ? { activityLogEnabled: true } : {}) });
     } catch (_) { throw unavailable(); }
 
     function selectedCustomer(cookie) {
@@ -564,6 +574,8 @@ function createDashboardRuntimeHandlers(configuration) {
         const shares = shareLinksEnabled && route === 'share-links';
         // Default off (#765 B): without the flag this path stays an unknown route (404).
         const consultants = consultantAssignmentsEnabled && route === 'consultants';
+        // Default off (#734 B): without the flag this path stays an unknown route (404).
+        const activity = activityLogEnabled && route === 'activity';
         let resource = null, ncscRoute = null, improvementRoute = null;
         if (improvementEnabled && ['improvement/plans', 'improvement/list', 'improvement/view', 'improvement/editor', 'improvement/execute'].includes(route)) {
             improvementRoute = route.slice('improvement/'.length);
@@ -581,11 +593,11 @@ function createDashboardRuntimeHandlers(configuration) {
             }
         }
         const methods = { ...(firstPaint ? { overview: ['GET'] } : {}), session: ['GET', 'POST'], organisations: ['GET'], selection: ['POST'], logout: ['POST'], evidence: ['GET'] };
-        if (!workQueue && !contact && !details && !profile && !shares && !consultants && !paid && !paidStatusRoute && ncscRoute === null && improvementRoute === null && !own(methods, route)) {
+        if (!workQueue && !contact && !details && !profile && !shares && !consultants && !activity && !paid && !paidStatusRoute && ncscRoute === null && improvementRoute === null && !own(methods, route)) {
             try { resource = hostResourceForRoute(route); } catch (_) { fail(404, 'dashboard_not_found'); }
         }
-        entry.category = profile ? 'organisation-profile' : shares ? 'share-links' : consultants ? 'consultants' : paid || paidStatusRoute ? 'frameworks' : improvementRoute !== null ? 'improvement' : ncscRoute === null ? route : 'ncsc';
-        const allow = paid ? (paid.mutation ? ['POST'] : paid.assessmentId ? ['GET'] : ['GET', 'POST']) : details || profile || shares || consultants ? ['GET', 'POST'] : workQueue || paidStatusRoute ? ['GET'] : contact ? ['POST'] : improvementRoute !== null ? improvementRoute === 'execute' ? ['POST'] : ['GET']
+        entry.category = profile ? 'organisation-profile' : shares ? 'share-links' : consultants ? 'consultants' : activity ? 'activity' : paid || paidStatusRoute ? 'frameworks' : improvementRoute !== null ? 'improvement' : ncscRoute === null ? route : 'ncsc';
+        const allow = paid ? (paid.mutation ? ['POST'] : paid.assessmentId ? ['GET'] : ['GET', 'POST']) : details || profile || shares || consultants ? ['GET', 'POST'] : workQueue || paidStatusRoute || activity ? ['GET'] : contact ? ['POST'] : improvementRoute !== null ? improvementRoute === 'execute' ? ['POST'] : ['GET']
             : ncscRoute !== null ? (ncscRoute === '' ? ['GET', 'POST'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
         if (!allow.includes(snapshot.method)) fail(405, 'dashboard_method_not_allowed', { Allow: allow.join(', ') });
         const directory = { limit: 50, afterBindingId: null };
@@ -701,7 +713,7 @@ function createDashboardRuntimeHandlers(configuration) {
         } else if (['app.js', 'dashboard.css'].includes(route) && query !== null) {
             if (!/^v=[A-Za-z0-9_-]{43}$/.test(query)) bad();
         } else if (!firstPaint && query !== null) bad();
-        return freeze({ route, paid, paidCursor, paidStatus, contact, details, profile, shares, consultants, resource, overviewActions: firstPaint && query === 'view=first-paint&actions=1', assetVersion: ['app.js', 'dashboard.css'].includes(route) && query ? query.slice(2) : null, directory, evidenceSelector, ncscRoute, ncscQuery, improvementRoute, improvementSelector, workQueueSelector });
+        return freeze({ route, paid, paidCursor, paidStatus, contact, details, profile, shares, consultants, activity, resource, overviewActions: firstPaint && query === 'view=first-paint&actions=1', assetVersion: ['app.js', 'dashboard.css'].includes(route) && query ? query.slice(2) : null, directory, evidenceSelector, ncscRoute, ncscQuery, improvementRoute, improvementSelector, workQueueSelector });
     }
     async function readWire(original, entry, snapshot) {
         entry.phase = 'wire';
@@ -856,7 +868,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 next: result.phase === 'prepared' ? 'customer_terms' : 'owner_finalisation' });
         }
         let expectedGeneration = null;
-        if (selected.route === 'overview' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.shares || selected.consultants || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.resource && selected.resource.requiresGeneration) {
+        if (selected.route === 'overview' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.resource && selected.resource.requiresGeneration) {
             const generations = snapshot.headers['x-nofries-dashboard-generation'];
             try { if (generations.length !== 1) throw new Error(); expectedGeneration = digest(generations[0]); }
             catch (_) { fail(403, 'dashboard_access_denied'); }
@@ -1010,6 +1022,19 @@ function createDashboardRuntimeHandlers(configuration) {
                 return bound.shareLinks(command);
             }));
         }
+        if (selected.activity) {
+            // Customer sessions only: a person's own changes in this organisation.
+            if (!isCustomer(privateRequest.headers.cookie)) fail(403, 'dashboard_access_denied');
+            return response(200, await bounded(async () => {
+                let bound;
+                try { bound = await resources.forRequest(privateRequest, { expectedGeneration }); }
+                catch (error) {
+                    const denied = error instanceof DashboardPersistenceError && error.code === 'dashboard_access_denied' && error.statusCode === 403;
+                    throw new ActivityLogError(denied ? 'activity_access_denied' : 'activity_unavailable', denied ? 403 : 503);
+                }
+                return bound.activity();
+            }));
+        }
         if (selected.consultants) {
             // Customer sessions only: staff assign and unassign through /operator.
             if (!isCustomer(privateRequest.headers.cookie)) fail(403, 'dashboard_access_denied');
@@ -1107,7 +1132,7 @@ function createDashboardRuntimeHandlers(configuration) {
             const admin = activationPort && value.purpose === 'operator_dashboard' ? await bounded(() => captureRequest(privateRequest)) : null;
             const activationAvailable = admin && adminSubjects.has(admin.identityPayload.identityTenantId + ':' + admin.identityPayload.oid);
             const offered = snapshot.headers['x-nofries-dashboard-capabilities'].length === 1 ? snapshot.headers['x-nofries-dashboard-capabilities'][0] : null;
-            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES].includes(offered);
+            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES].includes(offered);
             const capabilities = paidStatusOffered ? CURRENT_CAPABILITIES : offered;
             return response(200, { schemaVersion: 1, authenticated: true, purpose: value.purpose, expiresAt: value.expiresAt,
                 generation: value.generation, selectedBindingId: value.selectedBindingId,
@@ -1128,11 +1153,13 @@ function createDashboardRuntimeHandlers(configuration) {
                     customerAccount.bindingId === value.selectedBindingId ? { questionnaireExportGateAvailable: true } : {}),
                 ...([CONTACT_CAPABILITIES, IDENTITY_CAPABILITY, DETAILS_CAPABILITIES, QUESTIONNAIRE_CAPABILITIES, CURRENT_CAPABILITIES].includes(capabilities) && contactRequestsEnabled && customerAccount ? { contactRequestsAvailable: true } : {}),
                 // Display only (#608): the route re-checks membership and, to save, organisation.manage.
-                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
+                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
                 // Display only (#778): the route re-checks membership and, to create or revoke, organisation.manage.
-                ...([SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES].includes(offered) && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
+                ...([SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES].includes(offered) && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
                 // Display only (#765 B): company workspaces; the route re-checks membership and, to remove, organisation.manage.
-                ...(offered === CONSULTANT_CAPABILITIES && consultantAssignmentsEnabled && customerAccount?.accountType === 'company' ? { consultantsAvailable: true } : {}),
+                ...([CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES].includes(offered) && consultantAssignmentsEnabled && customerAccount?.accountType === 'company' ? { consultantsAvailable: true } : {}),
+                // Display only (#734 B): the route re-checks membership and reads only the caller's own events.
+                ...(offered === ACTIVITY_CAPABILITIES && activityLogEnabled && customerAccount ? { activityAvailable: true } : {}),
                 ...(paidStatusOffered && paidFrameworksEnabled && customerAccount?.accountType === 'consultant' ? { paidFrameworkStatusAvailable: true } : {}),
                 ...(customerAccount?.clientSetupAvailable ? { clientSetupAvailable: true } : {}), ...(activationAvailable ? { activationAvailable: true } : {}) });
         }

@@ -61,11 +61,14 @@ const PROFILE_OPERATIONS = ['organisation.profile.read', 'organisation.profile.w
 const SHARE_OPERATIONS = ['share.link.read', 'share.link.write'];
 // Assigned consultants (#765 B): any member reads; removing needs organisation.manage.
 const CONSULTANT_OPERATIONS = ['consultant.read', 'consultant.remove'];
+// Own activity (#734 B): any member reads their own changes; nothing writes.
+const ACTIVITY_OPERATIONS = ['activity.read'];
 const WRITE_MANAGE_OPERATIONS = ['organisation.profile.write', 'share.link.write', 'consultant.remove'];
 const { RepresentativeDetailsError } = require('../customerSignup/deferredRepresentativeDetails');
 const { OrganisationProfileError } = require('../organisationProfile/organisationProfileService');
 const { ShareLinkError } = require('../shareLinks/shareLinksService');
 const { ConsultantAssignmentError } = require('../consultantAssignments/consultantAssignmentService');
+const { ActivityLogError } = require('../activityLog/activityLogService');
 const SNAPSHOT_FIELDS = ['tenantAggregate', 'membershipState', 'entitlementState', 'flags', 'advisorAssignments', 'summary'];
 const deniedErrors = new WeakSet();
 const unavailableErrors = new WeakSet();
@@ -107,6 +110,10 @@ function mapped(error, operation = 'admission.read', denial = null) {
         if (isDenied) return new ShareLinkError('share_links_access_denied', 403);
         return error instanceof ShareLinkError ? error : new ShareLinkError();
     }
+    if (ACTIVITY_OPERATIONS.includes(operation)) {
+        if (isDenied) return new ActivityLogError('activity_access_denied', 403);
+        return error instanceof ActivityLogError ? error : new ActivityLogError();
+    }
     if (CONSULTANT_OPERATIONS.includes(operation)) {
         if (isDenied) return new ConsultantAssignmentError('consultant_access_denied', 403);
         return error instanceof ConsultantAssignmentError ? error : new ConsultantAssignmentError();
@@ -136,7 +143,7 @@ function mapped(error, operation = 'admission.read', denial = null) {
 function configuration(input) {
     try {
         if (!input || isProxy(input)) throw new Error();
-        const optional = ['paidFrameworksEnabled', 'ncscEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled'].filter(key => Object.prototype.hasOwnProperty.call(input, key));
+        const optional = ['paidFrameworksEnabled', 'ncscEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled'].filter(key => Object.prototype.hasOwnProperty.call(input, key));
         fields(input, ['pool', 'clock', 'instanceId', 'historyBudget', 'captureRequest',
             'readExternalRuntimeEpoch', 'newId', 'resolveSubmissionQuota', ...optional]);
         if (optional.some(key => input[key] !== true)) throw new Error();
@@ -418,7 +425,8 @@ function currentContact(inv, operation, authority, at) {
     } catch (_) { inv.deny(); }
 }
 function currentProfile(inv, operation, authority, at) {
-    if (!PROFILE_OPERATIONS.includes(operation.name) && !SHARE_OPERATIONS.includes(operation.name) && !CONSULTANT_OPERATIONS.includes(operation.name)) return;
+    if (!PROFILE_OPERATIONS.includes(operation.name) && !SHARE_OPERATIONS.includes(operation.name) && !CONSULTANT_OPERATIONS.includes(operation.name) &&
+        !ACTIVITY_OPERATIONS.includes(operation.name)) return;
     try {
         if (at < operation.context.resolvedAt) throw new Error();
         resolvePortalPermission(authority.membershipState, authority.tenantAggregate, { ...operation.context.scope,
@@ -682,12 +690,12 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
     let paidDisclosureEvidence = null;
     const contact = name === CONTACT_OPERATION;
     const details = DETAILS_OPERATIONS.includes(name);
-    const share = SHARE_OPERATIONS.includes(name), consultant = CONSULTANT_OPERATIONS.includes(name);
-    const profile = PROFILE_OPERATIONS.includes(name) || share || consultant;
+    const share = SHARE_OPERATIONS.includes(name), consultant = CONSULTANT_OPERATIONS.includes(name), activity = ACTIVITY_OPERATIONS.includes(name);
+    const profile = PROFILE_OPERATIONS.includes(name) || share || consultant || activity;
     const known = OPERATIONS.includes(name) || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid;
     if (!known || paid && inv.options.paidFrameworksEnabled !== true || IMPROVEMENT_OPERATIONS.includes(name) && inv.options.improvementEnabled !== true ||
-        contact && inv.options.contactRequestsEnabled !== true || details && inv.options.representativeDetailsEnabled !== true || profile && !share && !consultant && inv.options.organisationProfileEnabled !== true || share && inv.options.shareLinksEnabled !== true ||
-        consultant && inv.options.consultantAssignmentsEnabled !== true || inv.owner ||
+        contact && inv.options.contactRequestsEnabled !== true || details && inv.options.representativeDetailsEnabled !== true || profile && !share && !consultant && !activity && inv.options.organisationProfileEnabled !== true || share && inv.options.shareLinksEnabled !== true ||
+        consultant && inv.options.consultantAssignmentsEnabled !== true || activity && inv.options.activityLogEnabled !== true || inv.owner ||
         routing.portfolio && name !== 'improvement.list') {
         throw mapped(privateError(false), known ? name : 'admission.read');
     }
