@@ -196,7 +196,7 @@ describe('dashboard loader', () => {
     const response = (status, value) => ({ status, ok: status >= 200 && status < 300, redirected: false, type: 'basic',
         headers: { get: () => 'application/json; charset=utf-8' }, json: async () => value });
 
-    function harness() {
+    function harness(provider = 'staff') {
         const { document, window } = createDom(), createElement = document.createElement;
         document.createElement = tag => {
             const node = createElement(tag);
@@ -207,7 +207,7 @@ describe('dashboard loader', () => {
         Object.entries(elements).forEach(([id, node]) => { node.id = id; });
         const findId = (node, id) => !node ? null : node.id === id ? node : node.children.map(child => findId(child, id)).find(Boolean) || null;
         document.body = document.createElement('body'); document.body.dataset.page = 'operator-dashboard';
-        document.body.dataset.customerProvider = 'staff'; document.body.append(elements.dashboardEntry);
+        document.body.dataset.customerProvider = provider; document.body.append(elements.dashboardEntry);
         document.getElementById = id => elements[id] || findId(document.body, id);
         document.querySelectorAll = selector => document.body.querySelectorAll(selector);
         document.querySelector = selector => document.body.querySelector(selector);
@@ -223,6 +223,7 @@ describe('dashboard loader', () => {
         window.localStorage = storage; window.sessionStorage = storage;
         const requests = [];
         const fetch = (url, init) => { const work = deferred(); requests.push({ url, init, ...work }); return work.promise; };
+        window.fetch = fetch;
         vm.runInContext(SOURCE, vm.createContext({ document, window, fetch, AbortController, Date, console }), { filename: 'dashboard-loader.js' });
         async function reply(index, status, value) { expect(requests[index]).toBeDefined(); requests[index].resolve(response(status, value)); await settle(); }
         async function fail(index) { expect(requests[index]).toBeDefined(); requests[index].reject(new TypeError('synthetic network')); await settle(); }
@@ -326,6 +327,50 @@ describe('dashboard loader', () => {
             expect(create.init.method).toBe('POST'); expect(JSON.parse(create.init.body)).toEqual({ action: 'create', expiresInDays: 90 });
             await h.reply(h.requests.indexOf(create), 200, { created: link, token: 'B'.repeat(43), links: [link] });
             expect(byId(h, 'share-link-url').value).toMatch(new RegExp('/api/share/' + 'B'.repeat(43) + '$'));
+        });
+    });
+    // #734 A: production serves the dashboard with provider "auto". The Security
+    // card must still find the customer's sign-in service.
+    describe('account security under provider auto', () => {
+        const walk = node => [node, ...node.children.flatMap(walk)];
+        const byId = (h, id) => walk(h.elements.dashboardApp).find(node => node.id === id) || null;
+        const security = { lastSignInAt: '2026-11-30T01:00:00.000Z', previousSignInAt: null, signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true };
+        const calls = h => h.requests.filter(item => /\/(external-)?customer-auth\//.test(item.url)).map(item => item.init.method + ' ' + item.url);
+        async function settings(h) { h.window.location.hash = '#settings'; h.window.dispatch('hashchange'); await settle(); }
+        const at = (h, url) => h.requests.findIndex(item => item.url === url && !item.answered);
+        async function answer(h, url, status, value) { const index = at(h, url); h.requests[index].answered = true; await h.reply(index, status, value); }
+        test('falls back to the legacy service and keeps it for sign-out', async () => {
+            const h = harness('auto'); await ready(h); await settings(h);
+            await answer(h, '/api/external-customer-auth/security', 401, { code: 'signin_required' });
+            await answer(h, '/api/customer-auth/security', 200, security);
+            expect(calls(h)).toEqual(['GET /api/external-customer-auth/security', 'GET /api/customer-auth/security']);
+            const press = label => { const target = walk(h.elements.dashboardApp).find(node => node.tagName === 'BUTTON' && node.textContent === label); for (const fn of target.events.click) fn({ preventDefault() {} }); };
+            press('Sign out of all other sessions'); await settle(); press('Yes, sign out other sessions'); await settle();
+            expect(calls(h).slice(2)).toEqual(['POST /api/customer-auth/sign-out-others']);
+        });
+        test('a malformed answer is not kept, so no sign-out can follow it', async () => {
+            const h = harness('auto'); await ready(h); await settings(h);
+            await answer(h, '/api/external-customer-auth/security', 200, { unexpected: true });
+            expect(h.elements.dashboardApp.textContent).toContain('Your recent sign-ins could not be loaded just now.');
+            expect(byId(h, 'account-sign-out-others')).toBeNull();
+        });
+        test('uses the external service when it answers, without asking the legacy one', async () => {
+            const h = harness('auto'); await ready(h); await settings(h);
+            await answer(h, '/api/external-customer-auth/security', 200, security);
+            expect(calls(h)).toEqual(['GET /api/external-customer-auth/security']);
+            expect(byId(h, 'account-sign-out-others')).not.toBeNull();
+        });
+        test('says so when neither service can read the session', async () => {
+            const h = harness('auto'); await ready(h); await settings(h);
+            await answer(h, '/api/external-customer-auth/security', 401, { code: 'signin_required' });
+            await answer(h, '/api/customer-auth/security', 404, { code: 'not_found' });
+            expect(h.elements.dashboardApp.textContent).toContain('Your recent sign-ins could not be loaded just now.');
+        });
+        test('a server error stops the search instead of trying another service', async () => {
+            const h = harness('auto'); await ready(h); await settings(h);
+            await answer(h, '/api/external-customer-auth/security', 503, { code: 'security_unavailable' });
+            expect(calls(h)).toEqual(['GET /api/external-customer-auth/security']);
+            expect(h.elements.dashboardApp.textContent).toContain('Your recent sign-ins could not be loaded just now.');
         });
     });
     // #765 B: the assigned-consultant port, through the delivered loader.

@@ -41,6 +41,58 @@
         mfa_mixed: 'At least one important account still uses a text or email code, even if others use something stronger.',
         mfa_none: 'Important accounts do not ask for an extra login step yet.'
     };
+    // Talking points for each scoring v2 question, shown beside it. They replace
+    // the 14-question workshop slides, which described the accepted profile.
+    // [why it matters, example answer option id, example answer, NZISM v3.9 references, further NZISM checks]
+    const TALKING_POINTS = {
+        'NF-NCSC-MCSS-RM-01-Q1': ['Leaders can only fund, reduce or accept a risk they can see, with someone answerable for it.', 'partly',
+            'We have a short risk list with owners, but we have not reviewed it with the owner of the business this year.',
+            '5.3.7.C.01; 5.3.8.C.01 (CIDs 805, 808)', 'System-specific risk, treatment decisions and residual-risk approval still need review.'],
+        'NF-NCSC-MCSS-SA-01-Q1': ['Most attacks on small businesses start with a convincing message, and AI now makes those messages harder to spot.', 'ad_hoc',
+            'New starters get a quick talk about scams, but there is no yearly refresher and no realistic examples.',
+            '9.1.5.C.01–02; 9.1.6.C.01 (CIDs 1452, 1453, 1457)', 'Check required subjects, role coverage and behaviour beyond course completion.'],
+        'NF-NCSC-MCSS-AI-01-Q1': ['You can only protect, update and retire what you know you have.', 'partly',
+            'Our laptop list is current, but our cloud apps and who owns our customer data are not on it.',
+            '3.4.10.C.01; 13.1.9.C.01 (CIDs 442, 3829)', 'An inventory does not establish secure procurement, classification, handling or disposal.'],
+        'NF-NCSC-MCSS-PA-01-Q1': ['Attackers use newly published flaws within days. The 2-day and 2-week targets close that window.', 'partly',
+            'Laptops update automatically, but the office file server and an old PC that runs the label printer are months behind.',
+            '12.4.4.C.02; 12.4.4.C.06 (CIDs 3449, 3453)', 'Check actual patch deadlines, coverage and mitigations against current NZISM obligations.'],
+        'NF-NCSC-MCSS-MF-01-Q1': ['A stolen password on its own should not be enough to get into email, banking or admin tools.', 'partly',
+            'Email and banking ask for a code, but our accounting software and the IT provider’s admin login do not.',
+            '16.7.42.C.01–03 (CIDs 7563, 6953, 7564)', 'Check enforcement, secure recovery, exclusions and phishing-resistant MFA guidance.'],
+        'NF-NCSC-MCSS-MF-01-Q2': ['Text and email codes can be intercepted or phished. Number matching, passkeys and security keys are much harder to steal.', 'mfa_mixed',
+            'Most of us use the authenticator app, but the finance manager still gets codes by text.',
+            '16.7.42.C.01–03 (CIDs 7563, 6953, 7564)', 'Check phishing-resistant MFA guidance for privileged and remote access.'],
+        'NF-NCSC-MCSS-DU-01-Q1': ['Someone needs to notice an attack within hours, not weeks, while it can still be contained.', 'unknown',
+            'Our IT provider says they monitor things, but we do not know which alerts they get or who acts after hours.',
+            '16.6.10.C.02; 23.5.12.C.01 (CIDs 2013, 7498)', 'Check retention, protected logs, time alignment, detection quality and response coverage.'],
+        'NF-NCSC-MCSS-LP-01-Q1': ['If an everyday account is taken over, limited access limits the damage.', 'partly',
+            'Leavers lose access on their last day, but two staff still use admin accounts for their daily email.',
+            '16.4.37.C.01; 16.4.38.C.01–02 (CIDs 6842, 6846, 6847)', 'Test service accounts, emergency access, revocation, monitoring and approvals.'],
+        'NF-NCSC-MCSS-DR-01-Q1': ['Ransomware often deletes or encrypts any backup it can reach. An offline or separate copy is what lets you recover.', 'partly',
+            'Files sync to OneDrive and a nightly backup goes to the cloud, but there is no offline copy.',
+            '6.4.5.C.01; 6.4.6.C.01 (CIDs 1120, 1123)', 'Check backup scope, protected copies and whole-service recovery, not only file backups.'],
+        'NF-NCSC-MCSS-DR-01-Q2': ['A backup you have never restored is a hope, not a plan.', 'partly',
+            'We restored one file last month, but have never tried restoring a whole mailbox or the accounts system.',
+            '6.4.5.C.01; 6.4.6.C.01 (CIDs 1120, 1123)', 'A sampled restore leaves whole-service recovery, dependencies and continuity untested.'],
+        'NF-NCSC-MCSS-RP-01-Q1': ['In the first hours, knowing who to call and what to switch off saves time, money and evidence.', 'partly',
+            'We have numbers for our IT provider and insurer, but we have never practised what we would actually do.',
+            '5.1.12.C.01–02 (CIDs 708, 709)', 'Reporting duties, evidence preservation, supplier coordination and response need deeper review.'],
+        'NF-NCSC-CC-PM-01-Q1': ['Unique passwords stop one leaked password unlocking everything, and shared logins stay under control.', 'partly',
+            'We pay for a password manager, but the shared bank and supplier logins still live in a spreadsheet.',
+            '16.1.37.C.01–02; 16.1.27.C.02 (CIDs 7558, 7559, 7542)', 'NZISM prohibits shared privileged credentials, with a break-glass exception. Using a vault alone is not enough.'],
+        'NF-NCSC-CC-SV-01-Q1': ['A convincing email from a real but hacked account can make a fake payee change look routine. A call to a number you already hold catches it.', 'ad_hoc',
+            'We sometimes call to check, but there is no rule, and a supplier’s bank details were changed from an email last month.',
+            '16.1.36.C.01; 16.7.42.C.01–02 (CIDs 1875, 7563, 6953)', 'These cover identity and account recovery only, not payment changes.'],
+        'NF-NCSC-CC-NS-01-Q1': ['If one device or guest is compromised, separation stops it reaching your important systems and backups.', 'partly',
+            'Guest Wi-Fi is separate, but the router still has its factory admin password.',
+            '10.8.34.C.01–02; 10.8.35.C.01 (CIDs 5815, 5816, 5820)', 'Test enforced isolation, routes, identity paths, gateways and permitted traffic.'],
+        'NF-NCSC-CC-SU-01-Q1': ['Many breaches come through a supplier’s access, and you stay responsible for your data.', 'partly',
+            'Our IT provider uses an extra login step for admin access, but our agreement says nothing about telling us about a breach.'],
+        'NF-NCSC-CC-EM-01-Q1': ['Without anti-spoofing settings, anyone can send email that looks like it came from you to your customers and suppliers.', 'unknown',
+            'We use Microsoft 365, but we do not know whether SPF, DKIM and DMARC are set up.']
+    };
+    const NZISM_NOTE = 'Selected NZISM v3.9 starting points for government customers and suppliers. A No Fries topic mapping, not a compliance assessment.';
     const TILE_HINT = {
         yes: 'In place across your scope.', partial: 'Some parts are in place.', partly: 'Some parts are in place.',
         no: 'Planned or yet to start.', unknown: 'Not sure? You can check later.', not_applicable: 'Explain why it does not apply.',
@@ -1035,6 +1087,8 @@
         // Open state of each question's "Help with this question" section,
         // kept while answering re-renders the question.
         const questionHelpOpen = new Map();
+        let controlsReview = null;
+        let navigationMoreToggle = null;
         let activeQuestion = 0;
         let summaries = [];
         let listSearch = '';
@@ -1078,7 +1132,6 @@
         let assistanceRequest = null;
         let assistanceGeneration = 0;
         let unloadAttached = false;
-        let workshopPanel;
         // Review is a local presentation of the current draft. Entering it
         // saves pending answers when automatic saving is on; editing from or
         // leaving it never sends a command.
@@ -1280,8 +1333,10 @@
                 if (step.dataset.domain === control.domainId) step.setAttribute('aria-current', 'step');
                 else step.removeAttribute('aria-current');
             }
-            if (nextUnanswered) nextUnanswered.disabled = unansweredIndex(activeQuestion) === -1;
-            if (nextUnresolved) nextUnresolved.disabled = unresolvedIndex(activeQuestion) === -1;
+            // A jump with nowhere to go is hidden rather than shown greyed out.
+            if (nextUnanswered) nextUnanswered.hidden = nextUnanswered.disabled = unansweredIndex(activeQuestion) === -1;
+            if (nextUnresolved) nextUnresolved.hidden = nextUnresolved.disabled = unresolvedIndex(activeQuestion) === -1;
+            if (navigationMoreToggle) navigationMoreToggle.hidden = (!nextUnanswered || nextUnanswered.hidden) && (!nextUnresolved || nextUnresolved.hidden);
             updateReviewInNavigation(!missing);
         }
         // Once every question is answered, or on the last question, the bar
@@ -1304,6 +1359,8 @@
             navigationNext.className = navigationReview ? 'dashboard-button dashboard-button-secondary' : 'dashboard-button';
             const ready = allAnswered && !!navigationReview;
             navigationReady.hidden = !ready;
+            // One Review and submit at a time: the bar's, once it offers one (the row below hides its own).
+            if (controlsReview) controlsReview.hidden = !!navigationReview;
             navigationReady.textContent = ready ? 'All ' + questions.length + ' answered. Review and submit when ready.' : '';
         }
         // True while a save is running, or an automatic save is waiting for
@@ -1365,49 +1422,34 @@
                 link.target = '_blank'; link.rel = 'noopener noreferrer';
                 section.append(link);
             }
+            if (isV2(metadata)) {
+                // NZISM starting points beside each question are No Fries interpretations.
+                const nzism = node('p', 'dashboard-muted', 'NZISM starting points are No Fries interpretations of NZISM v3.9, \u00a9 Crown copyright, GCSB, licensed under CC BY 4.0. Changes were made. No endorsement is implied. ');
+                const link = node('a', '', 'NZISM v3.9 (opens in a new tab)'); link.href = 'https://nzism.gcsb.govt.nz/ism-document/pdf';
+                link.target = '_blank'; link.rel = 'noopener noreferrer'; nzism.append(link); section.append(nzism);
+            }
             return section;
         }
-        function workshopDownloads() {
-            const section = node('details', 'ncsc-workshop'); section.id = 'ncsc-workshop';
-            section.setAttribute('aria-labelledby', 'ncsc-workshop-title');
-            const title = node('summary', '', 'Optional: Download workshop slides'); title.id = 'ncsc-workshop-title';
-            section.append(title,
-                node('p', '', 'A workshop companion with explanations and example answers for the original 14-question check.'),
-                node('p', '', 'Includes selected NZISM v3.9 starting-point references for further review.'),
-                node('p', 'dashboard-muted', 'Version 2 · Prepared 20 October 2026 (NZDT).'),
-                node('p', 'dashboard-muted', 'Source: No Fries questionnaire adapted from the NCSC Cyber Security Framework and Minimum Cyber Security Standards 2025, with selected NZISM v3.9 references.'));
-            const links = node('div', 'ncsc-workshop-links');
-            [['pptx', 'Download PowerPoint (.pptx)'], ['pdf', 'Download PDF (.pdf)']].forEach(function (format) {
-                const filename = 'No_Fries_Questionnaire_Onsite_Companion_v2_NZISM.' + format[0];
-                const link = node('a', 'dashboard-button', format[1]);
-                link.id = 'ncsc-workshop-' + format[0];
-                link.setAttribute('href', '/assets/workshops/' + filename);
-                link.setAttribute('download', filename);
-                links.append(link);
-            });
-            section.append(links);
-            const sources = node('details', 'ncsc-workshop-sources');
-            const sourceSummary = node('summary', '', 'Sources and reuse'); sourceSummary.id = 'ncsc-workshop-sources-title'; sources.append(sourceSummary);
-            const sourceLinks = node('p');
-            [
-                ['NCSC Cyber Security Framework', 'https://www.ncsc.govt.nz/protect-your-organisation/ncsc-cyber-security-framework/'],
-                ['Minimum Cyber Security Standards 2025', 'https://www.ncsc.govt.nz/protect-your-organisation/minimum-standards/'],
-                ['NCSC Critical Controls', 'https://www.ncsc.govt.nz/protect-your-organisation/summary/'],
-                ['NCSC reuse terms', 'https://www.ncsc.govt.nz/legal-privacy-and-copyright/'],
-                ['NZISM v3.9 manual (November 2025)', 'https://nzism.gcsb.govt.nz/ism-document/pdf'],
-                ['NZISM reuse terms', 'https://nzism.gcsb.govt.nz/legal-privacy-and-copyright'],
-                ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/']
-            ].forEach(function (source, index) {
-                if (index) sourceLinks.append(node('span', '', ' · '));
-                const link = node('a', '', source[0] + ' (opens in a new tab)');
-                link.id = 'ncsc-workshop-source-' + index;
-                link.setAttribute('href', source[1]); link.target = '_blank'; link.rel = 'noopener noreferrer';
-                sourceLinks.append(link);
-            });
-            sources.append(sourceLinks, node('p', 'dashboard-muted', metadata.attribution));
-            sources.append(node('p', 'dashboard-muted', 'Optional NZISM references are No Fries interpretations of NZISM v3.9 (November 2025), © Crown copyright, GCSB, licensed under CC BY 4.0. Changes were made for this workshop. No endorsement is implied.'));
-            section.append(sources);
-            return section;
+        // The slide for this question: why it matters, a worked example and,
+        // for government work, NZISM starting points (closed by default).
+        function talkingPoints(question, points) {
+            const card = node('section', 'ncsc-talking-points'); card.id = 'ncsc-talking-points-' + question.id;
+            const title = node('h3', '', 'Why this matters'); title.id = card.id + '-title';
+            card.setAttribute('aria-labelledby', title.id);
+            card.append(node('p', 'dashboard-eyebrow', 'Question ' + (questions.indexOf(question) + 1) + ' of ' + questions.length), title, node('p', '', points[0]));
+            const example = node('figure', 'ncsc-talking-example');
+            const caption = node('figcaption'); caption.append(node('span', '', 'Example answer: '), node('strong', '', optionById.get(points[1]) ? optionById.get(points[1]).label : ''));
+            example.append(caption, node('blockquote', '', '\u201c' + points[2] + '\u201d'));
+            card.append(example);
+            if (points[3]) {
+                const nzism = node('details', 'ncsc-talking-nzism'); nzism.id = card.id + '-nzism';
+                nzism.append(node('summary', '', 'Government work: NZISM starting points'),
+                    node('p', '', points[3]), node('p', '', points[4]), node('p', 'dashboard-muted', NZISM_NOTE));
+                nzism.open = questionHelpOpen.get('nzism') === true;
+                nzism.addEventListener('toggle', function () { questionHelpOpen.set('nzism', nzism.open); });
+                card.append(nzism);
+            }
+            return card;
         }
         function captureFocus(region) {
             const active = doc.activeElement;
@@ -1436,7 +1478,7 @@
             const observationsOpen = !!(observations && observations.open && acknowledged &&
                 observations.dataset.assessmentId === acknowledged.assessmentId);
             const scrollX = win && win.scrollX, scrollY = win && win.scrollY;
-            questionProgress = null; progressArc = null; functionSteps = null; nextUnanswered = null; nextUnresolved = null; navigationNext = null; navigationReview = null; navigationReviewSlot = null; navigationReady = null; questionRegion = null;
+            questionProgress = null; progressArc = null; functionSteps = null; nextUnanswered = null; nextUnresolved = null; navigationNext = null; navigationReview = null; navigationReviewSlot = null; navigationReady = null; questionRegion = null; controlsReview = null;
             if (!acknowledged || acknowledged.status === 'submitted' || !editable) { reviewing = false; returnToReview = null; }
             // Keep the live region attached so asynchronous updates change an
             // existing accessible status rather than insert prefilled content.
@@ -1451,7 +1493,6 @@
             else renderList();
             // Reuse the optional disclosure so open state survives save/recovery
             // renders. Stable IDs also restore keyboard focus inside it.
-            if (view !== 'denied') { if (!workshopPanel) workshopPanel = workshopDownloads(); root.append(workshopPanel); }
             root.append(provenance()); updateStatus(); renderErrors();
             if (leave) renderLeave();
             else if (submitPrompt) renderSubmitDialog();
@@ -1913,8 +1954,10 @@
                 }
                 // The main action below the question; Save is secondary while
                 // autosave is on, so this is the one primary button (#725).
-                controls.append(button('Review and submit', openReview, autosaveEnabled ? 'dashboard-button' : 'dashboard-button dashboard-button-secondary'));
-            }
+                controlsReview = button('Review and submit', openReview, autosaveEnabled ? 'dashboard-button' : 'dashboard-button dashboard-button-secondary');
+                controlsReview.id = 'ncsc-actions-review'; controlsReview.hidden = !!navigationReview;
+                controls.append(controlsReview);
+            } else controlsReview = null;
             content.append(controls);
             if (!sealed) renderDraftObservations(observationsOpen);
         }
@@ -2178,6 +2221,11 @@
         function renderResults(results) {
             const panel = node('section', 'ncsc-results'); panel.setAttribute('aria-label', 'Assessment results');
             panel.append(node('h2', '', 'Assessment results'));
+            const countOf = function (ids) { return questions.filter(function (question) { return ids.includes(answerGroup(savedAnswer(question.id).optionId)); }).length; };
+            const toFix = countOf(['no', 'partial']), toCheck = countOf(['unknown', 'not_applicable']);
+            const plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
+            // One plain verdict before any percentages. The list follows answer groups, not risk.
+            if (toFix || toCheck) panel.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
             content.append(panel);
             const campaign = resultsCampaign(win);
             // #698: the summary sits below the gaps unless the visit came from a board
@@ -2255,7 +2303,7 @@
                 if (showOffer && !offered) { panel.append(resultHelp('', true)); offered = true; }
             }
             if (results && options.appendFrameworkComparison) options.appendFrameworkComparison(panel);
-            renderNextSteps(panel, results ? topGaps(results, metadata) : undefined);
+            renderNextSteps(panel, results ? topGaps(results, metadata) : undefined, toCheck);
             // The board or insurer summary is on Results for every visit, not only
             // when a board or insurance campaign tag survived sign-up (#441 G04).
             if (results && campaign !== 'board' && campaign !== 'insurance') appendBoardSummary();
@@ -2341,13 +2389,8 @@
             const upTo = node('p', 'ncsc-result-upper', 'Up to ' + model.upperDisplay + ' if every answer still to confirm turns out to be in place.');
             const children = Array.from(card.children); children.splice(children.indexOf(value) + 1, 0, upTo); card.replaceChildren.apply(card, children);
         }
-        function renderNextSteps(panel, gaps) {
-            const section = node('section', 'ncsc-next-steps'); section.append(node('h3', '', 'Suggested follow-ups'));
-            const countOf = function (ids) { return questions.filter(function (question) { return ids.includes(answerGroup(savedAnswer(question.id).optionId)); }).length; };
-            const toFix = countOf(['no', 'partial']), toCheck = countOf(['unknown', 'not_applicable']);
-            const plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
-            // One plain verdict before any percentages. The list follows answer groups, not risk.
-            if (toFix || toCheck) section.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
+        function renderNextSteps(panel, gaps, toCheck) {
+            const section = node('details', 'ncsc-next-steps'); section.append(node('summary', '', 'Suggested follow-ups'));
             if (toCheck && !consultantViewer(doc)) section.append(node('p', 'dashboard-muted', 'Not sure who to ask? No Fries can check these with you.'));
             const list = node('ol'), summary = providerSummary(acknowledged, metadata, gaps);
             summary.items.forEach(function (entry) {
@@ -2556,6 +2599,8 @@
                 clear.id = 'ncsc-clear-answer'; answers.append(clear);
             }
             const side = node('aside', 'ncsc-focus-help'); side.setAttribute('aria-label', 'Question guidance');
+            const points = isV2(metadata) && TALKING_POINTS[question.id];
+            if (points) side.append(talkingPoints(question, points));
             side.append(help); layout.append(side);
             const guidance = node('details', 'ncsc-guidance'); guidance.append(node('summary', '', 'Guidance and evidence examples'));
             if (inputGuidance) guidance.append(node('p', 'ncsc-input-example', 'Example: ' + inputGuidance.example));
@@ -2606,7 +2651,7 @@
                 moreToggle.setAttribute('aria-expanded', String(expanded));
                 more.classList[expanded ? 'remove' : 'add']('ncsc-navigation-collapsed');
             }, 'dashboard-button dashboard-button-secondary ncsc-navigation-more-toggle');
-            moreToggle.id = 'ncsc-navigation-more-toggle'; moreToggle.setAttribute('aria-expanded', 'false'); moreToggle.setAttribute('aria-controls', more.id);
+            moreToggle.id = 'ncsc-navigation-more-toggle'; navigationMoreToggle = moreToggle; moreToggle.setAttribute('aria-expanded', 'false'); moreToggle.setAttribute('aria-controls', more.id);
             navigationActions.append(moreToggle, more);
             nextUnanswered = null;
             if (acknowledged.status !== 'submitted') {
@@ -3135,7 +3180,7 @@
             submitPrompt = false; submitLocked = false;
             if (leave) { leave.resolve(false); leave = null; }
             removeDialog(); dialog = null;
-            pending = null; drafts.clear(); assistanceNotes.clear(); summaries = []; selected = null; acknowledged = null; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; workshopPanel = null; reviewing = false; returnToReview = null;
+            pending = null; drafts.clear(); assistanceNotes.clear(); summaries = []; selected = null; acknowledged = null; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; reviewing = false; returnToReview = null;
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
         }
         render();

@@ -8,7 +8,11 @@
     // Only an explicitly composed staff document uses workforce dashboard entry.
     const customerEntry = externalCustomer ? '/login?provider=external'
         : customerProvider === 'legacy' ? '/login?provider=legacy' : '/login';
-    const securityBase = externalCustomer ? '/api/external-customer-auth' : customerProvider === 'legacy' ? '/api/customer-auth' : null;
+    // #734 A: production serves the dashboard with provider "auto", where the page
+    // cannot tell which sign-in service holds the session. Try the external one
+    // first, then the legacy one; each answers 401 for the other's session.
+    const securityBases = externalCustomer ? ['/api/external-customer-auth'] : customerProvider === 'legacy' ? ['/api/customer-auth']
+        : customerProvider === 'auto' ? ['/api/external-customer-auth', '/api/customer-auth'] : [];
     const customerReauthentication = externalCustomer ? '/api/external-customer-auth/login'
         : customerProvider === 'legacy' ? '/api/customer-auth/login' : '/login?reauthenticate=1';
     if (document.body.dataset.page !== 'operator-dashboard' && !gateway) return;
@@ -318,6 +322,10 @@
     // #653: a signed-in person who has not finished creating their account.
     // These fixed local destinations are the only ones offered; the sign-up
     // page re-reads the state itself and decides what the person may do.
+    // The public site's own pages (home and /dashboard on nofries.nz) are built
+    // with the provider "auto", not "external", so both count as customer entries
+    // here. Staff and legacy pages never ask the sign-up service.
+    const setupResumeEntry = externalCustomer || customerProvider === 'auto';
     const SETUP_STATE = '/api/external-customer-signup/state';
     const SETUP_RESUME = '/signup?provider=external';
     const SETUP_PENDING = ['setup_details', 'resume_setup', 'continue_authentication', 'terms', 'resume_acceptance', 'pending_preparation'];
@@ -502,7 +510,7 @@
         else {
             show(cycle, error && error.status === 403 ? 'denied' : 'unavailable');
             if (error && error.status >= 500 && error.supportReference) elements.status.textContent += ' Support reference: ' + error.supportReference + '.';
-            if (error && error.status === 403 && externalCustomer && firstRead) offerSetupResume(cycle);
+            if (error && error.status === 403 && setupResumeEntry && firstRead) offerSetupResume(cycle);
         }
     }
     function invalid(transport) { const error = new Error('dashboard_response_invalid'); error.validation = !transport; return error; }
@@ -996,7 +1004,7 @@
             ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
             ...(fresh.shareLinksAvailable === true ? { shareLinks: sharePort(cycle, snapshot) } : {}),
             ...(fresh.consultantsAvailable === true ? { consultants: consultantPort(cycle, snapshot) } : {}),
-            ...(fresh.purpose === 'customer' && securityBase ? { accountSecurity: securityPort(cycle) } : {}) });
+            ...(fresh.purpose === 'customer' && securityBases.length ? { accountSecurity: securityPort(cycle) } : {}) });
         if (!controller || typeof controller.destroy !== 'function') throw invalid();
         if (cycle.openSelection && fresh.purpose === 'customer') saveLastOrganisation(fresh.selectedBindingId, fresh.expiresAt);
         elements.app.hidden = false;
@@ -2184,22 +2192,39 @@
     function securityPort(cycle) {
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
         const iso = value => value === null || typeof value === 'string' && !Number.isNaN(Date.parse(value));
-        async function call(path, method) {
+        let base = securityBases.length === 1 ? securityBases[0] : null;
+        async function fetchFrom(root, path, method) {
             if (!isCurrent()) throw invalid();
-            const response = await window.fetch(securityBase + path, { method: method, credentials: 'same-origin', cache: 'no-store',
+            const response = await window.fetch(root + path, { method: method, credentials: 'same-origin', cache: 'no-store',
                 headers: { Accept: 'application/json' } });
-            if (!isCurrent() || response.status !== 200) throw invalid();
-            return response.json();
+            if (!isCurrent()) throw invalid();
+            return response;
+        }
+        async function call(path, method) {
+            if (base === null) {
+                // Only a read finds the service; a sign-out is never sent to a guess.
+                if (method !== 'GET') throw invalid();
+                for (const root of securityBases) {
+                    const response = await fetchFrom(root, path, method);
+                    if (response.status === 200) return { root: root, value: await response.json() };
+                    if (![401, 404].includes(response.status)) throw invalid();
+                }
+                throw invalid();
+            }
+            const response = await fetchFrom(base, path, method);
+            if (response.status !== 200) throw invalid();
+            return { root: base, value: await response.json() };
         }
         return {
             async read() {
-                const value = await call('/security', 'GET');
+                const found = await call('/security', 'GET'), value = found.value;
                 if (!fields(value, ['lastSignInAt', 'previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable']) ||
                     !iso(value.lastSignInAt) || !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean') throw invalid();
+                base = found.root; // Kept for sign-out only once its answer checks out.
                 return value;
             },
             async signOutOthers() {
-                const value = await call('/sign-out-others', 'POST');
+                const value = (await call('/sign-out-others', 'POST')).value;
                 if (!fields(value, ['signedOutOthers', 'at']) || value.signedOutOthers !== true) throw invalid();
                 return value;
             }

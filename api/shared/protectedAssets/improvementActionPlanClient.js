@@ -201,7 +201,7 @@
         const editor = editorContext(options.value, plan);
         const assignable = new Set(editor.actions.filter(row => row.commands.includes('assign')).map(row => row.actionId));
         return plan.actions.map(action => ({
-            itemId: action.itemId, controlId: action.controlId, kind: action.rationale.kind,
+            itemId: action.itemId, controlId: action.controlId, kind: action.rationale.kind, status: action.status,
             owner: action.ownerLabel || (action.ownerSubjectKey ? 'Assigned in Improvement Plan' : null), dueDate: action.dueDate,
             editTarget: assignable.has(action.actionId) ? { planId, planRevision: plan.planRevision, actionId: action.actionId } : null
         }));

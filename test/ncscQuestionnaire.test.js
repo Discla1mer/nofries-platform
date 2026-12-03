@@ -3305,25 +3305,6 @@ describe('questionnaire native unload lifecycle and task hierarchy', () => {
         expect(unload.handlers.size).toBe(0); expect(unload.fire(stale).defaultPrevented).toBe(false);
     });
 
-    test('workshop material follows the task and retains disclosure, focus and download provenance on rerender', async () => {
-        const h = await backend(), ui = await createInUi(h);
-        try {
-            const content = ui.root.querySelector('.ncsc-content'), panel = ui.root.querySelector('.ncsc-workshop');
-            expect(ui.root.children.indexOf(panel)).toBeGreaterThan(ui.root.children.indexOf(content));
-            expect(panel.tagName).toBe('DETAILS'); expect(Boolean(panel.open)).toBe(false);
-            expect(panel.textContent).toContain('Version 2 · Prepared 20 October 2026 (NZDT).');
-            expect(panel.textContent).toContain('No endorsement is implied.');
-            expect(panel.textContent).toContain('© Crown copyright, GCSB');
-            expect(byId(ui, 'ncsc-workshop-pptx').getAttribute('download')).toBe('No_Fries_Questionnaire_Onsite_Companion_v2_NZISM.pptx');
-            expect(byId(ui, 'ncsc-workshop-pdf').getAttribute('href')).toBe('/assets/workshops/No_Fries_Questionnaire_Onsite_Companion_v2_NZISM.pdf');
-            panel.open = true; event(panel, 'toggle');
-            const title = byId(ui, 'ncsc-workshop-title'); title.focus();
-            choose(ui, 0, 'yes'); title.focus(); control(ui, 'Save progress').click();
-            await until(() => ui.root.textContent.includes('Your progress is saved.'));
-            expect(ui.root.querySelector('.ncsc-workshop').open).toBe(true);
-            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-workshop-title'));
-        } finally { ui.controller.destroy(); }
-    });
 
     test('Review and submit is a button with one primary action below the question, and opens without writing', async () => {
         const h = await backend(), ui = await createInUi(h);
@@ -3780,6 +3761,12 @@ describe('reconciled persona journey', () => {
             expect(ui.root.querySelector('.ncsc-verdict').textContent).toBe('You have 14 gaps to fix and 0 answers to check.');
             expect(ui.root.textContent).toContain('Suggested follow-ups: 14.');
             const followUps = ui.root.querySelector('.ncsc-next-steps');
+            expect(followUps.tagName.toLowerCase()).toBe('details');
+            expect(followUps.getAttribute('open')).toBeNull();
+            expect(followUps.querySelector('summary').textContent).toBe('Suggested follow-ups');
+            const sections = Array.from(ui.root.querySelector('.ncsc-results').children);
+            expect(sections[1]).toBe(ui.root.querySelector('.ncsc-verdict'));
+            followUps.open = true;
             expect([...followUps.querySelectorAll('li')].filter(item => !item.hidden)).toHaveLength(3);
             const more = control(ui, 'View all 14 follow-ups'); more.focus(); more.click();
             // The button disappears, so focus moves to the first follow-up it revealed.
