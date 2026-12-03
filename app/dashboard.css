@@ -767,3 +767,24 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .picture-domain > strong { font-size: var(--dashboard-font-small, .9rem); line-height: 1.3; }
     .picture-domain-detail { margin: 0; font-size: var(--dashboard-font-small, .9rem); }
 }
+
+/* Questionnaire footer: one Review and submit, no greyed-out jumps, and the "all answered"
+   line kept for screen readers only because the progress ring already says it. */
+.ncsc-actions [hidden], .ncsc-question-navigation .ncsc-navigation-more-toggle[hidden] { display: none !important; }
+.ncsc-question-navigation .ncsc-navigation-ready { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ncsc-actions { margin-top: .5rem; }
+
+/* Talking points: the workshop slide for this question, beside the answers. */
+.ncsc-talking-points { margin: 0 0 1rem; padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-top: 4px solid var(--dashboard-yellow, #e2b13c); border-radius: .5rem; background: #fbf8f2; }
+.ncsc-talking-points > .dashboard-eyebrow { margin: 0; }
+.ncsc-talking-points h3 { margin: .15rem 0 .35rem; font-family: var(--font-serif, Georgia, serif); font-size: 1.15rem; }
+.ncsc-talking-points > p { margin: 0; }
+.ncsc-talking-example { margin: .9rem 0 0; padding: .7rem .85rem; border-radius: .4rem; background: var(--dashboard-surface, #f3ede2); }
+.ncsc-talking-example figcaption { font-size: .875rem; color: var(--dashboard-muted, #5f574b); }
+.ncsc-talking-example figcaption strong { color: var(--dashboard-ink, #17140f); font-weight: var(--dashboard-weight-emphasis, 600); }
+.ncsc-talking-example blockquote { margin: .3rem 0 0; font-style: italic; }
+.ncsc-talking-nzism { margin-top: .8rem; font-size: .875rem; }
+.ncsc-talking-nzism summary { min-height: 44px; padding-block: .7rem; box-sizing: border-box; cursor: pointer; color: var(--dashboard-muted, #5f574b); }
+.ncsc-talking-nzism p { margin: .35rem 0 0; }
+@media print { .ncsc-talking-nzism:not([open]) { display: none; } }
+.ncsc-actions .ncsc-save-status { margin: 0; color: var(--dashboard-muted, #5f574b); font-size: .9375rem; }
