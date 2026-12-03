@@ -2,6 +2,7 @@
 
 // /operator consultant assign and unassign (#765 B): the two-step action and the
 // guarded repository. Synthetic values only.
+jest.mock('../api/shared/appLifecycle/postgresDashboardRepository', () => ({ createPostgresDashboardRepository: jest.fn() }));
 jest.mock('../api/shared/appLifecycle/postgresDashboardBootstrap', () => {
     const actual = jest.requireActual('../api/shared/appLifecycle/postgresDashboardBootstrap');
     return { ...actual, dataStorage: { ...actual.dataStorage, loadSnapshotForUpdate: jest.fn() } };
@@ -49,8 +50,12 @@ describe('consultant assignment action', () => {
         await expect(h.call({ step: 'apply', operationId })).resolves.toMatchObject({ outcome: 'succeeded', status: 'pending' });
         const records = [...h.state.rows.entries()].filter(([key]) => key.startsWith('dashboard-admin-consultant-assignment/' + operationId + '/'));
         expect(records.map(([key]) => key.split('/').pop()).sort()).toEqual(['approval.json', 'attempt.json', 'outcome.json']);
-        for (const [, row] of records) expect(row.command).toMatchObject({ actorSubjectKey: actor.subjectKey, action: 'assign', reasonCode: 'onboarding',
-            operationId, consultant: { accountId: CONSULTANT_ACCOUNT, subjectKey: CONSULTANT_SUBJECT, displayName: 'Synthetic Adviser' } });
+        for (const [, row] of records) {
+            expect(row.command).toMatchObject({ actorSubjectKey: actor.subjectKey, action: 'assign', reasonCode: 'onboarding',
+                operationId, consultant: { accountId: CONSULTANT_ACCOUNT, subjectKey: CONSULTANT_SUBJECT, displayNameLength: 17 } });
+            // The staff-typed display name is kept as a digest only.
+            expect(JSON.stringify(row)).not.toContain('Synthetic Adviser');
+        }
         await expect(h.call({ step: 'apply', operationId })).rejects.toBeDefined();
         expect(h.change).toHaveBeenCalledTimes(2);
     });
@@ -61,13 +66,25 @@ describe('consultant assignment action', () => {
     });
     test.each([
         ['not a consultant', account => ({ ...account, accountType: 'company' })],
-        ['not activated', account => ({ ...account, activation: null })],
+        ['not activated', account => ({ ...account, activation: null, identitySubjectKey: CONSULTANT_SUBJECT })],
+        ['without organisations', account => ({ ...account, organisations: [] })],
         ['another email on the record', account => ({ ...account, email: 'other@example.invalid' })]
     ])('refuses a consultant account that is %s', async (_name, change) => {
         const h = staff();
         h.accountStore.load.mockResolvedValueOnce({ record: change(h.account) });
         await expect(h.call({})).rejects.toMatchObject({ statusCode: 409 });
         expect(h.change).not.toHaveBeenCalled();
+    });
+    test('unassign needs only the account to identify the live row, not a live sign-in', async () => {
+        const h = staff();
+        h.accountStore.load.mockResolvedValueOnce({ record: { ...h.account, activation: null, identitySubjectKey: CONSULTANT_SUBJECT, organisations: [] } });
+        await expect(h.call({ action: 'unassign' })).resolves.toMatchObject({ action: 'unassign' });
+        expect(h.change.mock.calls[0][0]).toMatchObject({ action: 'unassign', consultant: { accountId: CONSULTANT_ACCOUNT, subjectKey: CONSULTANT_SUBJECT } });
+    });
+    test.each([{ reasonCode: 'onboarding', action: 'unassign' }, { reasonCode: 'support' }])('an approval cannot be applied with a changed command %j', async patch => {
+        const h = staff(), { operationId } = await h.call({});
+        await expect(h.call({ step: 'apply', operationId, ...patch })).rejects.toMatchObject({ statusCode: 403 });
+        expect(h.change).toHaveBeenCalledTimes(1);
     });
     test.each([{ reasonCode: 'because' }, { action: 'delete' }, { displayName: '' }, { displayName: ' padded' }, { consultantEmail: 'a b@example.invalid' },
         { confirmationEmail: 'wrong@example.invalid' }])('refuses invalid input %j before any repository call', async patch => {
@@ -88,7 +105,7 @@ describe('consultant assignment action', () => {
 describe('consultant assignment repository', () => {
     const STAFF = uid(20) + ':' + uid(21), CUSTOMER = uid(22) + ':' + uid(23);
     const selector = { provider: 'external', subjectKey: CUSTOMER, tenantId: 't-1', organisationId: 'o-1' };
-    const snapshot = () => ({ tenantAggregate: { tenant: { recordStatus: 'active' }, organisations: [{ recordStatus: 'active' }] },
+    const snapshot = () => ({ tenantAggregate: { tenant: { recordStatus: 'active', revision: 0 }, organisations: [{ recordStatus: 'active', revision: 0 }] }, usage: [],
         membershipState: { revision: 2, memberships: [{ subjectKey: CUSTOMER, status: 'active' }] } });
     const command = (patch = {}) => ({ selector, expectedMembershipRevision: 2, actorSubjectKey: STAFF, action: 'assign', reasonCode: 'onboarding',
         operationId: uid(30), consultant: { accountId: CONSULTANT_ACCOUNT, subjectKey: CONSULTANT_SUBJECT, displayName: 'Synthetic Adviser' }, ...patch });
@@ -129,6 +146,34 @@ describe('consultant assignment repository', () => {
         ['the consultant as the staff member', { actorSubjectKey: CONSULTANT_SUBJECT }]
     ])('refuses %s', async (_name, patch) => {
         await expect(consultantAssignment(tx(), command(patch), null, () => '2026-12-03T08:00:00.000Z')).rejects.toMatchObject({ statusCode: 409 });
+    });
+    test('unassign of an activated assignment ends access as the runtime, then revokes the row as the assigner', async () => {
+        const { createPostgresDashboardRepository } = require('../api/shared/appLifecycle/postgresDashboardRepository');
+        const executed = [];
+        createPostgresDashboardRepository.mockImplementation(({ authoriseAdministration }) => ({ async executeAuthorityCommand(command) {
+            if (!authoriseAdministration(command)) throw new Error('not allowed'); executed.push(command.type);
+        } }));
+        const ids = assignmentIds(uid(31));
+        const row = { assignment_id: ids.assignmentId, tenant_id: 't-1', organisation_id: 'o-1', consultant_account_id: CONSULTANT_ACCOUNT,
+            account_type: 'consultant', subject_key: CONSULTANT_SUBJECT, consultant_display_name: 'Synthetic Adviser', authority_id: ids.authorityId,
+            binding_id: ids.bindingId, membership_id: ids.membershipId, invitation_id: ids.invitationId, grant_id: ids.grantId,
+            created_at: '2026-12-03T07:00:00.000Z', activation: { activatedAt: '2026-12-03T07:30:00.000Z' }, revoked_at: null, revoked_by: null };
+        bootstrap.dataStorage.loadSnapshotForUpdate.mockImplementation(async () => ({ ...snapshot(),
+            membershipState: { revision: 2, memberships: [{ subjectKey: CUSTOMER, status: 'active' },
+                { membershipId: ids.membershipId, subjectKey: CONSULTANT_SUBJECT, status: 'active' }] },
+            advisorAssignments: [{ assignmentId: ids.assignmentId, status: 'active', revision: 0 }],
+            entitlementState: { revision: 1, grants: [] }, flags: { revision: 1, enabled: {} } }));
+        const t = tx({ live: [row] });
+        const query = t.query.bind(t);
+        t.query = async (sql, params) => sql.startsWith('UPDATE') ? (t.calls.push('UPDATE'), { rows: [{ assignment_id: ids.assignmentId }] })
+            : sql.includes('clock_timestamp') ? { rows: [{ at: '2026-12-03T08:00:00.000Z' }] } : query(sql, params);
+        const witness = { membershipRevision: 2, live: { assignmentId: ids.assignmentId, consultantAccountId: CONSULTANT_ACCOUNT, activated: true } };
+        await expect(consultantAssignment(t, command({ action: 'unassign' }), witness, () => '2026-12-03T08:00:00.000Z'))
+            .resolves.toEqual({ assignmentId: ids.assignmentId, status: 'revoked' });
+        expect(executed).toEqual(expect.arrayContaining(['advisor.put', 'membership.command']));
+        const role = t.calls.indexOf('SET LOCAL ROLE nofries_consultant_assigner');
+        expect(role).toBeGreaterThan(-1);
+        expect(t.calls.indexOf('UPDATE')).toBeGreaterThan(role);
     });
     test('unassign without a live assignment for that consultant is refused', async () => {
         await expect(consultantAssignment(tx(), command({ action: 'unassign' }), null, () => '2026-12-03T08:00:00.000Z')).rejects.toMatchObject({ statusCode: 409 });

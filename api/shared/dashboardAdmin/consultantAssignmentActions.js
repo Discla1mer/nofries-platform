@@ -3,7 +3,8 @@
 // /operator: assign or unassign a No Fries consultant for a company (#765 B).
 // Same two steps as paid framework access: "approve" computes a witness and
 // records a 15-minute approval; "apply" consumes that approval once and runs
-// the guarded transaction. Audit records hold a reason code, never free text.
+// the guarded transaction. Audit records hold a reason code and a digest of
+// the display name, never free text.
 const { randomUUID } = require('node:crypto');
 const { fields, copy, hash, equal, uuid, revision, instant } = require('../appLifecycle/dashboardRuntimeRecords');
 const { normaliseSelector, DashboardAdminError } = require('./service');
@@ -17,6 +18,11 @@ const { APPROVAL_AUTHORITY } = require('./accountActionsMembershipApproval');
 const REASONS = Object.freeze(['customer_request', 'onboarding', 'support']);
 const SUBJECT = /^[a-f0-9-]{36}:[a-f0-9-]{36}$/;
 function fail(status, code) { throw new DashboardAdminError(status, 'dashboard_admin_' + code); }
+// Audit records carry a digest of the staff-typed display name, never the text.
+function audited(command) {
+    const { displayName, ...consultant } = command.consultant;
+    return { ...command, consultant: { ...consultant, displayNameSha256: hash(displayName), displayNameLength: displayName.length } };
+}
 const emailOk = value => typeof value === 'string' && value.length > 3 && value.length <= 254 && value === value.trim() && !/[\s\x00-\x1f\x7f]/u.test(value);
 const nameOk = value => typeof value === 'string' && value.length >= 1 && value.length <= 80 && value === value.trim() && !/[\x00-\x1f\x7f-\x9f]/u.test(value);
 
@@ -52,18 +58,26 @@ function createConsultantAssignmentAction(options) {
             if (observed.status === 'revoked' || observed.status === 'missing') fail(403, 'access_denied');
             return found.record;
         }
-        // The consultant is named by email and must be an activated consultant
-        // account whose own sign-in record is live.
+        // The consultant is named by email. To assign, it must be an activated
+        // consultant account whose own sign-in record is live. To unassign, the
+        // account only has to identify the live row (the repository checks it),
+        // so a consultant who has left can still be removed.
         async function consultant() {
             let loaded;
             try { loaded = await accounts.load(starterAccountKey(input.consultantEmail)); } catch (_) { fail(503, 'unavailable'); }
             const account = loaded?.record;
             const subjectKey = account?.activation?.subjectKey ?? account?.identitySubjectKey ?? null;
-            if (!account || account.accountType !== 'consultant' || !account.activation || typeof subjectKey !== 'string' ||
-                !SUBJECT.test(subjectKey) || String(account.email).toLowerCase() !== input.consultantEmail.toLowerCase()) fail(409, 'conflict');
-            const record = await authority(subjectKey, account.organisations[0]);
-            if (String(record.email).toLowerCase() !== input.consultantEmail.toLowerCase()) fail(409, 'conflict');
-            return { accountId: uuid(account.accountId), subjectKey, displayName: input.displayName };
+            if (!account || account.accountType !== 'consultant' || typeof subjectKey !== 'string' || !SUBJECT.test(subjectKey) ||
+                String(account.email).toLowerCase() !== input.consultantEmail.toLowerCase()) fail(409, 'conflict');
+            let accountId;
+            try { accountId = uuid(account.accountId); } catch (_) { fail(409, 'conflict'); }
+            if (input.action === 'assign') {
+                const own = Array.isArray(account.organisations) ? account.organisations[0] : null;
+                if (!account.activation || !own || typeof own.tenantId !== 'string' || typeof own.organisationId !== 'string') fail(409, 'conflict');
+                const record = await authority(subjectKey, own);
+                if (String(record.email).toLowerCase() !== input.consultantEmail.toLowerCase()) fail(409, 'conflict');
+            }
+            return { accountId, subjectKey, displayName: input.displayName };
         }
         async function current() {
             now();
@@ -88,16 +102,16 @@ function createConsultantAssignmentAction(options) {
             const witness = await repo.consultantAssignment(command, null);
             await current();
             const approvedAt = now(), expiresAt = new Date(Date.parse(approvedAt) + 900000).toISOString();
-            await audit('approval', { approvalAuthority: APPROVAL_AUTHORITY, command, binding, witness, approvedAt, expiresAt });
+            await audit('approval', { approvalAuthority: APPROVAL_AUTHORITY, command: audited(command), binding, witness, approvedAt, expiresAt });
             return { operationId: command.operationId, approvalExpiresAt: expiresAt, action: command.action, witness };
         }
         try { approval = (await readActionRecord(auditContainer, directory + 'approval.json', signal)).record; }
         catch (error) { if (error.statusCode === 404) fail(403, 'access_denied'); throw error; }
-        if (approval.schemaVersion !== 1 || approval.approvalAuthority !== APPROVAL_AUTHORITY || !equal(approval.command, command) ||
+        if (approval.schemaVersion !== 1 || approval.approvalAuthority !== APPROVAL_AUTHORITY || !equal(approval.command, audited(command)) ||
             !equal(approval.binding, binding) || Date.parse(instant(approval.expiresAt)) - Date.parse(instant(approval.approvedAt)) !== 900000) fail(403, 'access_denied');
         await current();
         // The create-only attempt consumes this approval across all processes before any mutation.
-        const event = { command, approvalSha256: hash(approval), before: approval.witness };
+        const event = { command: audited(command), approvalSha256: hash(approval), before: approval.witness };
         try { await audit('attempt', { ...event, at: now() }); }
         catch (error) { if (error.statusCode === 409 || error.statusCode === 412) fail(409, 'conflict'); throw error; }
         let result;
