@@ -158,7 +158,7 @@ test('the shared summary links section matches what the service stores and count
         'so a reader who knows the framework can work out which controls are not.',
         'Any member of the organisation can see its list of links; only admins can create or revoke one.',
         'We count each time the link is opened, including automatic previews made by chat and social apps, and keep the time it was last opened.',
-        'To limit repeated requests we use a one-way code made from the visitor’s network address; it is not saved.',
+        'To limit repeated requests we hold the visitor’s network address in memory for a short time; it is not saved with the link or in our database.',
         'The copy is kept after the link expires or is revoked, and is removed when the account is reset or deleted.'
     ]) expect(section[1]).toContain(sentence);
     expect(section[1]).not.toContain('Links are removed when the account is reset or deleted.');
