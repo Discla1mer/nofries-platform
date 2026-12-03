@@ -3780,6 +3780,12 @@ describe('reconciled persona journey', () => {
             expect(ui.root.querySelector('.ncsc-verdict').textContent).toBe('You have 14 gaps to fix and 0 answers to check.');
             expect(ui.root.textContent).toContain('Suggested follow-ups: 14.');
             const followUps = ui.root.querySelector('.ncsc-next-steps');
+            expect(followUps.tagName.toLowerCase()).toBe('details');
+            expect(followUps.getAttribute('open')).toBeNull();
+            expect(followUps.querySelector('summary').textContent).toBe('Suggested follow-ups');
+            const sections = Array.from(ui.root.querySelector('.ncsc-results').children);
+            expect(sections[1]).toBe(ui.root.querySelector('.ncsc-verdict'));
+            followUps.open = true;
             expect([...followUps.querySelectorAll('li')].filter(item => !item.hidden)).toHaveLength(3);
             const more = control(ui, 'View all 14 follow-ups'); more.focus(); more.click();
             // The button disappears, so focus moves to the first follow-up it revealed.

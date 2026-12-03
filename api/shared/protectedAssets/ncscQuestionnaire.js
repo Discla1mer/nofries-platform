@@ -2178,6 +2178,11 @@
         function renderResults(results) {
             const panel = node('section', 'ncsc-results'); panel.setAttribute('aria-label', 'Assessment results');
             panel.append(node('h2', '', 'Assessment results'));
+            const countOf = function (ids) { return questions.filter(function (question) { return ids.includes(answerGroup(savedAnswer(question.id).optionId)); }).length; };
+            const toFix = countOf(['no', 'partial']), toCheck = countOf(['unknown', 'not_applicable']);
+            const plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
+            // One plain verdict before any percentages. The list follows answer groups, not risk.
+            if (toFix || toCheck) panel.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
             content.append(panel);
             const campaign = resultsCampaign(win);
             // #698: the summary sits below the gaps unless the visit came from a board
@@ -2255,7 +2260,7 @@
                 if (showOffer && !offered) { panel.append(resultHelp('', true)); offered = true; }
             }
             if (results && options.appendFrameworkComparison) options.appendFrameworkComparison(panel);
-            renderNextSteps(panel, results ? topGaps(results, metadata) : undefined);
+            renderNextSteps(panel, results ? topGaps(results, metadata) : undefined, toCheck);
             // The board or insurer summary is on Results for every visit, not only
             // when a board or insurance campaign tag survived sign-up (#441 G04).
             if (results && campaign !== 'board' && campaign !== 'insurance') appendBoardSummary();
@@ -2341,13 +2346,8 @@
             const upTo = node('p', 'ncsc-result-upper', 'Up to ' + model.upperDisplay + ' if every answer still to confirm turns out to be in place.');
             const children = Array.from(card.children); children.splice(children.indexOf(value) + 1, 0, upTo); card.replaceChildren.apply(card, children);
         }
-        function renderNextSteps(panel, gaps) {
-            const section = node('section', 'ncsc-next-steps'); section.append(node('h3', '', 'Suggested follow-ups'));
-            const countOf = function (ids) { return questions.filter(function (question) { return ids.includes(answerGroup(savedAnswer(question.id).optionId)); }).length; };
-            const toFix = countOf(['no', 'partial']), toCheck = countOf(['unknown', 'not_applicable']);
-            const plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
-            // One plain verdict before any percentages. The list follows answer groups, not risk.
-            if (toFix || toCheck) section.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
+        function renderNextSteps(panel, gaps, toCheck) {
+            const section = node('details', 'ncsc-next-steps'); section.append(node('summary', '', 'Suggested follow-ups'));
             if (toCheck && !consultantViewer(doc)) section.append(node('p', 'dashboard-muted', 'Not sure who to ask? No Fries can check these with you.'));
             const list = node('ol'), summary = providerSummary(acknowledged, metadata, gaps);
             summary.items.forEach(function (entry) {
