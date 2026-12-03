@@ -91,7 +91,7 @@
                 action.rationale.suggestedAction.slice(1) : action.rationale.suggestedAction)(profiles.length === 1
                 ? controlName(metadata, action.itemId) : sharedControlName(profiles, action.itemId)),
             dueDate: action.dueDate, status: action.status,
-            actionId: action.actionId, planId: action.planId, planRevision: action.planRevision, source: action.source,
+            actionId: action.actionId, planId: action.planId, planRevision: action.planRevision, ...(action.source ? { source: action.source } : {}),
             // #690: a membership assignment ("Assign to me") has no label. The
             // Overview has no verified member name, so say it is assigned.
             owner: Object.hasOwn(action, 'ownerLabel') && action.ownerLabel.trim() ? action.ownerLabel
