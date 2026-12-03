@@ -343,8 +343,16 @@ describe('dashboard loader', () => {
             const h = harness('auto'); await ready(h); await settings(h);
             await answer(h, '/api/external-customer-auth/security', 401, { code: 'signin_required' });
             await answer(h, '/api/customer-auth/security', 200, security);
-            expect(byId(h, 'account-sign-out-others')).not.toBeNull();
             expect(calls(h)).toEqual(['GET /api/external-customer-auth/security', 'GET /api/customer-auth/security']);
+            const press = label => { const target = walk(h.elements.dashboardApp).find(node => node.tagName === 'BUTTON' && node.textContent === label); for (const fn of target.events.click) fn({ preventDefault() {} }); };
+            press('Sign out of all other sessions'); await settle(); press('Yes, sign out other sessions'); await settle();
+            expect(calls(h).slice(2)).toEqual(['POST /api/customer-auth/sign-out-others']);
+        });
+        test('a malformed answer is not kept, so no sign-out can follow it', async () => {
+            const h = harness('auto'); await ready(h); await settings(h);
+            await answer(h, '/api/external-customer-auth/security', 200, { unexpected: true });
+            expect(h.elements.dashboardApp.textContent).toContain('Your recent sign-ins could not be loaded just now.');
+            expect(byId(h, 'account-sign-out-others')).toBeNull();
         });
         test('uses the external service when it answers, without asking the legacy one', async () => {
             const h = harness('auto'); await ready(h); await settings(h);

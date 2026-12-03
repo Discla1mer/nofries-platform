@@ -2191,24 +2191,25 @@
                 if (method !== 'GET') throw invalid();
                 for (const root of securityBases) {
                     const response = await fetchFrom(root, path, method);
-                    if (response.status === 200) { base = root; return response.json(); }
+                    if (response.status === 200) return { root: root, value: await response.json() };
                     if (![401, 404].includes(response.status)) throw invalid();
                 }
                 throw invalid();
             }
             const response = await fetchFrom(base, path, method);
             if (response.status !== 200) throw invalid();
-            return response.json();
+            return { root: base, value: await response.json() };
         }
         return {
             async read() {
-                const value = await call('/security', 'GET');
+                const found = await call('/security', 'GET'), value = found.value;
                 if (!fields(value, ['lastSignInAt', 'previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable']) ||
                     !iso(value.lastSignInAt) || !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean') throw invalid();
+                base = found.root; // Kept for sign-out only once its answer checks out.
                 return value;
             },
             async signOutOthers() {
-                const value = await call('/sign-out-others', 'POST');
+                const value = (await call('/sign-out-others', 'POST')).value;
                 if (!fields(value, ['signedOutOthers', 'at']) || value.signedOutOthers !== true) throw invalid();
                 return value;
             }
