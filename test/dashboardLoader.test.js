@@ -402,7 +402,7 @@ describe('consultant client setup', () => {
         expect(h.status).toBe('ready');
         h.document.getElementById('consultantPortfolioControls').onclick();await flush();
         await h.reply(8,200,selected);await h.reply(9,200,listing([A]));await h.reply(10,200,readerClients(4));
-        expect(h.status).toBe('selection');expect(h.window.location.hash).toBe('#organisations');
+        expect(h.status).toBe('selection');expect(String(h.window.location.hash)).toMatch(/#organisations$/);
         expect(buttons(h).some(button=>/Add organisation|Continue|Accept/.test(button.textContent))).toBe(false);
         expect(h.requests.filter(request=>request.init.method==='POST')).toHaveLength(1);
     });
@@ -782,6 +782,74 @@ describe('consultant client setup', () => {
         await back.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
         expect(back.document.getElementById('clientSetupControls').querySelector('form')).not.toBeNull();
         expect(sessionStorage.getItem('nofries-return-add-organisation')).toBeNull();
+    });
+    test('#693: a create refused for a stale sign-in keeps what was typed and restores it after sign-in, without the tick', async () => {
+        const storage = new Map();
+        const sessionStorage = { setItem: (key, value) => storage.set(key, value), getItem: key => storage.has(key) ? storage.get(key) : null,
+            removeItem: key => storage.delete(key) };
+        const h = await portfolio(); h.window.sessionStorage = sessionStorage;
+        await h.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
+        buttons(h).find(b => b.textContent === 'Add organisation').click();
+        const form = h.document.getElementById('clientSetupControls').querySelector('form');
+        const values = { organisationName: 'Synthetic client', name: 'Synthetic User', role: 'Consultant', address: 'Synthetic address', registrationId: '' };
+        form.querySelectorAll('input').forEach(input => { if (input.type === 'checkbox') input.checked = true; else input.value = values[input.name]; });
+        for (const submit of form.events.submit) submit({ preventDefault() {} }); await flush();
+        const refused = JSON.parse(h.requests[3].init.body).requestId;
+        await h.reply(3, 401, { code: 'starter_reauthentication_required' });
+        const controls = h.document.getElementById('clientSetupControls');
+        expect(controls.textContent).toContain('After you sign in, you come back to this step to add the organisation.');
+        expect(storage.size).toBe(0);
+        controls.querySelector('a').click();
+        expect(JSON.parse(storage.get('nofries-add-organisation-draft'))).toEqual(values);
+        expect(storage.get('nofries-return-add-organisation')).toBe('1');
+
+        const back = await portfolio(); back.window.sessionStorage = sessionStorage;
+        await back.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
+        const restored = back.document.getElementById('clientSetupControls').querySelector('form');
+        const typed = Object.fromEntries(restored.querySelectorAll('input').filter(input => input.type !== 'checkbox').map(input => [input.name, input.value]));
+        expect(typed).toEqual(values);
+        expect(restored.querySelectorAll('input').find(input => input.type === 'checkbox').checked).toBe(false);
+        expect(back.document.querySelector('.client-workspace-status').textContent).toContain('You are signed in again.');
+        expect(storage.size).toBe(0);
+        restored.querySelectorAll('input').find(input => input.type === 'checkbox').checked = true;
+        for (const submit of restored.events.submit) submit({ preventDefault() {} }); await flush();
+        const again = JSON.parse(back.requests[3].init.body);
+        expect(again).toMatchObject({ action: 'create', organisationName: 'Synthetic client', details: { name: 'Synthetic User', authorityConfirmed: true } });
+        expect(again.requestId).not.toBe(refused);
+    });
+    test.each([['not json', '{'], ['an extra key', JSON.stringify({ organisationName: 'a', name: 'b', role: 'c', address: 'd', registrationId: '', other: 'x' })],
+        ['an overlong value', JSON.stringify({ organisationName: 'a'.repeat(121), name: 'b', role: 'c', address: 'd', registrationId: '' })],
+        ['a non-string value', JSON.stringify({ organisationName: 1, name: 'b', role: 'c', address: 'd', registrationId: '' })]])(
+        '#693: a kept draft that is %s opens a blank add form', async (_name, kept) => {
+            const storage = new Map([['nofries-return-add-organisation', '1'], ['nofries-add-organisation-draft', kept]]);
+            const back = await portfolio();
+            back.window.sessionStorage = { setItem: (key, value) => storage.set(key, value), getItem: key => storage.has(key) ? storage.get(key) : null,
+                removeItem: key => storage.delete(key) };
+            await back.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
+            const form = back.document.getElementById('clientSetupControls').querySelector('form');
+            expect(form.querySelectorAll('input').filter(input => input.type !== 'checkbox').every(input => !input.value)).toBe(true);
+            expect(storage.size).toBe(0);
+        });
+    test('#693: back from Sign in again, a consultant with an organisation open lands on organisations, not its Overview', async () => {
+        const storage = new Map([['nofries-return-add-organisation', '1']]);
+        const sessionStorage = { setItem: (key, value) => storage.set(key, value), getItem: key => storage.has(key) ? storage.get(key) : null,
+            removeItem: key => storage.delete(key) };
+        for (const hash of ['', '#overview']) {
+            storage.set('nofries-return-add-organisation', '1');
+            const h = harness({ hash, provider: undefined }); h.window.sessionStorage = sessionStorage;
+            await flush();
+            await h.reply(0, 200, consultant()); await h.reply(1, 200, listing([A]));
+            expect(h.requests[2].url).toBe('/api/customer-signup/clients');
+            expect(String(h.window.location.hash)).toMatch(/#organisations$/);
+            await h.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
+            expect(h.document.getElementById('clientSetupControls').querySelector('form')).not.toBeNull();
+            expect(storage.size).toBe(0);
+        }
+        // Without the marker the same visit opens the selected organisation as before.
+        const plain = harness({ hash: '', provider: undefined }); plain.window.sessionStorage = sessionStorage;
+        await flush();
+        await plain.reply(0, 200, consultant()); await plain.reply(1, 200, listing([A]));
+        expect(plain.requests[2]?.url).not.toBe('/api/customer-signup/clients');
     });
     test('draft client organisations are labelled and offer Resume', async () => {
         const h = await portfolio();
@@ -2968,7 +3036,7 @@ test.each(['button', 'hash'])('consultant completion opens the portfolio first, 
     await flush();
     await h.reply(11, 200, selected); await h.reply(12, 200, listing());
     expect(h.status).toBe('selection'); expect(h.elements.dashboardApp.hidden).toBe(true);
-    expect(back.hidden).toBe(true); expect(h.window.location.hash).toBe('#organisations');
+    expect(back.hidden).toBe(true); expect(String(h.window.location.hash)).toMatch(/#organisations$/);
     h.event('pageshow', { persisted: true }); await flush();
     await h.reply(13, 200, selected); await h.reply(14, 200, listing());
     expect(h.status).toBe('selection'); expect(h.elements.dashboardApp.hidden).toBe(true);
@@ -4019,7 +4087,7 @@ describe('Consultant paging view', () => {
 
     test.each(['#overview', '#cyber-security'])('mounted %s More adopts the list route and quietly refreshes both loaded pages', async hash => {
         const { h, value } = await mounted(hash); await expanded(h);
-        expect(h.window.location.hash).toBe('#organisations');
+        expect(String(h.window.location.hash)).toMatch(/#organisations$/);
         expect(h.document.activeElement === readyRows(h)[50]).toBe(true);
         const retained = readyRows(h), focused = retained[80]; focused.focus();
         const first = h.requests.length; h.event('focus'); await flush();
@@ -4036,7 +4104,7 @@ describe('Consultant paging view', () => {
             '/api/dashboard/organisations?limit=50', '/api/dashboard/organisations?limit=50&afterBindingId=' + binding(50), '/api/dashboard/session']);
         expect(h.status).toBe('selection'); expect(readyRows(h)).toHaveLength(100);
         expect(h.document.activeElement === focused).toBe(true); expect(h.mounts).toHaveLength(1);
-        expect(h.window.location.hash).toBe('#organisations');
+        expect(String(h.window.location.hash)).toMatch(/#organisations$/);
 
         const selection = h.requests.length; readyRows(h)[80].click(); await flush();
         expect(h.requests[selection].url).toBe('/api/dashboard/selection');
@@ -4074,7 +4142,7 @@ describe('Consultant paging view', () => {
         const { h } = await mounted('#cyber-security'); editScope(h); const first = h.requests.length;
         h.click('dashboardMore'); await flush(); expect(h.window.location.hash).toBe('#cyber-security');
         h.elements.dashboardMore.focus(); button(h, 'Discard unsent changes').click(); await flush();
-        expect(h.window.location.hash).toBe('#organisations');
+        expect(String(h.window.location.hash)).toMatch(/#organisations$/);
         await h.reply(first, 200, page(rows.slice(50)));
         expect(h.status).toBe('selection'); expect(readyRows(h)).toHaveLength(100);
         expect(h.document.activeElement === readyRows(h)[50]).toBe(true);

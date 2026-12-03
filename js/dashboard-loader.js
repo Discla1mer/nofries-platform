@@ -35,6 +35,10 @@
     const OPENING_DETAIL = 'Please keep this page open.';
     const MAX_RECONCILIATIONS = 2;
     const ADD_ORG_RETURN = 'nofries-return-add-organisation';
+    // #693: what was typed into Add organisation, kept in this tab only while
+    // the consultant signs in again. Never the authority tick.
+    const ADD_ORG_DRAFT = 'nofries-add-organisation-draft';
+    const ADD_ORG_FIELDS = { organisationName: 120, name: 160, role: 120, address: 500, registrationId: 160 };
     // Customer sign-in returns through /signup, which reads this once. Only a
     // listed dashboard fragment is stored; /signup checks it against its own list.
     const SIGNIN_RETURN = 'nofries-return-route';
@@ -766,15 +770,37 @@
             return result;
         }
     }
-    function rememberAddOrganisation() {
-        try { window.sessionStorage.setItem(ADD_ORG_RETURN, '1'); } catch (_) {}
+    function addOrganisationValues(source) {
+        if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+        const values = {};
+        const valid = Object.keys(ADD_ORG_FIELDS).every(function (key) {
+            values[key] = source[key];
+            return typeof source[key] === 'string' && source[key].length <= ADD_ORG_FIELDS[key];
+        });
+        return valid && Object.keys(source).length === Object.keys(ADD_ORG_FIELDS).length ? values : null;
     }
+    function rememberAddOrganisation(values) {
+        try {
+            window.sessionStorage.setItem(ADD_ORG_RETURN, '1');
+            const kept = addOrganisationValues(values);
+            if (kept) window.sessionStorage.setItem(ADD_ORG_DRAFT, JSON.stringify(kept));
+            else window.sessionStorage.removeItem(ADD_ORG_DRAFT);
+        } catch (_) {}
+    }
+    function addOrganisationReturnPending() {
+        try { return window.sessionStorage.getItem(ADD_ORG_RETURN) === '1'; } catch (_) { return false; }
+    }
+    // Returns null when no return is waiting, otherwise { values } where
+    // values is null unless a well-formed draft was kept.
     function takeAddOrganisationReturn() {
         try {
-            if (window.sessionStorage.getItem(ADD_ORG_RETURN) !== '1') return false;
+            if (window.sessionStorage.getItem(ADD_ORG_RETURN) !== '1') return null;
             window.sessionStorage.removeItem(ADD_ORG_RETURN);
-            return true;
-        } catch (_) { return false; }
+            let values = null;
+            try { values = addOrganisationValues(JSON.parse(window.sessionStorage.getItem(ADD_ORG_DRAFT))); } catch (_) { values = null; }
+            window.sessionStorage.removeItem(ADD_ORG_DRAFT);
+            return { values: values };
+        } catch (_) { return null; }
     }
     async function readSession(cycle, refresh) {
         return session(requireSuccess(await request(cycle, '/api/dashboard/session', undefined, undefined, undefined, refresh)));
@@ -897,6 +923,12 @@
             // Already open: keep it. Otherwise ask the server before any client read.
             if (target !== value.selectedBindingId) { resumeOffered = true; openOrganisationTarget(cycle, value, target); return; }
             cycle.openSelection = true;
+        } else if (value.purpose === 'customer' && value.accountType === 'consultant' && !cycle.openSelection && addOrganisationReturnPending()) {
+            // #693: back from "Sign in again" on Add organisation. Open the
+            // organisations list, where the add step reopens, instead of the
+            // last organisation's Overview.
+            resumeOffered = true; cycle.forcePortfolio = true;
+            try { window.history.replaceState(null, '', String(window.location.pathname || '/dashboard') + '#organisations'); } catch (_) { /* keep going */ }
         }
         // Navigation records the chosen view, never authority. Keep it across
         // focus/pageshow rechecks after a consultant selects a client.
@@ -1265,6 +1297,9 @@
                 }
                 if (error.status === 401) {
                     const adding = !body || body.action === 'create';
+                    const typed = body?.action === 'create' && body.details
+                        ? { organisationName: body.organisationName, name: body.details.name, role: body.details.role,
+                            address: body.details.address, registrationId: body.details.registrationId } : null;
                     const confirmation = element('h3', 'Confirm your sign-in to continue'); confirmation.tabIndex = -1; content.append(confirmation);
                     status.textContent = body?.action === 'accept'
                         ? submitted ? 'Acceptance is not confirmed. Sign in again, then check the same saved client before accepting again.'
@@ -1276,7 +1311,7 @@
                         : 'You will be asked to sign in again. Afterwards you come back to your organisations to resume this step.'));
                     const link = element('a', 'Sign in again to continue');
                     link.href = customerReauthentication; link.className = 'client-action client-action-primary';
-                    if (adding) link.addEventListener('click', rememberAddOrganisation);
+                    if (adding) link.addEventListener('click', function () { rememberAddOrganisation(typed); });
                     content.append(link);
                     confirmation.focus();
                     return;
@@ -1429,7 +1464,13 @@
                     const existing = state.clients.find(function (client) { return client.requestId === draft.requestId; });
                     if (draft.existing ? existing?.status === 'details_required' && existing.organisationName === draft.values.organisationName
                         : !existing && (unlimitedList || state.remaining > 0)) form(existing, draft);
-                } else if (takeAddOrganisationReturn() && !readOnly && (unlimitedList || state.remaining > 0)) form();
+                } else {
+                    const back = takeAddOrganisationReturn();
+                    if (back && !readOnly && (unlimitedList || state.remaining > 0)) {
+                        form(undefined, back.values ? { requestId: secureId(), values: back.values, authorityConfirmed: false } : undefined);
+                        if (back.values) status.textContent = 'You are signed in again. Check the details, confirm you are authorised, then review the client terms.';
+                    }
+                }
             } else if (state?.status === 'setup_read_only' && fields(state, ['status'])) {
                 writesClosed = true; csrf = null; heading.textContent = 'Saved organisation setups';
                 pending = null; cycle.clientDraft = null;
