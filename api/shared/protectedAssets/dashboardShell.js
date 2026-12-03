@@ -531,6 +531,31 @@
                 consultants.id = 'consultants'; main.append(consultants);
                 renderConsultants(consultants, options.consultants);
             }
+            if (options.activity && typeof options.activity.read === 'function') {
+                const activity = panel('Your recent activity');
+                activity.id = 'activity'; main.append(activity);
+                renderActivity(activity, options.activity);
+            }
+        }
+        // #734 B: the signed-in person's own changes here, newest first. Reads
+        // are not listed; sign-ins are shown under Security.
+        function renderActivity(section, port) {
+            const labels = { 'ncsc.create': 'Started an assessment', 'ncsc.save': 'Saved assessment answers', 'ncsc.submit': 'Submitted an assessment',
+                'assessment.write': 'Changed assessment answers', 'improvement.write': 'Changed the improvement plan',
+                'organisation.manage': 'Changed organisation settings', 'representative.record': 'Saved your contact details',
+                'contact.request': 'Sent a request to No Fries' };
+            const outcome = { denied: ' (not allowed)', failed: ' (did not complete)', succeeded: '' };
+            const status = element('p', 'dashboard-muted', 'Loading your recent activity…');
+            status.setAttribute('role', 'status'); status.id = 'activity-status';
+            const list = element('ul', ''); list.id = 'activity-list';
+            section.append(status, list);
+            const when = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+            port.read().then(function (value) {
+                list.replaceChildren();
+                value.entries.forEach(function (item) { list.append(element('li', '', when(item.at) + ': ' + labels[item.action] + outcome[item.result])); });
+                status.textContent = value.entries.length ? 'Your changes in the last ' + value.windowDays + ' days, newest first.'
+                    : 'You have made no changes in the last ' + value.windowDays + ' days.';
+            }, function () { status.textContent = 'Your recent activity could not be loaded just now.'; });
         }
         // #765 B: the consultant No Fries assigned to this company. An admin can
         // remove them; access ends on their next request. Removal asks once more.
