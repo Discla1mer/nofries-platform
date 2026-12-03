@@ -71,7 +71,8 @@ test('an explanation that cannot start leaves the saved results in place', async
 test('connected view preserves golden server range, uncertainty and completion without an always-empty evidence measure', async () => {
     const dom = setup(); await flush();
     assert.match(dom.root.textContent, /46\.4%–60\.7%/);
-    assert.match(dom.root.textContent, /85\.7%/);
+    assert.match(dom.root.textContent, /85\.7% answered/);
+    assert.match(dom.root.querySelectorAll('.picture-metric')[1].textContent, /Questions answered/);
     const reported = dom.root.querySelector('.picture-primary');
     assert.equal(reported.querySelector('.picture-large').textContent, '46.4% in place');
     assert.equal(reported.querySelector('.picture-metric-upper').textContent, 'Up to 60.7% once answers are confirmed.');
@@ -826,7 +827,7 @@ test('metric review actions reveal all matching items and focus the correct nati
     for (const [index, categoryIndex] of [[0, 1], [1, 0]]) {
         const control = actions[index], category = categories[categoryIndex];
         assert.equal(control.parentElement.querySelector('h3').textContent,
-            ['Reported implementation', 'Answers confirmed'][index]);
+            ['Reported implementation', 'Questions answered'][index]);
         assert.equal(control.tagName, 'BUTTON'); assert.equal(control.type, 'button');
         assert.equal(control.classList.contains('dashboard-button-secondary'), true);
         assert.equal(control.getAttribute('aria-controls'), category.id);
@@ -1628,12 +1629,12 @@ describe('next step under the top gaps', () => {
         const controller = picture.mount(dom.root, { metadata: fixtures.metadata, organisationId: seed.model.context.organisationId,
             client: createClient({ metadata: fixtures.metadata, fetch: transport.fetch }), displayName: 'Synthetic organisation A' });
         await flush();
-        const panel = dom.root.querySelector('.picture-ranked-gaps').querySelector('.picture-next-steps');
-        return { dom, controller, panel, help: panel.querySelector('.picture-next-steps-help'), link: panel.querySelector('a') };
+        const panel = dom.root.querySelector('.picture-next-steps');
+        return { dom, controller, panel, handoff: dom.root.querySelector('.picture-summary'), help: panel.querySelector('.picture-next-steps-help'), link: panel.querySelector('a') };
     }
     test('shows a fixed contact link when enquiries are available', async () => {
         const fetch = jest.fn(async () => reply(200, { available: true, promote: false }));
-        const { panel, help, link, controller } = await withEnquiry(fetch);
+        const { dom, panel, help, link, controller } = await withEnquiry(fetch);
         assert.equal(panel.hidden, false); assert.equal(help.hidden, false);
         assert.equal(link.textContent, 'Fix these with No Fries');
         assert.equal(link.href, '/contact.html?service=managed_security_90');
@@ -1643,9 +1644,11 @@ describe('next step under the top gaps', () => {
         assert.doesNotMatch(help.textContent, /opens the contact form/i);
         const pricing = Array.from(help.querySelectorAll('a')).find(item => item.href === '/pricing#pricing-pilot');
         assert.ok(pricing, 'the offer still links to the full pricing and inclusions');
-        // The private, gated paper is the only part of this panel that names the organisation.
-        const paper = panel.querySelector('.board-paper');
-        assert.doesNotMatch(panel.textContent.replace(paper.textContent, ''), /Synthetic organisation A|46\.4%|assessment-mixed/);
+        assert.equal(panel.querySelector('h3').textContent, 'Get help');
+        assert.ok(link.classList.contains('dashboard-button-secondary'));
+        assert.ok(dom.root.querySelector('.picture-summary').querySelector('.board-paper'));
+        assert.equal(panel.querySelector('.picture-summary'), null);
+        assert.doesNotMatch(panel.textContent, /Synthetic organisation A|46\.4%|assessment-mixed/);
         panel.querySelectorAll('a').forEach(a => assert.doesNotMatch(a.href, /Synthetic|46\.4|assessment-mixed/));
         controller.destroy();
     });
@@ -1667,10 +1670,10 @@ describe('next step under the top gaps', () => {
         ['an error', async () => { throw new Error('synthetic'); }],
         ['missing', undefined]
     ])('hides the help link when the enquiry status is %s', async (_name, fetch) => {
-        const { panel, help, controller } = await withEnquiry(fetch);
+        const { panel, help, handoff, controller } = await withEnquiry(fetch);
         assert.equal(help.hidden, true);
         assert.equal(panel.hidden, false);
-        assert.equal(panel.querySelector('summary').textContent, 'Copy or print a summary');
+        assert.equal(handoff.querySelector('summary').textContent, 'Copy or print a summary');
         controller.destroy();
     });
     test('hides the help link and aborts when the status read takes longer than 5 seconds', async () => {
@@ -1688,8 +1691,7 @@ describe('next step under the top gaps', () => {
     });
     test('offers a board or insurer summary built from the same answers, self-reported and without the score', async () => {
         const fetch = jest.fn(async () => reply(200, { available: false }));
-        const { panel, controller } = await withEnquiry(fetch);
-        const handoff = panel.querySelector('details');
+        const { handoff, controller } = await withEnquiry(fetch);
         const board = handoff.querySelectorAll('textarea')[1], labels = handoff.querySelectorAll('label');
         assert.ok(board); assert.equal(labels[1].htmlFor, board.id); assert.equal(board.readOnly, true);
         const { questionnaire, record, metadata } = summarySource();
@@ -1709,8 +1711,7 @@ describe('next step under the top gaps', () => {
     });
     test('offers Copy or print this summary with the same text as the results view', async () => {
         const fetch = jest.fn(async () => reply(200, { available: false }));
-        const { dom, panel, controller } = await withEnquiry(fetch);
-        const handoff = panel.querySelector('details');
+        const { dom, handoff, controller } = await withEnquiry(fetch);
         assert.equal(handoff.className, 'picture-summary');
         assert.equal(handoff.querySelector('summary').textContent, 'Copy or print a summary');
         const input = handoff.querySelector('textarea'), label = handoff.querySelector('label');
@@ -1740,7 +1741,7 @@ describe('next step under the top gaps', () => {
         const controller = picture.mount(dom.root, { metadata: fixtures.metadata, organisationId: seed.model.context.organisationId,
             client: createClient({ metadata: fixtures.metadata, fetch: transport.fetch }), displayName: 'Synthetic organisation A' });
         await flush();
-        const handoff = dom.root.querySelector('.picture-next-steps').querySelector('details');
+        const handoff = dom.root.querySelector('.picture-summary');
         const input = handoff.querySelector('textarea'), status = handoff.querySelector('[role="status"]');
         const press = label => handoff.querySelectorAll('button').find(button => button.textContent === label).click();
         assert.deepEqual(handoff.querySelectorAll('button').map(button => button.textContent), ['Copy summary', 'Copy board summary', 'Print board summary', 'Print these results']);

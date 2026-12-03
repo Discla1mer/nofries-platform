@@ -306,6 +306,25 @@
         }
         return names;
     }
+    function implementationExplanation(v2) {
+        return 'The lower figure is what you reported as in place. The higher figure shows what could be in place if ' +
+            (v2 ? 'answers marked I don\'t know' : 'Unknown and Not applicable answers') + ' turn out to be in place.';
+    }
+    const MFA_COVERAGE = 'NF-NCSC-MCSS-MF-01-Q1', MFA_METHOD = 'NF-NCSC-MCSS-MF-01-Q2';
+    function methodLabel(metadata, optionId) {
+        const method = isV2(metadata) && metadata.questions.find(q => q.id === MFA_METHOD);
+        const option = method && Array.isArray(method.responseOptionIds) && method.responseOptionIds.includes(optionId)
+            && Array.isArray(metadata.responseOptions) && metadata.responseOptions.find(o => o.id === optionId);
+        return option && option.id.startsWith('mfa_') ? option.label : '';
+    }
+    function methodAdvice(optionId) {
+        if (['mfa_text_code', 'mfa_mixed'].includes(optionId)) return 'Move those accounts off text or email codes to an app with number matching, a passkey or a security key.';
+        if (optionId === 'mfa_push') return 'Replace tap-only approvals with number matching, a passkey or a security key.';
+        return '';
+    }
+    function boardGap(gap) {
+        return gap.title + ' (your answer: ' + gap.answer + (gap.methodLabel ? '; weakest method: ' + gap.methodLabel : '') + ')';
+    }
     function boardSummary(assessment, metadata, gaps, previousInput) {
         const optionOf = function (id) { const response = assessment.responses.find(function (item) { return item.itemId === id; }); return response ? response.optionId : null; };
         const previous = earlierSubmission(assessment, previousInput);
@@ -315,7 +334,7 @@
             'Assessed: ' + localDate(assessment.submission.submittedAt),
             ...(previous ? ['This summary updates and supersedes the summary assessed ' + localDate(previous.submission.submittedAt) + '.'] : []),
             'Basis: self-assessment using the No Fries questionnaire adapted from New Zealand NCSC guidance. Not certification or independent assurance.'];
-        if (Array.isArray(gaps) && gaps.length) lines.push('', 'What needs attention first:', ...gaps.map(function (gap, index) { return (index + 1) + '. ' + gap.title + ' (your answer: ' + gap.answer + ')'; }));
+        if (Array.isArray(gaps) && gaps.length) lines.push('', 'What needs attention first:', ...gaps.map(function (gap, index) { return (index + 1) + '. ' + boardGap(gap); }));
         if (previous) {
             // The answers that moved, in question order, by plain title (#733).
             const label = function (optionId) { const option = (metadata.responseOptions || []).find(function (item) { return item.id === optionId; }); return option ? option.label : 'Not answered'; };
@@ -419,7 +438,9 @@
                 : answer === 'Not answered' ? 'The saved answers do not confirm this detail.'
                 : v2 ? 'Your saved answer: ' + metadata.responseOptions.find(item => item.id === saved).label + '.'
                 : 'Based on your saved ' + (option === 'partial' ? 'Partial' : answer) + ' answer; check the exact coverage before using it.';
-            return { id: id, question: question, answer: answer, basis: basis, action: 'To answer Yes: ' + action,
+            const methods = supported && id === 'mfa' ? assessment.responses.filter(r => r.itemId === MFA_METHOD) : [];
+            const label = methods.length === 1 && methodLabel(metadata, methods[0].optionId);
+            return { id: id, question: question, answer: answer, basis: basis + (label ? ' Weakest method: ' + label + '.' : ''), action: 'To answer Yes: ' + action,
                 evidence: answer === 'Yes' ? '' : 'What to gather: ' + evidence };
         });
         const scope = 'Scope: ' + assessment.scopePopulation.description;
@@ -477,7 +498,7 @@
             const assessed = node('time', '', 'Assessment date: ' + localDate(detail.submission.submittedAt));
             assessed.setAttribute('datetime', detail.submission.submittedAt); header.append(assessed);
             const ranked = node('ol');
-            (gaps || []).forEach(gap => ranked.append(node('li', '', gap.title + ' (your answer: ' + gap.answer + ')')));
+            (gaps || []).forEach(gap => ranked.append(node('li', '', boardGap(gap))));
             paper.replaceChildren(header, node('h2', '', 'What needs attention first'),
                 ranked.children.length ? ranked : node('p', '', 'No priority gaps identified in this result.'));
             if (enoughAnswersToEstimate(score) && score.lowerDisplay) paper.append(node('p', '', 'Reported in place: ' + score.lowerDisplay +
@@ -590,9 +611,12 @@
             const control = controls.get(question.controlId), guidance = question.guidance || {};
             const plain = question.smallBusiness || {};
             const title = firstText(control && control.title, question.prompt);
-            return { itemId: question.id, title: questionTitle(metadata, question, title.split(' — ').pop()), answer: row.answer,
+            const method = rows.get(MFA_METHOD)?.responseOptionId;
+            const label = question.id === MFA_COVERAGE && methodLabel(metadata, method);
+            const advice = label && methodAdvice(method);
+            return { itemId: question.id, ...(label ? { methodLabel: label } : {}), title: questionTitle(metadata, question, title.split(' — ').pop()), answer: row.answer,
                 responseOptionId: row.responseOptionId,
-                firstCheck: firstText((plain.checks || [])[0], (guidance.startingActions || [])[0]) || GAP_NEXT,
+                firstCheck: (firstText((plain.checks || [])[0], (guidance.startingActions || [])[0]) || GAP_NEXT) + (advice ? ' ' + advice : ''),
                 why: gapWhy(metadata, question),
                 next: firstText(plain.meaning, (guidance.startingActions || [])[0]) || GAP_NEXT };
         });
@@ -2062,7 +2086,7 @@
             const pendingRows = rows.filter(function (row) { return row.value.optionId === 'not_applicable'; });
             const section = node('section', 'ncsc-review-range'); section.id = 'ncsc-review-range';
             section.setAttribute('aria-labelledby', 'ncsc-review-range-title');
-            const heading = node('h4', '', 'Projected score range'); heading.id = 'ncsc-review-range-title'; section.append(heading);
+            const heading = node('h4', '', 'Projected implementation range'); heading.id = 'ncsc-review-range-title'; section.append(heading);
             const count = pendingRows.length;
             // Mention not applicable answers only when there are some (#297).
             if (count) section.append(node('p', '', count + (count === 1 ? ' answer' : ' answers') + ' marked not applicable' + (isV2(metadata) ? '.' : ', to confirm.')));
@@ -2074,6 +2098,7 @@
                 const shown = range.lower === null ? 'not scored' : range.lower === range.upper ? percentDisplay(range.lower) : percentDisplay(range.lower) + '–' + percentDisplay(range.upper);
                 const value = node('p', '', 'With your current answers, reported implementation would be ' + shown + '.'); value.id = 'ncsc-review-range-value';
                 section.append(value);
+                if (range.lower !== null && range.lower !== range.upper) section.append(node('p', '', implementationExplanation(isV2(metadata))));
                 if (count && isV2(metadata)) section.append(node('p', '', notApplicableLeftOut(count)));
                 else if (count) {
                     const widened = percentTenths(count * creditUnits('unknown', 1).upper, rows.length * 2);
@@ -2239,17 +2264,15 @@
             }
             // Describe only what is shown: a range has a lower and higher figure, a single figure does not.
             const naNote = results.notApplicable ? ' ' + notApplicableLeftOut(results.notApplicable) : '';
-            const rangeHelp = results.lowerCreditUnits === results.upperCreditUnits
-                ? 'This is what you reported as in place. Every answer is Yes, Partial or No, so there is one figure.' + naNote
-                : isV2(metadata)
-                    ? 'The lower figure is what you reported as in place. The higher figure adds answers you marked I don\'t know. Those do not count as in place.' + naNote
-                    : 'The lower figure is what you reported as in place. The higher figure adds answers still to confirm: Unknown, and Not applicable. Those do not count as in place.';
+            const rangeHelp = (results.lowerCreditUnits === results.upperCreditUnits
+                ? 'This is what you reported as in place.'
+                : implementationExplanation(isV2(metadata))) + naNote;
             if (enoughAnswersToEstimate(results)) metric('Reported implementation', results.attainment, rangeHelp);
             // Results exist only for a submitted, read-only assessment, so do not ask the customer to confirm answers here.
             else metric('Reported implementation', 'Not enough answers to estimate yet, confirm your Unknowns first', results.unknown + ' answers still to confirm. Only ' + results.completed + ' of ' + results.total +
                 ' answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ' + results.attainment + '. ' +
                 (editable && !allowanceExhausted() ? 'Start a new assessment once more answers are known. ' : '') + rangeHelp);
-            metric('Answers confirmed', results.completed + ' of ' + results.total + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
+            metric('Questions answered', results.completed + ' of ' + results.total + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
                 results.completion + ' answered Yes, Partial or No. This measures how much is known, not how much is implemented.');
             leadWithLowerBound(metrics.querySelector('.ncsc-result-metric'), '.ncsc-result-value', results);
             panel.append(node('p', 'dashboard-muted', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, use Change over time on the Overview.'));
@@ -3110,5 +3133,5 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut });
+    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut });
 }));

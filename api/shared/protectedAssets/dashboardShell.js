@@ -525,6 +525,44 @@
                 sharing.id = 'share-links'; main.append(sharing);
                 renderShareLinks(sharing, options.shareLinks);
             }
+            if (options.consultants && typeof options.consultants.read === 'function') {
+                const consultants = panel('Your No Fries consultant');
+                consultants.id = 'consultants'; main.append(consultants);
+                renderConsultants(consultants, options.consultants);
+            }
+        }
+        // #765 B: the consultant No Fries assigned to this company. An admin can
+        // remove them; access ends on their next request. Removal asks once more.
+        function renderConsultants(section, port) {
+            const status = element('p', 'dashboard-muted', 'Loading…');
+            status.setAttribute('role', 'status'); status.id = 'consultants-status';
+            const list = element('ul', 'dashboard-share-links'); list.id = 'consultants-list';
+            section.append(list, status);
+            const nzDate = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+            function show(consultants) {
+                list.replaceChildren();
+                status.textContent = consultants.length ? '' : 'No consultant is assigned.';
+                consultants.forEach(function (item) {
+                    const row = element('li', '');
+                    row.append(element('span', '', item.displayName + (item.status === 'pending' ? ' (not signed in yet)' : '') + '. Assigned ' + nzDate(item.assignedAt) + '.'));
+                    let confirming = false;
+                    const remove = button('Remove', function () {
+                        if (!confirming) { confirming = true; remove.textContent = 'Confirm removal'; remove.setAttribute('aria-label', 'Confirm removal of ' + item.displayName); status.textContent = item.displayName + ' will lose access to this organisation.'; return; }
+                        remove.disabled = true; status.textContent = 'Removing…';
+                        port.remove(item.assignmentId).then(function (result) {
+                            if (disposed) return;
+                            if (result.status === 'removed') { show(result.consultants); status.textContent = item.displayName + ' no longer has access.'; status.tabIndex = -1; if (typeof status.focus === 'function') status.focus(); }
+                            else if (result.status === 'denied') { remove.disabled = false; status.textContent = 'Only an organisation admin can remove a consultant.'; }
+                            else { status.textContent = 'That consultant was already removed.'; port.read().then(function (value) { if (!disposed) show(value); }, function () {}); }
+                        }, function () { if (!disposed) { remove.disabled = false; status.textContent = 'The consultant wasn\'t removed. Try again.'; } });
+                    }, 'dashboard-text-button');
+                    remove.setAttribute('aria-label', 'Remove ' + item.displayName);
+                    row.append(remove);
+                    list.append(row);
+                });
+            }
+            port.read().then(function (value) { if (!disposed && main.contains(section)) show(value); },
+                function () { if (!disposed) status.textContent = 'Your consultant couldn\'t be loaded. Refresh to try again.'; });
         }
         // #778: links to a frozen summary of the latest submitted assessment.
         // Admins create and revoke; the link is shown once. Anyone with the link

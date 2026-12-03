@@ -584,7 +584,10 @@
             scope.append(node('h3', '', 'Scope'), scopeText(detail.scopePopulation.description), node('p', 'dashboard-muted', 'Scope is fixed when an assessment starts. If it is wrong, start a new assessment with the corrected scope.')); root.append(scope);
             const result = questionnaire.resultModel(detail, selectedMetadata(), organisationId);
             if (!result) { root.append(node('p', 'ncsc-warning', 'Results are unavailable for this saved submission. No score has been inferred.'), sourceDetails()); return; }
-            if (typeof options.openCyber === 'function') root.append(openSavedAssessment('View saved assessment'));
+            if (typeof options.openCyber === 'function') {
+                const saved = openSavedAssessment('View saved assessment');
+                saved.classList.add('dashboard-button-secondary'); root.append(saved);
+            }
             if (openImprovement && improvementSelection()) {
                 const token = epoch, binding = sourceBinding();
                 const action = button('Plan improvements for this assessment', () => {
@@ -599,7 +602,7 @@
                 const child = node('section', 'picture-explanation ncsc-results'); root.append(child);
                 // The explanation is optional. If it cannot start, keep the
                 // results above it and say so plainly instead of blanking the page.
-                try { explanationController = explanation.mount(child, { client, metadata: selectedMetadata(), organisationId,
+                try { explanationController = explanation.mount(child, { secondaryActions: true, client, metadata: selectedMetadata(), organisationId,
                     resultModel: questionnaire.resultModel, assessment: {
                         assessmentId: detail.assessmentId, revision: detail.revision, revisionSha256: detail.revisionSha256,
                         status: detail.status, profileRef: detail.profileRef, updatedAt: detail.updatedAt
@@ -791,7 +794,7 @@
         function gapSection(result) {
             const section = questionnaire.rankedGapSection(node, result, selectedMetadata(), id + '-top-gaps',
                 gap => planGap && improvementSelection() ? gapPlanControls(gap) : [], displayedGaps, questionnaire.gapHelp(doc));
-            if (section.querySelector('ol')) section.append(helpPanel());
+            if (section.querySelector('ol') && typeof questionnaire.providerSummary === 'function' && typeof questionnaire.copySummary === 'function') section.append(summaryHandoff());
             return section;
         }
         // Information needs are saved answers, not unanswered questions or a
@@ -860,7 +863,7 @@
                 };
                 Promise.resolve().then(() => planGap(selection, gap.itemId, stillCurrent)).then(settle, () => settle(false));
             });
-            action.classList.add('picture-gap-plan'); action.setAttribute('aria-label', 'Plan this: ' + gap.title);
+            action.classList.add('picture-gap-plan', 'dashboard-button-secondary'); action.setAttribute('aria-label', 'Plan this: ' + gap.title);
             if (gapPlan && gapPlan.token === token && gapPlan.binding === binding && gapPlan.itemId === gap.itemId) { gapPlan.view = { action, status }; paintGapPlan(gapPlan); }
             return [action, status];
         }
@@ -868,18 +871,21 @@
         // The help link shows only when the public enquiry status says
         // enquiries are open. Nothing leaves the page: no share link is made.
         function helpPanel() {
-            const panel = node('div', 'picture-next-steps'), token = epoch;
-            panel.append(node('h4', '', 'Next step'));
-            if (typeof questionnaire.providerSummary === 'function' && typeof questionnaire.copySummary === 'function') panel.append(summaryHandoff());
-            if (questionnaire.consultantViewer(doc)) return panel;
+            const panel = node('section', 'picture-next-steps'), token = epoch;
+            panel.append(node('h3', '', 'Get help'));
             const offer = questionnaire.managedSecurityOffer(node, gated, doc.defaultView, () => live(token));
             // The shared offer also serves the questionnaire. Keep its gated actions intact.
             const contactNote = Array.from(offer.children).find(child => child.classList.contains('dashboard-muted') &&
                 child.textContent.startsWith('Opens the contact form'));
             if (contactNote) contactNote.remove();
+            offer.querySelectorAll('.dashboard-button').forEach(action => action.classList.add('dashboard-button-secondary'));
             panel.append(offer);
             // #409: present only when the host negotiated contact requests.
-            if (contactControl) panel.append(contactControl());
+            if (contactControl) {
+                const contact = contactControl();
+                contact.querySelectorAll('.dashboard-button').forEach(action => action.classList.add('dashboard-button-secondary'));
+                panel.append(contact);
+            }
             return panel;
         }
         function summaryHandoff() {
@@ -1045,7 +1051,7 @@
                     (typeof options.openCyber === 'function' ? 'Start a new assessment once more answers are known. ' : '') + rangeHelp, true);
             // The donut and its legend show the answer counts, so the words add only
             // what the picture cannot: answers marked not applicable.
-            const completionMetric = metric('Answers confirmed', result.completion, (awaitingReview ? result.pending + ' marked not applicable.' : '') + naNote.trim());
+            const completionMetric = metric('Questions answered', result.completion + ' answered', (awaitingReview ? result.pending + ' marked not applicable.' : '') + naNote.trim());
             const calculation = node('details', 'picture-calculation');
             const summary = node('summary', '', 'How the implementation range is calculated');
             summary.id = id + '-reading-guide';
@@ -1071,7 +1077,7 @@
                 const item = node('li', 'picture-answer-' + entry[2], entry[0] + ' · ' + entry[1]); legend.append(item);
             });
             answers.append(draw(doc, donutSpec([{ value: yes, tone: 'solid' }, { value: result.partial, tone: 'partial' }, { value: result.no, tone: 'no' }, { value: toConfirm, tone: 'unknown' }],
-                result.total, 'Answers: ' + yes + ' yes, ' + result.partial + ' partial, ' + result.no + ' no, ' + toConfirm + ' to confirm')), legend);
+                result.completed + ' of ' + result.total, 'Answers: ' + yes + ' yes, ' + result.partial + ' partial, ' + result.no + ' no, ' + toConfirm + ' to confirm')), legend);
             afterHeading(completionMetric, answers);
             result.domains.forEach(domain => {
                 const row = node('div', 'picture-domain');
@@ -1094,6 +1100,8 @@
                 row.append(node('p', 'picture-domain-detail', domain.completed + ' of ' + domain.total + ' answers confirmed'));
                 domains.append(row);
             }); root.append(domains);
+            // #858: a consultant viewing a client sees no sales offer, so no help panel.
+            if (displayedGaps.length && !questionnaire.consultantViewer(doc)) root.append(helpPanel());
             root.append(trendSection(result));
             const follow = node('section', 'picture-follow-up ncsc-results');
             follow.append(node('h3', '', 'What to do next'));

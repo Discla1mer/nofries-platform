@@ -247,7 +247,7 @@ describe('dashboard loader', () => {
     test('advertises the contact capability on session reads', async () => {
         const h = harness(); await ready(h);
         h.requests.filter(item => item.url === '/api/dashboard/session').forEach(item =>
-            expect(item.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1'));
+            expect(item.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1'));
     });
     test('without the session field no control is shown', async () => {
         const session = account(); delete session.contactRequestsAvailable;
@@ -326,6 +326,42 @@ describe('dashboard loader', () => {
             expect(create.init.method).toBe('POST'); expect(JSON.parse(create.init.body)).toEqual({ action: 'create', expiresInDays: 90 });
             await h.reply(h.requests.indexOf(create), 200, { created: link, token: 'B'.repeat(43), links: [link] });
             expect(byId(h, 'share-link-url').value).toMatch(new RegExp('/api/share/' + 'B'.repeat(43) + '$'));
+        });
+    });
+    // #765 B: the assigned-consultant port, through the delivered loader.
+    describe('assigned consultant', () => {
+        const calls = h => h.requests.filter(item => item.url === '/api/dashboard/consultants');
+        const walk = node => [node, ...node.children.flatMap(walk)];
+        const byId = (h, id) => walk(h.elements.dashboardApp).find(node => node.id === id) || null;
+        const ID = '77777777-7777-4777-8777-777777777777';
+        const item = { assignmentId: ID, displayName: 'Joel Example', assignedAt: '2026-12-01T09:10:00.000Z', status: 'active' };
+        async function settings(h) { h.window.location.hash = '#settings'; h.window.dispatch('hashchange'); await settle(); }
+        test.each([false, 'true', 1, null])('a malformed consultantsAvailable %p fails closed', async value => {
+            const h = harness(); await settle(); await h.reply(0, 200, account({ consultantsAvailable: value }));
+            expect(h.status).toBe('unavailable'); expect(h.requests).toHaveLength(1);
+        });
+        test('a name with control or format characters fails closed', async () => {
+            const h = harness(); await ready(h, account({ consultantsAvailable: true })); await settings(h);
+            const [read] = calls(h);
+            await h.reply(h.requests.indexOf(read), 200, { schemaVersion: 1, consultants: [{ ...item, displayName: 'Joel\u202eelpmaxE' }] });
+            expect(byId(h, 'consultants-status').textContent).toBe('Your consultant couldn\'t be loaded. Refresh to try again.');
+        });
+        test('a consultant workspace cannot carry the field', async () => {
+            const h = harness(); await settle(); await h.reply(0, 200, account({ accountType: 'consultant', consultantsAvailable: true }));
+            expect(h.status).toBe('unavailable');
+        });
+        test('Settings reads with the generation and removes after confirming', async () => {
+            const h = harness(); await ready(h, account({ consultantsAvailable: true })); await settings(h);
+            const [read] = calls(h);
+            expect(read.init.method).toBe('GET'); expect(read.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+            await h.reply(h.requests.indexOf(read), 200, { schemaVersion: 1, consultants: [item] });
+            const press = label => { const target = walk(h.elements.dashboardApp).find(node => node.tagName === 'BUTTON' && node.textContent === label); for (const fn of target.events.click) fn({ preventDefault() {} }); };
+            press('Remove'); await settle(); expect(calls(h)).toHaveLength(1);
+            press('Confirm removal'); await settle();
+            const remove = calls(h)[1];
+            expect(remove.init.method).toBe('POST'); expect(JSON.parse(remove.init.body)).toEqual({ action: 'remove', assignmentId: ID });
+            await h.reply(h.requests.indexOf(remove), 200, { removed: ID, consultants: [] });
+            expect(byId(h, 'consultants-status').textContent).toBe('Joel Example no longer has access.');
         });
     });
     test('an operator session cannot carry the field', async () => {
