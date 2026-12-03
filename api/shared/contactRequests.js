@@ -12,6 +12,9 @@ const { requireTenantRequestContext } = require('./appLifecycle/tenantRequestCon
 const { resolvePortalPermission } = require('./appLifecycle/portalPermissions');
 
 const CONTACT_TOPICS = Object.freeze(['results', ...registry.services.map(service => service.key)]);
+// #734 C: self-service privacy requests (migration 0040). Staff fulfil them by
+// hand; the request itself exports and deletes nothing.
+const PRIVACY_TOPICS = Object.freeze(['privacy_export', 'privacy_deletion']);
 const CONSENT_VERSIONS = Object.freeze(['contact-request-v1']);
 const CONTACT_AUDIT = Object.freeze({ action: 'contact.request', module: 'overview' });
 
@@ -27,7 +30,7 @@ function normaliseContactRequest(input) {
     try {
         const value = fields(input, ['operationId', 'topic', 'consentVersion']);
         uuid(value.operationId);
-        if (!CONTACT_TOPICS.includes(value.topic) || !CONSENT_VERSIONS.includes(value.consentVersion)) throw new Error();
+        if (!CONTACT_TOPICS.includes(value.topic) && !PRIVACY_TOPICS.includes(value.topic) || !CONSENT_VERSIONS.includes(value.consentVersion)) throw new Error();
         return Object.freeze({ operationId: value.operationId, topic: value.topic, consentVersion: value.consentVersion });
     } catch (_) { throw new ContactRequestError('contact_request_input_invalid', 400); }
 }
@@ -86,17 +89,19 @@ async function writeContactRequest({ database, clock, audit, context: contextInp
         if (inserted) await audit.writeEvent(audit.createEvent(context, { ...CONTACT_AUDIT, result: 'succeeded' }));
         // At most one staff email per organisation and NZ day: a later topic that
         // day is still stored, but only the first row of the day notifies.
-        const firstToday = inserted && typeof onStored === 'function' && !(await client.query(`SELECT EXISTS (
+        // A privacy request always notifies: it has a legal response time.
+        const privacy = PRIVACY_TOPICS.includes(command.topic);
+        const firstToday = inserted && typeof onStored === 'function' && (privacy || !(await client.query(`SELECT EXISTS (
                 SELECT 1 FROM nofries.dashboard_contact_requests earlier
                 WHERE earlier.tenant_id = $1 AND earlier.organisation_id = $2 AND earlier.request_id <> $3
                     AND earlier.requested_day = ($4::timestamptz AT TIME ZONE 'Pacific/Auckland')::date) AS found`,
-            [scope.tenantId, scope.organisationId, command.operationId, at])).rows[0].found;
+            [scope.tenantId, scope.organisationId, command.operationId, at])).rows[0].found);
         if (firstToday) {
             const organisation = await client.query(`SELECT payload->>'displayName' AS display_name
                 FROM nofries.dashboard_organisations WHERE tenant_id = $1 AND organisation_id = $2`, [scope.tenantId, scope.organisationId]);
             const row = organisation.rows[0];
             stored = Object.freeze({ organisationName: row && typeof row.display_name === 'string' ? row.display_name : '',
-                topic: command.topic, requestedAt: String(at) });
+                topic: command.topic, requestedAt: String(at), ...(privacy ? { reference: command.operationId } : {}) });
         }
         return Object.freeze({ schemaVersion: 1, status });
     });
@@ -106,5 +111,5 @@ async function writeContactRequest({ database, clock, audit, context: contextInp
     return result;
 }
 
-module.exports = { CONTACT_TOPICS, CONSENT_VERSIONS, CONTACT_AUDIT, ContactRequestError,
+module.exports = { CONTACT_TOPICS, PRIVACY_TOPICS, CONSENT_VERSIONS, CONTACT_AUDIT, ContactRequestError,
     normaliseContactRequest, resolveContactAccess, writeContactRequest };

@@ -508,7 +508,8 @@
             preferences.href = '/account/email';
             notifications.append(preferences);
             const privacy = panel('Data and privacy');
-            const requests = element('a', '', 'Request a data export or deletion');
+            if (contactSend) renderPrivacyRequests(privacy, contactSend);
+            const requests = element('a', '', contactSend ? 'How we handle privacy requests' : 'Request a data export or deletion');
             requests.href = '/privacy.html#requests';
             privacy.append(requests);
             // #734 (D): say how long a sign-in lasts. The server ends a session 4 hours
@@ -645,6 +646,37 @@
             }, function () {
                 if (!disposed) status.textContent = 'Your share links could not be loaded. Refresh to try again.';
             });
+        }
+        // #734 (C): ask for a copy of, or the deletion of, this person's information.
+        // The request only tells No Fries; staff reply by email and act by hand.
+        // Deletion takes a second click and deletes nothing itself.
+        function renderPrivacyRequests(section, send) {
+            const status = element('p', 'dashboard-muted', '');
+            status.setAttribute('role', 'status'); status.id = 'privacy-request-status';
+            const sent = { privacy_export: 'We have your request for a copy of your information.',
+                privacy_deletion: 'We have your request to delete your information.' };
+            function ask(topic, control) {
+                control.disabled = true; status.textContent = 'Sending your request…';
+                send(topic).then(function (result) {
+                    control.disabled = false;
+                    status.textContent = result === 'requested' ? sent[topic] + ' We will reply by email within 20 working days.'
+                        : result === 'already_requested' ? 'You already sent this request today. We will reply by email within 20 working days.'
+                            : 'Your request was not sent. Try again, or email hello@nofries.nz.';
+                }, function () { control.disabled = false; status.textContent = 'Your request was not sent. Try again, or email hello@nofries.nz.'; });
+            }
+            const exportButton = button('Request a copy of my information', function () { ask('privacy_export', exportButton); }, 'dashboard-text-button');
+            exportButton.id = 'privacy-request-export';
+            let confirming = false;
+            const deleteButton = button('Request deletion of my information', function () {
+                if (!confirming) {
+                    confirming = true; deleteButton.textContent = 'Confirm deletion request';
+                    status.textContent = 'We will confirm with you by email before deleting anything.'; return;
+                }
+                confirming = false; deleteButton.textContent = 'Request deletion of my information';
+                ask('privacy_deletion', deleteButton);
+            }, 'dashboard-text-button');
+            deleteButton.id = 'privacy-request-deletion';
+            section.append(exportButton, deleteButton, status);
         }
         // #734 (A): the previous sign-in, and ending every other session. The
         // server keeps this browser signed in and ends the others at their next request.

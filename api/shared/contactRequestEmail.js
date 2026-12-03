@@ -13,7 +13,12 @@ const { createEnquiryRateLimiter, isEnquiryRateLimitConfigured } = require('./en
 const { createResendClient } = require('./lifecycleEmail/resendClient');
 
 const TOPIC_LABELS = Object.freeze(Object.fromEntries([['results', 'Results'],
-    ...registry.services.map(service => [service.key, service.label])]));
+    ...registry.services.map(service => [service.key, service.label]),
+    ['privacy_export', 'Privacy request: export (copy of personal information)'],
+    ['privacy_deletion', 'Privacy request: deletion']]));
+const PRIVACY = new Set(['privacy_export', 'privacy_deletion']);
+const PRIVACY_LINE = 'Reply within 20 working days (Privacy Act 2020). Confirm the requester before acting; nothing has been exported or deleted.';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ADMIN_LINE = 'Open the No Fries dashboard admin to see the request and who to contact.';
 const NAME_NOTE = 'The organisation name is as the customer entered it.';
 const NAME_LIMIT = 180;
@@ -41,14 +46,18 @@ function nzDate(value) {
 function contactRequestEmailText(notice) {
     const topic = TOPIC_LABELS[notice && notice.topic];
     if (!topic) throw new Error('contact_request_email_topic_invalid');
+    const privacy = PRIVACY.has(notice.topic);
+    if (privacy && !(typeof notice.reference === 'string' && UUID.test(notice.reference))) throw new Error('contact_request_email_reference_invalid');
     return [
-        'A dashboard customer asked No Fries to contact them.',
+        privacy ? 'A dashboard customer made a privacy request.' : 'A dashboard customer asked No Fries to contact them.',
         '',
         `Organisation: ${singleLine(notice.organisationName, NAME_LIMIT) || '(no display name)'}`,
         NAME_NOTE,
         `Topic: ${topic}`,
+        ...(privacy ? [`Reference: ${notice.reference.slice(0, 8).toUpperCase()}`] : []),
         `Requested: ${nzDate(notice.requestedAt)}`,
         '',
+        ...(privacy ? [PRIVACY_LINE, ''] : []),
         ADMIN_LINE
     ].join('\n');
 }
@@ -76,7 +85,7 @@ function createContactRequestNotifier({ env = process.env, fetchImpl = (...args)
         if (!reservation.allowed) return 'contact_request_email_rate_limited';
         try {
             const response = await createResendClient({ apiKey: config.apiKey, fetchImpl }).send({
-                from: config.from, to: config.to, subject: 'Dashboard contact request', text });
+                from: config.from, to: config.to, subject: PRIVACY.has(notice.topic) ? 'Dashboard privacy request' : 'Dashboard contact request', text });
             return response && response.ok ? 'contact_request_email_sent' : 'contact_request_email_send_failed';
         } catch (_) { return 'contact_request_email_send_failed'; }
     }
