@@ -632,11 +632,12 @@
     function topGaps(result, metadata, limit) {
         return rankedGaps(result, metadata).slice(0, limit === undefined ? isV2(metadata) ? V2_GAP_LIMIT : GAP_LIMIT : limit);
     }
-    // Scoring v2 only: "I don't know" answers that miss the top five. Empty for
-    // the accepted profile, where unknown answers are not gaps.
+    // Scoring v2 only: every "I don't know" answer, in gap order, so the list
+    // matches the unresolved-answer count (#877). Empty for the accepted
+    // profile, where unknown answers are not gaps.
     function confirmNext(result, metadata) {
         if (!isV2(metadata)) return [];
-        return rankedGaps(result, metadata).slice(V2_GAP_LIMIT).filter(gap => gap.responseOptionId === 'unknown');
+        return rankedGaps(result, metadata).filter(gap => gap.responseOptionId === 'unknown');
     }
     function rankedGapSection(node, result, metadata, headingId, controls, gaps = topGaps(result, metadata), help = GAP_HELP) {
         const v2 = isV2(metadata);
@@ -687,7 +688,9 @@
             confirmHeading.id = headingId + '-confirm-next'; confirm.setAttribute('aria-labelledby', confirmHeading.id);
             const confirmList = node('ul', 'picture-confirm-next-list');
             unconfirmed.forEach(gap => {
-                const item = node('li', '', gap.title); item.dataset.gapItem = gap.itemId; confirmList.append(item);
+                const rank = gaps.findIndex(shown => shown.itemId === gap.itemId);
+                const item = node('li', '', gap.title + (rank < 0 ? '' : ' (gap ' + (rank + 1) + ' above)'));
+                item.dataset.gapItem = gap.itemId; confirmList.append(item);
             });
             confirm.append(confirmHeading, node('p', 'dashboard-muted', 'You answered "I don\'t know" to ' +
                 (unconfirmed.length === 1 ? 'this question' : 'these questions') + '. Find out what is in place, because ' +
