@@ -655,6 +655,9 @@
             section.append(previous, status);
             const nzTime = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)) + ' NZ time'; } catch (_) { return null; } };
             function show(value) {
+                if (value.signInHistoryAvailable === false) {
+                    previous.textContent = 'Your recent sign-ins could not be loaded just now.'; previous.hidden = false; status.textContent = ''; return;
+                }
                 // Account-wide: the two latest sign-ins on any browser, not per session.
                 const latest = value.lastSignInAt ? nzTime(value.lastSignInAt) : null, before = value.previousSignInAt ? nzTime(value.previousSignInAt) : null;
                 // Sign-in times are kept only briefly (about a day) with the session records.
@@ -663,29 +666,34 @@
                 previous.hidden = false;
                 status.textContent = value.signedOutOthersAt && nzTime(value.signedOutOthersAt) ? 'Other sessions were last signed out ' + nzTime(value.signedOutOthersAt) + '.' : '';
             }
-            port.read().then(function (value) {
-                show(value);
-                if (value.signOutOthersAvailable !== true) return;
-                const start = button('Sign out of all other sessions', function () {
-                    start.hidden = true;
-                    const question = element('p', '', 'Sign out everywhere else? Other browsers and devices signed in as you will need to sign in again. This browser stays signed in.');
-                    const yes = button('Yes, sign out other sessions', function () {
-                        yes.disabled = true; keep.disabled = true; status.textContent = 'Signing out your other sessions…';
-                        port.signOutOthers().then(function () {
-                            question.remove(); yes.remove(); keep.remove(); start.hidden = false;
-                            status.textContent = 'Other sessions are signed out. This browser stays signed in.';
-                        }).catch(function () {
-                            yes.disabled = false; keep.disabled = false;
-                            status.textContent = 'Your other sessions could not be signed out. Try again, or sign in again if you were signed out.';
+            function load() {
+                port.read().then(function (value) {
+                    show(value);
+                    if (value.signOutOthersAvailable !== true) return;
+                    const start = button('Sign out of all other sessions', function () {
+                        start.hidden = true;
+                        const question = element('p', '', 'Sign out everywhere else? Other browsers and devices signed in as you will need to sign in again. This browser stays signed in.');
+                        const yes = button('Yes, sign out other sessions', function () {
+                            yes.disabled = true; keep.disabled = true; status.textContent = 'Signing out your other sessions…';
+                            port.signOutOthers().then(function () {
+                                question.remove(); yes.remove(); keep.remove(); start.hidden = false;
+                                status.textContent = 'Other sessions are signed out. This browser stays signed in.';
+                            }).catch(function () {
+                                yes.disabled = false; keep.disabled = false;
+                                status.textContent = 'Your other sessions could not be signed out. Try again, or sign in again if you were signed out.';
+                            });
                         });
+                        const keep = button('Cancel', function () { question.remove(); yes.remove(); keep.remove(); start.hidden = false; start.focus(); }, 'dashboard-text-button');
+                        section.append(question, yes, keep); keep.focus();
                     });
-                    const keep = button('Cancel', function () { question.remove(); yes.remove(); keep.remove(); start.hidden = false; start.focus(); }, 'dashboard-text-button');
-                    section.append(question, yes, keep); keep.focus();
+                    start.id = 'account-sign-out-others'; section.append(start);
+                }).catch(function () {
+                    status.textContent = 'Your recent sign-ins could not be loaded just now.';
+                    const retry = button('Try again', function () { retry.remove(); status.textContent = 'Checking your recent sign-ins…'; status.tabIndex = -1; status.focus(); load(); }, 'dashboard-text-button');
+                    retry.id = 'account-security-retry'; section.append(retry);
                 });
-                start.id = 'account-sign-out-others'; section.append(start);
-            }).catch(function () {
-                status.textContent = 'Your recent sign-ins could not be loaded just now.';
-            });
+            }
+            load();
         }
         // #608: the organisation's website, industry, region and size. The
         // server decides who may save (organisation admins); a stale form gets

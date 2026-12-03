@@ -334,7 +334,7 @@ describe('dashboard loader', () => {
     describe('account security under provider auto', () => {
         const walk = node => [node, ...node.children.flatMap(walk)];
         const byId = (h, id) => walk(h.elements.dashboardApp).find(node => node.id === id) || null;
-        const security = { lastSignInAt: '2026-11-30T01:00:00.000Z', previousSignInAt: null, signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true };
+        const security = { lastSignInAt: '2026-11-30T01:00:00.000Z', previousSignInAt: null, signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true, signInHistoryAvailable: true };
         const calls = h => h.requests.filter(item => /\/(external-)?customer-auth\//.test(item.url)).map(item => item.init.method + ' ' + item.url);
         async function settings(h) { h.window.location.hash = '#settings'; h.window.dispatch('hashchange'); await settle(); }
         const at = (h, url) => h.requests.findIndex(item => item.url === url && !item.answered);
