@@ -71,6 +71,9 @@
             const day = nzCalendarDay(list.asOf) || list.asOf.slice(0, 10);
             const planId = list.scope && typeof list.scope.planId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(list.scope.planId) ? list.scope.planId : null;
             const planRevision = Number.isSafeInteger(list.planRevision) && list.planRevision >= 0 && list.planRevision <= 1024 ? list.planRevision : null;
+            // #878: the assessment this plan was built from, so Overview can say when a newer one exists.
+            const source = list.source && typeof list.source.assessmentId === 'string' && typeof list.source.scoreAsOf === 'string' &&
+                Number.isFinite(Date.parse(list.source.scoreAsOf)) ? { assessmentId: list.source.assessmentId, scoreAsOf: list.source.scoreAsOf } : null;
             if (today === null || day < today) today = day;
             for (const action of list.actions) {
                 if (!action || typeof action.actionId !== 'string' || typeof action.status !== 'string' ||
@@ -79,7 +82,7 @@
                     Object.hasOwn(action, 'ownerLabel') && typeof action.ownerLabel !== 'string') return null;
                 if (Object.hasOwn(action.completion || {}, 'nextReviewDate') &&
                     (action.status !== 'completed' || !calendarDay(action.completion.nextReviewDate))) return null;
-                rows.push({ ...action, planId, planRevision });
+                rows.push({ ...action, planId, planRevision, source });
             }
         }
         const horizon = today && new Date(Date.parse(today + 'T00:00:00.000Z') + DUE_SOON_DAYS * 86400000).toISOString().slice(0, 10);
@@ -88,7 +91,7 @@
                 action.rationale.suggestedAction.slice(1) : action.rationale.suggestedAction)(profiles.length === 1
                 ? controlName(metadata, action.itemId) : sharedControlName(profiles, action.itemId)),
             dueDate: action.dueDate, status: action.status,
-            actionId: action.actionId, planId: action.planId, planRevision: action.planRevision,
+            actionId: action.actionId, planId: action.planId, planRevision: action.planRevision, ...(action.source ? { source: action.source } : {}),
             // #690: a membership assignment ("Assign to me") has no label. The
             // Overview has no verified member name, so say it is assigned.
             owner: Object.hasOwn(action, 'ownerLabel') && action.ownerLabel.trim() ? action.ownerLabel
@@ -409,6 +412,11 @@
                 card.append(node('h4', '', 'Next open actions'));
                 const list = node('ul', 'picture-actions-next');
                 const statusLabel = { in_progress: 'In progress', blocked: 'Blocked', open: 'Open' };
+                // #878: an action from a plan whose assessment has a later submitted one may be out of date.
+                const superseded = entry => !!entry.source && rows.some(row => row.status === 'submitted' &&
+                    row.assessmentId !== entry.source.assessmentId && Date.parse(row.updatedAt) > Date.parse(entry.source.scoreAsOf));
+                if (actions.next.some(superseded)) card.append(node('p', 'dashboard-muted picture-actions-superseded',
+                    'Some of these actions come from an earlier assessment and may be out of date. Open the Improvement Plan to create a plan from your newer assessment.'));
                 actions.next.forEach(entry => {
                     const row = node('li', 'picture-action');
                     const link = node('a', 'picture-action-title', entry.title);
@@ -423,7 +431,8 @@
                     });
                     row.append(link, node('span', 'picture-action-meta dashboard-muted',
                         (statusLabel[entry.status] || 'Open') + (entry.dueDate ? ' · Due ' + displayDay(entry.dueDate) : ' · No due date') +
-                        (entry.owner ? ' · Owner: ' + entry.owner : '')));
+                        (entry.owner ? ' · Owner: ' + entry.owner : '') +
+                        (superseded(entry) ? ' · From the earlier assessment submitted ' + displayDate(entry.source.scoreAsOf) : '')));
                     list.append(row);
                 });
                 card.append(list);

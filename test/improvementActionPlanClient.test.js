@@ -1359,3 +1359,76 @@ test('#691: an action row opens its own assignment and the default is an open im
     expect(picker.value).toBe(rows[index].actionId);
     expect(picker.children.map(option => option.value)).toEqual(before);
 });
+
+describe('#878 a newer submitted assessment', () => {
+    const newer = (overrides = {}) => ({ assessmentId: 'assessment-correction', revision: 1, revisionSha256: 'c'.repeat(64),
+        profileRef: clone(input.profileRef), submittedAt: '2026-09-08T10:00:00.000Z', ...overrides });
+    const notice = h => h.root.querySelectorAll('section').find(node => node.getAttribute('aria-label') === 'Newer assessment available');
+    async function shown(latestSource, settings = {}) {
+        const h = harness({ ...settings, options: { latestSource, ...settings.options } });
+        expect(await h.controller.ready).toBe(true); await settle(); await settle();
+        return h;
+    }
+
+    test('says the plan may be out of date before the actions, and creates a plan from the newer assessment', async () => {
+        const writes = [];
+        const h = await shown(jest.fn(async () => newer()), { respond(path, body, state) {
+            if (path.includes('/plans?')) return { status: 200, value: page([...state.plans.keys()].map(planId => ({ planId, planRevision: 0 }))) };
+            if (path.endsWith('/execute')) {
+                writes.push(body); state.plans.set(body.planId, seed(body.planId));
+                return { status: 200, value: { schemaVersion: 1, plan: getImprovementPlanView(state.plans.get(body.planId)) } };
+            }
+            return { status: 200, value: presentation(state.plans.get(decodeURIComponent(path.split('=')[1]))) };
+        } });
+        const section = notice(h);
+        expect(section.hidden).toBe(false);
+        expect(section.textContent).toContain('A newer assessment exists');
+        expect(section.textContent).toContain('This plan is from the assessment submitted 7 Sept 2026, 10:00 pm. A newer assessment was submitted 8 Sept 2026, 10:00 pm');
+        expect(section.textContent).toContain('A gap you have since fixed can still show here as open.');
+        const children = h.root.children;
+        expect(children.indexOf(section)).toBeLessThan(children.indexOf(h.root.querySelector('.improvement-plan-content')));
+        emit(button(h, 'Create improvement plan from newer assessment'), 'click'); await settle(); await settle();
+        expect(writes).toEqual([expect.objectContaining({ type: 'generate', planId: 'overview-plan-' + 'c'.repeat(64),
+            payload: { assessmentId: 'assessment-correction', assessmentRevision: 1, assessmentRevisionSha256: 'c'.repeat(64) } })]);
+    });
+
+    test('opens an existing plan for the newer assessment instead of offering to create one', async () => {
+        const planId = 'overview-plan-' + 'c'.repeat(64);
+        const h = await shown(async () => newer(), { respond(path, body, state) {
+            if (path.includes('/plans?')) return { status: 200, value: page([...state.plans.keys()].sort().map(id => ({ planId: id, planRevision: 0 }))) };
+            return { status: 200, value: presentation(state.plans.get(decodeURIComponent(path.split('=')[1]))) };
+        } });
+        h.state.plans.set(planId, seed(planId));
+        expect(await h.controller.refresh()).toBe(true); await settle(); await settle();
+        const open = button(h, 'Open the plan for the newer assessment');
+        expect(open).toBeDefined();
+        emit(open, 'click'); await settle(); await settle();
+        expect(h.request).toHaveBeenCalledWith('/api/dashboard/improvement/view?planId=' + planId);
+    });
+
+    test.each([
+        ['the only assessment is the plan source', async () => newer({ assessmentId: input.assessmentId })],
+        ['the other assessment is older than the plan', async () => newer({ submittedAt: '2026-09-01T10:00:00.000Z' })],
+        ['no assessment is submitted', async () => null],
+        ['assessments cannot be checked', async () => { throw new Error('synthetic outage'); }],
+        ['the reply is malformed', async () => newer({ revisionSha256: 'bad' })]
+    ])('shows no prompt when %s', async (_, latestSource) => {
+        const h = await shown(latestSource);
+        expect(notice(h).hidden).toBe(true);
+        expect(h.root.textContent).not.toContain('A newer assessment exists');
+        expect(h.root.textContent).toContain('Improvement action plan');
+    });
+
+    test('a plan opened from a chosen assessment points to Overview rather than creating from another one', async () => {
+        const planId = 'overview-plan-' + 'a'.repeat(64);
+        const h = await shown(async () => newer(), { plan: seed(planId), options: { sourceAssessment: source() },
+            editorRespond: (path, body, state) => ({ status: 200, value: editorContext({ plans: new Map([[planId, state.plans.get('plan-a')]]) }, planId) }),
+            respond(path, body, state) {
+            if (path.includes('/plans?')) return { status: 200, value: page([{ planId, planRevision: 0 }]) };
+            return { status: 200, value: presentation(state.plans.get('plan-a')) };
+        } });
+        expect(notice(h).hidden).toBe(false);
+        expect(button(h, 'Create improvement plan from newer assessment')).toBeUndefined();
+        expect(notice(h).textContent).toContain('open Overview, choose the newer assessment');
+    });
+});
