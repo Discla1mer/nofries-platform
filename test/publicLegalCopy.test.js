@@ -146,3 +146,24 @@ test('the privacy notice states New Zealand storage and the Australian sign-in i
     expect(home).toContain('Your answers are stored in New Zealand. Your sign-in email is handled by Microsoft in Australia.');
     expect(home).not.toMatch(/all (?:your |customer )?data is stored/i);
 });
+
+// #875: the notice says what the share-link code does: a frozen copy, kept
+// after expiry or revoke, opens counted (previews included), who can do what.
+test('the shared summary links section matches what the service stores and counts', () => {
+    const privacy = read('privacy.html');
+    const section = privacy.match(/<section id="share-links">([\s\S]*?)<\/section>/);
+    expect(section).not.toBeNull();
+    for (const sentence of [
+        'The summary is a copy taken when the link is created and does not change if you submit again later.',
+        'so a reader who knows the framework can work out which controls are not.',
+        'Any member of the organisation can see its list of links; only admins can create or revoke one.',
+        'We count each time the link is opened, including automatic previews made by chat and social apps, and keep the time it was last opened.',
+        'To limit repeated requests we use a one-way code made from the visitor’s network address; it is not saved.',
+        'The copy is kept after the link expires or is revoked, and is removed when the account is reset or deleted.'
+    ]) expect(section[1]).toContain(sentence);
+    expect(section[1]).not.toContain('Links are removed when the account is reset or deleted.');
+    const service = read('api/shared/shareLinks/shareLinksService.js'), page = read('api/shared/shareLinks/sharePage.js');
+    expect(service).toContain('last_viewed_at');
+    expect(page).toContain('Link previews that GET the page do count as views.');
+});
+
