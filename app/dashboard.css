@@ -767,3 +767,68 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .picture-domain > strong { font-size: var(--dashboard-font-small, .9rem); line-height: 1.3; }
     .picture-domain-detail { margin: 0; font-size: var(--dashboard-font-small, .9rem); }
 }
+
+/* Ready desktop header: one bar holding brand, home link, consultant views and Account.
+   The status panel sits over the header row; a visible access warning keeps the stacked layout. */
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .consultant-navigation button,
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-account-menu > #dashboardAccountToggle {
+    min-height: 44px; padding: .45rem .95rem; border-radius: 8px; font-size: .9375rem; font-weight: 500; line-height: 1.2;
+}
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .consultant-navigation { margin-top: 0; justify-content: flex-end; }
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-account-menu > #dashboardAccountToggle { display: inline-flex; align-items: center; gap: .45rem; background: var(--page, #f6f2ea); }
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-account-menu > #dashboardAccountToggle::after {
+    content: ""; width: .45rem; height: .45rem; margin-top: -.2rem; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .15s;
+}
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-account-menu > #dashboardAccountToggle[aria-expanded="true"]::after { margin-top: .2rem; transform: rotate(-135deg); }
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] #dashboardStatusPanel { padding-inline-end: 1rem; }
+@media screen and (min-width: 64rem) {
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .site-header {
+        display: flex; align-items: center; justify-content: flex-start; gap: 1.5rem; box-sizing: border-box; height: 4.25rem; min-height: 0; padding-block: 0;
+    }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .site-header .text-link {
+        display: inline-flex; align-items: center; min-height: 44px; padding-inline-start: 1.5rem; border-inline-start: 1px solid var(--line-strong, rgba(0,0,0,.2)); color: var(--ink-soft, #5c5346);
+    }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) #dashboardEntry { position: relative; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) #dashboardStatusPanel {
+        position: absolute; z-index: 5; top: -4.25rem; right: 0; height: 4.25rem; box-sizing: border-box; display: flex; flex-direction: row-reverse; align-items: center; gap: 1.25rem;
+        max-width: calc(100% - 22rem); padding: 0 1rem 0 0;
+    }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .consultant-navigation {
+        flex: none; flex-wrap: nowrap; gap: 0; padding-inline-end: 1.25rem; border-inline-end: 1px solid var(--line-strong, rgba(0,0,0,.2));
+    }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .consultant-navigation button { white-space: nowrap; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .consultant-navigation button:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .consultant-navigation button:not(:first-child) { margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-menu {
+        display: flex; flex: none; align-items: center; gap: .85rem; align-self: center; max-width: none;
+    }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity {
+        display: flex; gap: .3rem; margin: 0; max-width: 20rem; font-size: .875rem; white-space: nowrap;
+    }
+    /* A named account shows its name; the email stays in the stacked layout. */
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity:has(strong) .dashboard-account-identity-email { display: none; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity strong { font-weight: 500; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-actions { gap: .25rem; min-width: 13rem; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-actions > :is(.button, button) {
+        justify-content: flex-start; margin: 0; padding: .55rem .8rem; border-color: transparent; background: transparent; color: var(--ink, #17140f);
+        font-size: .9375rem; font-weight: 400; text-align: start; box-shadow: none;
+    }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-actions > :is(.button, button):hover { border-color: transparent; background: var(--green-soft, rgba(0,0,0,.06)); }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-actions > #dashboardSignOut { margin-top: .25rem; border-top: 1px solid var(--line, rgba(0,0,0,.12)); border-radius: 0 0 6px 6px; padding-top: .75rem; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity > * { display: inline; overflow: hidden; text-overflow: ellipsis; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity-label { flex: none; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-actions {
+        position: absolute; top: calc(100% - .4rem); right: 0; z-index: 6; padding: .5rem; border: 1px solid var(--line-strong, rgba(0,0,0,.2)); border-radius: 10px;
+        background: #fbf8f2; box-shadow: 0 10px 28px rgba(23, 20, 15, .16);
+    }
+}
+
+/* Mid-width desktop: keep one row by dropping the "Signed in as" label and shortening the identity. */
+@media screen and (min-width: 64rem) and (max-width: 80rem) {
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity-label { display: none; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity { max-width: 11rem; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .site-header { gap: 1rem; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .site-header .text-link { padding-inline-start: 1rem; }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) #dashboardStatusPanel { gap: .9rem; max-width: calc(100% - 19rem); }
+    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .consultant-navigation { padding-inline-end: .9rem; }
+}
