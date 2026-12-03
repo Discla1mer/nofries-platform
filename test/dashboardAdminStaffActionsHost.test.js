@@ -177,3 +177,12 @@ test('with its flag on, the console advertises consultant assignment and refuses
     expect([result.status, result.body.code]).toEqual([400, 'dashboard_admin_input_invalid']);
     expect(h.bucket('syntheticdata', 'account-action-audit').size).toBe(0);
 });
+
+test.each([['true', true], ['false', false]])('the console script carries the consultant panel only when the flag is %p', async (flag, served) => {
+    const h = host();
+    h.env.NOFRIES_OPERATOR_CONSULTANT_ASSIGNMENT_ENABLED = flag;
+    const { app, cookie } = await signedIn(h);
+    const script = await h.send('get', '/api/dashboard-admin/entry.js', app).set('Cookie', cookie).expect(200);
+    expect(script.text.includes("getElementById('consultantAssignmentPanel')")).toBe(served);
+    if (served) expect(script.text).toContain('JSON.stringify({ consultantAssignment: input })');
+});

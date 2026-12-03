@@ -253,6 +253,7 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
             else if (route === 'entry.js') {
                 body = fs.readFileSync(path.join(__dirname, '../protectedAssets/dashboardAdminEntry.js'), 'utf8');
                 if (frameworkControl) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/frameworkActions.js'), 'utf8');
+                if (consultantControl) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/consultantAssignmentActions.js'), 'utf8');
                 if (env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && accountActions?.execute)
                     body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/accountActions.js'), 'utf8');
                 if (accountLookup && accountWipe) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/accountWipe.js'), 'utf8');
