@@ -1062,7 +1062,7 @@ test('the board maps saved actions in ranked question order and opens only each 
     actions = rows.map((gap, index) => {
         const itemId = gap.dataset.gapItem;
         return { itemId, controlId: metadata.questions.find(question => question.id === itemId).controlId, kind: 'implementation',
-            owner: 'Synthetic owner ' + (index + 1), dueDate: '2026-11-2' + (index + 1),
+            status: ['completed', 'in_progress', 'open'][index], owner: 'Synthetic owner ' + (index + 1), dueDate: '2026-11-2' + (index + 1),
             editTarget: index === 2 ? null : { planId: 'saved-plan', planRevision: 3, actionId: 'action-' + index } };
     }).reverse();
     expect(readBoardPlan).not.toHaveBeenCalled();
@@ -1079,7 +1079,13 @@ test('the board maps saved actions in ranked question order and opens only each 
     });
     expect(openAction.mock.calls).toEqual([[actions[2].editTarget, true], [actions[1].editTarget, true]]);
     rows.forEach((_, i) => expect(handoff.querySelector('.board-paper-next').textContent).toContain('Synthetic owner ' + (i + 1)));
+    expect(board.value).toContain('Due 21 Nov 2026 · Completed');
+    expect(handoff.querySelector('.board-paper-next').textContent).toContain('Due 22 Nov 2026 · In progress');
     expect(base).not.toContain('Synthetic owner');
+    actions[0].owner = null; actions[0].dueDate = null;
+    openBoard(dom); await flush();
+    expect(board.value).toContain('Unassigned · No due date · Open');
+    expect(handoff.querySelector('.board-paper-next').textContent).toContain('Unassigned · No due date · Open');
     // Duplicated question, wrong control and wrong kind cannot fill a different gap.
     actions = [{ ...actions[0], kind: 'evidence' }, { ...actions[1], controlId: 'other' }, actions[2], actions[2]];
     openBoard(dom); await flush();
