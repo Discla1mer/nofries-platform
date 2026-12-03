@@ -215,7 +215,7 @@ function registerConsultantReaderCompatibility() {
                 '0031_iso_report_artifacts.sql', '0032_paid_gap_sources.sql', '0033_paid_start_ncsc_scope.sql',
                 '0034_paid_framework_access.sql', '0035_organisation_profile.sql',
                 '0036_consultant_unlimited_clients_archive.sql', '0037_share_links.sql',
-                '0038_consultant_assignments.sql'
+                '0038_consultant_assignments.sql', '0039_funnel_campaign_daily_counts.sql'
             ]));
         });
         for (const stage of ['before_claim', 'incomplete_claim', 'committed_claim']) api.test(`${stage}: normal enabled reader exposes saved own details and never completes a new-policy lifecycle`, async () => atFixtureTime(async () => {
