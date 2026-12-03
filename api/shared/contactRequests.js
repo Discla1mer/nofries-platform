@@ -96,12 +96,25 @@ async function writeContactRequest({ database, clock, audit, context: contextInp
                 WHERE earlier.tenant_id = $1 AND earlier.organisation_id = $2 AND earlier.request_id <> $3
                     AND earlier.requested_day = ($4::timestamptz AT TIME ZONE 'Pacific/Auckland')::date) AS found`,
             [scope.tenantId, scope.organisationId, command.operationId, at])).rows[0].found);
-        if (firstToday) {
+        // A privacy request the daily key refused (a colleague asked the same today)
+        // is not stored, but staff are still told, so no person's request is lost.
+        let refusedPrivacy = false;
+        if (privacy && !inserted && status === 'already_requested' && typeof onStored === 'function') {
+            at = clock();
+            const holder = (await client.query(`SELECT subject_key FROM nofries.dashboard_contact_requests
+                WHERE tenant_id = $1 AND organisation_id = $2 AND topic = $3
+                    AND requested_day = ($4::timestamptz AT TIME ZONE 'Pacific/Auckland')::date`,
+            [scope.tenantId, scope.organisationId, command.topic, at])).rows[0];
+            // The same person asking twice is a repeat, not a new request.
+            refusedPrivacy = !holder || holder.subject_key !== identity.subjectKey;
+        }
+        if (firstToday || refusedPrivacy) {
             const organisation = await client.query(`SELECT payload->>'displayName' AS display_name
                 FROM nofries.dashboard_organisations WHERE tenant_id = $1 AND organisation_id = $2`, [scope.tenantId, scope.organisationId]);
             const row = organisation.rows[0];
             stored = Object.freeze({ organisationName: row && typeof row.display_name === 'string' ? row.display_name : '',
-                topic: command.topic, requestedAt: String(at), ...(privacy ? { reference: command.operationId } : {}) });
+                topic: command.topic, requestedAt: String(at), ...(privacy ? { reference: command.operationId } : {}),
+                ...(refusedPrivacy ? { notStored: true } : {}) });
         }
         return Object.freeze({ schemaVersion: 1, status });
     });

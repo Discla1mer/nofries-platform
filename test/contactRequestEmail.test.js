@@ -37,6 +37,10 @@ function database({ failAudit = false, failName = false, failDay = false } = {})
             expect(params.slice(0, 3)).toEqual([SCOPE.tenantId, SCOPE.organisationId, expect.any(String)]);
             return { rows: [{ found: [...rows.values()].some(row => row[1] === params[1] && row[2] !== params[2] && row[6].slice(0, 10) === params[3].slice(0, 10)) }] };
         }
+        if (text.startsWith('SELECT subject_key FROM')) {
+            const row = [...rows.values()].find(r => r[1] === params[1] && r[4] === params[2]);
+            return { rows: row ? [{ subject_key: row[3] }] : [] };
+        }
         if (text.startsWith('SELECT')) {
             const row = rows.get(params[1]);
             return { rows: row ? [{ organisation_id: row[1], subject_key: row[3], topic: row[4], consent_version: row[5] }] : [] };
@@ -243,5 +247,30 @@ describe('#734 C privacy requests', () => {
         const d = database(), context = await contextFor();
         await expect(writeContactRequest({ ...d.port, context }, { ...BODY, topic: 'privacy_other' }))
             .rejects.toMatchObject({ code: 'contact_request_input_invalid', statusCode: 400 });
+    });
+});
+
+describe('#734 C a colleague\'s same-day privacy request', () => {
+    test('is not stored, but staff are still told, marked as not stored; the same person repeating is not', async () => {
+        const d = database(), onStored = jest.fn();
+        const mine = await contextFor();
+        const BODY_P = { ...BODY, operationId: uid(910), topic: 'privacy_export' };
+        await writeContactRequest({ ...d.port, context: mine, onStored }, BODY_P);
+        expect(onStored).toHaveBeenCalledTimes(1);
+        // The same person again the same day: a repeat, nobody is emailed again.
+        await expect(writeContactRequest({ ...d.port, context: mine, onStored }, { ...BODY_P, operationId: uid(911) }))
+            .resolves.toEqual({ schemaVersion: 1, status: 'already_requested' });
+        expect(onStored).toHaveBeenCalledTimes(1);
+        // The colleague: stored row belongs to someone else.
+        const real = d.port.database.withTenantTransaction;
+        d.port.database.withTenantTransaction = (tenantId, work) => real(tenantId, client => work({ async query(sql, params) {
+            if (sql.includes('SELECT subject_key FROM')) return { rows: [{ subject_key: uid(7) + ':' + uid(8) }] };
+            return client.query(sql, params);
+        } }));
+        await expect(writeContactRequest({ ...d.port, context: mine, onStored }, { ...BODY_P, operationId: uid(912) }))
+            .resolves.toEqual({ schemaVersion: 1, status: 'already_requested' });
+        expect(onStored).toHaveBeenCalledTimes(2);
+        expect(onStored.mock.calls[1][0]).toMatchObject({ topic: 'privacy_export', reference: uid(912), notStored: true });
+        expect(contactRequestEmailText(onStored.mock.calls[1][0])).toContain('this one is not in the dashboard list');
     });
 });

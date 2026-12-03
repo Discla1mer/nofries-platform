@@ -57,6 +57,7 @@ function contactRequestEmailText(notice) {
         ...(privacy ? [`Reference: ${notice.reference.slice(0, 8).toUpperCase()}`] : []),
         `Requested: ${nzDate(notice.requestedAt)}`,
         '',
+        ...(privacy && notice.notStored === true ? ['Another member of this organisation made the same request today, so this one is not in the dashboard list. Treat it as a separate request.', ''] : []),
         ...(privacy ? [PRIVACY_LINE, ''] : []),
         ADMIN_LINE
     ].join('\n');
