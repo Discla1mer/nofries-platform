@@ -8,7 +8,11 @@
     // Only an explicitly composed staff document uses workforce dashboard entry.
     const customerEntry = externalCustomer ? '/login?provider=external'
         : customerProvider === 'legacy' ? '/login?provider=legacy' : '/login';
-    const securityBase = externalCustomer ? '/api/external-customer-auth' : customerProvider === 'legacy' ? '/api/customer-auth' : null;
+    // #734 A: production serves the dashboard with provider "auto", where the page
+    // cannot tell which sign-in service holds the session. Try the external one
+    // first, then the legacy one; each answers 401 for the other's session.
+    const securityBases = externalCustomer ? ['/api/external-customer-auth'] : customerProvider === 'legacy' ? ['/api/customer-auth']
+        : customerProvider === 'auto' ? ['/api/external-customer-auth', '/api/customer-auth'] : [];
     const customerReauthentication = externalCustomer ? '/api/external-customer-auth/login'
         : customerProvider === 'legacy' ? '/api/customer-auth/login' : '/login?reauthenticate=1';
     if (document.body.dataset.page !== 'operator-dashboard' && !gateway) return;
@@ -996,7 +1000,7 @@
             ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
             ...(fresh.shareLinksAvailable === true ? { shareLinks: sharePort(cycle, snapshot) } : {}),
             ...(fresh.consultantsAvailable === true ? { consultants: consultantPort(cycle, snapshot) } : {}),
-            ...(fresh.purpose === 'customer' && securityBase ? { accountSecurity: securityPort(cycle) } : {}) });
+            ...(fresh.purpose === 'customer' && securityBases.length ? { accountSecurity: securityPort(cycle) } : {}) });
         if (!controller || typeof controller.destroy !== 'function') throw invalid();
         if (cycle.openSelection && fresh.purpose === 'customer') saveLastOrganisation(fresh.selectedBindingId, fresh.expiresAt);
         elements.app.hidden = false;
@@ -2173,11 +2177,27 @@
     function securityPort(cycle) {
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
         const iso = value => value === null || typeof value === 'string' && !Number.isNaN(Date.parse(value));
-        async function call(path, method) {
+        let base = securityBases.length === 1 ? securityBases[0] : null;
+        async function fetchFrom(root, path, method) {
             if (!isCurrent()) throw invalid();
-            const response = await window.fetch(securityBase + path, { method: method, credentials: 'same-origin', cache: 'no-store',
+            const response = await window.fetch(root + path, { method: method, credentials: 'same-origin', cache: 'no-store',
                 headers: { Accept: 'application/json' } });
-            if (!isCurrent() || response.status !== 200) throw invalid();
+            if (!isCurrent()) throw invalid();
+            return response;
+        }
+        async function call(path, method) {
+            if (base === null) {
+                // Only a read finds the service; a sign-out is never sent to a guess.
+                if (method !== 'GET') throw invalid();
+                for (const root of securityBases) {
+                    const response = await fetchFrom(root, path, method);
+                    if (response.status === 200) { base = root; return response.json(); }
+                    if (![401, 404].includes(response.status)) throw invalid();
+                }
+                throw invalid();
+            }
+            const response = await fetchFrom(base, path, method);
+            if (response.status !== 200) throw invalid();
             return response.json();
         }
         return {
