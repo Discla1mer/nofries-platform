@@ -779,27 +779,30 @@
         });
         return valid && Object.keys(source).length === Object.keys(ADD_ORG_FIELDS).length ? values : null;
     }
-    function rememberAddOrganisation(values) {
+    function rememberAddOrganisation(typed) {
         try {
             window.sessionStorage.setItem(ADD_ORG_RETURN, '1');
-            const kept = addOrganisationValues(values);
-            if (kept) window.sessionStorage.setItem(ADD_ORG_DRAFT, JSON.stringify(kept));
+            const kept = typed && UUID.test(typed.requestId) ? addOrganisationValues(typed.values) : null;
+            if (kept) window.sessionStorage.setItem(ADD_ORG_DRAFT, JSON.stringify({ requestId: typed.requestId, values: kept }));
             else window.sessionStorage.removeItem(ADD_ORG_DRAFT);
         } catch (_) {}
     }
     function addOrganisationReturnPending() {
         try { return window.sessionStorage.getItem(ADD_ORG_RETURN) === '1'; } catch (_) { return false; }
     }
-    // Returns null when no return is waiting, otherwise { values } where
-    // values is null unless a well-formed draft was kept.
+    // Returns null when no return is waiting, otherwise { requestId, values },
+    // both null unless a well-formed draft was kept. The request ID is the
+    // refused create's own, so a saved client being completed stays that client.
     function takeAddOrganisationReturn() {
         try {
             if (window.sessionStorage.getItem(ADD_ORG_RETURN) !== '1') return null;
             window.sessionStorage.removeItem(ADD_ORG_RETURN);
-            let values = null;
-            try { values = addOrganisationValues(JSON.parse(window.sessionStorage.getItem(ADD_ORG_DRAFT))); } catch (_) { values = null; }
+            let kept = null;
+            try { kept = JSON.parse(window.sessionStorage.getItem(ADD_ORG_DRAFT)); } catch (_) { kept = null; }
             window.sessionStorage.removeItem(ADD_ORG_DRAFT);
-            return { values: values };
+            const values = kept && typeof kept === 'object' && !Array.isArray(kept) && Object.keys(kept).length === 2 &&
+                typeof kept.requestId === 'string' && UUID.test(kept.requestId) ? addOrganisationValues(kept.values) : null;
+            return { requestId: values ? kept.requestId : null, values: values };
         } catch (_) { return null; }
     }
     async function readSession(cycle, refresh) {
@@ -1298,8 +1301,8 @@
                 if (error.status === 401) {
                     const adding = !body || body.action === 'create';
                     const typed = body?.action === 'create' && body.details
-                        ? { organisationName: body.organisationName, name: body.details.name, role: body.details.role,
-                            address: body.details.address, registrationId: body.details.registrationId } : null;
+                        ? { requestId: body.requestId, values: { organisationName: body.organisationName, name: body.details.name,
+                            role: body.details.role, address: body.details.address, registrationId: body.details.registrationId } } : null;
                     const confirmation = element('h3', 'Confirm your sign-in to continue'); confirmation.tabIndex = -1; content.append(confirmation);
                     status.textContent = body?.action === 'accept'
                         ? submitted ? 'Acceptance is not confirmed. Sign in again, then check the same saved client before accepting again.'
@@ -1466,9 +1469,18 @@
                         : !existing && (unlimitedList || state.remaining > 0)) form(existing, draft);
                 } else {
                     const back = takeAddOrganisationReturn();
-                    if (back && !readOnly && (unlimitedList || state.remaining > 0)) {
-                        form(undefined, back.values ? { requestId: secureId(), values: back.values, authorityConfirmed: false } : undefined);
-                        if (back.values) status.textContent = 'You are signed in again. Check the details, confirm you are authorised, then review the client terms.';
+                    if (back && !readOnly) {
+                        // The same rule as an in-memory draft: a saved client still
+                        // waiting for details is completed under its own request ID;
+                        // one that has moved on is left alone; otherwise a new client.
+                        const saved = back.values ? state.clients.find(function (client) { return client.requestId === back.requestId; }) : null;
+                        const kept = back.values ? { requestId: back.requestId, values: back.values, authorityConfirmed: false } : null;
+                        const reopened = saved ? saved.status === 'details_required' && saved.organisationName === back.values.organisationName
+                            : unlimitedList || state.remaining > 0;
+                        if (reopened) {
+                            form(saved || undefined, kept || undefined);
+                            if (kept) status.textContent = 'You are signed in again. Check the details, confirm you are authorised, then review the client terms.';
+                        }
                     }
                 }
             } else if (state?.status === 'setup_read_only' && fields(state, ['status'])) {

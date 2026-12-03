@@ -800,7 +800,7 @@ describe('consultant client setup', () => {
         expect(controls.textContent).toContain('After you sign in, you come back to this step to add the organisation.');
         expect(storage.size).toBe(0);
         controls.querySelector('a').click();
-        expect(JSON.parse(storage.get('nofries-add-organisation-draft'))).toEqual(values);
+        expect(JSON.parse(storage.get('nofries-add-organisation-draft'))).toEqual({ requestId: refused, values });
         expect(storage.get('nofries-return-add-organisation')).toBe('1');
 
         const back = await portfolio(); back.window.sessionStorage = sessionStorage;
@@ -815,11 +815,33 @@ describe('consultant client setup', () => {
         for (const submit of restored.events.submit) submit({ preventDefault() {} }); await flush();
         const again = JSON.parse(back.requests[3].init.body);
         expect(again).toMatchObject({ action: 'create', organisationName: 'Synthetic client', details: { name: 'Synthetic User', authorityConfirmed: true } });
-        expect(again.requestId).not.toBe(refused);
+        expect(again.requestId).toBe(refused);
     });
-    test.each([['not json', '{'], ['an extra key', JSON.stringify({ organisationName: 'a', name: 'b', role: 'c', address: 'd', registrationId: '', other: 'x' })],
-        ['an overlong value', JSON.stringify({ organisationName: 'a'.repeat(121), name: 'b', role: 'c', address: 'd', registrationId: '' })],
-        ['a non-string value', JSON.stringify({ organisationName: 1, name: 'b', role: 'c', address: 'd', registrationId: '' })]])(
+    test('#693: a saved client being completed keeps its own request ID through the sign-in, and one that moved on is not reopened', async () => {
+        const values = { organisationName: 'Details client', name: 'Synthetic User', role: 'Consultant', address: 'Synthetic address', registrationId: '' };
+        for (const [status, reopened] of [['details_required', true], ['pending', false]]) {
+            const storage = new Map([['nofries-return-add-organisation', '1'], ['nofries-add-organisation-draft', JSON.stringify({ requestId: B, values })]]);
+            const back = await portfolio();
+            back.window.sessionStorage = { setItem: (key, value) => storage.set(key, value), getItem: key => storage.has(key) ? storage.get(key) : null,
+                removeItem: key => storage.delete(key) };
+            await back.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 0, clients: [{ requestId: B, organisationName: 'Details client', status }] } });
+            const form = back.document.getElementById('clientSetupControls').querySelector('form');
+            expect(form !== null).toBe(reopened);
+            expect(storage.size).toBe(0);
+            if (!reopened) continue;
+            const name = form.querySelectorAll('input').find(input => input.name === 'organisationName');
+            expect(name.value).toBe('Details client'); expect(name.readOnly).toBe(true);
+            form.querySelectorAll('input').find(input => input.type === 'checkbox').checked = true;
+            for (const submit of form.events.submit) submit({ preventDefault() {} }); await flush();
+            expect(JSON.parse(back.requests[3].init.body)).toMatchObject({ action: 'create', requestId: B, organisationName: 'Details client' });
+        }
+    });
+    const keptDraft = (values, requestId = B) => JSON.stringify({ requestId, values });
+    test.each([['not json', '{'], ['the bare values', JSON.stringify({ organisationName: 'a', name: 'b', role: 'c', address: 'd', registrationId: '' })],
+        ['a bad request ID', keptDraft({ organisationName: 'a', name: 'b', role: 'c', address: 'd', registrationId: '' }, 'nope')],
+        ['an extra key', keptDraft({ organisationName: 'a', name: 'b', role: 'c', address: 'd', registrationId: '', other: 'x' })],
+        ['an overlong value', keptDraft({ organisationName: 'a'.repeat(121), name: 'b', role: 'c', address: 'd', registrationId: '' })],
+        ['a non-string value', keptDraft({ organisationName: 1, name: 'b', role: 'c', address: 'd', registrationId: '' })]])(
         '#693: a kept draft that is %s opens a blank add form', async (_name, kept) => {
             const storage = new Map([['nofries-return-add-organisation', '1'], ['nofries-add-organisation-draft', kept]]);
             const back = await portfolio();
