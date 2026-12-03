@@ -551,3 +551,75 @@ test.each([['mfa_text_code', true], ['mfa_mixed', true], ['mfa_push', true], ['m
         expect(insurer.answer).toBe('Partly');
         expect(insurer.basis).toContain('Weakest method: ' + label);
     });
+
+describe('question talking points and a simpler footer', () => {
+    const card = ui => ui.root.querySelector('.ncsc-talking-points');
+    const byId = (ui, id) => ui.root.querySelectorAll('button').concat(ui.root.querySelectorAll('p')).find(item => item.id === id);
+    const visible = (ui, name) => ui.root.querySelectorAll('button').filter(item => item.textContent === name && !item.hidden);
+    async function open(answers) {
+        const h = await backend();
+        await h.execute(createCommand());
+        if (answers) await h.execute(saveCommand('assessment-a', 0, 'save-a', v2Answers(answers)));
+        const ui = mountUi(h); await until(() => listButton(ui)); listButton(ui).click();
+        await until(() => ui.root.querySelector('fieldset'));
+        return ui;
+    }
+
+    test('every v2 question shows its own talking points with an example in one of its answers; NZISM starts closed', async () => {
+        const ui = await open();
+        const seen = [];
+        for (let index = 0; index < 16; index++) {
+            const question = NCSC_V2_CONTEXT.profile.questions.find(item => item.prompt === ui.root.querySelector('legend').textContent);
+            const section = card(ui);
+            expect(section.id).toBe('ncsc-talking-points-' + question.id);
+            expect(section.textContent).toContain('Question ' + (index + 1) + ' of 16');
+            expect(section.querySelector('h3').textContent).toBe('Why this matters');
+            const label = section.querySelector('figcaption').querySelector('strong').textContent;
+            const options = question.responseOptionIds.map(id => NCSC_V2_CONTEXT.profile.responseOptions.find(option => option.id === id).label);
+            expect(options).toContain(label);
+            const nzism = section.querySelector('.ncsc-talking-nzism');
+            if (['NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1'].includes(question.id)) expect(nzism).toBeNull();
+            else { expect(Boolean(nzism.open)).toBe(false); expect(nzism.textContent).toMatch(/\(CIDs [\d, ]+\)/); }
+            seen.push(question.id);
+            if (index < 15) visible(ui, 'Next question')[0].click();
+        }
+        expect(new Set(seen).size).toBe(16);
+        expect(ui.root.textContent).not.toContain('Download workshop slides');
+        expect(ui.root.querySelector('.ncsc-provenance').textContent).toContain('NZISM starting points are No Fries interpretations of NZISM v3.9');
+        ui.controller.destroy();
+    });
+
+    test('part-way through: one Review and submit below the question, and only jumps that go somewhere', async () => {
+        const ui = await open(EXAMPLE);
+        // Clear one answer so the draft is incomplete.
+        byId(ui, 'ncsc-clear-answer').click();
+        expect(visible(ui, 'Review and submit')).toHaveLength(1);
+        expect(visible(ui, 'Review and submit')[0].id).toBe('ncsc-actions-review');
+        // Whatever jumps are shown can be used; none is left on screen disabled.
+        for (const name of ['Next unanswered question', 'Next question still to confirm']) visible(ui, name).forEach(item => expect(item.disabled).toBe(false));
+        expect(visible(ui, 'Next unanswered question')).toHaveLength(1);
+        ui.controller.destroy();
+    });
+
+    test('all answered: the bar offers the only Review and submit, and empty jumps are hidden, not greyed out', async () => {
+        const ui = await open(EXAMPLE.map(value => value === 'unknown' ? 'no' : value));
+        expect(visible(ui, 'Review and submit')).toHaveLength(1);
+        expect(visible(ui, 'Review and submit')[0].id).toBe('ncsc-navigation-review');
+        expect(byId(ui, 'ncsc-actions-review').hidden).toBe(true);
+        for (const name of ['Next unanswered question', 'Next question still to confirm']) expect(visible(ui, name)).toHaveLength(0);
+        expect(byId(ui, 'ncsc-navigation-more-toggle').hidden).toBe(true);
+        expect(byId(ui, 'ncsc-navigation-ready').textContent).toBe('All 16 answered. Review and submit when ready.');
+        ui.controller.destroy();
+    });
+
+    test('accepted-profile questions show no v2 talking points or workshop downloads', async () => {
+        const h = await backend(ACCEPTED_NCSC_CONTEXT);
+        await h.execute(createCommand());
+        const ui = mountUi(h); await until(() => listButton(ui)); listButton(ui).click();
+        await until(() => ui.root.querySelector('fieldset'));
+        expect(ui.root.querySelector('.ncsc-talking-points')).toBeNull();
+        expect(ui.root.textContent).not.toContain('Download workshop slides');
+        expect(ui.root.querySelector('.ncsc-provenance').textContent).not.toContain('NZISM');
+        ui.controller.destroy();
+    });
+});

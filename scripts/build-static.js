@@ -38,12 +38,6 @@ copyIfExists(
 
 copyDirectory(path.join(rootDir, 'images'), path.join(distDir, 'images'));
 copyDirectory(path.join(rootDir, 'assets', 'fonts'), path.join(distDir, 'assets', 'fonts'));
-for (const extension of ['pptx', 'pdf']) {
-    const relativePath = 'assets/workshops/No_Fries_Questionnaire_Onsite_Companion_v2_NZISM.' + extension;
-    const destination = path.join(distDir, relativePath);
-    fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.copyFileSync(path.join(rootDir, relativePath), destination);
-}
 PUBLIC_SCRIPT_FILES.forEach((fileName) => {
     copyIfExists(path.join(rootDir, 'js', fileName), path.join(distDir, 'js', fileName));
 });
