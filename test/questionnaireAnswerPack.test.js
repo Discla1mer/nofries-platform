@@ -33,7 +33,8 @@ test('a submitted fixture yields plain answers and a next step only where needed
     expect(JSON.stringify(fixture)).toBe(before);
 });
 
-test.each([['v1', v1()], ['v2', v2()]])('%s rejects every negative, partial, ambiguous or unsupported option as a positive', (_, meta) => {
+const v2Meta = v2();
+test.each([['v1', v1()], ['v2', v2Meta]])('%s rejects every negative, partial, ambiguous or unsupported option as a positive', (_, meta) => {
     // Includes deliberate out-of-profile options, not just normal responses.
     for (const value of ['no', 'mfa_none', 'partly', 'partial', 'ad_hoc', 'unknown', 'not_applicable', 'invented']) {
         const result = pack(make(meta, () => value));
@@ -44,10 +45,27 @@ test.each([['v1', v1()], ['v2', v2()]])('%s rejects every negative, partial, amb
         if (row.sourceQuestionId) expect(meta.questions.some(q => q.id === row.sourceQuestionId)).toBe(true);
     }
     const yes = make(meta, () => 'yes');
-    for (const id of ['endpoint', 'patch-deadline']) {
+    for (const id of meta === v2Meta ? ['endpoint'] : ['endpoint', 'patch-deadline']) {
         expect(item(yes, id)).toMatchObject({ status: 'not_covered', sourceQuestionId: null,
             answer: 'This check did not ask for that detail.' });
     }
+});
+
+// #702: the v2 patching question asks for the 2-day and 2-week targets, so it answers the
+// deadline row. The form's own deadline may differ, so the follow-up stays even on Yes.
+test('v2 answers the patch-deadline row from the patching question; v1 does not', () => {
+    const patching = 'NF-NCSC-MCSS-PA-01-Q1';
+    const row = value => item(make(v2Meta, q => q.id === patching ? value : 'yes'), 'patch-deadline');
+    expect(row('yes')).toMatchObject({ status: 'in_place', sourceQuestionId: patching,
+        answer: 'We install critical updates within two days on anything internet-facing or already being attacked, and within two weeks on other systems.',
+        followUp: 'Compare dated patch records with the deadline on this particular form.' });
+    expect(row('partly')).toMatchObject({ status: 'partly', answer: 'Only partly. We need to confirm what is still missing.' });
+    expect(row('ad_hoc')).toMatchObject({ status: 'partly', answer: 'Only sometimes. We have not checked this consistently.' });
+    expect(row('no')).toMatchObject({ status: 'not_in_place' });
+    expect(row('unknown')).toMatchObject({ status: 'not_confirmed' });
+    expect(item(make(v1(), () => 'yes'), 'patch-deadline')).toMatchObject({ status: 'not_covered', sourceQuestionId: null });
+    // The broader "kept up to date" row now answers a v2 Partly directly too.
+    expect(item(make(v2Meta, q => q.id === patching ? 'partly' : 'yes'), 'patches').answer).toBe('Only partly. We need to confirm what is still missing.');
 });
 
 test('previous versions cannot claim the isolated backup type, restore frequency, mail settings or a particular MFA method', () => {

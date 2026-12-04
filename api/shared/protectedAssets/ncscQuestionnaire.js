@@ -56,7 +56,7 @@
             '3.4.10.C.01; 13.1.9.C.01 (CIDs 442, 3829)', 'An inventory does not establish secure procurement, classification, handling or disposal.'],
         'NF-NCSC-MCSS-PA-01-Q1': ['Attackers use newly published flaws within days. The 2-day and 2-week targets close that window.', 'partly',
             'Laptops update automatically, but the office file server and an old PC that runs the label printer are months behind.',
-            '12.4.4.C.02; 12.4.4.C.06 (CIDs 3449, 3453)', 'Check actual patch deadlines, coverage and mitigations against current NZISM obligations.'],
+            '12.4.4.C.01; 12.4.4.C.02 (CIDs 3448, 3449)', 'NZISM asks government agencies to apply critical patches within 2 days, for all systems. The 2-week target here is NCSC NZ guidance for other systems.'],
         'NF-NCSC-MCSS-MF-01-Q1': ['A stolen password on its own should not be enough to get into email, banking or admin tools.', 'partly',
             'Email and banking ask for a code, but our accounting software and the IT provider’s admin login do not.',
             '16.7.42.C.01–03 (CIDs 7563, 6953, 7564)', 'Check enforcement, secure recovery, exclusions and phishing-resistant MFA guidance.'],
@@ -92,6 +92,19 @@
         'NF-NCSC-CC-EM-01-Q1': ['Without anti-spoofing settings, anyone can send email that looks like it came from you to your customers and suppliers.', 'unknown',
             'We use Microsoft 365, but we do not know whether SPF, DKIM and DMARC are set up.']
     };
+    // #885, #886: extra answering help for two v2 questions. Shown beside the profile's own
+    // hint, so the published profile (and every stored assessment's profile digest) is unchanged.
+    const V2_ANSWER_HELP = Object.freeze({
+        'NF-NCSC-MCSS-RP-01-Q1': {
+            text: 'A plan fits on one page: who to call (your IT provider, your insurer, a lawyer and NCSC), what to switch off or disconnect first to contain the damage, and another way to reach each other if email is down. Keep a printed copy somewhere you can reach if the network is down. If personal information may be involved, the Privacy Commissioner expects to hear about a serious breach as soon as practicable, ideally within 72 hours.',
+            links: [['Report an incident to NCSC', 'https://www.ncsc.govt.nz/report/'],
+                ['Privacy Commissioner: NotifyUs for privacy breaches', 'https://www.privacy.org.nz/responsibilities/privacy-breaches/notify-us/']]
+        },
+        'NF-NCSC-MCSS-DR-01-Q1': {
+            text: 'Copies in OneDrive, Dropbox or a synced folder are not backups on their own, because deleted or locked files sync too. Include Microsoft 365 or Google data and your website. Backups should be encrypted and send someone an alert if they fail.',
+            links: []
+        }
+    });
     const NZISM_NOTE = 'Selected NZISM v3.9 starting points for government customers and suppliers. A No Fries topic mapping, not a compliance assessment.';
     const TILE_HINT = {
         yes: 'In place across your scope.', partial: 'Some parts are in place.', partly: 'Some parts are in place.',
@@ -311,7 +324,7 @@
             entries.forEach(function (entry) {
                 const question = entry.question, optionId = entry.group;
                 const control = metadata.controls.find(function (item) { return item.id === question.controlId; });
-                const action = optionId === 'unknown' ? 'Not sure? No Fries can check what is in place with you.' : optionId === 'not_applicable' ? 'Not sure this applies? No Fries can confirm it with you.' : question.smallBusiness && question.smallBusiness.checks.join(' ') || question.guidance && question.guidance.startingActions && question.guidance.startingActions[0] || 'Talk to No Fries about the next improvement.';
+                const action = optionId === 'unknown' ? 'Not sure? No Fries can check what is in place with you.' : optionId === 'not_applicable' ? 'Not sure this applies? No Fries can confirm it with you.' : methodQuestionStep(metadata, question.id, optionOf(question.id)) || question.smallBusiness && question.smallBusiness.checks.join(' ') || question.guidance && question.guidance.startingActions && question.guidance.startingActions[0] || 'Talk to No Fries about the next improvement.';
                 const ownerStart = ['no', 'partial'].includes(optionId) && /^NF-NCSC-MCSS-(RM|SA|AI|RP)-01-Q1$|^NF-NCSC-CC-SV-01-Q1$/.test(question.id);
                 const targets = optionId === 'not_applicable' ? '' : patchingTargets(metadata, question.id);
                 items.push({ title: (control ? control.title : question.prompt) + ' — ' + labels.get(optionOf(question.id)), action: action + (targets ? ' ' + targets : ''),
@@ -375,6 +388,16 @@
         if (optionId === 'mfa_push') return 'Replace tap-only approvals with number matching, a passkey or a security key.';
         return '';
     }
+    // #899: the login-method question's own next step follows the method chosen, so
+    // nobody who uses an app is told to move off text or email codes. Key is full credit.
+    function methodStep(optionId) {
+        if (optionId === 'mfa_none') return 'Turn on an extra login step for those accounts, using an app, passkey or security key rather than text or email codes.';
+        if (['mfa_authenticator', 'mfa_number_matching'].includes(optionId)) return 'Where the service allows it, move those accounts to a passkey or security key, starting with email and admin logins.';
+        return methodAdvice(optionId);
+    }
+    function methodQuestionStep(metadata, questionId, optionId) {
+        return isV2(metadata) && questionId === MFA_METHOD ? methodStep(optionId) : '';
+    }
     // #872: NCSC NZ patching targets, shown wherever v2 asks someone to act on patching.
     const PATCHING = 'NF-NCSC-MCSS-PA-01-Q1';
     const PATCHING_TARGETS = 'Install critical fixes within 2 days for anything reachable from the internet or already being attacked, and within 2 weeks for everything else.';
@@ -388,7 +411,9 @@
     function boardSummary(assessment, metadata, gaps, previousInput, identity) {
         const optionOf = function (id) { const response = assessment.responses.find(function (item) { return item.itemId === id; }); return response ? response.optionId : null; };
         const previous = earlierSubmission(assessment, previousInput);
-        const groups = [['yes', 'In place'], ['partial', 'Partly in place'], ['no', 'Not in place yet'], ['unknown', 'Not yet confirmed'], ['not_applicable', 'Marked not applicable (to be confirmed)']];
+        // #887: "Sometimes, but not written down or checked" is its own group, not "Partly in place".
+        const groups = [['yes', 'In place'], ['partial', 'Partly in place'], ['ad_hoc', 'Done sometimes, not written down or checked'], ['no', 'Not in place yet'], ['unknown', 'Not yet confirmed'], ['not_applicable', 'Marked not applicable (to be confirmed)']];
+        const boardGroup = function (optionId) { return optionId === 'ad_hoc' ? 'ad_hoc' : answerGroup(optionId); };
         const answerGroups = []; let changedAnswers = [];
         const who = identity && typeof identity === 'object' ? identity : {};
         const lines = ['Cyber security position: summary for the board or insurer',
@@ -414,7 +439,7 @@
         }
         groups.forEach(function (group) {
             const titles = [];
-            metadata.questions.filter(function (question) { return answerGroup(optionOf(question.id)) === group[0]; }).forEach(function (question) {
+            metadata.questions.filter(function (question) { return boardGroup(optionOf(question.id)) === group[0]; }).forEach(function (question) {
                 const control = metadata.controls.find(function (item) { return item.id === question.controlId; });
                 // Plain titles for a board: drop the internal extension prefix.
                 const title = questionTitle(metadata, question, (control ? control.title : question.prompt).replace(/^No Fries Critical Control extension — /, ''));
@@ -495,7 +520,7 @@
                 : notCovered ? 'Not covered by this check' : unknown ? 'Not confirmed' : v2 && option === 'not_applicable' ? 'Marked not applicable' : 'Not answered';
             const savedLabel = v2 && saved && metadata.responseOptions.find(item => item.id === saved);
             const basis = notCovered ? 'This check does not ask about this. Confirm it before answering.'
-                : deadline && savedLabel ? 'From your answer to "kept up to date": ' + savedLabel.label + '. This check did not ask for your insurer\'s deadline, so confirm it.'
+                : deadline && savedLabel ? 'From your answer to the patching question (critical updates within 2 days on anything internet-facing, 2 weeks elsewhere): ' + savedLabel.label + '. Check this meets the deadline on this form.'
                 : unknown ? 'Your saved answer: I don\'t know. Confirm this before answering.'
                 : !source ? 'This assessment does not ask for this detail.'
                 : option === 'partial' && !allowPartial ? 'The broader answer is Partial; it does not confirm this specific detail.'
@@ -554,7 +579,7 @@
         const paper = node('article', 'board-paper picture-board-print');
         preview.append(node('summary', '', 'Preview board report'), paper);
         let earlier = earlierSubmission(detail, previous && typeof previous.then !== 'function' ? previous : null);
-        let extra = '';
+        let progress = [], progressMessage = '';
         const author = preparedBy && typeof preparedBy.name === 'string' && preparedBy.name.trim() && typeof preparedBy.role === 'string' && preparedBy.role.trim()
             ? preparedBy.name.trim() + ', ' + preparedBy.role.trim() : '';
         const reference = 'Assessment reference: ' + detail.assessmentId.slice(0, 8);
@@ -565,8 +590,8 @@
             // #655: the copied text carries the same organisation, author and reference as the paper,
             // and the blank "Next steps agreed" line gives way to the plan's progress when there is one.
             const lines = boardSummary(detail, metadata, gaps, earlier, { organisationName, preparedBy: author }).text.split('\n');
-            if (extra.trim() && /^Next steps agreed \(owner and date\): $/.test(lines[lines.length - 1])) lines.pop();
-            board.value = lines.join('\n') + extra;
+            if (progress.length && /^Next steps agreed \(owner and date\): $/.test(lines[lines.length - 1])) lines.pop();
+            board.value = lines.join('\n');
             const header = node('header');
             header.append(node('p', 'eyebrow', 'No Fries'), node('h1', '', 'Cyber security summary for the board'));
             if (organisationName) header.append(node('strong', '', organisationName));
@@ -586,10 +611,31 @@
             paper.append(node('h2', '', 'Reported answers'));
             const groups = node('dl');
             model.answerGroups.forEach(group => groups.append(node('dt', '', group.label), node('dd', '', group.titles.join('; '))));
-            paper.append(groups, node('h2', '', 'Next steps'),
-                node('p', 'board-paper-next', extra.trim() || (ranked.children.length
+            paper.append(groups, node('h2', '', 'Next steps'));
+            if (progress.length) {
+                board.value += '\nProgress on this plan (submitted answers unchanged):';
+                for (const status of ['Completed', 'In progress', 'Blocked', 'Open', 'Status unavailable']) {
+                    const rows = progress.filter(row => row.status === status);
+                    if (!rows.length) continue;
+                    const heading = status + ' (' + rows.length + ')';
+                    const list = node('ul');
+                    list.setAttribute('aria-label', heading);
+                    board.value += '\n' + heading;
+                    for (const row of rows) {
+                        const item = node('li'), fields = node('dl', 'dashboard-facts');
+                        fields.append(node('dt', '', 'Owner'), node('dd', '', row.owner),
+                            node('dt', '', 'Due'), node('dd', '', row.due));
+                        item.append(node('strong', '', row.title), fields); list.append(item);
+                        board.value += '\n' + row.title + ' — Owner: ' + row.owner + ' · Due: ' + row.due;
+                    }
+                    paper.append(node('h3', '', heading), list);
+                }
+            } else {
+                if (progressMessage) board.value += '\n' + progressMessage;
+                paper.append(node('p', 'board-paper-next', progressMessage || (ranked.children.length
                     ? 'Agree who will take the first gap and by when. Record the owner and due date in the Improvement Plan.'
                     : 'Agree when to repeat the check and review any answers still to confirm.')));
+            }
             const footer = node('footer');
             footer.append(node('p', '', 'Source: self-assessment using the No Fries questionnaire adapted from New Zealand NCSC guidance. Not certification or independent assurance.'),
                 node('p', '', reference + '. ' + (author ? 'Prepared by: ' + author + '.' : 'Author and role are not available in this report.')));
@@ -606,7 +652,7 @@
             preview.open = true;
             try { printOnly(win, paper); } finally { preview.open = wasOpen; }
         }) : null;
-        if (addPlanControls) addPlanControls(board, value => { extra = value; render(); }, boardCopy, boardPrint);
+        if (addPlanControls) addPlanControls(board, (rows, message = '') => { progress = rows; progressMessage = message; render(); }, boardCopy, boardPrint);
         boardBlock.append(boardCopy);
         if (boardPrint) { boardPrint.classList.add('dashboard-button-secondary'); boardBlock.append(boardPrint); }
         return boardBlock;
@@ -688,11 +734,12 @@
             const method = rows.get(MFA_METHOD)?.responseOptionId;
             const label = question.id === MFA_COVERAGE && methodLabel(metadata, method);
             const advice = label && methodAdvice(method) || patchingTargets(metadata, question.id);
+            const ownStep = methodQuestionStep(metadata, question.id, row.responseOptionId);
             return { itemId: question.id, ...(label ? { methodLabel: label } : {}), title: questionTitle(metadata, question, title.split(' — ').pop()), answer: row.answer,
                 responseOptionId: row.responseOptionId,
-                firstCheck: (firstText((plain.checks || [])[0], (guidance.startingActions || [])[0]) || GAP_NEXT) + (advice ? ' ' + advice : ''),
+                firstCheck: (ownStep || firstText((plain.checks || [])[0], (guidance.startingActions || [])[0]) || GAP_NEXT) + (advice ? ' ' + advice : ''),
                 why: gapWhy(metadata, question),
-                next: firstText(plain.meaning, (guidance.startingActions || [])[0]) || GAP_NEXT };
+                next: ownStep || firstText(plain.meaning, (guidance.startingActions || [])[0]) || GAP_NEXT };
         });
     }
     // The accepted profile shows three gaps; v2 shows up to five.
@@ -2711,6 +2758,20 @@
             // Without AI the panel is plain guidance; do not promise help that is switched off.
             panel.append(node('summary', '', assisted ? 'Help me answer this question' : 'How to answer this question'));
             panel.append(node('p', '', question.guidance && question.guidance.summary || question.prompt));
+            const extra = isV2(metadata) && Object.hasOwn(V2_ANSWER_HELP, question.id) && V2_ANSWER_HELP[question.id];
+            if (extra) {
+                const more = node('p', 'ncsc-answer-help', extra.text); more.id = 'ncsc-answer-help-' + question.id;
+                panel.append(more);
+                if (extra.links.length) {
+                    const list = node('ul', 'ncsc-answer-help-links');
+                    extra.links.forEach(function (pair) {
+                        const link = node('a', '', pair[0] + ' (opens in a new tab)'); link.href = pair[1];
+                        link.target = '_blank'; link.rel = 'noopener noreferrer';
+                        const item = node('li'); item.append(link); list.append(item);
+                    });
+                    panel.append(list);
+                }
+            }
             panel.append(node('p', 'dashboard-muted', 'Describe what actually happens, who manages it, and what information supports it. Unknown is a valid answer.' + (assisted ? ' AI suggestions need your review and do not verify evidence.' : '')));
             side.append(panel);
             if (!assisted) return;

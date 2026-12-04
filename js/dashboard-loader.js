@@ -1975,15 +1975,23 @@
         // Each question's concrete follow-up, worded as on the results page, so a
         // plan gap names the actual work (F1-R10). Plan actions are per question,
         // so this is keyed by question id, not control. Display only.
+        // #900: the Plan's patching step names the same NCSC NZ targets as Results (#872). Kept word
+        // for word with PATCHING_TARGETS in the questionnaire; test/patchingTargets.test.js holds them equal.
+        const PLAN_PATCHING_TARGETS = 'Install critical fixes within 2 days for anything reachable from the internet or already being attacked, and within 2 weeks for everything else.';
         const planFollowUps = function (metadata) {
             const followUps = Object.create(null);
+            const v2 = !!(metadata.profileRef && metadata.profileRef.profileVersion === '2026-11-28.1');
             metadata.questions.forEach(function (question) {
-                const followUp = question.smallBusiness && question.smallBusiness.checks.join(' ') ||
+                const step = question.smallBusiness && question.smallBusiness.checks.join(' ') ||
                     question.guidance && question.guidance.startingActions && question.guidance.startingActions[0];
+                const followUp = v2 && question.id === 'NF-NCSC-MCSS-PA-01-Q1' && typeof step === 'string' ? step + ' ' + PLAN_PATCHING_TARGETS : step;
                 if (typeof followUp === 'string' && followUp.trim() && followUp.length <= 1000) {
                     followUps[question.id] = followUp;
                 }
             });
+            // #899: the login-method step depends on the method chosen, which the stored plan
+            // action already records, so the profile's one sentence is not shown for it.
+            if (metadata.profileRef && metadata.profileRef.profileVersion === '2026-11-28.1') delete followUps['NF-NCSC-MCSS-MF-01-Q2'];
             return followUps;
         };
         if (!Array.isArray(value.profileMetadata)) {
@@ -2142,6 +2150,7 @@
     }
     // Overview's Actions card. Reads only the existing plan index and list
     // routes; any failure leaves the card absent and the rest of Overview intact.
+    const OWNER_SUBJECT = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
     async function improvementActions(cycle, snapshot) {
         const read = async function (path) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
@@ -2168,7 +2177,22 @@
             });
         }));
         if (current(cycle) && !cycle.authorityPending) saveActionPlansHint(snapshot.selectedBindingId, page.plans.map(function (plan) { return plan.planId; }));
-        const result = { lists: lists, more: page.nextAfterPlanId !== null };
+        // #889: when an action was assigned to a member ("Assign to me"), ask the plan's
+        // editor who the signed-in member is, as the Plan does, so Overview can say "You".
+        // Any failure leaves the owner unresolved; it never blocks the Actions card.
+        let currentOwner = null;
+        const assignedList = lists.find(function (list) {
+            return list && list.scope && typeof list.scope.planId === 'string' && Array.isArray(list.actions) &&
+                list.actions.some(function (action) { return action && typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey; });
+        });
+        if (assignedList) {
+            try {
+                const editor = await read('/api/dashboard/improvement/editor?planId=' + encodeURIComponent(assignedList.scope.planId));
+                const choices = editor && Array.isArray(editor.ownerChoices) ? editor.ownerChoices : [];
+                if (choices.length === 1 && choices[0] && typeof choices[0].subjectKey === 'string' && OWNER_SUBJECT.test(choices[0].subjectKey)) currentOwner = choices[0].subjectKey;
+            } catch (error) { if (!current(cycle) || cycle.authorityPending) throw error; }
+        }
+        const result = { lists: lists, more: page.nextAfterPlanId !== null, ...(currentOwner ? { currentOwner: currentOwner } : {}) };
         // Advance "Information as at" only when the Actions card will accept
         // every list it was given; an invalid list leaves the time unchanged.
         const picture = window.NoFriesOrganisationPicture;

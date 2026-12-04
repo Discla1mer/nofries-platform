@@ -37,12 +37,13 @@ test('without saved details the footer says so, and the copy has no Prepared by 
 
 test('plan progress replaces the blank "Next steps agreed" line in the copy', () => {
     const dom = createDom();
-    let setExtra;
-    const root = block(dom, undefined, (board, set) => { setExtra = set; });
+    let setProgress;
+    const root = block(dom, undefined, (board, set) => { setProgress = set; });
     expect(root.querySelector('textarea').value).toMatch(/Next steps agreed \(owner and date\): $/);
-    setExtra('\n\nProgress on this plan: 1 of 3 actions completed.');
-    expect(root.querySelector('textarea').value).not.toContain('Next steps agreed (owner and date)');
-    expect(root.querySelector('textarea').value).toMatch(/Progress on this plan: 1 of 3 actions completed\.$/);
+    setProgress([{ status: 'Completed', title: 'Patching', owner: 'Site manager (synthetic)', due: '18 Dec 2026' }]);
+    const text = root.querySelector('textarea').value;
+    expect(text).not.toContain('Next steps agreed (owner and date)');
+    expect(text).toMatch(/Progress on this plan \(submitted answers unchanged\):\nCompleted \(1\)\nPatching — Owner: Site manager \(synthetic\) · Due: 18 Dec 2026$/);
 });
 
 test('the details gate hands the saved name and role to its content', async () => {
