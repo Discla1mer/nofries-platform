@@ -66,9 +66,34 @@
             }
         }
         let refreshRows = [];
+        let needsRefresh = false;
+        async function refreshCurrent(canReapply) {
+            const sourceId = record.assessment.assessmentId;
+            const prior = responses;
+            try {
+                const { current } = await host.request('/assessments?view=current');
+                if (!live()) return false;
+                accept(current);
+            } catch (error) {
+                if (!live()) return false;
+                if ([401, 403].includes(error?.status)) { handle.destroy(); return false; }
+                needsRefresh = true;
+                message = 'Could not check the latest answers';
+                return false;
+            }
+            needsRefresh = false;
+            let overlap = false;
+            for (const [id, desired] of edits) {
+                if (same(responses.get(id), desired)) edits.delete(id);
+                else if (!same(prior.get(id), responses.get(id))) { edits.delete(id); overlap = true; }
+            }
+            if (canReapply && !overlap && record.assessment.assessmentId !== sourceId) return true;
+            review = true; message = 'Review the current answers before saving again.';
+            return false;
+        }
         async function flush(domain, opener, close, explicit = false) {
             clearTimeout(timer);
-            if (!live() || host?.editable !== true || saving || blocked || (review || packet) && !explicit) return;
+            if (!live() || host?.editable !== true || saving || blocked || (needsRefresh || review || packet) && !explicit) return;
             if ([...edits.values()].some(row => !options.get(row.optionId).applicable && !row.rationale?.text.trim())) {
                 panel.querySelector('[role="status"]').textContent = 'Enter a reason for Not applicable.'; return;
             }
@@ -81,7 +106,8 @@
             panel.querySelector('[role="status"]').textContent = 'Saving changes…';
             review = false;
             try {
-                for (let attempt = 0; edits.size; attempt++) {
+                if (needsRefresh) await refreshCurrent(false);
+                else for (let attempt = 0; edits.size; attempt++) {
                     if (!live()) return;
                     const source = record.assessment;
                     packet ||= { assessmentId: host.newId(), idempotencyKey: host.newId(), expectedRevision: source.revision,
@@ -102,18 +128,9 @@
                             message = blocked ? 'Change refused.' : 'Save unconfirmed. Retry to check the result.'; break;
                         }
                         packet = null;
-                        const { current } = await host.request('/assessments?view=current');
-                        if (!live()) return;
-                        const prior = responses;
-                        accept(current);
-                        let overlap = false;
-                        for (const [id, desired] of edits) {
-                            if (same(responses.get(id), desired)) edits.delete(id);
-                            else if (!same(prior.get(id), responses.get(id))) { edits.delete(id); overlap = true; }
-                        }
-                        if (attempt || overlap || current.assessmentId === source.assessmentId || !['framework_conflict','framework_state_conflict','framework_revision_conflict'].includes(error.code)) {
-                            review = true; message = 'Review the current answers before saving again.'; break;
-                        }
+                        const canReapply = attempt === 0 &&
+                            ['framework_conflict','framework_state_conflict','framework_revision_conflict'].includes(error.code);
+                        if (!await refreshCurrent(canReapply)) break;
                         continue;
                     }
                     if (!live()) return;
@@ -142,7 +159,7 @@
             const status = node('p', message); status.setAttribute('role', 'status'); panel.append(status);
             const retry = button('Retry save', () => flush(domain, opener, false, true));
             panel.append(retry);
-            refreshRows = [() => { retry.hidden = !((packet || review) && edits.size && !blocked); }];
+            refreshRows = [() => { retry.textContent = needsRefresh ? 'Retry' : 'Retry save'; retry.hidden = !((needsRefresh || packet || review) && edits.size && !blocked); }];
             refreshRows[0]();
             for (const entry of questions.get(domain.id)) {
                 const { question, control, option, response, gap } = entry;
@@ -159,7 +176,7 @@
                     function stage() {
                         if (!live() || !panel.contains(select)) return;
                         if (saving) { select.value = (edits.get(question.id) || responses.get(question.id)).optionId; return; }
-                        if (packet || blocked) return;
+                        if (needsRefresh || packet || blocked) { select.value = (edits.get(question.id) || responses.get(question.id)).optionId; return; }
                         review = false; clearTimeout(timer);
                         reason.hidden = options.get(select.value).applicable;
                         const desired = { itemId: question.id, optionId: select.value, rationale: reason.hidden ? null : { text: reason.value.trim() } };
@@ -188,7 +205,7 @@
                     guidance.hidden = !entry.gap;
                     const select = row.querySelector('select'), reason = row.querySelector('textarea');
                     if (select) {
-                        reason.readOnly = false; select.value = draft.optionId; reason.hidden = options.get(draft.optionId).applicable;
+                        reason.readOnly = needsRefresh; select.value = draft.optionId; reason.hidden = options.get(draft.optionId).applicable;
                         if (reason.value.trim() !== (draft.rationale?.text || '')) reason.value = draft.rationale?.text || '';
                         select.disabled = reason.disabled = Boolean(packet || blocked);
                     }

@@ -115,6 +115,28 @@ describe('paid answer edits', () => {
         expect(host.request.mock.calls[1][1].payload.responses[0].rationale.text).toBe('Corrected reason');
         expect(host.request.mock.calls[0][1].idempotencyKey).not.toBe(host.request.mock.calls[1][1].idempotencyKey);
     });
+    test.each([false, true])('refresh retry retains the mounted draft and reads only while current (stale=%s)', async stale => {
+        const { root, host, source, document } = edit();
+        const row = root.querySelectorAll('details')[1], select = row.querySelector('select');
+        row.open = true; select.focus();
+        host.request.mockRejectedValueOnce({ status: 409, code: 'framework_conflict' })
+            .mockRejectedValueOnce({ status: 503 })
+            .mockResolvedValueOnce({ current: { ...source, assessmentId: 'successor' } });
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(root.textContent).toContain('Could not check the latest answers');
+        expect(document.activeElement).toBe(select); expect(row.open).toBe(true);
+        expect(select.value).toBe('yes');
+        host.live.mockReturnValue(!stale);
+        root.querySelectorAll('button').find(b => b.textContent === 'Retry').click();
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(host.request.mock.calls.slice(1)).toEqual(Array.from({ length: stale ? 1 : 2 }, () => ['/assessments?view=current']));
+        if (stale) expect(root.children).toHaveLength(0);
+        else {
+            expect(root.contains(select)).toBe(true); expect(select.value).toBe('yes');
+            expect(root.textContent).toContain('Review the current answers');
+            expect(root.querySelectorAll('button').find(b => b.textContent === 'Retry save').hidden).toBe(false);
+        }
+    });
     test.each(['ambiguous', 'overlap', 'different', 'quota', 'forbidden'])('close flush handles %s without overwriting a newer answer', async mode => {
         const { root, host, source, done } = edit();
         const current = { ...source, assessmentId: 'successor', responses: source.responses.map((row, index) =>
