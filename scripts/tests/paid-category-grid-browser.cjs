@@ -17,7 +17,8 @@ async function run() {
             await page.addStyleTag({ path: 'app/dashboard.css' });
             for (const name of ['paidResults', 'paidCategoryGrid']) await page.addScriptTag({ path: 'api/shared/protectedAssets/' + name + '.js' });
             await page.evaluate(data => NoFriesPaidCategoryGrid.mount(document.querySelector('main'), {
-                ...data, results: NoFriesPaidResults, session: { liveAssessmentAvailable: true }, isCurrent: () => true
+                ...data, host: { live: () => true, editable: true, newId: () => crypto.randomUUID(),
+                    request: () => { throw Error("Unexpected fixture write"); } }, results: NoFriesPaidResults, session: { liveAssessmentAvailable: true }, isCurrent: () => true
             }), iso ? fixture(true, createIso27001FrameworkProfile()) : fixture(false));
             const id = iso ? 'iso' : 'nist';
             const buttons = page.getByRole('button', { name: /^View answers for / });
@@ -28,6 +29,8 @@ async function run() {
             assert.ok(await page.getByRole('heading', { level: 4 }).evaluate(el => el === document.activeElement));
             await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Space');
             assert.equal(await page.locator('details[open]').count(), 1);
+            await page.locator('details[open] select').focus();
+            assert.ok(await page.locator('details[open] select').evaluate(el => el === document.activeElement));
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             if (dir) await page.screenshot({ path: path.join(dir, id + '-panel-' + width + '.png') });
             await page.getByRole('button', { name: 'Back to categories' }).press('Enter');
