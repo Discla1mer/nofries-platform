@@ -15,6 +15,105 @@ const { buildQuestionnaireAnswerPack } = require('../../api/shared/reporting/que
 
 const { allResponses } = require('../../test/fixtures/ncscAssessmentFixture');
 
+async function checkSharedDetails(browser, origin, artifacts) {
+    for (const [width, campaign, account] of [[375, 'board', 'company'], [390, 'insurance', 'company'],
+        [1280, 'board', 'company'], [390, 'board', 'advisor'], [1280, 'insurance', 'historical']]) {
+        const context = await browser.newContext({ viewport: { width, height: width === 1280 ? 800 : 844 } });
+        let saved = false, writes = 0, reads = 0, refuseRead = false;
+        const page = await context.newPage();
+        await page.addInitScript(tag => sessionStorage.setItem('nofries-enquiry-campaign', 'meta/paid/' + tag), campaign);
+        await page.route('**/*', async route => {
+            const url = new URL(route.request().url());
+            assert.equal(url.origin, origin);
+            if (url.pathname === '/api/dashboard/representative-details') {
+                if (route.request().method() === 'POST') {
+                    writes++;
+                    assert.deepEqual(route.request().postDataJSON(), { name: 'Synthetic Person', role: 'Fixture role', address: 'Fixture address' });
+                    saved = true;
+                } else { reads++; if (refuseRead) { refuseRead = false; return route.fulfill({ status: 503 }); } }
+                return route.fulfill({ json: { schemaVersion: 1, status: saved ? 'ready' : 'details_required' } });
+            }
+            assert.equal(route.request().method(), 'GET');
+            if (account === 'historical' && url.pathname === '/api/dashboard/session' ||
+                account === 'advisor' && url.pathname === '/api/dashboard/bootstrap') {
+                const response = await route.fetch(), json = await response.json();
+                if (account === 'historical') delete json.questionnaireExportGateAvailable;
+                else json.audience = 'Scoped advisor';
+                return route.fulfill({ response, json });
+            }
+            return route.continue();
+        });
+        try {
+            await page.goto(origin + '/dashboard#cyber-security');
+            await page.getByRole('button', { name: 'Load more assessments', exact: true }).click();
+            await page.getByRole('button', { name: 'View results', exact: true }).click();
+            const button = name => page.getByRole('button', { name, exact: true });
+            const prompt = button('Add your details to share reports');
+            if (account === 'company') {
+                await prompt.waitFor();
+                assert.equal(await prompt.count(), 1);
+                const section = campaign === 'board' ? '.ncsc-board-next-step' : '.ncsc-questionnaire-answers';
+                assert.equal(await page.locator(section).getByRole('button', { name: 'Add your details to share reports' }).count(), 1);
+                assert.equal(await page.locator('.picture-ranked-gaps .dashboard-details-gate').count(), 0);
+                assert.equal(await button('Copy board summary').count() + await button('Copy all').count(), 0);
+                await page.locator(section + ' h3').first().evaluate(el => el.scrollIntoView({ block: 'start' }));
+                await page.evaluate(() => document.fonts.ready);
+                assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+                await page.screenshot({ path: path.join(artifacts, 'details-' + width + '.png') });
+                await prompt.click();
+                await page.getByLabel('Your name', { exact: true }).fill('Discard on leaving');
+                await button('Back to assessments').click();
+                const more = button('Load more assessments');
+                await more.or(button('View results')).first().waitFor();
+                if (await more.isVisible()) await more.click();
+                await button('View results').click();
+                await prompt.click();
+                assert.equal(await page.getByLabel('Your name', { exact: true }).inputValue(), '');
+                await page.getByLabel('Your name', { exact: true }).fill('Synthetic Person');
+                await page.getByLabel('Your role', { exact: true }).fill('Fixture role');
+                await page.getByLabel('Business address', { exact: true }).fill('Fixture address');
+                const before = reads;
+                refuseRead = width === 375;
+                await button('Save details and continue').click();
+                if (width === 375) {
+                    await page.getByText('Your details could not be confirmed.', { exact: false }).waitFor();
+                    assert.equal(await button('Copy board summary').count() + await button('Copy all').count(), 0);
+                    await button('Cancel').click();
+                }
+                await button('Copy all').waitFor();
+                assert.equal(writes, 1); assert.ok(reads >= before + (width === 375 ? 4 : 2));
+            }
+            for (const name of ['Copy board summary', 'Print board summary', 'Copy all', 'Print answers']) await button(name).waitFor();
+            await page.getByRole('link', { name: 'Download CSV' }).waitFor();
+            assert.equal(await prompt.count(), 0);
+            if (account !== 'company') assert.equal(writes + reads, 0);
+            else {
+                await page.locator('.ncsc-questionnaire-answers h3').first().evaluate(el => el.scrollIntoView({ block: 'start' }));
+                await page.screenshot({ path: path.join(artifacts, 'exports-' + width + '.png') });
+            }
+            if (account === 'company') {
+                saved = false;
+                await page.goto(origin + '/dashboard#overview');
+                await prompt.waitFor();
+                const next = page.locator('.picture-next-steps');
+                assert.equal(await next.locator('.dashboard-button:not(.dashboard-button-secondary)').count(), 1);
+                await next.getByRole('button', { name: 'Get your board summary' }).click();
+                assert.ok(await prompt.evaluate(el => el === document.activeElement));
+                await prompt.click();
+                await page.getByLabel('Your name', { exact: true }).fill('Synthetic Person');
+                await page.getByLabel('Your role', { exact: true }).fill('Fixture role');
+                await page.getByLabel('Business address', { exact: true }).fill('Fixture address');
+                await button('Save details and continue').click();
+                await button('Copy board summary').waitFor();
+                await button('Ask No Fries to contact me').waitFor();
+                assert.equal(await prompt.count(), 0);
+                assert.equal(await next.locator('.dashboard-button:not(.dashboard-button-secondary):visible').count(), 1);
+            }
+            console.log('Shared details checked', width, campaign, account);
+        } finally { await context.close(); }
+    }
+}
+
 async function main() {
     const artifacts = process.env.NOFRIES_ANSWER_ARTIFACTS || '/tmp/nofries-questionnaire-answers';
     fs.mkdirSync(artifacts, { recursive: true });
@@ -39,11 +138,17 @@ async function main() {
         else if (route === '/api/dashboard/dashboard.css') { body = css; type = 'text/css'; }
         else if (route === '/api/dashboard/session') body = { schemaVersion: 1, authenticated: true, purpose: 'customer',
             accountType: 'company', generation: 'a'.repeat(64), selectedBindingId: binding, representativeDetailsAvailable: true,
-            questionnaireExportGateAvailable: true, expiresAt: new Date(Date.now() + 3600000).toISOString() };
+            questionnaireExportGateAvailable: true, contactRequestsAvailable: true, expiresAt: new Date(Date.now() + 3600000).toISOString() };
         else if (route === '/api/dashboard/representative-details') body = { schemaVersion: 1, status: 'ready' };
         else if (route === '/api/dashboard/organisations') body = { schemaVersion: 1,
             bindings: [{ bindingId: binding, organisationLabel: 'Synthetic organisation' }], nextAfterBindingId: null };
         else if (route === '/api/dashboard/bootstrap') body = model;
+        else if (route === '/api/dashboard/modules/overview' && url.searchParams.get('view') === 'first-paint') {
+            const assessment = tenant.assessments.find(row => row.status === 'submitted');
+            const onlySubmitted = createSyntheticTransport({ ...tenant, assessments: [assessment] }, fixture.metadata, fixture);
+            const page = JSON.parse(await (await onlySubmitted.fetch('/api/dashboard/ncsc/assessments?limit=50')).text());
+            body = { page, detail: { schemaVersion: 1, assessment }, actions: null };
+        }
         else if (route.startsWith('/api/dashboard/modules/')) body = { schemaVersion: 1, context: model.context, generatedAt: model.generatedAt,
             module: model.modules.find(row => row.key === route.split('/').pop()), summary: model.summary, services: model.services,
             admissionGranted: false, providerAccessGranted: false, metadata: fixture.metadata, presentationMode: 'editable' };
@@ -61,6 +166,7 @@ async function main() {
         await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
         const origin = `http://127.0.0.1:${server.address().port}`;
         browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] });
+        await checkSharedDetails(browser, origin, artifacts);
         const context = await browser.newContext({ viewport: { width: 375, height: 812 }, permissions: ['clipboard-read', 'clipboard-write'] });
         await context.route('**/*', route => {
             assert.equal(new URL(route.request().url()).origin, origin);

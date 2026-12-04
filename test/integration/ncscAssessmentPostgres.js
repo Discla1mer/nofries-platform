@@ -1018,7 +1018,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 const counts = submitted.assessment.submission.evaluation.countsCompletion, gapCount = counts.no + counts.partial;
                 expect(gapCount).toBeGreaterThan(0);
                 const expected = [
-                    { ...s.scope, email_type: 'reassess_reminder', dedupe_key: head, template_version: 'reassess-reminder-v1',
+                    { ...s.scope, email_type: 'reassess_reminder', dedupe_key: head, template_version: 'reassess-reminder-v2',
                         params: {}, status: 'pending', not_before: '2026-12-06T09:00:00.000Z' },
                     { ...s.scope, email_type: 'result_summary', dedupe_key: head, template_version: 'result-summary-v2',
                         params: { assessmentId: 'email-a', gapCount }, status: 'pending', not_before: NOW }]

@@ -10,18 +10,24 @@ async function run() {
     const fixtures = buildFixtures(), tenant = { ...fixtures.tenants[0], assessments: [] };
     const metadata = fixtures.metadata, v2 = createNcscQuestionnaireMetadataV2();
     const files = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'ncscQuestionnaire', 'organisationPicture'];
+    const documentHtml = fs.readFileSync(path.join(root, 'app/dashboard.html'), 'utf8')
+        .replace('<body data-page="operator-dashboard">', '<body data-page="operator-dashboard" data-dashboard-gateway="true" data-dashboard-state="ready">')
+        .replace('id="dashboardApp" hidden', 'id="dashboardApp"')
+        .replace('id="dashboardStatusPanel"', 'id="dashboardStatusPanel" hidden');
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || '/usr/bin/chromium', headless: true });
     try {
-        for (const width of [375, 390, 1280]) for (const keyboard of [false, true]) {
+        for (const [width, height] of [[375, 660], [375, 812], [390, 844], [768, 1024], [1280, 800]]) for (const keyboard of [false, true]) {
             const phone = width < 500;
-            const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 800 }, hasTouch: phone });
+            const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone });
             const page = await context.newPage();
             await page.route('**/*', route => {
                 const pathname = new URL(route.request().url()).pathname;
                 if (route.request().method() === 'GET' && pathname === '/dashboard') return route.fulfill({
-                    contentType: 'text/html', body: '<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body data-dashboard-gateway="true" data-dashboard-state="ready"><div id="dashboardApp"></div></body></html>'
+                    contentType: 'text/html', body: documentHtml
                 });
-                if (pathname.startsWith('/images/') && !pathname.includes('..') && fs.existsSync(path.join(root, pathname))) {
+                const asset = pathname.startsWith('/images/') || pathname.startsWith('/assets/fonts/') ||
+                    ['/style.css', '/home.css', '/board-paper.css'].includes(pathname);
+                if (asset && !pathname.includes('..') && fs.existsSync(path.join(root, pathname))) {
                     return route.fulfill({ path: path.join(root, pathname) });
                 }
                 return route.abort();
@@ -64,9 +70,58 @@ async function run() {
             await visible('#ncsc-question-text'); await visible('.ncsc-option:first-of-type input');
             assert.match(await page.locator('.ncsc-focus-header').innerText(), /16/);
             await shot('question');
+            const next = page.getByRole('button', { name: 'Next question', exact: true });
+            const firstNext = await next.boundingBox();
+            const options = page.locator('.ncsc-option');
+            for (let index = 0; index < v2.questions.length; index++) {
+                const question = index + 1;
+                assert.equal(await page.locator('.ncsc-focus-help details[open]').count(), 0);
+                await visible('.ncsc-focus-progress');
+                await visible('#ncsc-question-text');
+                await visible('.ncsc-option:nth-child(2)');
+                if (!phone) {
+                    await visible('.ncsc-option:last-child');
+                    if (question < v2.questions.length) {
+                        assert.deepEqual(await next.boundingBox(), firstNext, 'Next stays in place on question ' + question);
+                        await visible('.ncsc-navigation-actions > button:nth-child(2)');
+                    }
+                }
+                if ([1, 4, 15].includes(question)) {
+                    await shot('q' + question + '-' + height);
+                    if (keyboard) {
+                        await page.keyboard.press('Tab');
+                        assert.equal(await options.first().locator('input').evaluate(el => el === document.activeElement), true);
+                        await page.keyboard.press('ArrowDown');
+                        assert.equal(await options.nth(1).locator('input').isChecked(), true);
+                        await visible(':focus');
+                        const stopsToNext = question === 1 ? 2 : 3;
+                        for (let tab = 0; tab < stopsToNext; tab++) {
+                            await page.keyboard.press('Tab');
+                            await visible(':focus');
+                        }
+                        assert.equal(await next.evaluate(el => el === document.activeElement), true);
+                    } else if (!phone) {
+                        const summary = page.locator('.ncsc-question-help > summary');
+                        await summary.click();
+                        await visible('.ncsc-navigation-actions > button:nth-child(2)');
+                        await summary.click();
+                    }
+                }
+                if (!keyboard) {
+                    const radio = options.nth(question === 6 ? 2 : 0).locator('input');
+                    if (phone) await radio.tap();
+                    else await radio.click();
+                    assert.equal(await radio.isChecked(), true);
+                    await visible(':focus');
+                }
+                if (question < v2.questions.length) await activate('Next question');
+            }
+            assert.equal(await next.isVisible(), false);
+            await activate('Review and submit');
+            await page.locator('.ncsc-review').waitFor();
             await context.close();
         }
-        console.log('Passed: first-use scope and question focus, at 375, 390 and 1280px, pointer and keyboard.');
+        console.log('Passed first-use scope and all 16 questions at five viewports, using pointer and keyboard.');
     } finally { await browser.close(); }
 }
 if (require.main === module) run().catch(error => { console.error(error); process.exitCode = 1; });

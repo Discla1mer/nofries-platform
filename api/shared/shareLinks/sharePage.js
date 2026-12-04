@@ -133,7 +133,7 @@ function render(summary, expiresAt) {
 <header>
 <p>Security summary shared by</p>
 <h1>${name}</h1>
-<time datetime="${text(summary.submittedAt)}">Assessment submitted ${escape(date(summary.submittedAt))}</time>
+<time datetime="${text(summary.submittedAt)}">Answers as at ${escape(date(summary.submittedAt))}</time>
 </header>
 <p>${text(summary.assessment)}, aligned to the ${text(summary.framework)}.</p>
 <h2>Overall readiness</h2>

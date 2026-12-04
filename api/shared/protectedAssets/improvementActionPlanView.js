@@ -24,6 +24,33 @@
         owner: 'Owner references do not confirm current membership or permission.'
     };
     const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+    // #656: a scoring v2 plan lists its gaps in the order Results ranks them: answer
+    // shortfall times question weight, then weight, then the critical controls, then
+    // question order. Weights and order are the published 2026-11-28.1 profile's;
+    // test/improvementPlanGapOrder.test.js holds them equal. Answers to confirm and
+    // records to keep follow. Any other plan keeps the order it was given.
+    const V2_ITEMS = Object.freeze([['NF-NCSC-MCSS-RM-01-Q1', 1], ['NF-NCSC-MCSS-SA-01-Q1', 2], ['NF-NCSC-MCSS-AI-01-Q1', 1],
+        ['NF-NCSC-MCSS-PA-01-Q1', 3], ['NF-NCSC-MCSS-MF-01-Q1', 3], ['NF-NCSC-MCSS-MF-01-Q2', 2], ['NF-NCSC-MCSS-DU-01-Q1', 1],
+        ['NF-NCSC-MCSS-LP-01-Q1', 2], ['NF-NCSC-MCSS-DR-01-Q1', 3], ['NF-NCSC-MCSS-DR-01-Q2', 3], ['NF-NCSC-MCSS-RP-01-Q1', 1],
+        ['NF-NCSC-CC-PM-01-Q1', 2], ['NF-NCSC-CC-SV-01-Q1', 3], ['NF-NCSC-CC-NS-01-Q1', 1], ['NF-NCSC-CC-SU-01-Q1', 2], ['NF-NCSC-CC-EM-01-Q1', 2]]);
+    const V2_WEIGHT = new Map(V2_ITEMS), V2_POSITION = new Map(V2_ITEMS.map((item, index) => [item[0], index]));
+    const V2_CRITICAL = /^NF-NCSC-CC-(?:PM|SV|NS)-01-Q\d+$/;
+    const SHORTFALL = Object.freeze({ no: 100, unknown: 85, partial: 50 });
+    const KIND_GROUP = Object.freeze({ implementation: 0, assessment: 0, applicability: 1, evidence: 2 });
+    // The plan holds the answer's credit band, not the exact option, so a "Sometimes" or a
+    // part-credit login method ranks as Partly here. The notice says "biggest gaps first",
+    // not "same as Results", for that reason.
+    function gapOrder(actions) {
+        if (!actions.length || !actions.every(action => V2_WEIGHT.has(action.itemId))) return null;
+        const group = action => own(KIND_GROUP, action.rationale.kind) ? KIND_GROUP[action.rationale.kind] : 3;
+        const size = action => group(action) === 0 && own(SHORTFALL, action.rationale.response)
+            ? V2_WEIGHT.get(action.itemId) * SHORTFALL[action.rationale.response] : 0;
+        return actions.slice().sort((a, b) => group(a) - group(b) || size(b) - size(a) ||
+            V2_WEIGHT.get(b.itemId) - V2_WEIGHT.get(a.itemId) ||
+            Number(V2_CRITICAL.test(b.itemId)) - Number(V2_CRITICAL.test(a.itemId)) ||
+            V2_POSITION.get(a.itemId) - V2_POSITION.get(b.itemId));
+    }
+    const GAP_ORDER_NOTICE = 'Gaps come first, biggest first, then answers to confirm and records to keep.';
     // People read times in New Zealand time. Due and review dates are calendar
     // days, shown as written without moving them between time zones.
     function nzDateTime(value) {
@@ -302,9 +329,14 @@
                     'Open Action history for earlier updates. Where available, use Update an improvement action above to make changes.' :
                 'Read-only plan. Review each action’s next step, owner and due date. ' +
                     'Open Action history for earlier updates. Changes cannot be made in this view.';
+            // Only the whole, unfiltered plan is reordered: a filtered view of an accepted (v1) plan
+            // can hold only items that v2 also has, so it could pass for a v2 plan (#656 review).
+            const whole = model.filters.status === 'all' && model.filters.owner === 'all' && model.filters.overdueOnly === false &&
+                model.counts.all.total === model.actions.length;
+            const ordered = whole ? gapOrder(model.actions) : null;
             const about = disclosure('About this plan');
             about.append(node('p', '', guidance),
-                node('p', '', model.notices.priority + ' ' + model.notices.order),
+                node('p', '', ordered ? GAP_ORDER_NOTICE : model.notices.priority + ' ' + model.notices.order),
                 node('p', '', model.notices.evidence + ' ' + model.notices.owner));
             panel.append(about);
             const sourceDetails = disclosure('Technical details for support');
@@ -364,7 +396,7 @@
             if (!model.actions.length) panel.append(node('p', 'dashboard-muted', model.counts.all.total ?
                 'No actions match these filters. Review the selection in Counts and filters to see what is included.' :
                 'No retained improvement actions. Check that this is the assessment version you intended to review.'));
-            model.actions.forEach(action => {
+            (ordered || model.actions).forEach(action => {
                 const card = node('article', 'dashboard-panel');
                 card.setAttribute('tabindex', '-1'); actionCards.set(action.actionId, card);
                 const work = actionWork(action, followUps);
@@ -442,5 +474,5 @@
     // The trusted host decides when a read is pending and when to replace this
     // status with mount(). This component starts no request or automatic retry.
     function mountLoading(root) { return mount(root, loadingState); }
-    return Object.freeze({ mount, mountLoading, validate, normaliseOwnerLabel, actionTitle, actionWork, nzDateTime, calendarDay });
+    return Object.freeze({ mount, mountLoading, validate, normaliseOwnerLabel, actionTitle, actionWork, nzDateTime, calendarDay, gapOrder });
 }));
