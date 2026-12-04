@@ -24,8 +24,14 @@ const TEMPLATES = Object.freeze({
     // E3) queues this type, so no v1 row was ever written.
     nudge_unfinished: Object.freeze({ [V.nudge_unfinished]: template('Your No Fries assessment is waiting',
         'Your cyber security self-assessment is ready when you are. Sign in to start it, or to carry on where you left off:', '{{signInUrl}}') }),
-    reassess_reminder: Object.freeze({ [V.reassess_reminder]: template('Time to check your cyber security again',
-        'It has been a while since your last assessment, and things change. Sign in to start a new one:', '{{signInUrl}}') })
+    // v2 (#948): answers stay editable, so the reminder asks whether anything
+    // has changed rather than asking for a new assessment. v1 stays for rows
+    // already queued.
+    reassess_reminder: Object.freeze({ 'reassess-reminder-v1': template('Time to check your cyber security again',
+        'It has been a while since your last assessment, and things change. Sign in to start a new one:', '{{signInUrl}}'),
+        [V.reassess_reminder]: template('Anything changed in your cyber security?',
+            'It has been three months since your answers last changed. Sign in to check they still hold, and update anything you have fixed or changed:',
+            '{{signInUrl}}') })
 });
 
 class TemplateError extends Error { constructor(code) { super(code); this.code = code; } }
