@@ -955,13 +955,13 @@
             // #441: the same answers, written for a board or insurer.
             if (typeof questionnaire.boardSummary === 'function') {
                 const token = epoch;
-                const boardExport = boardBlock => {
+                const boardExport = (boardBlock, details) => {
                     if (!live(token)) return boardBlock;
                     return questionnaire.boardSummaryBlock(node, button, win, detail, selectedMetadata(),
                         id + '-board-summary', status, boardBlock,
-                        (board, printed, copy, print) => boardPlanControls(handoff, boardBlock, board, printed, copy, print), displayedGaps, previousSubmission(), options.displayName, questionnaire.resultModel(detail, selectedMetadata(), organisationId));
+                        (board, printed, copy, print) => boardPlanControls(handoff, boardBlock, board, printed, copy, print), displayedGaps, previousSubmission(), options.displayName, questionnaire.resultModel(detail, selectedMetadata(), organisationId), details);
                 };
-                if (options.boardExportGate) handoff.append(options.boardExportGate(() => boardExport(node('div', 'picture-board-summary'))));
+                if (options.boardExportGate) handoff.append(options.boardExportGate(details => boardExport(node('div', 'picture-board-summary'), details)));
                 else if (typeof options.readBoardPlan === 'function' && typeof options.openAction === 'function') {
                     handoff.append(boardExport(node('div', 'picture-board-summary')));
                 } else boardExport(handoff);

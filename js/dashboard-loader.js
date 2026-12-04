@@ -2259,9 +2259,16 @@
         async function perform(body) {
             if (!isCurrent()) throw invalid();
             const result = await request(cycle, '/api/dashboard/representative-details', body, snapshot.generation);
-            if (!isCurrent() || result.status !== 200 || !fields(result.value, ['schemaVersion', 'status']) ||
-                result.value.schemaVersion !== 1 || !['ready', 'details_required', 'result_required'].includes(result.value.status)) throw invalid();
-            return result.value;
+            const value = result.value;
+            // #655, #922: a ready read may name who saved the details (name and role only).
+            const named = !!value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'details');
+            if (!isCurrent() || result.status !== 200 || !fields(value, named ? ['schemaVersion', 'status', 'details'] : ['schemaVersion', 'status']) ||
+                value.schemaVersion !== 1 || !['ready', 'details_required', 'result_required'].includes(value.status)) throw invalid();
+            if (named && (value.status !== 'ready' || !fields(value.details, ['name', 'role']) ||
+                typeof value.details.name !== 'string' || !value.details.name.trim() || value.details.name.length > 160 ||
+                typeof value.details.role !== 'string' || !value.details.role.trim() || value.details.role.length > 120)) throw invalid();
+            return named ? { schemaVersion: 1, status: value.status, details: { name: value.details.name.trim(), role: value.details.role.trim() } }
+                : { schemaVersion: 1, status: value.status };
         }
         return { read: () => perform(), save: perform, isCurrent };
     }
