@@ -459,7 +459,7 @@ function createPostgresDashboardRepository(options) {
     }
     // #948 live assessment. In one transaction: seal a new assessment with the
     // superseded one's scope, profile and answers plus the changes (create, save
-    // and submit, each with its own receipt and the usual quota and audit), then
+    // and submit, each with its own receipt and its audit event but no quota use), then
     // record the succession. A retry with the same key replays the receipts; a
     // superseded source returns 409 so the caller re-reads the current one.
     async function amendNcscAssessment(contextInput, input) {

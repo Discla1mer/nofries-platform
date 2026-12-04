@@ -263,7 +263,7 @@ async function liveView(tx, context, keys, profileRef, registry, live) {
     return { schemaVersion: 1, changes, more };
 }
 // #948: seal a successor of a submitted paid assessment, with its scope and
-// answers plus the changes, as three ordinary revisions and one charge.
+// answers plus the changes, as three ordinary revisions; editing uses no assessment run.
 async function amendPaid(tx, context, authority, keys, profileRef, registry, command, now) {
     const sourceScope = { ...context.scope, assessmentId: command.supersedesAssessmentId };
     const targetScope = { ...context.scope, assessmentId: command.assessmentId };
