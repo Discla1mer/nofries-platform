@@ -44,7 +44,11 @@ test('every item has source PRs; only Done has release proof and a period', () =
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7267320706',
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7265408523',
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7263736465',
-                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7252254956'
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7252254956',
+                // 3 December releases: privacy requests (a9700ef), own activity (fb615ca) and the assigned consultant (1b08c2e), each switched on per its receipt.
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7370664567',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7371380732',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7372241359'
             ]).toContain(item.release);
             for (const pr of item.prs) expect(source).toMatch(new RegExp(`\\| \\[#${pr}\\]\\([^\\n]+\\| \\x60[a-f0-9]{40}\\x60 \\|`));
         } else {
@@ -124,7 +128,7 @@ test('942ea19 examples and the activated items are Done in Oct–Dec 2026', () =
         expect(data.items.find(item => item.id === id)).toMatchObject({ period: 'Oct–Dec 2026', lane: 'Done',
             release: 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7084596099' });
     }
-    expect(data.lastUpdated).toBe('2026-12-02');
+    expect(data.lastUpdated).toBe('2026-12-04');
     expect(data.items.filter(item => item.lane === 'Done' && item.period !== 'Oct–Dec 2026')).toEqual([]);
 });
 

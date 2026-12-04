@@ -10,7 +10,7 @@ const data = readChangelog(), html = read('changelog.html');
 test('the customer changelog has strict parity with its editorial source', () => {
     expect(html.match(marker)?.[0]).toBe(renderChangelog(data));
     expect(data.period).toBe('Oct–Dec 2026');
-    const previous = data.published.slice(7);
+    const previous = data.published.slice(10);
     expect(previous.map(e => e.id)).toEqual(['fictional-readiness-examples', 'service-responsibilities', 'paid-assessments', 'adviser-paid-status', 'simpler-sign-up']);
     expect(previous[0].release).toBe('942ea196c1bbfe8151ea0ad7971eff60cfee45ba');
     expect(previous[1].release).toBe('99771994a1d94e6e777ae8673a6da90a8aec799e');
