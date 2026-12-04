@@ -164,16 +164,14 @@
                     return doc.createElement('span');
                 }, 'reports');
             }
-            function gate(content) {
-                const root = doc.createElement('div');
-                slots.push({ root, content });
-                if (slots.length === 1) root.append(form);
-                return root;
-            }
-            gate.prompt = form;
-            return gate;
         }
-        return { begin, clearIfStale };
+        function gate(content) {
+            const root = doc.createElement('div');
+            slots.push({ root, content });
+            if (slots.length === 1) root.append(form);
+            return root;
+        }
+        return { begin, gate, clearIfStale, get prompt() { return form; } };
     }
     const mounted = new WeakMap();
     const START_NEW_ASSESSMENT = Object.freeze({ startNew: true });

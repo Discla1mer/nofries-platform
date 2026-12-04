@@ -12,10 +12,10 @@ test('a repaint keeps the open form and its pending save, then checks the curren
         save: jest.fn(() => new Promise(resolve => { finish = resolve; })) };
     const reports = reportDetails(document, port);
     function paint() {
-        const gate = reports.begin(() => true);
+        reports.begin(() => true);
         const board = jest.fn(() => document.createElement('textarea'));
         const pack = jest.fn(() => document.createElement('button'));
-        root.replaceChildren(gate(board), gate(pack));
+        root.replaceChildren(reports.gate(board), reports.gate(pack));
         return { board, pack };
     }
     const first = paint(); await flush();
@@ -48,9 +48,9 @@ test('a late ready read from the previous selection cannot populate the next rep
         .mockResolvedValue({ status: 'details_required' }) };
     const reports = reportDetails(document, port);
     const content = jest.fn(() => document.createElement('button'));
-    reports.begin(() => current === 'first')(content); await flush();
+    reports.begin(() => current === 'first'); reports.gate(content); await flush();
     current = 'second'; reports.clearIfStale();
-    const next = reports.begin(() => current === 'second')(content); await flush();
+    reports.begin(() => current === 'second'); const next = reports.gate(content); await flush();
     finish({ status: 'ready' }); await flush();
     expect(content).not.toHaveBeenCalled();
     expect(next.querySelector('button').textContent).toBe('Add your details');

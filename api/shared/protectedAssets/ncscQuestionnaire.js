@@ -2268,6 +2268,8 @@
             return { assessmentId: detail.assessmentId, revision: detail.revision, revisionSha256: detail.revisionSha256, profileRef: profileRef, outputSha256: outputSha256 };
         }
         function renderResults(results) {
+            const token = epoch, assessment = acknowledged.assessmentId;
+            options.reportDetails?.begin(() => live(token) && view === 'assessment' && selected === assessment);
             const panel = node('section', 'ncsc-results'); panel.setAttribute('aria-label', 'Assessment results');
             panel.append(node('h2', '', 'Assessment results'));
             const countOf = function (ids) { return questions.filter(function (question) { return ids.includes(answerGroup(savedAnswer(question.id).optionId)); }).length; };
@@ -2286,9 +2288,8 @@
                     focusTarget(panel.querySelector('[id="ncsc-board-summary-heading"]'));
                 }, 'dashboard-button dashboard-button-secondary ncsc-summary-jump'));
             }
-            const token = epoch, assessment = acknowledged.assessmentId;
-            const sharedGate = options.reportDetails && options.reportDetails.begin(() => live(token) && view === 'assessment' && selected === assessment);
-            const boardExportGate = sharedGate || options.boardExportGate || (content => content());
+            const boardExportGate = options.boardExportGate || (content => content());
+            const gated = typeof options.detailsGate === 'function' ? options.detailsGate : content => content();
             // Keep the same gated anchor and keyboard focus while one shared probe settles.
             const showOffer = !consultantViewer(doc);
             const availability = showOffer ? enquiryAvailable(win) : null;
@@ -2345,7 +2346,7 @@
                 if (showOffer) { panel.append(resultHelp('', true)); offered = true; }
             }
             const questionnaireFirst = campaign === 'insurance' || campaign === 'supplier';
-            if (questionnaireFirst) renderQuestionnaireAnswers(panel, results, sharedGate || options.questionnaireExportGate);
+            if (questionnaireFirst) renderQuestionnaireAnswers(panel, results);
             if (questionnaireFirst && campaign === 'insurance') appendBoardSummary();
             if (results) {
                 // #657: one offer block straight after the gaps, not a button on every gap.
@@ -2357,7 +2358,7 @@
             // The board or insurer summary is on Results for every visit, not only
             // when a board or insurance campaign tag survived sign-up (#441 G04).
             if (results && campaign !== 'board' && campaign !== 'insurance') appendBoardSummary();
-            if (!questionnaireFirst) renderQuestionnaireAnswers(panel, results, sharedGate || options.questionnaireExportGate);
+            if (!questionnaireFirst) renderQuestionnaireAnswers(panel, results);
             if (!results) {
                 panel.append(node('p', 'ncsc-warning', 'Results are unavailable for this submission. Your saved answers remain below. Reopen the assessment to try again.'),
                     button('Retry loading results', async function () {
@@ -2473,7 +2474,7 @@
             if (win && typeof win.print === 'function') handoff.append(button('Print these results', function () { printOnly(win, printed); }, 'dashboard-button dashboard-button-secondary'));
             handoff.append(copied); section.append(handoff); panel.append(section);
         }
-        function renderQuestionnaireAnswers(panel, results, exportGate) {
+        function renderQuestionnaireAnswers(panel, results) {
             const pack = submittedAnswerPack(acknowledged, metadata);
             if (!pack) return;
             const section = node('section', 'ncsc-questionnaire-answers');
@@ -2481,7 +2482,7 @@
             title.id = 'ncsc-questionnaire-answers-title'; section.setAttribute('aria-labelledby', title.id);
             const scope = 'Scope: ' + acknowledged.scopePopulation.description;
             section.append(title, node('p', '', scope), node('p', '', pack.note));
-            const gated = typeof exportGate === 'function';
+            const gated = typeof options.questionnaireExportGate === 'function';
             if (gated) section.setAttribute('data-export-ready', 'false');
             function exports() {
                 const controls = node('div', 'ncsc-questionnaire-answer-controls');
@@ -2513,7 +2514,7 @@
                 if (gated) section.setAttribute('data-export-ready', 'true');
                 return controls;
             }
-            section.append(gated ? exportGate(exports) : exports());
+            section.append(gated ? options.questionnaireExportGate(exports) : exports());
             const first = resultsCampaign(win) === 'supplier' && pack.items.find(item => item.followUp);
             if (first) section.append(button('Jump to the first answer to verify', () => focusTarget(section.querySelector('[id="ncsc-supplier-first-evidence"]')), 'dashboard-button dashboard-button-secondary'));
             const list = node('ol');
