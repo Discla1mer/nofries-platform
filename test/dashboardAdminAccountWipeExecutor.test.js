@@ -682,3 +682,28 @@ describe('recorded reason', () => {
         expect(Object.hasOwn(h.records[0], 'reason')).toBe(false);
     });
 });
+
+describe('automatic finish of a delete that stopped partway (finish: true)', () => {
+    async function partial(h) {
+        const { approvalId } = await h.executor.approve(approval('delete'), signal());
+        h.storage.delete.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'account_wipe_storage_unavailable' }));
+        expect(await h.executor.execute(apply(approvalId), signal())).toMatchObject({ outcome: 'partial' });
+        h.repository.delete.mockRejectedValue(Object.assign(new Error('gone'), { code: 'account_wipe_account_not_found' }));
+    }
+    test('finishes the same account', async () => {
+        const h = harness(); await partial(h);
+        const { approvalId } = await h.executor.approve(approval('delete', { finish: true }), signal());
+        expect(await h.executor.execute(apply(approvalId), signal())).toMatchObject({ outcome: 'succeeded' });
+    });
+    test('is refused when the email now belongs to a different account (signed up again)', async () => {
+        const h = harness(); await partial(h);
+        h.set(inventory({ account: { accountId: uid(11) }, subjectKey: uid(3) + ':' + uid(4) }));
+        await expect(h.executor.approve(approval('delete', { finish: true }), signal())).rejects.toMatchObject({ code: 'account_wipe_target_changed' });
+    });
+    test('is refused with no delete that stopped partway, and for reset', async () => {
+        const h = harness();
+        await expect(h.executor.approve(approval('delete', { finish: true }), signal())).rejects.toMatchObject({ code: 'account_wipe_target_changed' });
+        await expect(h.executor.approve(approval('reset', { finish: true }), signal())).rejects.toMatchObject({ code: 'account_wipe_input_invalid' });
+        expect(h.repository.delete).not.toHaveBeenCalled();
+    });
+});

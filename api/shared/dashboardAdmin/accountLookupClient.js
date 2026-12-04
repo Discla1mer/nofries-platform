@@ -203,7 +203,10 @@
     // not yet ready to remove permanently) is tried again after a short wait,
     // up to FINISH_ROUNDS times; the server skips the steps already done.
     const FINISH_ROUNDS = 2, FINISH_WAIT_MS = 15000, LIMITED = 'dashboard_admin_account_lookup_429';
-    const pause = ms => new Promise(resolve => { setTimeout(resolve, ms); });
+    // Leaving the page (pagehide) ends every pending retry: a page restored from
+    // the back-forward cache never resumes a delete without a new confirmation.
+    let pageGeneration = 0;
+    const pause = ms => { const generation = pageGeneration; return new Promise(resolve => { setTimeout(() => resolve(generation === pageGeneration), ms); }); };
     function ask(action, row, cells) {
         if (working || !wipe()) return;
         forget();
@@ -221,8 +224,8 @@
             let result = await service.perform(action, row.email, row.provider, why);
             for (let round = 0; round < FINISH_ROUNDS && result.outcome === 'partial' && wipe(); round++) {
                 cells.status.textContent = result.text + ' Trying again in 15 seconds…';
-                await pause(FINISH_WAIT_MS);
-                result = await service.perform(action, row.email, row.provider, why);
+                if (!await pause(FINISH_WAIT_MS) || !wipe()) return;
+                result = await service.perform(action, row.email, row.provider, why, true);
             }
             cells.status.textContent = result.text;
             if (result.done && action === 'delete') {
@@ -291,9 +294,9 @@
         working = true; stopRequested = false; setRowButtons(true); bulkStop.hidden = false;
         const results = new Map();
         let limited = false;
-        async function attempt(entry) {
+        async function attempt(entry, finish = false) {
             entry.cells.status.textContent = CONFIRM[action].working;
-            const result = await service.perform(action, entry.row.email, entry.row.provider, why);
+            const result = await service.perform(action, entry.row.email, entry.row.provider, why, ...(finish ? [true] : []));
             entry.cells.status.textContent = result.text; results.set(entry, result);
             if (result.code === LIMITED) limited = true;
             if (result.done) {
@@ -315,8 +318,8 @@
                 const partial = list.filter(entry => results.get(entry)?.outcome === 'partial');
                 if (!partial.length || !going()) break;
                 listStatus.textContent = `Finishing ${plural(partial.length)} that stopped partway… keep this page open.`;
-                await pause(FINISH_WAIT_MS);
-                for (const entry of partial) { if (!going()) break; await attempt(entry); }
+                if (!await pause(FINISH_WAIT_MS)) return;
+                for (const entry of partial) { if (!going()) break; await attempt(entry, true); }
             }
         } finally {
             const completed = list.filter(entry => results.get(entry)?.done).length;
@@ -345,6 +348,7 @@
         Object.keys(bulkButtons).forEach(action => bulkButtons[action].addEventListener('click', () => askBulk(action)));
     }
     function listReset() {
+        pageGeneration++;
         entries = []; if (bulk) { bulkFilter.value = ''; bulkAll.checked = false; }
         refresh();
         listActive?.abort(); listActive = null; close(); listResult.replaceChildren(); listStatus.textContent = '';

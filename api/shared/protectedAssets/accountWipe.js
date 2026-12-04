@@ -100,7 +100,9 @@
     // dialog naming the action and the email, so the client supplies the same
     // confirmation the server checks, then uses the single-use approval at once.
     // The server still binds the approval to this staff session and this target.
-    async function perform(chosen, email, store, why) {
+    // finish: an automatic second run of a delete that stopped partway; the
+    // server refuses it unless the account is the one that delete started on.
+    async function perform(chosen, email, store, why, finish = false) {
         if (!enabled || !WORDS[chosen] || typeof email !== 'string' || !email) return { done: false, text: 'Reset and delete are unavailable.' };
         if (!reasonOk(why)) return { done: false, text: 'Choose a reason before resetting or deleting. Nothing was changed.' };
         // The list row's store names the account when an email is in both stores.
@@ -112,7 +114,8 @@
         inflight.add(active);
         try {
             await ready(active.signal);
-            const approval = await request(LOOKUP, { wipe: { step: 'approve', action: chosen, email, confirmEmail: email, confirmWord: WORDS[chosen], reason: why, ...where } }, active.signal);
+            const approval = await request(LOOKUP, { wipe: { step: 'approve', action: chosen, email, confirmEmail: email, confirmWord: WORDS[chosen], reason: why, ...where,
+                ...(finish === true && chosen === 'delete' ? { finish: true } : {}) } }, active.signal);
             if (approval.status !== 200) return { done: false, code: approval.value && approval.value.code || null, text: explain(approval.value && approval.value.code) };
             if (approval.value.action !== chosen || typeof approval.value.approvalId !== 'string') throw new Error();
             if (active.signal.aborted || !enabled) return { done: false, text: 'Stopped before anything was applied.' };
