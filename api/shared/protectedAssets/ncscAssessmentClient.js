@@ -346,6 +346,17 @@
                 }
                 if (value.nextAfterAssessmentId !== null && (!value.assessments.length ||
                     identifier(value.nextAfterAssessmentId) !== previous)) invalid();
+            } else if (kind === 'amend') {
+                // #948: a sealed successor carrying every earlier answer with the changes applied.
+                record(value, ['schemaVersion', 'action', 'supersedesAssessmentId', 'assessment']);
+                detail(value.assessment, selected.assessmentId);
+                if (value.action !== 'amend' || value.supersedesAssessmentId !== selected.supersedesAssessmentId ||
+                    value.assessment.status !== 'submitted' || value.assessment.revision !== 2) invalid();
+                for (const patch of selected.payload.responses) {
+                    const saved = value.assessment.responses.find(row => row.itemId === patch.itemId);
+                    if (!saved || saved.optionId !== patch.optionId ||
+                        (patch.rationale === null ? saved.rationale !== null : saved.rationale?.text !== patch.rationale.text)) invalid();
+                }
             } else {
                 record(value, kind === 'read' ? ['schemaVersion', 'assessment'] : ['schemaVersion', 'action', 'assessment']);
                 detail(value.assessment, selected.assessmentId);
@@ -434,7 +445,29 @@
                 expectedRevision: command.expectedRevision, payload: command.payload });
             return request(url, kind, command, config.signal, body, config.keepalive === true);
         }
-        return Object.freeze({ normaliseCommand, commandByteLength,
+        // #948 live assessment: change answers on a sealed assessment. The server
+        // seals `assessmentId` as its successor. Answers are checked against the
+        // superseded assessment's own profile; none may be cleared.
+        async function amend(supersedesAssessmentId, input, settings) {
+            identifier(supersedesAssessmentId);
+            const config = record(settings === undefined ? {} : settings, [], ['signal']);
+            const row = record(copyJson(input, COMMAND_BYTES, 4096, 16).value, ['assessmentId', 'idempotencyKey', 'expectedRevision', 'responses']);
+            const assessmentId = identifier(row.assessmentId), idempotencyKey = identifier(row.idempotencyKey);
+            if (assessmentId === supersedesAssessmentId || idempotencyKey.length > 100) invalid();
+            integer(row.expectedRevision, Number.MAX_SAFE_INTEGER);
+            const profileEntry = assessmentProfile(supersedesAssessmentId);
+            if (!Array.isArray(row.responses) || !row.responses.length || row.responses.length > mostQuestions) invalid();
+            const responses = row.responses.map(item => answer(item, false, profileEntry));
+            if (new Set(responses.map(item => item.itemId)).size !== responses.length) invalid();
+            responses.sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
+            const selected = freeze({ supersedesAssessmentId, assessmentId, idempotencyKey,
+                expectedRevision: row.expectedRevision, payload: { responses } });
+            const body = JSON.stringify({ assessmentId, idempotencyKey, expectedRevision: row.expectedRevision, payload: { responses } });
+            const result = await request(PREFIX + '/' + encodeURIComponent(supersedesAssessmentId) + '/amend', 'amend', selected, config.signal, body, false);
+            if (profileEntry) profileByAssessment.set(assessmentId, profileEntry);
+            return result;
+        }
+        return Object.freeze({ normaliseCommand, commandByteLength, amend,
             readOverviewBody(response) {
                 // Up to two assessment payloads and five bounded action lists.
                 return readJson(response, RESPONSE_BYTES * 7, 32768 * 7);
