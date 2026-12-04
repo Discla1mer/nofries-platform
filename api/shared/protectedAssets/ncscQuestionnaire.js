@@ -290,7 +290,8 @@
     // Grouped by answer (No, Partial, Unknown, Not applicable), not by risk.
     // gaps (optional): the ranked top gaps shown on screen. Gaps listed there
     // lead the summary in that order, so the IT-provider copy matches (#441).
-    function providerSummary(assessment, metadata, gaps) {
+    // consultant (#661): a consultant's client copy offers no No Fries help lines.
+    function providerSummary(assessment, metadata, gaps, consultant) {
         const ranked = new Map((Array.isArray(gaps) ? gaps : []).map(function (gap, index) { return [gap.itemId, index]; }));
         const rank = function (id) { return ranked.has(id) ? ranked.get(id) : Infinity; };
         const labels = new Map(metadata.responseOptions.map(function (item) { return [item.id, item.label]; }));
@@ -311,7 +312,7 @@
             entries.forEach(function (entry) {
                 const question = entry.question, optionId = entry.group;
                 const control = metadata.controls.find(function (item) { return item.id === question.controlId; });
-                const action = optionId === 'unknown' ? 'Not sure? No Fries can check what is in place with you.' : optionId === 'not_applicable' ? 'Not sure this applies? No Fries can confirm it with you.' : question.smallBusiness && question.smallBusiness.checks.join(' ') || question.guidance && question.guidance.startingActions && question.guidance.startingActions[0] || 'Talk to No Fries about the next improvement.';
+                const action = optionId === 'unknown' ? (consultant ? 'Not sure? Check what is in place.' : 'Not sure? No Fries can check what is in place with you.') : optionId === 'not_applicable' ? (consultant ? 'Not sure this applies? Confirm it before relying on it.' : 'Not sure this applies? No Fries can confirm it with you.') : question.smallBusiness && question.smallBusiness.checks.join(' ') || question.guidance && question.guidance.startingActions && question.guidance.startingActions[0] || (consultant ? 'Agree the next improvement.' : 'Talk to No Fries about the next improvement.');
                 const ownerStart = ['no', 'partial'].includes(optionId) && /^NF-NCSC-MCSS-(RM|SA|AI|RP)-01-Q1$|^NF-NCSC-CC-SV-01-Q1$/.test(question.id);
                 const targets = optionId === 'not_applicable' ? '' : patchingTargets(metadata, question.id);
                 items.push({ title: (control ? control.title : question.prompt) + ' — ' + labels.get(optionOf(question.id)), action: action + (targets ? ' ' + targets : ''),
@@ -1991,7 +1992,7 @@
                 yes + ' answered Yes (self-reported, not verified).'));
             if (!saved) panel.append(node('p', '', 'No saved answers yet. Observations appear after answers are saved.'));
             [
-                ['Reported gaps', ['no', 'partial'], 'Check what is missing and agree a next step with your team or No Fries.'],
+                ['Reported gaps', ['no', 'partial'], consultantViewer(doc) ? 'Check what is missing and agree a next step.' : 'Check what is missing and agree a next step with your team or No Fries.'],
                 ['Information to confirm', ['unknown'], 'Ask whoever looks after these systems what is in place.'],
                 ['Applicability to confirm', ['not_applicable'], 'These answers say the question does not apply. Check whether it really is outside this scope. ' +
                     (isV2(metadata) ? 'They are left out of the score.' : 'They still count as not yet met.')],
@@ -2340,7 +2341,7 @@
             if (typeof options.openImprovement === 'function' && planSource) {
                 const follow = node('section', 'ncsc-plan-followup');
                 follow.append(node('h3', '', 'Follow up on this assessment'));
-                const preview = node('details'), steps = providerSummary(acknowledged, metadata, results ? topGaps(results, metadata) : undefined).items;
+                const preview = node('details'), steps = providerSummary(acknowledged, metadata, results ? topGaps(results, metadata) : undefined, consultantViewer(doc)).items;
                 preview.append(node('summary', '', 'Assessment follow-ups (' + steps.length + ')'));
                 const list = node('ol');
                 steps.forEach(step => {
@@ -2392,7 +2393,7 @@
         function renderNextSteps(panel, gaps, toCheck) {
             const section = node('details', 'ncsc-next-steps'); section.append(node('summary', '', 'Suggested follow-ups'));
             if (toCheck && !consultantViewer(doc)) section.append(node('p', 'dashboard-muted', 'Not sure who to ask? No Fries can check these with you.'));
-            const list = node('ol'), summary = providerSummary(acknowledged, metadata, gaps);
+            const list = node('ol'), summary = providerSummary(acknowledged, metadata, gaps, consultantViewer(doc));
             summary.items.forEach(function (entry) {
                 const item = node('li'); item.append(node('strong', '', entry.title)); if (entry.owner) item.append(node('p', 'dashboard-muted', entry.owner)); item.append(node('p', '', entry.action)); list.append(item);
             });
@@ -2410,7 +2411,7 @@
                 }, 'dashboard-button dashboard-button-secondary');
                 section.append(more);
             }
-            if (!followUpCount) section.append(node('p', '', 'You answered Yes throughout. No Fries can check these answers with you and agree when to review them.'));
+            if (!followUpCount) section.append(node('p', '', consultantViewer(doc) ? 'Every answer is Yes. Check these answers and agree when to review them.' : 'You answered Yes throughout. No Fries can check these answers with you and agree when to review them.'));
             const handoff = node('details'); handoff.append(node('summary', '', 'Summary to share with whoever is fixing these'));
             const label = node('label', '', 'Copy this summary into an email or document'); label.htmlFor = 'ncsc-provider-summary';
             const input = node('textarea', 'ncsc-textarea'); input.id = label.htmlFor; input.readOnly = true; input.rows = 8; input.value = summary.text; handoff.append(label, input);

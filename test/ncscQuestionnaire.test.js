@@ -4047,6 +4047,9 @@ describe('campaign Results next steps', () => {
             expect(panel.querySelector('.picture-next-steps-help')).toBeFalsy();
             expect(panel.querySelectorAll('a').some(a => /managed_security_90|mailto:hello@/.test(a.href))).toBe(false);
             expect(dom.window.fetch).not.toHaveBeenCalled();
+            // #661: no No Fries help line anywhere in the consultant's client report or its copied summary.
+            expect(panel.textContent).not.toMatch(/No Fries can|with No Fries|Talk to No Fries/);
+            expect(ui.root.querySelectorAll('textarea').map(area => area.value).join('\n')).not.toMatch(/No Fries can|with No Fries|Talk to No Fries/);
         } finally { ui.controller.destroy(); }
     });
     test('supplier Results links to the first existing evidence suggestion', async () => {
