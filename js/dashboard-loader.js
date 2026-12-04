@@ -1916,9 +1916,10 @@
             informationRead(cycle);
         } });
         function reportOptions() {
-            if (!questionnaireExportGateAvailable) return {};
+            const liveAssessmentAvailable = cycle.session?.liveAssessmentAvailable === true;
+            if (!questionnaireExportGateAvailable) return { liveAssessmentAvailable };
             const reportDetails = window.NoFriesDashboard.reportDetails(document, detailsPort(cycle, snapshot));
-            return { reportDetails, boardExportGate: reportDetails.gate, questionnaireExportGate: reportDetails.gate };
+            return { liveAssessmentAvailable, reportDetails, boardExportGate: reportDetails.gate, questionnaireExportGate: reportDetails.gate };
         }
         const mountCyber = function (root, presentation) {
             if (!current(cycle)) throw invalid();

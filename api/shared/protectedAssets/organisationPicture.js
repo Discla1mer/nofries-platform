@@ -959,7 +959,7 @@
                     if (!live(token)) return boardBlock;
                     return questionnaire.boardSummaryBlock(node, button, win, detail, selectedMetadata(),
                         id + '-board-summary', status, boardBlock,
-                        (board, printed, copy, print) => boardPlanControls(handoff, boardBlock, board, printed, copy, print), displayedGaps, previousSubmission(), options.displayName, questionnaire.resultModel(detail, selectedMetadata(), organisationId), details);
+                        (board, printed, copy, print) => boardPlanControls(handoff, boardBlock, board, printed, copy, print), displayedGaps, previousSubmission(), options.displayName, questionnaire.resultModel(detail, selectedMetadata(), organisationId), details, options.liveAssessmentAvailable);
                 };
                 if (options.boardExportGate) handoff.append(options.boardExportGate(details => boardExport(node('div', 'picture-board-summary'), details)));
                 else if (typeof options.readBoardPlan === 'function' && typeof options.openAction === 'function') {
