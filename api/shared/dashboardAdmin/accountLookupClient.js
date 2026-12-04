@@ -199,6 +199,11 @@
     dialogNo.addEventListener('click', close);
     dialog.addEventListener('cancel', forget);
     dialogYes.addEventListener('click', () => { if (!confirmable()) return; const next = pending, why = dialogReason.value; close(); if (next) next(why); });
+    // A delete that stopped partway (for example a sign-in user Microsoft is
+    // not yet ready to remove permanently) is tried again after a short wait,
+    // up to FINISH_ROUNDS times; the server skips the steps already done.
+    const FINISH_ROUNDS = 2, FINISH_WAIT_MS = 15000, LIMITED = 'dashboard_admin_account_lookup_429';
+    const pause = ms => new Promise(resolve => { setTimeout(resolve, ms); });
     function ask(action, row, cells) {
         if (working || !wipe()) return;
         forget();
@@ -213,7 +218,12 @@
         if (working || !service) return;
         working = true; setRowButtons(true); cells.status.textContent = CONFIRM[action].working;
         try {
-            const result = await service.perform(action, row.email, row.provider, why);
+            let result = await service.perform(action, row.email, row.provider, why);
+            for (let round = 0; round < FINISH_ROUNDS && result.outcome === 'partial' && wipe(); round++) {
+                cells.status.textContent = result.text + ' Trying again in 15 seconds…';
+                await pause(FINISH_WAIT_MS);
+                result = await service.perform(action, row.email, row.provider, why);
+            }
             cells.status.textContent = result.text;
             if (result.done && action === 'delete') {
                 cells.row.classList.add('account-deleted'); cells.buttons.forEach(button => { button.hidden = true; button.dataset.gone = 'true'; });
@@ -271,36 +281,66 @@
         pending = why => runBulk(action, list, why);
         dialog.showModal(); dialogWord.focus?.();
     }
+    // A run goes through every selected account; one that does not complete is
+    // left ticked with its reason in its row, and the run carries on. Only the
+    // request limit stops it early (every later account would be refused too).
     async function runBulk(action, list, why) {
         const service = wipe(), words = BULK[action];
         if (working || !service) return;
         if (list.length > BULK_MAX) { listStatus.textContent = `${OVER_CAP} Nothing was changed.`; return; }
         working = true; stopRequested = false; setRowButtons(true); bulkStop.hidden = false;
-        let completed = 0, stoppedAt = null;
-        try {
-            for (const [index, entry] of list.entries()) {
-                if (stopRequested || !wipe()) break;
-                listStatus.textContent = `${words.doing} ${index + 1} of ${list.length}… keep this page open.`;
-                entry.cells.status.textContent = CONFIRM[action].working;
-                const result = await service.perform(action, entry.row.email, entry.row.provider, why);
-                entry.cells.status.textContent = result.text;
-                if (!result.done) { stoppedAt = entry.row.email; break; }
-                completed++; entry.box.checked = false;
+        const results = new Map();
+        let limited = false;
+        async function attempt(entry) {
+            entry.cells.status.textContent = CONFIRM[action].working;
+            const result = await service.perform(action, entry.row.email, entry.row.provider, why);
+            entry.cells.status.textContent = result.text; results.set(entry, result);
+            if (result.code === LIMITED) limited = true;
+            if (result.done) {
+                entry.box.checked = false;
                 if (action === 'delete') {
                     entry.gone = true; entry.tr.classList.add('account-deleted');
                     entry.cells.buttons.forEach(button => { button.hidden = true; button.dataset.gone = 'true'; });
                 }
             }
+        }
+        const going = () => !stopRequested && !limited && Boolean(wipe());
+        try {
+            for (const [index, entry] of list.entries()) {
+                if (!going()) break;
+                listStatus.textContent = `${words.doing} ${index + 1} of ${list.length}… keep this page open.`;
+                await attempt(entry);
+            }
+            for (let round = 0; round < FINISH_ROUNDS; round++) {
+                const partial = list.filter(entry => results.get(entry)?.outcome === 'partial');
+                if (!partial.length || !going()) break;
+                listStatus.textContent = `Finishing ${plural(partial.length)} that stopped partway… keep this page open.`;
+                await pause(FINISH_WAIT_MS);
+                for (const entry of partial) { if (!going()) break; await attempt(entry); }
+            }
         } finally {
-            const left = list.length - completed;
-            listStatus.textContent = `${words.past} ${plural(completed)}.` + (stoppedAt ? ` Stopped at ${stoppedAt}: see its row. ${left} not done.`
-                : left ? ` Stopped. ${left} not done.` : '');
+            const completed = list.filter(entry => results.get(entry)?.done).length;
+            const failed = list.filter(entry => results.has(entry) && !results.get(entry).done);
+            const skipped = list.length - completed - failed.length;
+            listStatus.textContent = `${words.past} ${completed} of ${plural(list.length)}.` +
+                (failed.length ? ` ${plural(failed.length)} not done: ${failed.slice(0, 3).map(entry => entry.row.email).join(', ')}` +
+                    `${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}. See each row for the reason.` : '') +
+                (skipped ? (limited ? ` Paused at the request limit: ${plural(skipped)} not started. Wait a minute, then run the rest.`
+                    : ` Stopped: ${plural(skipped)} not started.`) : '');
             working = false; bulkStop.hidden = true; bulkAll.checked = false; setRowButtons(false);
         }
     }
     if (bulk) {
         bulkFilter.addEventListener('input', applyFilter);
-        bulkAll.addEventListener('change', () => { entries.forEach(entry => { if (!entry.gone && !entry.tr.hidden) entry.box.checked = bulkAll.checked; }); refresh(); });
+        // "Select shown" ticks the first 25 shown accounts (one run's limit); unticking clears them all.
+        bulkAll.addEventListener('change', () => {
+            let room = BULK_MAX;
+            entries.forEach(entry => {
+                if (entry.gone || entry.tr.hidden) return;
+                entry.box.checked = bulkAll.checked && room > 0; if (entry.box.checked) room--;
+            });
+            refresh();
+        });
         bulkStop.addEventListener('click', () => { stopRequested = true; bulkStop.hidden = true; });
         Object.keys(bulkButtons).forEach(action => bulkButtons[action].addEventListener('click', () => askBulk(action)));
     }

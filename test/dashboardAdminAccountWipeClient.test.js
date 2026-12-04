@@ -177,7 +177,7 @@ describe('one-click perform for the account list', () => {
     test('a refused approval is explained and nothing is applied', async () => {
         const f = fixture({ selected: null, approveReply: { status: 409, value: { code: 'account_wipe_account_not_found' } } });
         const result = await f.window.nofriesAccountWipe.perform('delete', EMAIL, undefined, 'test_account');
-        expect(result).toEqual({ done: false, text: 'No account was found for this email.' });
+        expect(result).toEqual({ done: false, code: 'account_wipe_account_not_found', text: 'No account was found for this email.' });
         expect(f.bodies()).toHaveLength(1);
     });
     test('the shared request budget is explained in plain words', async () => {

@@ -199,7 +199,7 @@ describe('customer accounts list: opens by itself, with Reset and Delete on ever
             await confirm(h, ' delete ', 'Yes, delete 2 accounts');
             expect(h.perform.mock.calls).toEqual([['delete', 'a@test.example', 'external', 'test_account'], ['delete', 'b@test.example', 'external', 'test_account']]);
             expect(h.nodes.get('accountListResults').querySelectorAll('.account-deleted')).toHaveLength(2);
-            expect(h.nodes.get('accountListStatus').textContent).toBe('Deleted 2 accounts.');
+            expect(h.nodes.get('accountListStatus').textContent).toBe('Deleted 2 of 2 accounts.');
             expect(h.nodes.get('accountListBulkDelete').disabled).toBe(true);
         });
 
@@ -215,17 +215,66 @@ describe('customer accounts list: opens by itself, with Reset and Delete on ever
             expect(h.perform).not.toHaveBeenCalled(); expect(h.dialog.querySelector('input').value).toBe('');
         });
 
-        test('the run stops at the first account that does not complete and says how many are left', async () => {
+        test('an account that does not complete is left ticked with its reason, and the run carries on', async () => {
             const h = setup(true, async (_action, email) => email.startsWith('b@')
-                ? { done: false, text: 'Too many requests just now. Wait a minute and try again.' } : { done: true, text: 'Delete complete.' }, three);
+                ? { done: false, code: 'account_wipe_reference_blocked', text: 'A session the wipe cannot see still uses this account.' }
+                : { done: true, outcome: 'succeeded', text: 'Delete complete.' }, three);
+            await autoload(h);
+            [0, 1, 2].forEach(index => tick(h, index));
+            h.nodes.get('accountListBulkDelete').click();
+            await confirm(h, 'DELETE', 'Yes, delete 3 accounts');
+            expect(h.perform).toHaveBeenCalledTimes(3);
+            expect(h.nodes.get('accountListStatus').textContent).toBe('Deleted 2 of 3 accounts. 1 account not done: b@test.example. See each row for the reason.');
+            expect(h.nodes.get('accountListResults').textContent).toContain('A session the wipe cannot see');
+            expect(boxes(h).map(box => box.checked)).toEqual([false, true, false]);
+        });
+
+        test('the request limit pauses the run and says how many were not started', async () => {
+            const h = setup(true, async (_action, email) => email.startsWith('b@')
+                ? { done: false, code: 'dashboard_admin_account_lookup_429', text: 'Too many requests just now. Wait a minute and try again.' }
+                : { done: true, outcome: 'succeeded', text: 'Delete complete.' }, three);
             await autoload(h);
             [0, 1, 2].forEach(index => tick(h, index));
             h.nodes.get('accountListBulkDelete').click();
             await confirm(h, 'DELETE', 'Yes, delete 3 accounts');
             expect(h.perform).toHaveBeenCalledTimes(2);
-            expect(h.nodes.get('accountListStatus').textContent).toBe('Deleted 1 account. Stopped at b@test.example: see its row. 2 not done.');
-            expect(h.nodes.get('accountListResults').textContent).toContain('Too many requests just now.');
+            expect(h.nodes.get('accountListStatus').textContent).toBe('Deleted 1 of 3 accounts. 1 account not done: b@test.example. See each row for the reason.' +
+                ' Paused at the request limit: 1 account not started. Wait a minute, then run the rest.');
             expect(boxes(h).map(box => box.checked)).toEqual([false, true, true]);
+        });
+
+        test('a delete that stopped partway is finished after a short wait, skipping the steps already done', async () => {
+            const tries = new Map();
+            const h = setup(true, async (_action, email) => {
+                tries.set(email, (tries.get(email) || 0) + 1);
+                return email.startsWith('b@') && tries.get(email) === 1
+                    ? { done: false, outcome: 'partial', code: 'account_wipe_identity_pending', text: 'Delete only partly done.' }
+                    : { done: true, outcome: 'succeeded', text: `Delete complete for ${email}.` };
+            }, three);
+            await autoload(h);
+            [0, 1, 2].forEach(index => tick(h, index));
+            h.nodes.get('accountListBulkDelete').click();
+            await confirm(h, 'DELETE', 'Yes, delete 3 accounts');
+            expect(h.perform).toHaveBeenCalledTimes(3);
+            expect(h.nodes.get('accountListStatus').textContent).toBe('Finishing 1 account that stopped partway… keep this page open.');
+            const [wait, ms] = h.timers.at(-1); expect(ms).toBe(15000);
+            wait(); for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
+            expect(h.perform).toHaveBeenCalledTimes(4);
+            expect(h.perform.mock.calls[3]).toEqual(['delete', 'b@test.example', 'external', 'test_account']);
+            expect(h.nodes.get('accountListStatus').textContent).toBe('Deleted 3 of 3 accounts.');
+            expect(h.nodes.get('accountListResults').querySelectorAll('.account-deleted')).toHaveLength(3);
+        });
+
+        test('"Select shown" ticks at most 25 accounts', async () => {
+            const many = { rows: Array.from({ length: 30 }, (_, i) => account(`user${i}@test.example`, `Org ${i}`)), truncated: false };
+            const h = setup(true, undefined, many); await autoload(h);
+            const all = h.nodes.get('accountListSelectAll'); all.checked = true; fire(all, 'change');
+            expect(boxes(h).filter(box => box.checked)).toHaveLength(25);
+            expect(boxes(h).slice(25).some(box => box.checked)).toBe(false);
+            expect(h.nodes.get('accountListSelected').textContent).toBe('25 selected');
+            expect(h.nodes.get('accountListBulkDelete').disabled).toBe(false);
+            all.checked = false; fire(all, 'change');
+            expect(boxes(h).some(box => box.checked)).toBe(false);
         });
 
         test('Escape on a bulk confirmation leaves nothing behind for a single-account confirmation', async () => {
@@ -273,7 +322,7 @@ describe('customer accounts list: opens by itself, with Reset and Delete on ever
         test('more than 25 selected disables the bulk actions with a clear message', async () => {
             const many = { rows: Array.from({ length: 26 }, (_, i) => account(`user${i}@test.example`, `Org ${i}`)), truncated: false };
             const h = setup(true, async (_action, email) => ({ done: true, text: `Reset complete for ${email}.` }), many); await autoload(h);
-            const all = h.nodes.get('accountListSelectAll'); all.checked = true; fire(all, 'change');
+            for (let i = 0; i < 26; i++) tick(h, i);
             expect(h.nodes.get('accountListSelected').textContent).toBe('26 selected. Select up to 25 accounts at a time.');
             expect(h.nodes.get('accountListBulkReset').disabled).toBe(true); expect(h.nodes.get('accountListBulkDelete').disabled).toBe(true);
             h.nodes.get('accountListBulkReset').click();
@@ -285,7 +334,7 @@ describe('customer accounts list: opens by itself, with Reset and Delete on ever
             await confirm(h, 'RESET', 'Yes, reset 25 accounts', 'retention_rule');
             expect(h.perform).toHaveBeenCalledTimes(25);
             expect(h.perform.mock.calls.every(call => call[0] === 'reset' && call[3] === 'retention_rule')).toBe(true);
-            expect(h.nodes.get('accountListStatus').textContent).toBe('Reset 25 accounts.');
+            expect(h.nodes.get('accountListStatus').textContent).toBe('Reset 25 of 25 accounts.');
         });
 
         test('a stale enabled button still cannot start a run of more than 25', async () => {
