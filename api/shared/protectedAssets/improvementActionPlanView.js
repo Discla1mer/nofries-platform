@@ -37,6 +37,9 @@
     const V2_CRITICAL = /^NF-NCSC-CC-(?:PM|SV|NS)-01-Q\d+$/;
     const SHORTFALL = Object.freeze({ no: 100, unknown: 85, partial: 50 });
     const KIND_GROUP = Object.freeze({ implementation: 0, assessment: 0, applicability: 1, evidence: 2 });
+    // The plan holds the answer's credit band, not the exact option, so a "Sometimes" or a
+    // part-credit login method ranks as Partly here. The notice says "biggest gaps first",
+    // not "same as Results", for that reason.
     function gapOrder(actions) {
         if (!actions.length || !actions.every(action => V2_WEIGHT.has(action.itemId))) return null;
         const group = action => own(KIND_GROUP, action.rationale.kind) ? KIND_GROUP[action.rationale.kind] : 3;
@@ -47,7 +50,7 @@
             Number(V2_CRITICAL.test(b.itemId)) - Number(V2_CRITICAL.test(a.itemId)) ||
             V2_POSITION.get(a.itemId) - V2_POSITION.get(b.itemId));
     }
-    const GAP_ORDER_NOTICE = 'Gaps come first, biggest first, in the same order as your Results. Answers to confirm and records to keep follow.';
+    const GAP_ORDER_NOTICE = 'Gaps come first, biggest first, then answers to confirm and records to keep.';
     // People read times in New Zealand time. Due and review dates are calendar
     // days, shown as written without moving them between time zones.
     function nzDateTime(value) {
@@ -326,7 +329,11 @@
                     'Open Action history for earlier updates. Where available, use Update an improvement action above to make changes.' :
                 'Read-only plan. Review each action’s next step, owner and due date. ' +
                     'Open Action history for earlier updates. Changes cannot be made in this view.';
-            const ordered = gapOrder(model.actions);
+            // Only the whole, unfiltered plan is reordered: a filtered view of an accepted (v1) plan
+            // can hold only items that v2 also has, so it could pass for a v2 plan (#656 review).
+            const whole = model.filters.status === 'all' && model.filters.owner === 'all' && model.filters.overdueOnly === false &&
+                model.counts.all.total === model.actions.length;
+            const ordered = whole ? gapOrder(model.actions) : null;
             const about = disclosure('About this plan');
             about.append(node('p', '', guidance),
                 node('p', '', ordered ? GAP_ORDER_NOTICE : model.notices.priority + ' ' + model.notices.order),

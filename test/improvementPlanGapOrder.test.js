@@ -73,7 +73,26 @@ test('a v2 plan renders its action cards in gap order and says so; a v1 plan kee
     const shown = dom.root.querySelectorAll('article').map(card => [...card.querySelectorAll('dd')].map(dd => dd.textContent))
         .map(values => expected.find(id => values.includes(id)));
     expect(shown).toEqual(expected);
-    expect(dom.root.textContent).toContain('Gaps come first, biggest first, in the same order as your Results.');
+    expect(dom.root.textContent).toContain('Gaps come first, biggest first, then answers to confirm and records to keep.');
     expect(dom.root.textContent).not.toContain('Ordered by due date, then action ID.');
     expect(titles(dom)).toHaveLength(v2Model.actions.length);
+});
+
+test('a filtered view keeps the server order, so a filtered v1 plan never passes for v2', () => {
+    const { projectImprovementActionPlanPresentation } = require('../api/shared/improvementPlan/improvementActionPlanPresentation');
+    const { projectImprovementActionList } = require('../api/shared/improvementPlan/improvementActionListProjection');
+    const { createImprovementPlan } = require('../api/shared/improvementPlan/improvementPlanDomain');
+    const { acceptedRegistry } = require('../api/shared/assessmentLifecycle/ncscAssessmentSubmission');
+    const { createDom } = require('./fixtures/dashboardDom');
+    const fixture = require('./fixtures/ncscAcceptedEvaluation.json').input;
+    const scope = { tenantId: 'synthetic-tenant', organisationId: fixture.organisationId, planId: 'synthetic-plan' };
+    const state = createImprovementPlan({ ...scope, actorSubjectKey: '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222',
+        createdAt: '2026-09-14T09:00:00.000Z' }, JSON.parse(JSON.stringify(fixture)), { registry: acceptedRegistry });
+    const model = projectImprovementActionPlanPresentation(projectImprovementActionList(state, { scope, asOf: '2026-10-02T00:00:00.000Z',
+        filters: { status: 'open', owner: 'all', overdueOnly: false } }));
+    const v2Like = JSON.parse(JSON.stringify(model));
+    v2Like.actions.forEach((action, index) => { action.itemId = QUESTIONS[index % QUESTIONS.length].id; });
+    const dom = createDom(); view.mount(dom.root, v2Like, { controlTitles: {}, itemFollowUps: {} });
+    expect(dom.root.textContent).toContain('Ordered by due date, then action ID.');
+    expect(dom.root.textContent).not.toContain('Gaps come first');
 });
