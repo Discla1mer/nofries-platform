@@ -35,6 +35,10 @@
     const OPENING_DETAIL = 'Please keep this page open.';
     const MAX_RECONCILIATIONS = 2;
     const ADD_ORG_RETURN = 'nofries-return-add-organisation';
+    // #693: what was typed into Add organisation, kept in this tab only while
+    // the consultant signs in again. Never the authority tick.
+    const ADD_ORG_DRAFT = 'nofries-add-organisation-draft';
+    const ADD_ORG_FIELDS = { organisationName: 120, name: 160, role: 120, address: 500, registrationId: 160 };
     // Customer sign-in returns through /signup, which reads this once. Only a
     // listed dashboard fragment is stored; /signup checks it against its own list.
     const SIGNIN_RETURN = 'nofries-return-route';
@@ -769,15 +773,40 @@
             return result;
         }
     }
-    function rememberAddOrganisation() {
-        try { window.sessionStorage.setItem(ADD_ORG_RETURN, '1'); } catch (_) {}
+    function addOrganisationValues(source) {
+        if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+        const values = {};
+        const valid = Object.keys(ADD_ORG_FIELDS).every(function (key) {
+            values[key] = source[key];
+            return typeof source[key] === 'string' && source[key].length <= ADD_ORG_FIELDS[key];
+        });
+        return valid && Object.keys(source).length === Object.keys(ADD_ORG_FIELDS).length ? values : null;
     }
+    function rememberAddOrganisation(typed) {
+        try {
+            window.sessionStorage.setItem(ADD_ORG_RETURN, '1');
+            const kept = typed && UUID.test(typed.requestId) ? addOrganisationValues(typed.values) : null;
+            if (kept) window.sessionStorage.setItem(ADD_ORG_DRAFT, JSON.stringify({ requestId: typed.requestId, values: kept }));
+            else window.sessionStorage.removeItem(ADD_ORG_DRAFT);
+        } catch (_) {}
+    }
+    function addOrganisationReturnPending() {
+        try { return window.sessionStorage.getItem(ADD_ORG_RETURN) === '1'; } catch (_) { return false; }
+    }
+    // Returns null when no return is waiting, otherwise { requestId, values },
+    // both null unless a well-formed draft was kept. The request ID is the
+    // refused create's own, so a saved client being completed stays that client.
     function takeAddOrganisationReturn() {
         try {
-            if (window.sessionStorage.getItem(ADD_ORG_RETURN) !== '1') return false;
+            if (window.sessionStorage.getItem(ADD_ORG_RETURN) !== '1') return null;
             window.sessionStorage.removeItem(ADD_ORG_RETURN);
-            return true;
-        } catch (_) { return false; }
+            let kept = null;
+            try { kept = JSON.parse(window.sessionStorage.getItem(ADD_ORG_DRAFT)); } catch (_) { kept = null; }
+            window.sessionStorage.removeItem(ADD_ORG_DRAFT);
+            const values = kept && typeof kept === 'object' && !Array.isArray(kept) && Object.keys(kept).length === 2 &&
+                typeof kept.requestId === 'string' && UUID.test(kept.requestId) ? addOrganisationValues(kept.values) : null;
+            return { requestId: values ? kept.requestId : null, values: values };
+        } catch (_) { return null; }
     }
     async function readSession(cycle, refresh) {
         return session(requireSuccess(await request(cycle, '/api/dashboard/session', undefined, undefined, undefined, refresh)));
@@ -900,6 +929,12 @@
             // Already open: keep it. Otherwise ask the server before any client read.
             if (target !== value.selectedBindingId) { resumeOffered = true; openOrganisationTarget(cycle, value, target); return; }
             cycle.openSelection = true;
+        } else if (value.purpose === 'customer' && value.accountType === 'consultant' && !cycle.openSelection && addOrganisationReturnPending()) {
+            // #693: back from "Sign in again" on Add organisation. Open the
+            // organisations list, where the add step reopens, instead of the
+            // last organisation's Overview.
+            resumeOffered = true; cycle.forcePortfolio = true;
+            try { window.history.replaceState(null, '', String(window.location.pathname || '/dashboard') + '#organisations'); } catch (_) { /* keep going */ }
         }
         // Navigation records the chosen view, never authority. Keep it across
         // focus/pageshow rechecks after a consultant selects a client.
@@ -1269,6 +1304,9 @@
                 }
                 if (error.status === 401) {
                     const adding = !body || body.action === 'create';
+                    const typed = body?.action === 'create' && body.details
+                        ? { requestId: body.requestId, values: { organisationName: body.organisationName, name: body.details.name,
+                            role: body.details.role, address: body.details.address, registrationId: body.details.registrationId } } : null;
                     const confirmation = element('h3', 'Confirm your sign-in to continue'); confirmation.tabIndex = -1; content.append(confirmation);
                     status.textContent = body?.action === 'accept'
                         ? submitted ? 'Acceptance is not confirmed. Sign in again, then check the same saved client before accepting again.'
@@ -1280,7 +1318,7 @@
                         : 'You will be asked to sign in again. Afterwards you come back to your organisations to resume this step.'));
                     const link = element('a', 'Sign in again to continue');
                     link.href = customerReauthentication; link.className = 'client-action client-action-primary';
-                    if (adding) link.addEventListener('click', rememberAddOrganisation);
+                    if (adding) link.addEventListener('click', function () { rememberAddOrganisation(typed); });
                     content.append(link);
                     confirmation.focus();
                     return;
@@ -1433,7 +1471,22 @@
                     const existing = state.clients.find(function (client) { return client.requestId === draft.requestId; });
                     if (draft.existing ? existing?.status === 'details_required' && existing.organisationName === draft.values.organisationName
                         : !existing && (unlimitedList || state.remaining > 0)) form(existing, draft);
-                } else if (takeAddOrganisationReturn() && !readOnly && (unlimitedList || state.remaining > 0)) form();
+                } else {
+                    const back = takeAddOrganisationReturn();
+                    if (back && !readOnly) {
+                        // The same rule as an in-memory draft: a saved client still
+                        // waiting for details is completed under its own request ID;
+                        // one that has moved on is left alone; otherwise a new client.
+                        const saved = back.values ? state.clients.find(function (client) { return client.requestId === back.requestId; }) : null;
+                        const kept = back.values ? { requestId: back.requestId, values: back.values, authorityConfirmed: false } : null;
+                        const reopened = saved ? saved.status === 'details_required' && saved.organisationName === back.values.organisationName
+                            : unlimitedList || state.remaining > 0;
+                        if (reopened) {
+                            form(saved || undefined, kept || undefined);
+                            if (kept) status.textContent = 'You are signed in again. Check the details, confirm you are authorised, then review the client terms.';
+                        }
+                    }
+                }
             } else if (state?.status === 'setup_read_only' && fields(state, ['status'])) {
                 writesClosed = true; csrf = null; heading.textContent = 'Saved organisation setups';
                 pending = null; cycle.clientDraft = null;
@@ -1862,14 +1915,15 @@
             // whose body then stalls, is cut short or is invalid moves nothing.
             informationRead(cycle);
         } });
+        function reportOptions() {
+            if (!questionnaireExportGateAvailable) return {};
+            const reportDetails = window.NoFriesDashboard.reportDetails(document, detailsPort(cycle, snapshot));
+            return { reportDetails, boardExportGate: reportDetails.gate, questionnaireExportGate: reportDetails.gate };
+        }
         const mountCyber = function (root, presentation) {
             if (!current(cycle)) throw invalid();
             return questionnaire.mount(root, { window: window, metadata: value.metadata, ...profileMetadata, client: client,
-                ...(questionnaireExportGateAvailable ? { questionnaireExportGate: function (content) {
-                    return window.NoFriesDashboard.detailsGate(document, detailsPort(cycle, snapshot), content, 'questionnaire');
-                } } : {}),
-                detailsGate: presentation && presentation.detailsGate,
-                boardExportGate: questionnaireExportGateAvailable && presentation ? presentation.detailsGate : undefined,
+                ...reportOptions(),
                 presentationMode: value.presentationMode, organisationId: organisationId,
                 displayName: presentation && presentation.displayName,
                 initialAssessmentId: presentation && presentation.initialAssessmentId,
@@ -2107,7 +2161,7 @@
                         else if (!pictureSelection) savePictureLatestHint(snapshot.selectedBindingId, assessmentId);
                     },
                     detailsGate: presentation.detailsGate,
-                    boardExportGate: questionnaireExportGateAvailable ? presentation.detailsGate : undefined,
+                    ...reportOptions(),
                     openCyber: presentation.openCyber,
                     ...(typeof presentation.openImprovement === 'function' ? { openImprovement: function (sourceAssessment) {
                         if (!current(cycle) || cycle.authorityPending) return Promise.resolve(false);
@@ -2345,7 +2399,9 @@
                 const result = await call({ action: 'create', expiresInDays: expiresInDays });
                 const value = result.value;
                 if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
-                    return { status: 'created', url: window.location.origin + '/api/share/' + value.token, links: value.links };
+                    const shareId = value.created?.shareId;
+                    if (!value.links.some(link => link.shareId === shareId && link.status === 'live')) throw invalid();
+                    return { status: 'created', shareId, url: window.location.origin + '/api/share/' + value.token, links: value.links };
                 }
                 const code = value && value.code;
                 if (result.status === 403) return { status: 'denied' };
@@ -2355,7 +2411,7 @@
             },
             async revoke(shareId) {
                 const result = await call({ action: 'revoke', shareId: shareId });
-                if (result.status === 200 && fields(result.value, ['revoked', 'links']) && listed(result.value)) return { status: 'revoked', links: result.value.links };
+                if (result.status === 200 && fields(result.value, ['revoked', 'links']) && result.value.revoked === shareId && listed(result.value)) return { status: 'revoked', links: result.value.links };
                 if (result.status === 403) return { status: 'denied' };
                 if (result.status === 404) return { status: 'gone' };
                 throw invalid();

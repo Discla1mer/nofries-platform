@@ -60,9 +60,9 @@
         'NF-NCSC-MCSS-MF-01-Q1': ['A stolen password on its own should not be enough to get into email, banking or admin tools.', 'partly',
             'Email and banking ask for a code, but our accounting software and the IT provider’s admin login do not.',
             '16.7.42.C.01–03 (CIDs 7563, 6953, 7564)', 'Check enforcement, secure recovery, exclusions and phishing-resistant MFA guidance.'],
-        'NF-NCSC-MCSS-MF-01-Q2': ['Text and email codes can be intercepted or phished. Number matching, passkeys and security keys are much harder to steal.', 'mfa_mixed',
+        'NF-NCSC-MCSS-MF-01-Q2': ['Text and email codes can be intercepted or phished. Number matching is better than a plain tap. Only passkeys and security keys resist real-time phishing.', 'mfa_mixed',
             'Most of us use the authenticator app, but the finance manager still gets codes by text.',
-            '16.7.42.C.01–03 (CIDs 7563, 6953, 7564)', 'Check phishing-resistant MFA guidance for privileged and remote access.'],
+            '16.7.42.C.05–06 (CIDs 7566, 7567)', 'These cover phishing-resistant MFA. Check which accounts, especially privileged and remote access, must use it.'],
         'NF-NCSC-MCSS-DU-01-Q1': ['Someone needs to notice an attack within hours, not weeks, while it can still be contained.', 'unknown',
             'Our IT provider says they monitor things, but we do not know which alerts they get or who acts after hours.',
             '16.6.10.C.02; 23.5.12.C.01 (CIDs 2013, 7498)', 'Check retention, protected logs, time alignment, detection quality and response coverage.'],
@@ -303,7 +303,8 @@
     // Grouped by answer (No, Partial, Unknown, Not applicable), not by risk.
     // gaps (optional): the ranked top gaps shown on screen. Gaps listed there
     // lead the summary in that order, so the IT-provider copy matches (#441).
-    function providerSummary(assessment, metadata, gaps) {
+    // consultant (#661): a consultant's client copy offers no No Fries help lines.
+    function providerSummary(assessment, metadata, gaps, consultant) {
         const ranked = new Map((Array.isArray(gaps) ? gaps : []).map(function (gap, index) { return [gap.itemId, index]; }));
         const rank = function (id) { return ranked.has(id) ? ranked.get(id) : Infinity; };
         const labels = new Map(metadata.responseOptions.map(function (item) { return [item.id, item.label]; }));
@@ -324,7 +325,7 @@
             entries.forEach(function (entry) {
                 const question = entry.question, optionId = entry.group;
                 const control = metadata.controls.find(function (item) { return item.id === question.controlId; });
-                const action = optionId === 'unknown' ? 'Not sure? No Fries can check what is in place with you.' : optionId === 'not_applicable' ? 'Not sure this applies? No Fries can confirm it with you.' : methodQuestionStep(metadata, question.id, optionOf(question.id)) || question.smallBusiness && question.smallBusiness.checks.join(' ') || question.guidance && question.guidance.startingActions && question.guidance.startingActions[0] || 'Talk to No Fries about the next improvement.';
+                const action = optionId === 'unknown' ? (consultant ? 'Not sure? Check what is in place.' : 'Not sure? No Fries can check what is in place with you.') : optionId === 'not_applicable' ? (consultant ? 'Not sure this applies? Confirm it before relying on it.' : 'Not sure this applies? No Fries can confirm it with you.') : methodQuestionStep(metadata, question.id, optionOf(question.id)) || question.smallBusiness && question.smallBusiness.checks.join(' ') || question.guidance && question.guidance.startingActions && question.guidance.startingActions[0] || (consultant ? 'Agree the next improvement.' : 'Talk to No Fries about the next improvement.');
                 const ownerStart = ['no', 'partial'].includes(optionId) && /^NF-NCSC-MCSS-(RM|SA|AI|RP)-01-Q1$|^NF-NCSC-CC-SV-01-Q1$/.test(question.id);
                 const targets = optionId === 'not_applicable' ? '' : patchingTargets(metadata, question.id);
                 items.push({ title: (control ? control.title : question.prompt) + ' — ' + labels.get(optionOf(question.id)), action: action + (targets ? ' ' + targets : ''),
@@ -1533,6 +1534,7 @@
         }
         function render() {
             if (!live()) return;
+            options.reportDetails?.clearIfStale();
             // The open assessment's own profile; the accepted one everywhere else.
             useProfile(acknowledged && !['create', 'denied'].includes(view) && profileFor(acknowledged.profileRef) || baseMetadata);
             const focused = captureFocus(root);
@@ -1968,6 +1970,7 @@
             if (conflict) renderConflict();
             if (pending) renderPending();
             if (reviewing) { renderReview(); return; }
+            if (editable && !sealed) content.classList.add('ncsc-draft-question-page');
             const header = node('div', 'ncsc-focus-header');
             functionSteps = node('ol', 'ncsc-function-steps');
             functionSteps.setAttribute('aria-label', 'Assessment functions');
@@ -2053,7 +2056,7 @@
                 yes + ' answered Yes (self-reported, not verified).'));
             if (!saved) panel.append(node('p', '', 'No saved answers yet. Observations appear after answers are saved.'));
             [
-                ['Reported gaps', ['no', 'partial'], 'Check what is missing and agree a next step with your team or No Fries.'],
+                ['Reported gaps', ['no', 'partial'], consultantViewer(doc) ? 'Check what is missing and agree a next step.' : 'Check what is missing and agree a next step with your team or No Fries.'],
                 ['Information to confirm', ['unknown'], 'Ask whoever looks after these systems what is in place.'],
                 ['Applicability to confirm', ['not_applicable'], 'These answers say the question does not apply. Check whether it really is outside this scope. ' +
                     (isV2(metadata) ? 'They are left out of the score.' : 'They still count as not yet met.')],
@@ -2281,6 +2284,8 @@
             return { assessmentId: detail.assessmentId, revision: detail.revision, revisionSha256: detail.revisionSha256, profileRef: profileRef, outputSha256: outputSha256 };
         }
         function renderResults(results) {
+            const token = epoch, assessment = acknowledged.assessmentId;
+            options.reportDetails?.begin(() => live(token) && view === 'assessment' && selected === assessment);
             const panel = node('section', 'ncsc-results'); panel.setAttribute('aria-label', 'Assessment results');
             panel.append(node('h2', '', 'Assessment results'));
             const countOf = function (ids) { return questions.filter(function (question) { return ids.includes(answerGroup(savedAnswer(question.id).optionId)); }).length; };
@@ -2290,15 +2295,10 @@
             if (toFix || toCheck) panel.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
             content.append(panel);
             const campaign = resultsCampaign(win);
-            // #698: the summary sits below the gaps unless the visit came from a board
-            // or insurance campaign, several screens
-            // down on a phone. One control near the top takes keyboard and screen
-            // reader users straight to its heading.
-            if (results && campaign !== 'board' && campaign !== 'insurance') {
-                panel.append(button('Go to the board or insurer summary', function () {
-                    focusTarget(panel.querySelector('[id="ncsc-board-summary-heading"]'));
-                }, 'dashboard-button dashboard-button-secondary ncsc-summary-jump'));
-            }
+            const reportJumps = node('div', 'dashboard-group-links');
+            reportJumps.setAttribute('role', 'group');
+            reportJumps.setAttribute('aria-label', 'Result reports');
+            if (results) panel.append(reportJumps);
             const boardExportGate = options.boardExportGate || (content => content());
             const gated = typeof options.detailsGate === 'function' ? options.detailsGate : content => content();
             // Keep the same gated anchor and keyboard focus while one shared probe settles.
@@ -2377,6 +2377,13 @@
                     }, 'dashboard-button dashboard-button-secondary'));
                 return;
             }
+            // Link only to rendered report headings. The controls within each report keep their own gates.
+            const destinations = [['Board summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']];
+            if (questionnaireFirst) destinations.reverse();
+            for (const [label, id] of destinations) {
+                const heading = panel.querySelector('[id="' + id + '"]');
+                if (heading) reportJumps.append(button(label, () => focusTarget(heading), 'dashboard-text-button'));
+            }
             panel.append(node('p', 'dashboard-muted', 'These results describe the saved submission and its declared scope. They are gap indicators, not an audit or certification.'));
             const metrics = node('div', 'ncsc-result-metrics'); panel.append(metrics);
             function metric(title, value, explanation) {
@@ -2402,7 +2409,7 @@
             if (typeof options.openImprovement === 'function' && planSource) {
                 const follow = node('section', 'ncsc-plan-followup');
                 follow.append(node('h3', '', 'Follow up on this assessment'));
-                const preview = node('details'), steps = providerSummary(acknowledged, metadata, results ? topGaps(results, metadata) : undefined).items;
+                const preview = node('details'), steps = providerSummary(acknowledged, metadata, results ? topGaps(results, metadata) : undefined, consultantViewer(doc)).items;
                 preview.append(node('summary', '', 'Assessment follow-ups (' + steps.length + ')'));
                 const list = node('ol');
                 steps.forEach(step => {
@@ -2454,7 +2461,7 @@
         function renderNextSteps(panel, gaps, toCheck) {
             const section = node('details', 'ncsc-next-steps'); section.append(node('summary', '', 'Suggested follow-ups'));
             if (toCheck && !consultantViewer(doc)) section.append(node('p', 'dashboard-muted', 'Not sure who to ask? No Fries can check these with you.'));
-            const list = node('ol'), summary = providerSummary(acknowledged, metadata, gaps);
+            const list = node('ol'), summary = providerSummary(acknowledged, metadata, gaps, consultantViewer(doc));
             summary.items.forEach(function (entry) {
                 const item = node('li'); item.append(node('strong', '', entry.title)); if (entry.owner) item.append(node('p', 'dashboard-muted', entry.owner)); item.append(node('p', '', entry.action)); list.append(item);
             });
@@ -2472,7 +2479,7 @@
                 }, 'dashboard-button dashboard-button-secondary');
                 section.append(more);
             }
-            if (!followUpCount) section.append(node('p', '', 'You answered Yes throughout. No Fries can check these answers with you and agree when to review them.'));
+            if (!followUpCount) section.append(node('p', '', consultantViewer(doc) ? 'Every answer is Yes. Check these answers and agree when to review them.' : 'You answered Yes throughout. No Fries can check these answers with you and agree when to review them.'));
             const handoff = node('details'); handoff.append(node('summary', '', 'Summary to share with whoever is fixing these'));
             const label = node('label', '', 'Copy this summary into an email or document'); label.htmlFor = 'ncsc-provider-summary';
             const input = node('textarea', 'ncsc-textarea'); input.id = label.htmlFor; input.readOnly = true; input.rows = 8; input.value = summary.text; handoff.append(label, input);
@@ -2571,7 +2578,9 @@
             const domain = metadata.domains.find(function (item) { return control && item.id === control.domainId; });
             const layout = node('div', 'ncsc-focus-layout');
             const answers = node('div', 'ncsc-focus-answers');
-            layout.append(answers); questionRegion.append(layout);
+            const draftColumn = editable && acknowledged.status !== 'submitted' ? node('div', 'ncsc-question-column') : null;
+            if (draftColumn) draftColumn.append(answers);
+            layout.append(draftColumn || answers); questionRegion.append(layout);
             answers.append(node('p', 'dashboard-eyebrow', [domain && domain.title, control && plainControlTitle(control.title)].filter(Boolean).join(' · ')));
             // A stable id lets a save that re-renders the page keep focus on the
             // question text instead of dropping it to the page heading.
@@ -2730,7 +2739,9 @@
                 if (index !== -1) { activeQuestion = index; renderAssessmentQuestion(); }
             }, 'dashboard-text-button');
             nextUnresolved = unresolved; more.append(unresolved);
-            nav.append(navigationActions); questionRegion.append(nav); updateQuestionNavigation();
+            nav.append(navigationActions);
+            (draftColumn || questionRegion).append(nav);
+            updateQuestionNavigation();
             stopNavigationFit();
             const header = functionSteps.parentElement;
             const fitNavigation = function () {
@@ -3249,7 +3260,7 @@
         function stopNavigationFit() { const stop = stopNavigation; stopNavigation = null; if (stop) stop(); }
         function destroy() {
             if (disposed) return;
-            disposed = true; epoch += 1; abortRequests(); cancelAutosave(); stopNavigationFit();
+            disposed = true; epoch += 1; options.reportDetails?.clearIfStale(); abortRequests(); cancelAutosave(); stopNavigationFit();
             if (autosaveEnabled && typeof doc.removeEventListener === 'function') doc.removeEventListener('visibilitychange', autosaveWhenHidden);
             if (autosaveEnabled && win && typeof win.removeEventListener === 'function') win.removeEventListener('pagehide', autosaveOnPageHide);
             syncUnloadWarning();

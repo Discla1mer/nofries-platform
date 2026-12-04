@@ -148,6 +148,7 @@ ${inPlace}
 <footer>
 <p>Self-assessment by the organisation using No Fries; not a certification. No Fries has not verified the answers.</p>
 <p>This link expires ${escape(date(expiresAt))}. To keep a copy, use your browser’s Print and choose Save as PDF.</p>
+<p><a href="/privacy.html#share-links">Privacy notice</a></p>
 </footer>
 </article>`);
 }

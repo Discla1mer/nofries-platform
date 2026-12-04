@@ -73,16 +73,16 @@ const { renderV1Parity } = require('./fixtures/overviewParity');
 // #718 moves Get help outside the ranked gaps, keeps the summary with the gaps,
 // and demotes secondary controls. Only the four submitted-result DOMs change;
 // draft, empty, and all model, request and action digests match b202cbe.
-// #655 (prepared by) updates the four result-bearing DOM digests: the copyable board
-// summary gains the organisation and assessment reference lines under its title.
-// Models, requests and actions are unchanged.
+// #700 leads with assigned jobs or the start button. Due group counts include
+// all jobs, and their detail lists omit jobs already shown. #655 (prepared by)
+// adds the organisation and assessment reference lines to the copyable board summary.
 const EXPECTED_V1 = {
-    "mixed single result": {"dom": "acf00cf5c2f9a69052e0a0f8fbaf118edd41af30fe1477848f89fe3bed18a7d3", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
-    "three results and a draft, compared": {"dom": "d105478f8f1c327b58bc65d3767166ba7d5dc772db29002fdcd6a314d8627bcc", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
-    "draft only": {"dom": "19dd2dc08b683324e28380d0a1177718b211998f359c59bfa7e1a5bcb3cc2bc1", "models": "2772bcc0d42c03eee0cc71978e76ca33cba06678d81d480bce411aae65809881", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
-    "empty organisation": {"dom": "27cd08e8cdb5a86dbfb6877ae2c92118fdb0de77de8fc724d936f5f62e8af8f1", "models": "3780390742e7759777266b571cc73e3936831d9932af25d137babd5ca79c5934", "requests": "9d958ad5c85eeed7346a66959c79d22e6c4551a3b2f3a623487e26109fa09d0c", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
-    "mostly unknown, with actions and plan links": {"dom": "fbb54e73d7c96f87478dc7ea866392332e13e727210ead6807e07a3d37f52ced", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
-    "two gaps only": {"dom": "989279a1b3e86b6d652bf3b2abb14f420f6351e25a25ac86bcf643fc50690905", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "382ab69c2c7db231fb94b554071fa910bb4e87756ba47d29547221a5d5dc3118"},
+    "mixed single result": {"dom": "acf00cf5c2f9a69052e0a0f8fbaf118edd41af30fe1477848f89fe3bed18a7d3", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "three results and a draft, compared": {"dom": "d105478f8f1c327b58bc65d3767166ba7d5dc772db29002fdcd6a314d8627bcc", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "draft only": {"dom": "19dd2dc08b683324e28380d0a1177718b211998f359c59bfa7e1a5bcb3cc2bc1", "models": "2772bcc0d42c03eee0cc71978e76ca33cba06678d81d480bce411aae65809881", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "empty organisation": {"dom": "90e39954e3ee18d1c4fe64549e5a90c422fd9f898c2477b38af14a14c222ddb4", "models": "3780390742e7759777266b571cc73e3936831d9932af25d137babd5ca79c5934", "requests": "9d958ad5c85eeed7346a66959c79d22e6c4551a3b2f3a623487e26109fa09d0c", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "mostly unknown, with actions and plan links": {"dom": "536d6fa36dc3a559f462a9f86feca504a363e4cfcc4c2cb1867dbbcefbb80c3b", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "two gaps only": {"dom": "989279a1b3e86b6d652bf3b2abb14f420f6351e25a25ac86bcf643fc50690905", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
 };
 
 test('flag off: v1 Overview, Actions summary, client models and requests match the recorded v1 baseline', async () => {

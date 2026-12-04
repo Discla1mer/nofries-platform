@@ -64,7 +64,9 @@ test('the calls to action and Managed IT link go to existing pages', () => {
 test('public pages describe the free dashboard and reply times the same way', () => {
     const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
     const pages = ['index.html', 'pricing.html', 'roadmap.html', 'terms.html', 'privacy.html', 'contact.html'];
-    for (const name of ['index.html', 'pricing.html', 'roadmap.html', 'terms.html']) expect([name, read(name).includes('Free dashboard; it doesn’t expire')]).toEqual([name, true]);
+    for (const name of ['pricing.html', 'roadmap.html', 'terms.html']) expect([name, read(name).includes('Free dashboard; it doesn’t expire')]).toEqual([name, true]);
+    // The homepage says the same thing without repeating "dashboard" (owner decision, 4 Dec 2026).
+    expect(read('index.html')).toContain('Free, with no expiry');
     for (const name of pages) {
         const page = read(name);
         // One plain description: no competing "complimentary", "starter period" or "trial" labels for the free dashboard.

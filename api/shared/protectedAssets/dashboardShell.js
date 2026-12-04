@@ -122,7 +122,9 @@
                 status.textContent = purpose === 'questionnaire'
                     ? 'Add your name, role and business address before copying or printing questionnaire answers.'
                     : 'Add your name, role and business address before sharing a board or insurer summary or requesting a service.';
-                const open = button('Add your details'); open.addEventListener('click', async () => {
+                const open = button('Add your details');
+                if (purpose === 'reports') open.setAttribute('aria-label', 'Add your details to share reports');
+                open.addEventListener('click', async () => {
                     if (busy) return; busy = true;
                     try { const current = await port.read(); if (live()) current.status === 'ready' ? ready(current) : current.status === 'details_required' ? form() : check(); }
                     catch (_) { check(); } finally { busy = false; }
@@ -134,6 +136,48 @@
             }
         }
         check(); return root;
+    }
+    // Each mounted report owns its form. A repaint may move an open form, but
+    // every protected block still needs a fresh read against the host selection.
+    function reportDetails(doc, port) {
+        let owner, form, slots = [];
+        function clearIfStale() {
+            if (owner && !owner.isCurrent()) { owner = null; form = null; slots = []; }
+        }
+        function begin(current) {
+            const keepForm = owner && owner.isCurrent() && form.querySelector('form');
+            slots = [];
+            if (!keepForm) {
+                const active = () => owner === thisOwner && current() && port.isCurrent();
+                const thisOwner = { isCurrent: active, save: values => {
+                    if (!active()) throw new Error('stale_view');
+                    return port.save(values);
+                }, read: async () => {
+                    // All slots register synchronously during the paint.
+                    await Promise.resolve();
+                    let checked, results;
+                    do {
+                        if (!active()) throw new Error('stale_view');
+                        checked = slots;
+                        results = await Promise.all(checked.map(() => port.read()));
+                    } while (active() && slots !== checked);
+                    if (!active() || !results.length) throw new Error('stale_view');
+                    return results.find(value => value.status !== 'ready') || results[0];
+                } };
+                owner = thisOwner;
+                form = detailsGate(doc, owner, function (details) {
+                    for (const slot of slots) slot.root.replaceChildren(slot.content(details));
+                    return doc.createElement('span');
+                }, 'reports');
+            }
+        }
+        function gate(content) {
+            const root = doc.createElement('div');
+            slots.push({ root, content });
+            if (slots.length === 1) root.append(form);
+            return root;
+        }
+        return { begin, gate, clearIfStale, get prompt() { return form; } };
     }
     const mounted = new WeakMap();
     const START_NEW_ASSESSMENT = Object.freeze({ startNew: true });
@@ -446,6 +490,7 @@
             if (child) { child.destroy(); child = null; }
             main.replaceChildren();
             const head = element('header', 'dashboard-page-heading');
+            if (current.key === 'overview') head.classList.add('dashboard-overview-heading');
             const title = element('h1', '', current.label); title.tabIndex = -1;
             head.append(element('p', 'dashboard-eyebrow', (clientName || 'Your organisation') + ' / ' + current.label), title);
             if (current === settingsRoute) {
@@ -469,8 +514,8 @@
             if (stateFor(current.key) === 'disabled') {
                 main.append(panel('This module is temporarily unavailable', 'Your subscription includes this module, but it has not been enabled. Other included modules remain available.'));
             } else if (current.key === 'overview') {
-                if (showFrameworkComparison) appendFrameworkComparison(main);
                 renderOverview();
+                if (showFrameworkComparison) appendFrameworkComparison(main);
             } else if (current.key === 'services') renderServices();
             else if (current.key === 'cyber_security' && stateFor(current.key) === 'ready' && typeof options.mountCyber === 'function') renderCyber(initialAssessmentId);
             else if (current.key === 'improvement_plan' && stateFor(current.key) === 'ready' && typeof options.mountImprovement === 'function') renderImprovement(sourceAssessment);
@@ -601,13 +646,60 @@
         // can open it until it expires or is revoked.
         function renderShareLinks(section, port) {
             const status = element('p', 'dashboard-muted', 'Loading your share links…');
-            status.setAttribute('role', 'status'); status.id = 'share-links-status';
+            status.setAttribute('role', 'status'); status.id = 'share-links-status'; status.tabIndex = -1;
             const note = element('p', 'dashboard-muted', 'A reader who knows the NCSC framework can tell which controls are not listed. This is a self-assessment, not a certification.');
             const list = element('ul', 'dashboard-share-links'); list.id = 'share-links-list';
             const created = element('div', 'dashboard-share-created'); created.hidden = true;
             const formSlot = element('div', '');
             section.append(note, formSlot, created, list, status);
             const nzDate = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+            let createdId = null, pending = false;
+            function setPending(value) {
+                pending = value;
+                for (const control of [...formSlot.querySelectorAll('button'), ...list.querySelectorAll('button')]) control.disabled = value;
+            }
+            function clearCreated(shareId) {
+                if (createdId !== shareId) return;
+                created.replaceChildren(); created.hidden = true; createdId = null;
+            }
+            function revokeControl(link) {
+                const actions = element('span', '');
+                const label = 'the link created ' + nzDate(link.createdAt);
+                const start = button('Revoke', function () {
+                    if (pending) return;
+                    actions.replaceChildren(confirm, cancel); cancel.focus();
+                }, 'dashboard-text-button');
+                start.setAttribute('aria-label', 'Revoke ' + label);
+                function restore() {
+                    confirm.disabled = false; cancel.disabled = false;
+                    actions.replaceChildren(start); start.focus();
+                }
+                const cancel = button('Cancel', restore, 'dashboard-text-button');
+                const confirm = button('Confirm revoke', async function () {
+                    if (pending || disposed || !main.contains(actions)) return;
+                    setPending(true); status.textContent = 'Revoking…';
+                    try {
+                        const result = await port.revoke(link.shareId);
+                        if (disposed || !main.contains(actions)) return;
+                        if (result.status === 'denied') {
+                            restore(); status.textContent = 'Only an organisation admin can revoke links.'; return;
+                        }
+                        if (result.status === 'revoked') {
+                            clearCreated(link.shareId); showLinks(result.links);
+                            status.textContent = 'Link revoked. It no longer opens.';
+                        } else if (result.status === 'gone') {
+                            clearCreated(link.shareId); actions.replaceChildren(); status.textContent = 'That link was already revoked.';
+                            const value = await port.read().catch(() => null);
+                            if (value && !disposed && main.contains(section)) showLinks(value.links);
+                        } else throw new Error('unconfirmed_revoke');
+                        if (!disposed && main.contains(section)) status.focus();
+                    } catch (_) {
+                        if (!disposed && main.contains(actions)) { restore(); status.textContent = "The link wasn't revoked. Try again."; }
+                    } finally { setPending(false); }
+                }, 'dashboard-text-button');
+                confirm.setAttribute('aria-label', 'Confirm revoke of ' + label);
+                actions.append(start); return actions;
+            }
             function showLinks(links) {
                 list.replaceChildren();
                 links.forEach(function (link) {
@@ -615,24 +707,12 @@
                     const views = link.viewCount === 1 ? '1 view' : link.viewCount + ' views';
                     const state = link.status === 'live' ? 'Expires ' + nzDate(link.expiresAt) : link.status === 'revoked' ? 'Revoked ' + nzDate(link.revokedAt) : 'Expired ' + nzDate(link.expiresAt);
                     item.append(element('span', '', 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + views + '.'));
-                    if (link.status === 'live') {
-                        const revoke = button('Revoke', function () {
-                            revoke.disabled = true; status.textContent = 'Revoking…';
-                            port.revoke(link.shareId).then(function (result) {
-                                if (disposed) return;
-                                if (result.status === 'revoked') { showLinks(result.links); status.textContent = 'Link revoked. It no longer opens.'; }
-                                else if (result.status === 'denied') { revoke.disabled = false; status.textContent = 'Only an organisation admin can revoke links.'; }
-                                else { status.textContent = 'That link was already revoked.'; port.read().then(function (value) { if (!disposed) showLinks(value.links); }, function () {}); }
-                            }, function () { if (!disposed) { revoke.disabled = false; status.textContent = 'The link wasn\'t revoked. Try again.'; } });
-                        }, 'dashboard-text-button');
-                        revoke.setAttribute('aria-label', 'Revoke the link created ' + nzDate(link.createdAt));
-                        item.append(revoke);
-                    }
+                    if (link.status === 'live') item.append(revokeControl(link));
                     list.append(item);
                 });
             }
-            function showCreated(url) {
-                created.replaceChildren();
+            function showCreated(url, shareId) {
+                createdId = shareId; created.replaceChildren();
                 const label = element('label', '', 'Your new link (shown once; copy it now)'); label.htmlFor = 'share-link-url';
                 const input = element('input'); input.id = label.htmlFor; input.type = 'text'; input.readOnly = true; input.value = url;
                 const copy = button('Copy link', function () {
@@ -662,15 +742,15 @@
                 form.append(wrap, create);
                 form.addEventListener('submit', function (event) {
                     event.preventDefault();
-                    if (create.disabled) return;
-                    create.disabled = true; status.textContent = 'Creating a link…';
+                    if (pending || create.disabled) return;
+                    setPending(true); status.textContent = 'Creating a link…';
                     port.create(Number(expiry.value)).then(function (result) {
                         if (disposed) return;
-                        if (result.status === 'created') { showLinks(result.links); showCreated(result.url); status.textContent = 'Link created. Anyone with it can view the summary until it expires or you revoke it.'; }
+                        if (result.status === 'created') { showLinks(result.links); showCreated(result.url, result.shareId); status.textContent = 'Link created. Anyone with it can view the summary until it expires or you revoke it.'; }
                         else if (result.status === 'denied') status.textContent = 'Only an organisation admin can create share links.';
                         else if (result.status === 'no_results') status.textContent = 'Submit an assessment first. The summary is built from your latest submitted result.';
                         else status.textContent = 'You have 20 live links. Revoke one before creating another.';
-                    }, function () { if (!disposed) status.textContent = 'The link wasn\'t created. Try again.'; }).finally(function () { create.disabled = false; });
+                    }, function () { if (!disposed) status.textContent = 'The link wasn\'t created. Try again.'; }).finally(function () { setPending(false); });
                 });
                 formSlot.append(form);
                 status.textContent = '';
@@ -907,7 +987,7 @@
                 const result = options.mountPicture(childRoot, { generation: generation,
                     displayName: model.context.displayName,
                     detailsGate: options.representativeDetails ? gated : undefined,
-                    contactControl: contactSend ? function () { return gated(() => contactControl(doc, 'results', contactSend)); } : undefined,
+                    contactControl: contactSend ? function (reportGate) { return (reportGate || gated)(() => contactControl(doc, 'results', contactSend)); } : undefined,
                     openCyber: cyber ? function (assessmentId, intent) {
                         if (!active() || !pictureChild || child !== pictureChild) return Promise.resolve(false);
                         // The first-use action opens the new-assessment step directly.
@@ -1393,5 +1473,5 @@
         } };
         mounted.set(root, controller); return controller;
     }
-    return Object.freeze({ mount: mount, showState: showState, validate: validate, contactControl: contactControl, detailsGate: detailsGate });
+    return Object.freeze({ mount: mount, showState: showState, validate: validate, contactControl: contactControl, detailsGate: detailsGate, reportDetails: reportDetails });
 }));

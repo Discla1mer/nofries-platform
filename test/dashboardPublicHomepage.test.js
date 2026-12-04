@@ -17,15 +17,23 @@ test('public identity and metadata lead with the standalone Dashboard', () => {
     assert.match(html, /data-product="dashboard"/);
     assert.match(html, /property="og:title" content="No Fries \| Dashboard\. Managed IT\."/);
     assert.equal((html.match(/<h1\b/g) || []).length, 1);
+    // The lockup sits in the header (top left); the hero starts with the headline.
+    assert.ok(html.indexOf('<p class="homepage-lockup">') < html.indexOf('<nav aria-label="Main navigation">'));
+    assert.equal(html.split('class="homepage-lockup"').length - 1, 1);
     assert.match(html, /<p class="homepage-lockup"><span class="lockup-row"><span class="lockup-word">No<\/span><img class="lockup-mark" src="\/images\/nofries-mark-large\.webp" width="640" height="640" alt=""><\/span> <span class="lockup-row"><span class="lockup-word">Fries<\/span> <span class="lockup-tagline">Dashboard\.<br>Managed IT\.<\/span><\/span><\/p>/);
     assert.match(html, /<h1 id="home-title" class="homepage-headline">Know where your business stands on cyber security in about 15 minutes\.<\/h1>/);
     assert.match(html, /A free check for New Zealand small businesses, based on guidance from New Zealand’s National Cyber Security Centre \(NCSC\)\./);
-    assert.match(html, /Free dashboard; it doesn’t expire · No card required/);
+    assert.match(html, /Free, with no expiry · No card required/);
+    // "Dashboard" is said once in the public content: the lockup tagline.
+    assert.equal((html.match(/<div id="gatewayPublic">[\s\S]*$/)[0].replace(/<[^>]*>/g, ' ').match(/dashboard/gi) || []).length, 0);
+    // Signed out, the lockup replaces the small brand; signed in, the small brand returns.
+    assert.match(css, /body\[data-page="dashboard-home"\]:has\(#gatewayPublic:not\(\[hidden\]\)\) \.site-header > \.brand \{ display: none; \}/);
+    assert.match(css, /body\[data-page="dashboard-home"\]:has\(#gatewayPublic\[hidden\]\) \.site-header > \.homepage-lockup \{ display: none; \}/);
     assert.doesNotMatch(html, /Free to start|trial/i);
     assert.equal((html.match(/Understand your IT and cyber security and see where the gaps are\./g) || []).length, 2);
     assert.doesNotMatch(html, /in real time|continuous monitoring|automatically updated/i);
-    // The hero shows the demo's fictional business and says so.
-    assert.match(html, /The demo dashboard for a fictional business, not a live result\./);
+    // The hero screenshot carries no caption (owner decision, 4 Dec 2026).
+    assert.doesNotMatch(html, /fictional business|<figcaption/);
     assert.match(html, /Your results reflect the answers you provide\./);
     assert.doesNotMatch(html, /Built from the assessment answers you submit; update them as your IT changes\./);
     assert.doesNotMatch(html, /Automatic updates and connected data feeds are planned\. Managed IT and advisory services are optional\./);
@@ -92,7 +100,7 @@ test('the homepage keeps only one compact MSP section below its Dashboard entry'
     assert.doesNotMatch(other, /included from|included in/);
     assert.ok(other.length < 650, 'secondary service information stays compact');
     assert.ok(html.indexOf('id="other-services"') > html.indexOf('Create account'));
-    assert.match(html, /aria-label="Dashboard benefits"/);
+    assert.match(html, /aria-label="How it works"/);
 });
 
 // Owner decision, 28 Nov 2026 (#673): the homepage may show the 90-day price in its
