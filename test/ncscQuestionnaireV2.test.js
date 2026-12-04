@@ -589,6 +589,30 @@ describe('question talking points and a simpler footer', () => {
         ui.controller.destroy();
     });
 
+    test('#885 #886: incident-plan and backup questions get extra answering help, without changing the profile', async () => {
+        const ui = await open();
+        const helpFor = {};
+        for (let index = 0; index < 16; index++) {
+            const question = NCSC_V2_CONTEXT.profile.questions.find(item => item.prompt === ui.root.querySelector('legend').textContent);
+            const extra = ui.root.querySelectorAll('p').find(item => item.id === 'ncsc-answer-help-' + question.id);
+            if (extra) helpFor[question.id] = { text: extra.textContent, links: ui.root.querySelectorAll('a').map(link => link.href) };
+            if (index < 15) visible(ui, 'Next question')[0].click();
+        }
+        expect(Object.keys(helpFor).sort()).toEqual(['NF-NCSC-MCSS-DR-01-Q1', 'NF-NCSC-MCSS-RP-01-Q1']);
+        const plan = helpFor['NF-NCSC-MCSS-RP-01-Q1'];
+        expect(plan.text).toContain('printed copy');
+        expect(plan.text).toContain('Privacy Commissioner');
+        expect(plan.text).toContain('ideally within 72 hours');
+        expect(plan.text).not.toMatch(/must[^.]*72 hours|72 hours is (a|the) legal/i);
+        expect(plan.links).toEqual(expect.arrayContaining(['https://www.ncsc.govt.nz/report/', 'https://www.privacy.org.nz/responsibilities/privacy-breaches/notify-us/']));
+        expect(helpFor['NF-NCSC-MCSS-DR-01-Q1'].links).not.toContain('https://www.ncsc.govt.nz/report/');
+        const backup = helpFor['NF-NCSC-MCSS-DR-01-Q1'].text;
+        ['synced folder', 'Microsoft 365 or Google', 'website', 'encrypted', 'alert if they fail'].forEach(text => expect(backup).toContain(text));
+        // The published v2 profile keeps its own hints, so stored assessments keep their profile digest.
+        expect(NCSC_V2_CONTEXT.profile.questions.find(item => item.id === 'NF-NCSC-MCSS-RP-01-Q1').guidance.summary).not.toContain('printed');
+        ui.controller.destroy();
+    });
+
     test('part-way through: one Review and submit below the question, and only jumps that go somewhere', async () => {
         const ui = await open(EXAMPLE);
         // Clear one answer so the draft is incomplete.
