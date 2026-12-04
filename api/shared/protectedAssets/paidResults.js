@@ -1,8 +1,13 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory();
-    else root.NoFriesPaidResults = factory();
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    // #948 L13: the packaged results asset carries the live category grid ahead
+    // of this renderer; it is handed over here and kept off the page's globals.
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./paidCategoryGrid'));
+    else {
+        root.NoFriesPaidResults = factory(root.NoFriesPaidCategoryGrid);
+        delete root.NoFriesPaidCategoryGrid;
+    }
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (categoryGrid) {
     'use strict';
     const mounts = new WeakMap();
     const sha256 = /^[a-f0-9]{64}$/;
@@ -297,5 +302,6 @@
         }
         return handle;
     }
-    return Object.freeze({ mount, projectIsoOutput, groups: (record, publication) => project(record, publication).groups });
+    return Object.freeze({ mount, projectIsoOutput, groups: (record, publication) => project(record, publication).groups,
+        categoryGrid: categoryGrid && typeof categoryGrid.mount === 'function' ? categoryGrid : null });
 }));

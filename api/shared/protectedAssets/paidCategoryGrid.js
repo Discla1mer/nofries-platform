@@ -34,7 +34,7 @@
         const surface = node('section', undefined, 'paid-category-view');
         const grid = node('div', undefined, 'paid-category-grid'), panel = node('section');
         panel.hidden = true;
-        let timer, saving = false, packet, blocked = false, review = false, message = "";
+        let timer, saving = false, packet, blocked = false, review = false, message = "", openDomain = null;
         const edits = new Map();
         const handle = { destroy() {
             clearTimeout(timer);
@@ -175,6 +175,7 @@
             }
         }
         function open(domain, opener) {
+            openDomain = domain;
             const title = node('h4', domain.title); title.tabIndex = -1;
             function back() { if (saving) return; opener = grid.querySelectorAll('button')[domains.indexOf(domain)]; if (blocked) { edits.clear(); packet = null; } if (host?.editable === true && (edits.size || saving || packet)) { flush(domain, opener, true); return; } panel.replaceChildren(); panel.hidden = true; grid.hidden = false; opener.focus(); }
             panel.replaceChildren(title, button('Back to categories', back));
@@ -265,6 +266,17 @@
             }
         }
         drawGrid();
+        // #948 L13: leaving the results saves pending answers first. Leaving is
+        // refused while a save runs or when pending answers could not be saved;
+        // the panel keeps them and its message (Back to categories still discards
+        // answers the change limit refused).
+        handle.requestLeave = async () => {
+            if (!live() || !edits.size && !packet) return true;
+            if (saving || blocked || host?.editable !== true || !openDomain) return false;
+            const opener = grid.querySelectorAll('button')[domains.indexOf(openDomain)];
+            await flush(openDomain, opener, true, true);
+            return !live() || !edits.size && !packet && !review;
+        };
         mounts.set(container, handle); container.append(surface); return handle;
     }
     return Object.freeze({ mount });

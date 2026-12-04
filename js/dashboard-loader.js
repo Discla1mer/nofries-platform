@@ -2018,6 +2018,7 @@
                     return requireSuccess(result);
                 }
                 return { live, renderer, request: requestSelected, prefix, invalid, fields, canonicalDate, newId: secureId, editable: value.presentationMode === 'editable',
+                    liveAssessment: liveAssessment,
                     destroy() { for (const cancel of cleanups) cancel(); } };
             };
         }
