@@ -226,7 +226,8 @@ describe('v2 results in the questionnaire', () => {
         }
         // #702: patch speed answers from "kept up to date" and says the deadline still needs confirming;
         // v2 has no EDR question, so EDR says so rather than reading as a blank.
-        if (!['unknown', 'not_applicable'].includes(saved)) expect(byId['patch-speed'].basis).toContain("did not ask for your insurer's deadline");
+        if (!['unknown', 'not_applicable'].includes(saved)) expect(byId['patch-speed'].basis).toContain('Check this meets the deadline on this form.');
+        expect(byId['patch-speed'].basis).not.toContain('did not ask');
         expect(byId['patch-speed'].question).toContain('deadline');
         expect(byId.endpoint.answer).toBe('Not covered by this check');
         expect(byId.endpoint.basis).toBe('This check does not ask about this. Confirm it before answering.');
@@ -267,7 +268,10 @@ describe('v2 results in the questionnaire', () => {
         const board = questionnaire.boardSummary(assessment, V2()).text;
         const section = heading => board.split('\n\n').find(part => part.startsWith(heading + ':')) || '';
         expect(section('In place')).toContain(title('NF-NCSC-MCSS-RM-01'));
-        expect(section('Partly in place')).toContain(title('NF-NCSC-MCSS-SA-01'));
+        // #887: Sometimes (ad_hoc) has its own group, so it is not read as Partly in place.
+        expect(section('Done sometimes, not written down or checked')).toContain(title('NF-NCSC-MCSS-SA-01'));
+        expect(section('Partly in place')).not.toContain(title('NF-NCSC-MCSS-SA-01'));
+        expect(section('Partly in place')).toContain(title('NF-NCSC-MCSS-MF-01'));
         expect(section('Not in place yet')).toContain('Limit supplier access');
         expect(section('Not yet confirmed')).toContain('Protect your business email');
         expect(section('Marked not applicable (to be confirmed)')).toContain('Protect and separate your network');
@@ -465,11 +469,13 @@ test('board commitments distinguish two questions on one control and a ranked un
     const board = dom.root.querySelector('.picture-summary'); board.open = true;
     for (const callback of board.events.toggle) callback();
     await until(() => board.querySelector('.picture-board-actions').querySelectorAll('li').length === 3);
-    const paper = board.querySelector('.picture-board-print').textContent;
-    // #696: each question on a two-question control has its own title, so the commitment uses it.
-    ['Data Recovery: backups', 'Data Recovery: restore tests'].forEach((title, i) => expect(paper).toContain(title + ' — Synthetic owner ' + (i + 1)));
-    expect(paper).toContain('Multi-factor Authentication: coverage — Synthetic owner 0');
-    expect(paper).toContain('Synthetic owner 0');
+    const items = board.querySelector('.picture-board-print').querySelectorAll('li').filter(item => item.querySelector('dl'));
+    expect(items).toHaveLength(3);
+    // Each question on a shared control keeps its own action and owner.
+    ['Multi-factor Authentication: coverage', 'Data Recovery: backups', 'Data Recovery: restore tests'].forEach((title, i) => {
+        const item = items.find(row => row.querySelector('strong').textContent === title);
+        expect(item.querySelector('dd').textContent).toBe('Synthetic owner ' + i);
+    });
     expect(readBoardPlan.mock.calls[0][0].outputSha256).toBe(assessment.submission.evaluation.outputSha256);
     controller.destroy();
 });
@@ -593,8 +599,36 @@ describe('question talking points and a simpler footer', () => {
         expect(nzismText['NF-NCSC-MCSS-MF-01-Q2']).not.toBe(nzismText['NF-NCSC-MCSS-MF-01-Q1']);
         expect(whyText['NF-NCSC-MCSS-MF-01-Q2']).toContain('Only passkeys and security keys resist real-time phishing.');
         expect(whyText['NF-NCSC-MCSS-MF-01-Q2']).not.toContain('Number matching, passkeys and security keys');
+        // #914: the patching card cites the NZISM 2-day critical-patch control and says NZISM sets its own deadline.
+        expect(nzismText['NF-NCSC-MCSS-PA-01-Q1']).toContain('12.4.4.C.01');
+        expect(nzismText['NF-NCSC-MCSS-PA-01-Q1']).toContain('CIDs 3448');
+        expect(nzismText['NF-NCSC-MCSS-PA-01-Q1']).toContain('within 2 days, for all systems');
         expect(ui.root.textContent).not.toContain('Download workshop slides');
         expect(ui.root.querySelector('.ncsc-provenance').textContent).toContain('NZISM starting points are No Fries interpretations of NZISM v3.9');
+        ui.controller.destroy();
+    });
+
+    test('#885 #886: incident-plan and backup questions get extra answering help, without changing the profile', async () => {
+        const ui = await open();
+        const helpFor = {};
+        for (let index = 0; index < 16; index++) {
+            const question = NCSC_V2_CONTEXT.profile.questions.find(item => item.prompt === ui.root.querySelector('legend').textContent);
+            const extra = ui.root.querySelectorAll('p').find(item => item.id === 'ncsc-answer-help-' + question.id);
+            if (extra) helpFor[question.id] = { text: extra.textContent, links: ui.root.querySelectorAll('a').map(link => link.href) };
+            if (index < 15) visible(ui, 'Next question')[0].click();
+        }
+        expect(Object.keys(helpFor).sort()).toEqual(['NF-NCSC-MCSS-DR-01-Q1', 'NF-NCSC-MCSS-RP-01-Q1']);
+        const plan = helpFor['NF-NCSC-MCSS-RP-01-Q1'];
+        expect(plan.text).toContain('printed copy');
+        expect(plan.text).toContain('Privacy Commissioner');
+        expect(plan.text).toContain('ideally within 72 hours');
+        expect(plan.text).not.toMatch(/must[^.]*72 hours|72 hours is (a|the) legal/i);
+        expect(plan.links).toEqual(expect.arrayContaining(['https://www.ncsc.govt.nz/report/', 'https://www.privacy.org.nz/responsibilities/privacy-breaches/notify-us/']));
+        expect(helpFor['NF-NCSC-MCSS-DR-01-Q1'].links).not.toContain('https://www.ncsc.govt.nz/report/');
+        const backup = helpFor['NF-NCSC-MCSS-DR-01-Q1'].text;
+        ['synced folder', 'Microsoft 365 or Google', 'website', 'encrypted', 'alert if they fail'].forEach(text => expect(backup).toContain(text));
+        // The published v2 profile keeps its own hints, so stored assessments keep their profile digest.
+        expect(NCSC_V2_CONTEXT.profile.questions.find(item => item.id === 'NF-NCSC-MCSS-RP-01-Q1').guidance.summary).not.toContain('printed');
         ui.controller.destroy();
     });
 

@@ -45,9 +45,12 @@ const rules = [
         'We tested a file restore within three months and a fuller restore within a year.', [null, restoreV2],
         'Check the dates and scope of both restore tests.', [2]),
     row('patches', 'Do you keep important systems up to date?', 'We keep our important systems up to date.',
-        both(mc('PA')), 'Check recent update records with the person responsible.'),
-    row('patch-deadline', 'Do you install urgent updates within the deadline on this form?', null, [null, null],
-        'Compare dated patch records with the deadline on this particular form.'),
+        both(mc('PA')), 'Check recent update records with the person responsible.', [2]),
+    // #702: since #729 the v2 patching question asks for the NCSC NZ targets, so it answers this
+    // row directly. The form's own deadline may differ, so the follow-up still says to compare.
+    row('patch-deadline', 'Do you install urgent updates within the deadline on this form?',
+        'We install critical updates within two days on anything internet-facing or already being attacked, and within two weeks on other systems.',
+        [null, mc('PA')], 'Compare dated patch records with the deadline on this particular form.', [2]),
     row('admin-logins', 'Are administrator logins separate from everyday accounts?', 'We use separate administrator logins.',
         both(mc('LP')), 'Check the administrator account list against everyday logins.'),
     row('staff-access', 'Is access reviewed when staff join, change roles or leave?', 'We review or remove access when staff join, change roles or leave.',
@@ -111,7 +114,9 @@ function suggestion(rule, version, option, coverage, method) {
         : ['not_confirmed', 'We marked the broader check as not in place. It does not tell us which parts are missing.'];
     if (['partial', 'partly', 'ad_hoc'].includes(option)) return rule.exact.includes(version)
         ? ['partly', option === 'ad_hoc' ? 'Only sometimes. We have not checked this consistently.' : 'Only partly. We need to confirm what is still missing.']
-        : ['not_confirmed', 'The broader check is only partly in place. We need to confirm this specific detail.'];
+        : ['not_confirmed', option === 'ad_hoc'
+            ? 'Only sometimes. We have not checked this consistently, and need to confirm this specific detail.'
+            : 'The broader check is only partly in place. We need to confirm this specific detail.'];
     return ['not_confirmed', 'We have not confirmed this detail.'];
 }
 
@@ -124,7 +129,7 @@ function projectAnswerPack(assessment, profile, version, attribution) {
         items: rules.map(rule => {
             const sourceQuestionId = rule.sources[version - 1];
             const [status, answer] = suggestion(rule, version, sourceQuestionId && get(sourceQuestionId), coverage, method);
-            const followUp = status === 'in_place' || status === 'reported_method' ? null : rule.next;
+            const followUp = (status === 'in_place' || status === 'reported_method') && rule.id !== 'patch-deadline' ? null : rule.next;
             return { id: rule.id, question: rule.question, sourceQuestionId, status, answer, followUp };
         }) };
 }
