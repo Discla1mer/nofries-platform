@@ -94,7 +94,7 @@ describe('operator session loader', () => {
         expect(harness.appendedScripts).toHaveLength(0);
     });
 
-    test('injects the protected lifecycle application after session verification', async () => {
+    test('opens the admin portal after session verification without loading the retired work console', async () => {
         const fetchImpl = jest.fn(async () => jsonResponse(200, {
             authenticated: true,
             expiresAt: '2026-08-23T05:00:00.000Z'
@@ -105,13 +105,9 @@ describe('operator session loader', () => {
         await flushAsyncWork();
 
         expect(harness.window.location.replace).not.toHaveBeenCalled();
-        expect(harness.document.head.append).toHaveBeenCalledTimes(1);
-        expect(harness.appendedScripts).toHaveLength(1);
-        expect(harness.appendedScripts[0]).toMatchObject({
-            id: 'protectedOperatorApplication',
-            src: '/api/lifecycle/app.js',
-            async: true
-        });
+        expect(harness.document.head.append).not.toHaveBeenCalled();
+        expect(harness.appendedScripts).toHaveLength(0);
+        expect(harness.classes.has('operator-loading')).toBe(false);
     });
 
     test('a failed sign-in start shows a retry screen instead of looping back into sign-in', async () => {
@@ -155,5 +151,33 @@ describe('protected application session-expiry recovery', () => {
         expect(salesSource).toMatch(
             /if \(response\.status === 401\) \{[\s\S]{0,320}window\.location\.assign\('\/api\/auth\/login\?returnTo=%2Fscoping'\)/
         );
+    });
+});
+
+describe('admin portal shell', () => {
+    test('shows the overview and only the menu links and tool section for panels that are on', async () => {
+        const node = (hidden = true) => ({ hidden, textContent: '', append() {} });
+        const links = Object.fromEntries(['#accountListPanel', '#accountLookupPanel', '#accountToolsPanel', '#contactRequestsPanel']
+            .map(href => [href, node(false)]));
+        const nodes = { loadingStatus: node(false), loadingPanel: node(false), adminOverview: node(true),
+            accountListPanel: node(false), accountLookupPanel: node(false), contactRequestsPanel: node(true),
+            accountToolsPanel: node(true), accountActionsPanel: node(true), frameworkAccessPanel: node(true),
+            consultantAssignmentPanel: node(true), accountWipePanel: node(false),
+            adminMenu: { hidden: true, querySelector: selector => links[selector.match(/href="([^"]+)"/)[1]] } };
+        const classes = new Set(['operator-loading']);
+        const document = { body: { dataset: { page: 'operator' }, classList: { remove(value) { classes.delete(value); } } },
+            head: { append: jest.fn() }, getElementById: id => nodes[id] || null };
+        const window = { clearTimeout: jest.fn(), setTimeout: jest.fn(() => 1), location: { replace: jest.fn(), search: '' } };
+        const fetch = jest.fn(async () => jsonResponse(200, { authenticated: true }));
+        vm.runInNewContext(loaderSource, { AbortController, document, window, fetch });
+        await flushAsyncWork(); await flushAsyncWork();
+        expect(nodes.loadingPanel.hidden).toBe(true);
+        expect(nodes.adminOverview.hidden).toBe(false);
+        expect(classes.has('operator-loading')).toBe(false);
+        expect(nodes.accountToolsPanel.hidden).toBe(false);
+        expect(nodes.adminMenu.hidden).toBe(false);
+        expect(Object.fromEntries(Object.entries(links).map(([href, link]) => [href, link.hidden]))).toEqual({
+            '#accountListPanel': false, '#accountLookupPanel': false, '#accountToolsPanel': false, '#contactRequestsPanel': true });
+        expect(document.head.append).not.toHaveBeenCalled();
     });
 });

@@ -52,8 +52,43 @@
         }
         staffSessionVerified = true;
         discoverAdminNavigation();
-        setStatus('Access verified. Loading work that needs attention.');
-        await loadProtectedApplication();
+        openAdmin();
+    }
+
+    // The admin portal is the dashboard's account administration. Each panel
+    // script (accounts, account tools, contact requests) shows its own panel
+    // once its server capability is confirmed; this only opens the shell and
+    // keeps the section menu in step with the panels that are shown.
+    function openAdmin() {
+        const loadingPanel = document.getElementById('loadingPanel');
+        const overview = document.getElementById('adminOverview');
+        if (loadingPanel) loadingPanel.hidden = true;
+        if (overview) overview.hidden = false;
+        document.body.classList.remove('operator-loading');
+        syncSections();
+        if (typeof MutationObserver === 'function') {
+            const observer = new MutationObserver(syncSections);
+            ['accountListPanel', 'accountLookupPanel', 'contactRequestsPanel', 'accountActionsPanel',
+                'frameworkAccessPanel', 'consultantAssignmentPanel', 'accountWipePanel'].forEach(function (id) {
+                const panel = document.getElementById(id);
+                if (panel) observer.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+            });
+        }
+    }
+
+    function syncSections() {
+        const shown = function (id) { const panel = document.getElementById(id); return Boolean(panel && !panel.hidden); };
+        const tools = document.getElementById('accountToolsPanel');
+        const anyTool = ['accountActionsPanel', 'frameworkAccessPanel', 'consultantAssignmentPanel', 'accountWipePanel'].some(shown);
+        if (tools) tools.hidden = !anyTool;
+        const menu = document.getElementById('adminMenu');
+        if (!menu) return;
+        menu.hidden = false;
+        [['accountListPanel', '#accountListPanel'], ['accountLookupPanel', '#accountLookupPanel'],
+            ['accountToolsPanel', '#accountToolsPanel'], ['contactRequestsPanel', '#contactRequestsPanel']].forEach(function (pair) {
+            const link = menu.querySelector('a[href="' + pair[1] + '"]');
+            if (link) link.hidden = pair[0] === 'accountToolsPanel' ? !anyTool : !shown(pair[0]);
+        });
     }
 
     function cancelAdminDiscovery() {
@@ -119,20 +154,6 @@
             });
         }).finally(function () {
             window.clearTimeout(timer);
-        });
-    }
-
-    function loadProtectedApplication() {
-        return new Promise(function (resolve, reject) {
-            const script = document.createElement('script');
-            script.id = 'protectedOperatorApplication';
-            script.src = '/api/lifecycle/app.js';
-            script.async = true;
-            script.onload = resolve;
-            script.onerror = function () {
-                reject(new Error('The protected application could not be loaded. Please sign in again.'));
-            };
-            document.head.append(script);
         });
     }
 
