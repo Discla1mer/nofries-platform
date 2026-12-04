@@ -394,7 +394,7 @@
         const lines = ['Cyber security position: summary for the board or insurer',
             ...(typeof who.organisationName === 'string' && who.organisationName ? ['Organisation: ' + who.organisationName] : []),
             ...(typeof who.preparedBy === 'string' && who.preparedBy ? ['Prepared by: ' + who.preparedBy] : []),
-            'Assessment reference: ' + assessment.assessmentId.slice(0, 8),
+            ...(typeof assessment.assessmentId === 'string' && assessment.assessmentId ? ['Assessment reference: ' + assessment.assessmentId.slice(0, 8)] : []),
             'Scope: ' + assessment.scopePopulation.description,
             'Assessed: ' + localDate(assessment.submission.submittedAt),
             ...(previous ? ['This summary updates and supersedes the summary assessed ' + localDate(previous.submission.submittedAt) + '.'] : []),
