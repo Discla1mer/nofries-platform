@@ -1986,23 +1986,54 @@ test('an empty organisation hears that there are no saved assessments yet', asyn
     dom.controller.destroy();
 });
 
-// #878: actions from a plan whose assessment has a later submitted one say so.
+// #878: actions from a plan whose assessment has a later submitted one say so,
+// while that earlier plan is the newest plan there is.
 test('Next open actions labels actions from a plan built on an earlier assessment', async () => {
     const current = mixed();
     const older = planList([planAction('old-mfa', 'open', '2026-12-20', { ownerLabel: 'Named owner' })]);
     older.scope = { planId: 'plan-old' }; older.planRevision = 2;
     older.source = { assessmentId: 'assessment-earlier', scoreAsOf: '2020-01-01T00:00:00.000Z' };
-    const fresh = planList([planAction('new-one', 'open', '2026-12-21')]);
-    fresh.scope = { planId: 'plan-new' }; fresh.planRevision = 0;
-    fresh.source = { assessmentId: current.assessmentId, scoreAsOf: current.updatedAt };
-    const dom = actionsCard({ records: [current], value: { more: false, lists: [older, fresh] } }); await flush();
+    const dom = actionsCard({ records: [current], value: { more: false, lists: [older] } }); await flush();
     const card = dom.root.querySelector('.picture-actions');
     const rows = card.querySelector('.picture-actions-next').children;
     const text = id => rows.find(row => row.textContent.includes('Synthetic action ' + id)).textContent;
     assert.match(text('old-mfa'), /Owner: Named owner · From the earlier assessment submitted 1 Jan 2020/);
-    assert.doesNotMatch(text('new-one'), /earlier assessment/);
     assert.match(card.querySelector('.picture-actions-superseded').textContent, /come from an earlier assessment and may be out of date/);
     dom.controller.destroy();
+});
+
+// #903: once a plan exists from the newer assessment, the earlier plan's actions and the notice go.
+test('Next open actions drops an earlier plan\'s actions once a plan from the newer assessment exists', async () => {
+    const current = mixed();
+    const older = planList([planAction('old-mfa', 'open', '2026-12-20', { ownerLabel: 'Named owner' }),
+        planAction('old-overdue', 'open', '2020-01-02')]);
+    older.scope = { planId: 'plan-old' }; older.planRevision = 2;
+    older.source = { assessmentId: 'assessment-earlier', scoreAsOf: '2020-01-01T00:00:00.000Z' };
+    const fresh = planList([planAction('new-one', 'open', '2026-12-21', { ownerLabel: 'Site manager (synthetic)' })]);
+    fresh.scope = { planId: 'plan-new' }; fresh.planRevision = 0;
+    fresh.source = { assessmentId: current.assessmentId, scoreAsOf: current.updatedAt };
+    const dom = actionsCard({ records: [current], value: { more: false, lists: [older, fresh] } }); await flush();
+    const card = dom.root.querySelector('.picture-actions');
+    assert.doesNotMatch(card.textContent, /Synthetic action old-/);
+    assert.match(card.querySelector('.picture-actions-next').textContent, /Synthetic action new-one[\s\S]*Due 21 Dec 2026 · Owner: Site manager \(synthetic\)/);
+    assert.doesNotMatch(card.textContent, /earlier assessment/);
+    assert.equal(card.querySelector('.picture-actions-superseded'), null);
+    assert.match(card.textContent, /Overdue \(0\)/);
+    dom.controller.destroy();
+});
+
+// #903 (review): a newer plan with no actions still supersedes the earlier plan's actions.
+test('an empty plan from the newer assessment still hides the earlier plan\'s actions', async () => {
+    const current = mixed();
+    const older = planList([planAction('old-mfa', 'open', '2026-12-20'), planAction('old-overdue', 'open', '2020-01-02')]);
+    older.scope = { planId: 'plan-old' }; older.planRevision = 2;
+    older.source = { assessmentId: 'assessment-earlier', scoreAsOf: '2020-01-01T00:00:00.000Z' };
+    const fresh = planList([]);
+    fresh.scope = { planId: 'plan-new' }; fresh.planRevision = 0;
+    fresh.source = { assessmentId: current.assessmentId, scoreAsOf: current.updatedAt };
+    const summary = picture.actionSummary({ more: false, lists: [older, fresh] });
+    assert.equal(summary.next.length, 0);
+    assert.equal(summary.overdue.count, 0);
 });
 
 test('Next open actions adds no label when the plan is from the latest assessment', async () => {
