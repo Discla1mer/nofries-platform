@@ -1,8 +1,13 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'));
-    else root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation) {
+    if (typeof module === 'object' && module.exports) {
+        module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'),
+            require('./liveCategoryPanel'), require('./ncscChanges'));
+    } else {
+        root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation,
+            root.NoFriesCategoryPanel, root.NoFriesNcscChanges);
+    }
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges) {
     'use strict';
     const mounted = new WeakMap();
     const PROFILE_FIELDS = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
@@ -371,6 +376,52 @@
             return provenance;
         }
         const liveOverview = options.liveAssessmentAvailable === true;
+        // #948 L13: the category panel and Changes timeline sit in hosts that
+        // survive repaints, so an open panel keeps its unsaved choices.
+        const liveSession = Object.freeze({ liveAssessmentAvailable: liveOverview });
+        const panelHost = node('div', 'picture-live-panel'), changesHost = node('div', 'picture-live-changes');
+        let openPanel = null, panelTicket = null, changesFor = null;
+        const liveClient = typeof client.amend === 'function' && typeof client.live === 'function';
+        function canOpen(draft) {
+            if (typeof options.openCategory === 'function') return true;
+            return draft ? typeof options.openCyber === 'function' : Boolean(categoryPanel && liveClient);
+        }
+        async function openCategory(selection, draft, opener, token) {
+            if (typeof options.openCategory === 'function') { options.openCategory(selection); return; }
+            if (draft) { options.openCyber(selection.assessmentId); return; }
+            if (openPanel && openPanel.isCurrent() && !await openPanel.requestClose()) return;
+            if (!live(token) || !currentGrid() || detail.assessmentId !== selection.assessmentId) return;
+            const source = detail, ticket = {};
+            panelTicket = ticket;
+            const grid = opener.closest('.picture-live-grid');
+            if (!grid) return;
+            grid.append(panelHost);
+            const controller = categoryPanel.mount(panelHost, { session: liveSession, metadata: selectedMetadata(), organisationId,
+                assessment: source, selection, client, opener,
+                isCurrent: () => live() && panelTicket === ticket && Boolean(detail) && detail.assessmentId === source.assessmentId,
+                ...(planGap ? { planGap } : {}),
+                ...(contactControl ? { contactControl, reportGate: options.reportDetails?.gate } : {}),
+                onClose(saved) {
+                    if (panelTicket === ticket) { panelTicket = null; openPanel = null; }
+                    // A changed answer seals a newer assessment: show the current one again.
+                    if (live() && saved && saved.assessmentId !== source.assessmentId) {
+                        manualSelection = false; selected = ''; load(false);
+                    }
+                } });
+            if (panelTicket === ticket) openPanel = controller || null;
+            if (!controller && panelTicket === ticket) panelTicket = null;
+        }
+        function placeChanges() {
+            if (!liveOverview || !ncscChanges || !liveClient || !detail) return;
+            root.append(changesHost);
+            // The timeline closes itself if it was ever shown out of date; mount it again then.
+            if (changesFor === detail.assessmentId && changesHost.firstChild) return;
+            changesFor = detail.assessmentId;
+            const shown = detail.assessmentId;
+            const handle = ncscChanges.mount(changesHost, { session: liveSession, client, metadata: selectedMetadata(),
+                isCurrent: () => live() && Boolean(detail) && detail.assessmentId === shown && currentGrid() });
+            if (!handle) changesFor = null;
+        }
 
         function currentGrid() {
             return liveOverview && after === null && detail && detail.assessmentId === preferredAssessmentId(rows);
@@ -409,14 +460,15 @@
                 }
                 const update = button('Update', () => {
                     if (!update.disabled && live(token) && currentGrid() && root.contains(update)) {
-                        options.openCategory({ assessmentId: detail.assessmentId, revision: detail.revision, domainId: domain.id });
+                        openCategory({ assessmentId: detail.assessmentId, revision: detail.revision, domainId: domain.id }, draft, update, token);
                     }
                 });
                 update.setAttribute('aria-label', 'Update ' + domain.title);
                 update.classList.add('dashboard-button-secondary');
-                update.disabled = typeof options.openCategory !== 'function';
+                update.disabled = !canOpen(draft);
                 card.append(update); section.append(card);
             }
+            if (!draft && openPanel && openPanel.isCurrent()) section.append(panelHost);
             return section;
         }
         function renderResume() {
@@ -1144,7 +1196,7 @@
             const profile = selectedMetadata(), v2 = v2Profile(profile);
             displayedGaps = topGaps(result, profile);
             const showGrid = currentGrid();
-            if (showGrid) root.append(categoryGrid(result, false));
+            if (showGrid) { root.append(categoryGrid(result, false)); placeChanges(); }
             root.append(gapSection(result));
             const metrics = node('div', 'picture-metrics');
             function metric(label, value, copyText, primary) {
@@ -1418,6 +1470,7 @@
             if (typeof commit === 'function') commit(); return Promise.resolve(true);
         }, destroy() {
             if (disposed) return; disposed = true; epoch++; options.reportDetails?.clearIfStale(); abort(); rows = []; detail = null; selected = ''; retry = null;
+            openPanel?.destroy(); openPanel = null; panelTicket = null;
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
         } };
         mounted.set(root, controller);
