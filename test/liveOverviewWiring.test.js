@@ -275,6 +275,24 @@ describe('#948 extras: answer age, Still true and the score trend', () => {
         fresh.destroy();
     });
 
+    test('a saved confirmation is reported as saved even when re-reading the dates fails', async () => {
+        let reads = 0;
+        const view = await mount([submitted], { liveAssessmentAvailable: true });
+        const base = liveBy(() => allAt(OLD), []);
+        view.client.live = jest.fn(async selector => { if (selector.view === 'current' && ++reads > 1) throw { statusCode: 503 }; return base(selector); });
+        view.client.confirm = jest.fn(async (id, { itemIds }) => ({ schemaVersion: 1, action: 'confirm', assessmentId: id, confirmedAt: RECENT, itemIds }));
+        view.controller.destroy();
+        const fresh = picture.mount(view.root, { metadata, organisationId, client: view.client, liveAssessmentAvailable: true });
+        for (let i = 0; i < 4; i++) await settle();
+        view.grid().querySelector('button').click(); await settle();
+        const panel = view.grid().querySelector('.ncsc-live-panel');
+        panel.querySelectorAll('button').find(button => button.textContent === 'Still true').click();
+        for (let i = 0; i < 4; i++) await settle();
+        expect(view.client.confirm).toHaveBeenCalledTimes(1);
+        expect(panel.textContent).toContain('Confirmed as still true.');
+        fresh.destroy();
+    });
+
     test('Still true confirms the category, shows each answer date and clears the check', async () => {
         const first = domainItems(metadata.domains[0].id);
         let ages = allAt(OLD);

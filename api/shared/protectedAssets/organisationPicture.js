@@ -414,12 +414,13 @@
         const ageOf = itemId => extras.forId === detail?.assessmentId && extras.ages ? extras.ages[itemId] || null : null;
         async function stillTrue(assessmentId, itemIds) {
             if (typeof client.confirm !== 'function') return false;
+            try { await client.confirm(assessmentId, { itemIds }); } catch (_) { return false; }
+            // The confirmation is saved; refreshing the dates is best effort.
             try {
-                await client.confirm(assessmentId, { itemIds });
                 const now = await client.live({ view: 'current' });
                 if (live() && extras.forId === assessmentId && now?.current?.assessmentId === assessmentId) { extras.ages = now.answeredAt; render(); }
-                return true;
-            } catch (_) { return false; }
+            } catch (_) { /* the dates show on the next load */ }
+            return true;
         }
         function canOpen(draft) {
             if (typeof options.openCategory === 'function') return true;
