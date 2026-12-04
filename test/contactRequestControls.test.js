@@ -248,7 +248,7 @@ describe('dashboard loader', () => {
     test('advertises the contact capability on session reads', async () => {
         const h = harness(); await ready(h);
         h.requests.filter(item => item.url === '/api/dashboard/session').forEach(item =>
-            expect(item.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1'));
+            expect(item.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1 activity-v1'));
     });
     test('without the session field no control is shown', async () => {
         const session = account(); delete session.contactRequestsAvailable;
@@ -334,7 +334,7 @@ describe('dashboard loader', () => {
     describe('account security under provider auto', () => {
         const walk = node => [node, ...node.children.flatMap(walk)];
         const byId = (h, id) => walk(h.elements.dashboardApp).find(node => node.id === id) || null;
-        const security = { lastSignInAt: '2026-11-30T01:00:00.000Z', previousSignInAt: null, signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true };
+        const security = { lastSignInAt: '2026-11-30T01:00:00.000Z', previousSignInAt: null, signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true, signInHistoryAvailable: true };
         const calls = h => h.requests.filter(item => /\/(external-)?customer-auth\//.test(item.url)).map(item => item.init.method + ' ' + item.url);
         async function settings(h) { h.window.location.hash = '#settings'; h.window.dispatch('hashchange'); await settle(); }
         const at = (h, url) => h.requests.findIndex(item => item.url === url && !item.answered);

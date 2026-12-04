@@ -183,3 +183,17 @@ test.each(['audit', 'commit'])('failed or ambiguous %s withholds output without 
     expect(actionStore.loadHistory).toHaveBeenCalledTimes(1); expect(h.readEvidence).toHaveBeenCalledTimes(1);
     expect(h.auditEvents).toHaveLength(1);
 });
+
+test('an upload whose bytes were found malicious cannot be linked, by either its own or the verdict version', async () => {
+    const { recordScanVerdict } = require('../api/shared/evidenceLifecycle/evidenceDomain');
+    const h = await harness(), current = h.evidence.versions[1];
+    h.evidence = recordScanVerdict(h.evidence, h.state.tenantAggregate, { ...h.scope, artefactId: h.selector.artefactId,
+        action: 'record-scan', expectedRevision: h.evidence.revision, actorSubjectKey: h.evidence.updatedBy,
+        now: h.evidence.updatedAt, idempotencyKey: 'synthetic:scan', versionId: current.versionId,
+        sha256: current.declaredContent.sha256, verdict: 'malicious', scannedAt: h.evidence.updatedAt, contentVersionId: 'blob-version:1' });
+    for (const evidenceVersionId of ['version:1', h.evidence.currentVersionId]) {
+        await expect(h.resolve({ ...h.selector, evidenceVersionId })).rejects.toMatchObject({ statusCode: 409 });
+    }
+    // Other, unaffected content in the same artefact can still be linked.
+    expect((await h.resolve()).evidence.versionId).toBe('version:0');
+});

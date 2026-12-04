@@ -147,3 +147,39 @@ test('history query is bounded and oversized history cannot be silently truncate
     h.state.versions = Array(129).fill(h.state.versions[0]);
     await expect(h.store.read(SCOPE)).rejects.toMatchObject({ code: 'evidence_store_invalid' });
 });
+
+test('a scan verdict is persisted, reloaded through full history replay, and replayed idempotently', async () => {
+    const h = harness(), LATER = '2026-09-10T01:00:00.000Z';
+    await h.store.execute(fixture());
+    const scan = { ...SCOPE, action: 'record-scan', expectedRevision: 0, actorSubjectKey: ACTOR, now: LATER,
+        idempotencyKey: 'scan:0', versionId: 'version:0', sha256: 'a'.repeat(64), verdict: 'clean',
+        scannedAt: LATER, contentVersionId: 'blob-version:1' };
+    const settled = await h.store.execute(scan);
+    expect(settled.revision).toBe(1);
+    expect(settled.versions[1].quarantine).toEqual({ state: 'clean', reason: 'malware-scan', scannedAt: LATER, contentVersionId: 'blob-version:1' });
+    expect(await h.store.read(SCOPE)).toEqual(settled);
+    expect(h.state.receipts.map(r => [r.payload.event.type, r.payload.event.verdict]))
+        .toEqual([['evidence.metadata-recorded', undefined], ['evidence.scan-recorded', 'clean']]);
+    const writes = h.calls.filter(tag => tag.startsWith('insert')).length;
+    expect(await h.store.execute({ ...scan, now: '2026-09-10T02:00:00.000Z' })).toEqual(settled);
+    expect(await h.store.reconcile(scan)).toEqual(settled);
+    expect(h.calls.filter(tag => tag.startsWith('insert')).length).toBe(writes);
+    await expect(h.store.execute({ ...scan, verdict: 'malicious' })).rejects.toMatchObject({ code: 'evidence_store_intent_conflict' });
+    // A later upload after the verdict still reloads.
+    const appended = next(fixture(), 1); appended.now = '2026-09-10T03:00:00.000Z';
+    expect((await h.store.execute(appended)).revision).toBe(2);
+    expect((await h.store.read(SCOPE)).versions.map(v => v.quarantine.state)).toEqual(['quarantined', 'clean', 'quarantined']);
+});
+
+test('a verdict cannot be the first revision, and a forged stored verdict command fails closed', async () => {
+    const h = harness(), LATER = '2026-09-10T01:00:00.000Z';
+    const scan = { ...SCOPE, action: 'record-scan', expectedRevision: 0, actorSubjectKey: ACTOR, now: LATER,
+        idempotencyKey: 'scan:0', versionId: 'version:0', sha256: 'a'.repeat(64), verdict: 'clean',
+        scannedAt: LATER, contentVersionId: 'blob-version:1' };
+    await expect(h.store.execute(scan)).rejects.toBeTruthy();
+    await h.store.execute(fixture());
+    await h.store.execute(scan);
+    const state = clone(h.state); state.receipts[1].payload.command.verdict = 'malicious';
+    h.state = state;
+    await expect(h.store.read(SCOPE)).rejects.toMatchObject({ code: 'evidence_store_invalid' });
+});

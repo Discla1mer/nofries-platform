@@ -1038,7 +1038,7 @@ describe('#734 sign out of all other sessions', () => {
         clock += 60000; const second = await signIn(harness);
         clock += 60000; const third = await signIn(harness);
         expect(await harness.service.securityStatus({ cookieHeader: third })).toEqual({
-            lastSignInAt: new Date(NOW + 120000).toISOString(), previousSignInAt: new Date(NOW + 60000).toISOString(), signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true });
+            lastSignInAt: new Date(NOW + 120000).toISOString(), previousSignInAt: new Date(NOW + 60000).toISOString(), signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true, signInHistoryAvailable: true });
         clock += 1000;
         expect(await harness.service.signOutOthers({ cookieHeader: second })).toEqual({ signedOutOthers: true, at: new Date(clock).toISOString() });
         // The calling session stays signed in; the others are refused and removed.
@@ -1125,5 +1125,14 @@ describe('#734 sign out of all other sessions', () => {
         await expect(legacy.service.readSessionDetails(old)).resolves.toBeTruthy();
         await expect(legacy.service.signOutOthers({ cookieHeader: old })).rejects.toMatchObject({ statusCode: 503 });
         expect((await legacy.service.securityStatus({ cookieHeader: old })).signOutOthersAvailable).toBe(false);
+    });
+    test('Settings status withholds sign-out instead of failing when the epoch read for the card fails', async () => {
+        const harness = serviceHarness();
+        const session = await signIn(harness);
+        const real = harness.store.loadSignOutEpoch.bind(harness.store);
+        let calls = 0;
+        harness.store.loadSignOutEpoch = async key => { calls += 1; if (calls > 1) throw new Error('storage blip'); return real(key); };
+        await expect(harness.service.securityStatus({ cookieHeader: session })).resolves.toMatchObject({
+            lastSignInAt: null, previousSignInAt: null, signedOutOthersAt: null, signOutOthersAvailable: false, signInHistoryAvailable: false });
     });
 });

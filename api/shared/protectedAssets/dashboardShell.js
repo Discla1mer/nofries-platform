@@ -508,7 +508,8 @@
             preferences.href = '/account/email';
             notifications.append(preferences);
             const privacy = panel('Data and privacy');
-            const requests = element('a', '', 'Request a data export or deletion');
+            if (contactSend) renderPrivacyRequests(privacy, contactSend);
+            const requests = element('a', '', contactSend ? 'How we handle privacy requests' : 'Request a data export or deletion');
             requests.href = '/privacy.html#requests';
             privacy.append(requests);
             // #734 (D): say how long a sign-in lasts. The server ends a session 4 hours
@@ -530,6 +531,31 @@
                 consultants.id = 'consultants'; main.append(consultants);
                 renderConsultants(consultants, options.consultants);
             }
+            if (options.activity && typeof options.activity.read === 'function') {
+                const activity = panel('Your recent activity');
+                activity.id = 'activity'; main.append(activity);
+                renderActivity(activity, options.activity);
+            }
+        }
+        // #734 B: the signed-in person's own changes here, newest first. Reads
+        // are not listed; sign-ins are shown under Security.
+        function renderActivity(section, port) {
+            const labels = { 'ncsc.create': 'Started an assessment', 'ncsc.save': 'Saved assessment answers', 'ncsc.submit': 'Submitted an assessment',
+                'assessment.write': 'Changed assessment answers', 'improvement.write': 'Changed the improvement plan',
+                'organisation.manage': 'Changed organisation settings', 'representative.record': 'Saved your contact details',
+                'contact.request': 'Sent a request to No Fries' };
+            const outcome = { denied: ' (not allowed)', failed: ' (did not complete)', succeeded: '' };
+            const status = element('p', 'dashboard-muted', 'Loading your recent activity…');
+            status.setAttribute('role', 'status'); status.id = 'activity-status';
+            const list = element('ul', ''); list.id = 'activity-list';
+            section.append(status, list);
+            const when = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+            port.read().then(function (value) {
+                list.replaceChildren();
+                value.entries.forEach(function (item) { list.append(element('li', '', when(item.at) + ': ' + labels[item.action] + outcome[item.result])); });
+                status.textContent = value.entries.length ? 'Your changes in the last ' + value.windowDays + ' days, newest first.'
+                    : 'You have made no changes in the last ' + value.windowDays + ' days.';
+            }, function () { status.textContent = 'Your recent activity could not be loaded just now.'; });
         }
         // #765 B: the consultant No Fries assigned to this company. An admin can
         // remove them; access ends on their next request. Removal asks once more.
@@ -646,6 +672,37 @@
                 if (!disposed) status.textContent = 'Your share links could not be loaded. Refresh to try again.';
             });
         }
+        // #734 (C): ask for a copy of, or the deletion of, this person's information.
+        // The request only tells No Fries; staff reply by email and act by hand.
+        // Deletion takes a second click and deletes nothing itself.
+        function renderPrivacyRequests(section, send) {
+            const status = element('p', 'dashboard-muted', '');
+            status.setAttribute('role', 'status'); status.id = 'privacy-request-status';
+            const sent = { privacy_export: 'We have your request for a copy of your information.',
+                privacy_deletion: 'We have your request to delete your information.' };
+            function ask(topic, control) {
+                control.disabled = true; status.textContent = 'Sending your request…';
+                send(topic).then(function (result) {
+                    control.disabled = false;
+                    status.textContent = result === 'requested' ? sent[topic] + ' We will reply by email within 20 working days.'
+                        : result === 'already_requested' ? 'A request like this was already sent for your organisation today. We will reply by email within 20 working days. If it wasn\'t you, email hello@nofries.nz.'
+                            : 'Your request was not sent. Try again, or email hello@nofries.nz.';
+                }, function () { control.disabled = false; status.textContent = 'Your request was not sent. Try again, or email hello@nofries.nz.'; });
+            }
+            const exportButton = button('Request a copy of my information', function () { ask('privacy_export', exportButton); }, 'dashboard-text-button');
+            exportButton.id = 'privacy-request-export';
+            let confirming = false;
+            const deleteButton = button('Request deletion of my information', function () {
+                if (!confirming) {
+                    confirming = true; deleteButton.textContent = 'Confirm deletion request';
+                    status.textContent = 'We will confirm with you by email before deleting anything.'; return;
+                }
+                confirming = false; deleteButton.textContent = 'Request deletion of my information';
+                ask('privacy_deletion', deleteButton);
+            }, 'dashboard-text-button');
+            deleteButton.id = 'privacy-request-deletion';
+            section.append(exportButton, deleteButton, status);
+        }
         // #734 (A): the previous sign-in, and ending every other session. The
         // server keeps this browser signed in and ends the others at their next request.
         function renderAccountSecurity(section, port) {
@@ -655,6 +712,9 @@
             section.append(previous, status);
             const nzTime = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)) + ' NZ time'; } catch (_) { return null; } };
             function show(value) {
+                if (value.signInHistoryAvailable === false) {
+                    previous.textContent = 'Your recent sign-ins could not be loaded just now.'; previous.hidden = false; status.textContent = ''; return;
+                }
                 // Account-wide: the two latest sign-ins on any browser, not per session.
                 const latest = value.lastSignInAt ? nzTime(value.lastSignInAt) : null, before = value.previousSignInAt ? nzTime(value.previousSignInAt) : null;
                 // Sign-in times are kept only briefly (about a day) with the session records.
@@ -663,29 +723,34 @@
                 previous.hidden = false;
                 status.textContent = value.signedOutOthersAt && nzTime(value.signedOutOthersAt) ? 'Other sessions were last signed out ' + nzTime(value.signedOutOthersAt) + '.' : '';
             }
-            port.read().then(function (value) {
-                show(value);
-                if (value.signOutOthersAvailable !== true) return;
-                const start = button('Sign out of all other sessions', function () {
-                    start.hidden = true;
-                    const question = element('p', '', 'Sign out everywhere else? Other browsers and devices signed in as you will need to sign in again. This browser stays signed in.');
-                    const yes = button('Yes, sign out other sessions', function () {
-                        yes.disabled = true; keep.disabled = true; status.textContent = 'Signing out your other sessions…';
-                        port.signOutOthers().then(function () {
-                            question.remove(); yes.remove(); keep.remove(); start.hidden = false;
-                            status.textContent = 'Other sessions are signed out. This browser stays signed in.';
-                        }).catch(function () {
-                            yes.disabled = false; keep.disabled = false;
-                            status.textContent = 'Your other sessions could not be signed out. Try again, or sign in again if you were signed out.';
+            function load() {
+                port.read().then(function (value) {
+                    show(value);
+                    if (value.signOutOthersAvailable !== true) return;
+                    const start = button('Sign out of all other sessions', function () {
+                        start.hidden = true;
+                        const question = element('p', '', 'Sign out everywhere else? Other browsers and devices signed in as you will need to sign in again. This browser stays signed in.');
+                        const yes = button('Yes, sign out other sessions', function () {
+                            yes.disabled = true; keep.disabled = true; status.textContent = 'Signing out your other sessions…';
+                            port.signOutOthers().then(function () {
+                                question.remove(); yes.remove(); keep.remove(); start.hidden = false;
+                                status.textContent = 'Other sessions are signed out. This browser stays signed in.';
+                            }).catch(function () {
+                                yes.disabled = false; keep.disabled = false;
+                                status.textContent = 'Your other sessions could not be signed out. Try again, or sign in again if you were signed out.';
+                            });
                         });
+                        const keep = button('Cancel', function () { question.remove(); yes.remove(); keep.remove(); start.hidden = false; start.focus(); }, 'dashboard-text-button');
+                        section.append(question, yes, keep); keep.focus();
                     });
-                    const keep = button('Cancel', function () { question.remove(); yes.remove(); keep.remove(); start.hidden = false; start.focus(); }, 'dashboard-text-button');
-                    section.append(question, yes, keep); keep.focus();
+                    start.id = 'account-sign-out-others'; section.append(start);
+                }).catch(function () {
+                    status.textContent = 'Your recent sign-ins could not be loaded just now.';
+                    const retry = button('Try again', function () { retry.remove(); status.textContent = 'Checking your recent sign-ins…'; status.tabIndex = -1; status.focus(); load(); }, 'dashboard-text-button');
+                    retry.id = 'account-security-retry'; section.append(retry);
                 });
-                start.id = 'account-sign-out-others'; section.append(start);
-            }).catch(function () {
-                status.textContent = 'Your recent sign-ins could not be loaded just now.';
-            });
+            }
+            load();
         }
         // #608: the organisation's website, industry, region and size. The
         // server decides who may save (organisation admins); a stale form gets

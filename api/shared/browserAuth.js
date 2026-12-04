@@ -448,10 +448,16 @@ function createBrowserAuthService(options = {}) {
         const cookieHeader = input && typeof input.cookieHeader === 'string' ? input.cookieHeader : '';
         const details = await readSessionDetails(cookieHeader);
         if (!details) throw new BrowserAuthError(401, 'browser_auth_session_invalid');
-        const epoch = epochsSupported(store) ? await storeCall(() => store.loadSignOutEpoch(signOutEpochKey(details.identity.subjectKey))) : null;
+        // A store failure here must not hide the card: show what is known and
+        // withhold the sign-out control rather than answering 503.
+        let epoch = null, available = epochsSupported(store);
+        if (available) {
+            try { epoch = await storeCall(() => store.loadSignOutEpoch(signOutEpochKey(details.identity.subjectKey))); } catch (_) { epoch = null; available = false; }
+        }
         const iso = value => Number.isSafeInteger(value) ? new Date(value).toISOString() : null;
         return { lastSignInAt: iso(epoch?.lastSignInAt ?? null), previousSignInAt: iso(epoch?.previousSignInAt ?? null), signedOutOthersAt: epoch?.notBefore ? iso(epoch.notBefore) : null,
-            sessionHours: SESSION_ABSOLUTE_TTL_MS / 3600000, signOutOthersAvailable: epochsSupported(store) };
+            sessionHours: SESSION_ABSOLUTE_TTL_MS / 3600000, signOutOthersAvailable: available,
+            signInHistoryAvailable: available };
     }
 
     return { beginLogin, completeLogin, logout, logoutSetup, readSession, readSessionDetails, signOutOthers, securityStatus };

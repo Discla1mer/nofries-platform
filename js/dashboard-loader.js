@@ -536,6 +536,7 @@
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'organisationProfileAvailable') ? ['organisationProfileAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'shareLinksAvailable') ? ['shareLinksAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'consultantsAvailable') ? ['consultantsAvailable'] : []),
+            ...(Object.prototype.hasOwnProperty.call(value || {}, 'activityAvailable') ? ['activityAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'accountType') ? ['accountType'] : [])]) ||
             Object.prototype.hasOwnProperty.call(value, 'accountLabel') && (value.purpose !== 'customer' || typeof value.accountLabel !== 'string' || !value.accountLabel.trim() || value.accountLabel.length > 254 || /[\u0000-\u001f\u007f-\u009f]/u.test(value.accountLabel)) ||
             Object.prototype.hasOwnProperty.call(value, 'accountName') && (value.purpose !== 'customer' || typeof value.accountName !== 'string' || value.accountName !== value.accountName.trim() || !value.accountName || value.accountName.length > 160 || /[\u0000-\u001f\u007f-\u009f\p{Cf}]/u.test(value.accountName)) ||
@@ -551,6 +552,7 @@
             Object.prototype.hasOwnProperty.call(value, 'organisationProfileAvailable') && (value.organisationProfileAvailable !== true || value.purpose !== 'customer') ||
             Object.prototype.hasOwnProperty.call(value, 'shareLinksAvailable') && (value.shareLinksAvailable !== true || value.purpose !== 'customer') ||
             Object.prototype.hasOwnProperty.call(value, 'consultantsAvailable') && (value.consultantsAvailable !== true || value.accountType !== 'company') ||
+            Object.prototype.hasOwnProperty.call(value, 'activityAvailable') && (value.activityAvailable !== true || value.purpose !== 'customer') ||
             !canonicalDate(value.expiresAt) || typeof value.generation !== 'string' || !DIGEST.test(value.generation) ||
             value.selectedBindingId !== null && (typeof value.selectedBindingId !== 'string' || !UUID.test(value.selectedBindingId))) throw invalid();
         if (Date.parse(value.expiresAt) <= Date.now()) { const error = invalid(); error.expired = true; throw error; }
@@ -565,12 +567,13 @@
             ...(value.organisationProfileAvailable === true ? { organisationProfileAvailable: true } : {}),
             ...(value.shareLinksAvailable === true ? { shareLinksAvailable: true } : {}),
             ...(value.consultantsAvailable === true ? { consultantsAvailable: true } : {}),
+            ...(value.activityAvailable === true ? { activityAvailable: true } : {}),
             ...(value.accountType ? { accountType: value.accountType } : {}),
             ...(value.accountLabel ? { accountLabel: value.accountLabel } : {}),
             ...(value.accountName ? { accountName: value.accountName } : {}) });
     }
     function sameSession(left, right) {
-        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
+        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'activityAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
             .every(function (key) { return left[key] === right[key]; });
     }
     function displayContract(model) {
@@ -677,7 +680,7 @@
             const headers = { Accept: 'application/json' };
             if (body === undefined) headers['X-NoFries-Support-Receipt'] = '1';
             if (body === undefined && path === '/api/dashboard/session') {
-                headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1';
+                headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1 activity-v1';
             }
             if (body !== undefined) headers['Content-Type'] = 'application/json';
             if (generation !== undefined) headers['X-NoFries-Dashboard-Generation'] = generation;
@@ -1004,6 +1007,7 @@
             ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
             ...(fresh.shareLinksAvailable === true ? { shareLinks: sharePort(cycle, snapshot) } : {}),
             ...(fresh.consultantsAvailable === true ? { consultants: consultantPort(cycle, snapshot) } : {}),
+            ...(fresh.activityAvailable === true ? { activity: activityPort(cycle, snapshot) } : {}),
             ...(fresh.purpose === 'customer' && securityBases.length ? { accountSecurity: securityPort(cycle) } : {}) });
         if (!controller || typeof controller.destroy !== 'function') throw invalid();
         if (cycle.openSelection && fresh.purpose === 'customer') saveLastOrganisation(fresh.selectedBindingId, fresh.expiresAt);
@@ -1971,15 +1975,23 @@
         // Each question's concrete follow-up, worded as on the results page, so a
         // plan gap names the actual work (F1-R10). Plan actions are per question,
         // so this is keyed by question id, not control. Display only.
+        // #900: the Plan's patching step names the same NCSC NZ targets as Results (#872). Kept word
+        // for word with PATCHING_TARGETS in the questionnaire; test/patchingTargets.test.js holds them equal.
+        const PLAN_PATCHING_TARGETS = 'Install critical fixes within 2 days for anything reachable from the internet or already being attacked, and within 2 weeks for everything else.';
         const planFollowUps = function (metadata) {
             const followUps = Object.create(null);
+            const v2 = !!(metadata.profileRef && metadata.profileRef.profileVersion === '2026-11-28.1');
             metadata.questions.forEach(function (question) {
-                const followUp = question.smallBusiness && question.smallBusiness.checks.join(' ') ||
+                const step = question.smallBusiness && question.smallBusiness.checks.join(' ') ||
                     question.guidance && question.guidance.startingActions && question.guidance.startingActions[0];
+                const followUp = v2 && question.id === 'NF-NCSC-MCSS-PA-01-Q1' && typeof step === 'string' ? step + ' ' + PLAN_PATCHING_TARGETS : step;
                 if (typeof followUp === 'string' && followUp.trim() && followUp.length <= 1000) {
                     followUps[question.id] = followUp;
                 }
             });
+            // #899: the login-method step depends on the method chosen, which the stored plan
+            // action already records, so the profile's one sentence is not shown for it.
+            if (metadata.profileRef && metadata.profileRef.profileVersion === '2026-11-28.1') delete followUps['NF-NCSC-MCSS-MF-01-Q2'];
             return followUps;
         };
         if (!Array.isArray(value.profileMetadata)) {
@@ -2138,6 +2150,7 @@
     }
     // Overview's Actions card. Reads only the existing plan index and list
     // routes; any failure leaves the card absent and the rest of Overview intact.
+    const OWNER_SUBJECT = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
     async function improvementActions(cycle, snapshot) {
         const read = async function (path) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
@@ -2164,7 +2177,22 @@
             });
         }));
         if (current(cycle) && !cycle.authorityPending) saveActionPlansHint(snapshot.selectedBindingId, page.plans.map(function (plan) { return plan.planId; }));
-        const result = { lists: lists, more: page.nextAfterPlanId !== null };
+        // #889: when an action was assigned to a member ("Assign to me"), ask the plan's
+        // editor who the signed-in member is, as the Plan does, so Overview can say "You".
+        // Any failure leaves the owner unresolved; it never blocks the Actions card.
+        let currentOwner = null;
+        const assignedList = lists.find(function (list) {
+            return list && list.scope && typeof list.scope.planId === 'string' && Array.isArray(list.actions) &&
+                list.actions.some(function (action) { return action && typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey; });
+        });
+        if (assignedList) {
+            try {
+                const editor = await read('/api/dashboard/improvement/editor?planId=' + encodeURIComponent(assignedList.scope.planId));
+                const choices = editor && Array.isArray(editor.ownerChoices) ? editor.ownerChoices : [];
+                if (choices.length === 1 && choices[0] && typeof choices[0].subjectKey === 'string' && OWNER_SUBJECT.test(choices[0].subjectKey)) currentOwner = choices[0].subjectKey;
+            } catch (error) { if (!current(cycle) || cycle.authorityPending) throw error; }
+        }
+        const result = { lists: lists, more: page.nextAfterPlanId !== null, ...(currentOwner ? { currentOwner: currentOwner } : {}) };
         // Advance "Information as at" only when the Actions card will accept
         // every list it was given; an invalid list leaves the time unchanged.
         const picture = window.NoFriesOrganisationPicture;
@@ -2218,8 +2246,9 @@
         return {
             async read() {
                 const found = await call('/security', 'GET'), value = found.value;
-                if (!fields(value, ['lastSignInAt', 'previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable']) ||
-                    !iso(value.lastSignInAt) || !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean') throw invalid();
+                if (!fields(value, ['lastSignInAt', 'previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable', 'signInHistoryAvailable']) ||
+                    !iso(value.lastSignInAt) || !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean' ||
+                    typeof value.signInHistoryAvailable !== 'boolean') throw invalid();
                 base = found.root; // Kept for sign-out only once its answer checks out.
                 return value;
             },
@@ -2231,6 +2260,25 @@
         };
     }
     // #765 B: the consultant No Fries assigned to this company; admins can remove them.
+    // #734 B: the signed-in person's own recent changes in this organisation.
+    function activityPort(cycle, snapshot) {
+        const ACTIONS = ['ncsc.create', 'ncsc.save', 'ncsc.submit', 'assessment.write', 'improvement.write', 'organisation.manage', 'representative.record', 'contact.request'];
+        return {
+            async read() {
+                if (!current(cycle) || cycle.authorityPending) throw invalid();
+                const result = await request(cycle, '/api/dashboard/activity', undefined, snapshot.generation);
+                if (!current(cycle)) throw invalid();
+                const value = result.value;
+                if (result.status !== 200 || !fields(value, ['schemaVersion', 'windowDays', 'entries']) || value.schemaVersion !== 1 ||
+                    !Number.isSafeInteger(value.windowDays) || value.windowDays < 1 || value.windowDays > 366 ||
+                    !Array.isArray(value.entries) || value.entries.length > 20 || !value.entries.every(function (item) {
+                        return fields(item, ['at', 'action', 'result']) && canonicalDate(item.at) && ACTIONS.includes(item.action) &&
+                            ['succeeded', 'denied', 'failed'].includes(item.result);
+                    })) throw invalid();
+                return value;
+            }
+        };
+    }
     function consultantPort(cycle, snapshot) {
         const PATH = '/api/dashboard/consultants';
         const isCurrent = () => current(cycle) && !cycle.authorityPending;

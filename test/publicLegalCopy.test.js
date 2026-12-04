@@ -167,3 +167,11 @@ test('the shared summary links section matches what the service stores and count
     expect(page).toContain('Link previews that GET the page do count as views.');
 });
 
+test('the privacy notice names one provider for the No Fries signup code (#916)', () => {
+    const privacy = read('privacy.html');
+    const glance = privacy.match(/<li><strong>Where it is stored:<\/strong>[\s\S]*?<\/li>/)[0];
+    expect(glance).not.toMatch(/Entra[^.]*sends your verification code/);
+    expect(glance).toContain('Resend emails No Fries signup codes');
+    expect(privacy).toContain('When enabled, Resend delivers the requested code.');
+    expect(privacy).toContain('When enabled, Resend delivers signup codes and service emails.');
+});

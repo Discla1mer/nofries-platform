@@ -65,6 +65,7 @@
     function actionSummary(input, metadata, profileMetadata) {
         const profiles = [metadata].concat(Array.isArray(profileMetadata) ? profileMetadata : []);
         if (!input || !Array.isArray(input.lists) || typeof input.more !== 'boolean') return null;
+        const currentOwner = typeof input.currentOwner === 'string' && input.currentOwner ? input.currentOwner : null;
         let today = null; const rows = [];
         for (const list of input.lists) {
             if (!list || typeof list.asOf !== 'string' || !calendarDay(list.asOf.slice(0, 10)) || !Array.isArray(list.actions)) return null;
@@ -92,10 +93,12 @@
                 ? controlName(metadata, action.itemId) : sharedControlName(profiles, action.itemId)),
             dueDate: action.dueDate, status: action.status,
             actionId: action.actionId, planId: action.planId, planRevision: action.planRevision, ...(action.source ? { source: action.source } : {}),
-            // #690: a membership assignment ("Assign to me") has no label. The
-            // Overview has no verified member name, so say it is assigned.
+            // #690, #889: a membership assignment ("Assign to me") has no label. Name it
+            // as the Plan does: "You" for the signed-in member, once known.
             owner: Object.hasOwn(action, 'ownerLabel') && action.ownerLabel.trim() ? action.ownerLabel
-                : typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey ? 'a dashboard user' : null });
+                : typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey
+                    ? (currentOwner === null ? 'someone in your organisation' : action.ownerSubjectKey === currentOwner ? 'You' : 'someone else in your organisation')
+                    : null });
         const dueKey = action => action.dueDate || '9999-99-99';
         const byOpen = (a, b) => (a.status === 'in_progress' ? 0 : 1) - (b.status === 'in_progress' ? 0 : 1) ||
             (dueKey(a) < dueKey(b) ? -1 : dueKey(a) > dueKey(b) ? 1 : a.actionId < b.actionId ? -1 : a.actionId > b.actionId ? 1 : 0);
@@ -902,7 +905,8 @@
             handoff.append(node('summary', '', 'Copy or print a summary'));
             const label = node('label', '', 'Copy this summary into an email or document');
             const input = node('textarea', 'ncsc-textarea'); input.id = id + '-summary'; label.htmlFor = input.id;
-            input.readOnly = true; input.rows = 8; input.value = questionnaire.providerSummary(detail, selectedMetadata(), displayedGaps).text;
+            input.readOnly = true; input.rows = 8; input.value = questionnaire.providerSummary(detail, selectedMetadata(), displayedGaps,
+                typeof questionnaire.consultantViewer === 'function' && questionnaire.consultantViewer(doc)).text;
             // The field scrolls on screen, so paper gets the full text instead.
             const printed = node('pre', 'picture-summary-print', input.value); printed.setAttribute('aria-hidden', 'true');
             const status = node('p', 'dashboard-muted'); status.setAttribute('role', 'status');
@@ -952,7 +956,7 @@
             previousRead = { key, promise };
             return promise;
         }
-        function boardPlanControls(handoff, boardBlock, board, setText, boardCopy, boardPrint) {
+        function boardPlanControls(handoff, boardBlock, board, setProgress, boardCopy, boardPrint) {
             if (typeof options.readBoardPlan !== 'function' || typeof options.openAction !== 'function') return;
             const source = improvementSelection(), token = epoch, binding = sourceBinding();
             if (!source) return;
@@ -968,12 +972,12 @@
                 const read = ++attempt;
                 assignments.replaceChildren(); lock(true);
                 if (!handoff.open) return;
-                setText('');
+                setProgress([]);
                 note.textContent = 'Checking saved owners and due dates…';
                 try {
                     const actions = await options.readBoardPlan(source);
                     if (read !== attempt || !current()) return;
-                    const list = node('ol'), lines = [];
+                    const list = node('ol'), rows = [];
                     const profile = selectedMetadata();
                     const reportGaps = questionnaire.topGaps(questionnaire.resultModel(detail, profile, organisationId), profile, profile.questions.length);
                     const statusLabels = { open: 'Open', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed' };
@@ -989,7 +993,8 @@
                         const saved = (action.owner || 'Unassigned') + ' · ' + (action.dueDate ? 'Due ' + displayDay(action.dueDate) : 'No due date')
                             + (statusLabels[action.status] ? ' · ' + statusLabels[action.status] : '');
                         item.append(node('p', '', saved));
-                        lines.push((index + 1) + '. ' + title + ' — ' + saved);
+                        rows.push({ title, owner: action.owner || 'Unassigned', due: action.dueDate ? displayDay(action.dueDate) : 'No due date',
+                            status: statusLabels[action.status] || 'Status unavailable' });
                         if (action.editTarget) {
                             const edit = button('Set owner and due date', async () => {
                                 if (!currentSubmitted(token, binding, edit) || read !== attempt || edit.disabled) return;
@@ -1017,11 +1022,11 @@
                             assignments.append(open);
                         }
                     }
-                    setText(lines.length ? '\nProgress on this plan (submitted answers unchanged):\n' + lines.join('\n') : '');
+                    setProgress(rows);
                 } catch (_) {
                     if (read !== attempt || !current()) return;
                     note.textContent = 'Couldn’t check saved owners and due dates. Close and reopen this summary to try again.';
-                    setText('\nSaved owners and due dates could not be checked.');
+                    setProgress([], 'Saved owners and due dates could not be checked.');
                 } finally { if (read === attempt && current()) lock(false); }
             }
             handoff.addEventListener('toggle', checkAssignments);

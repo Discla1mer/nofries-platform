@@ -84,6 +84,7 @@ require('./integration/organisationProfilesPostgres')();
 require('./integration/shareLinksPostgres')();
 require('./integration/consultantAssignmentPostgres')();
 require('./integration/funnelCampaignDailyCountsPostgres')();
+require('./integration/customerActivityPrivacyPostgres')();
 require('./integration/contactRequestRetentionPostgres')();
 // restrictedMaintenancePostgres: private controller integration suite remains private.
 // databasePublicHardeningPostgres: private controller integration suite remains private.

@@ -424,3 +424,19 @@ test.each([undefined, '', 'false', 'TRUE', '1', ' true ', 'true'])('consultant a
     // Anything but exactly true is refused by the host rather than ignored.
     expect(() => require('../server').createNoFriesApp({ dashboard: { ...configuration, consultantAssignmentsEnabled: 'true' } })).toThrow();
 });
+
+test.each([undefined, '', 'false', 'TRUE', '1', ' true ', 'true'])('activity log flag %p is passed through only for exactly true (#734 B)', async enabled => {
+    const d = dependencies(), env = environment();
+    if (enabled === undefined) delete env.NOFRIES_ACTIVITY_LOG_ENABLED;
+    else env.NOFRIES_ACTIVITY_LOG_ENABLED = enabled;
+    const configuration = createProductionDashboardConfiguration(env, d);
+    if (enabled === 'true') expect(configuration.activityLogEnabled).toBe(true);
+    else expect(configuration).not.toHaveProperty('activityLogEnabled');
+    // The host accepts the composed flag; nothing reaches SQL before sign-in.
+    const response = await require('supertest')(require('../server').createNoFriesApp({ dashboard: configuration }))
+        .get('/api/dashboard/organisations');
+    expect(response.body.code).toBe('dashboard_authentication_required');
+    expect(d.pool.connect).not.toHaveBeenCalled();
+    // Anything but exactly true is refused by the host rather than ignored.
+    expect(() => require('../server').createNoFriesApp({ dashboard: { ...configuration, activityLogEnabled: 'true' } })).toThrow();
+});
