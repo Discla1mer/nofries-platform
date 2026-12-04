@@ -1711,7 +1711,6 @@ describe('next step under the top gaps', () => {
         // #655: the board copy names its own organisation once, never another one, and still leaves the score to the paper.
         assert.equal(board.value.split("Synthetic organisation A").length, 2);
         assert.doesNotMatch(board.value, /shared-preview-organisation|46\.4%/);
-        assert.equal(board.parentElement.hidden, true);
         const report = handoff.querySelector('.board-paper');
         assert.match(report.textContent, /Synthetic organisation A/);
         assert.match(report.textContent, /Author and role are not available/);

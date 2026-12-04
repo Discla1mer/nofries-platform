@@ -921,10 +921,8 @@
             const handoff = root.querySelector('.picture-summary');
             if (options.reportDetails && handoff) panel.append(button('Get your board summary', () => {
                 handoff.open = true;
-                const preview = handoff.querySelector('.board-paper-preview');
                 const target = options.reportDetails.prompt.querySelector('input') || options.reportDetails.prompt.querySelector('button') ||
-                    (preview && preview.querySelector('summary')) || handoff.querySelector('summary');
-                if (preview && preview.contains(target)) preview.open = true;
+                    handoff.querySelector('[id="' + id + '-board-summary"]') || handoff.querySelector('summary');
                 target.focus();
             }));
             const offer = questionnaire.managedSecurityOffer(node, gated, doc.defaultView, () => live(token));

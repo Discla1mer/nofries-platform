@@ -646,15 +646,18 @@
         if (previous && typeof previous.then === 'function') previous.then(function (value) {
             if (earlierSubmission(detail, value)) { earlier = value; render(); }
         }, function () { /* No earlier result: retain the current report. */ });
-        const manualCopy = node('div');
-        manualCopy.hidden = true;
-        manualCopy.append(boardLabel, board);
-        const boardCopy = button('Copy board summary', () => {
+        // The Results shortcut opens the paper. Overview owns its separate handoff layout.
+        const manualCopy = inputId === 'ncsc-board-summary' ? node('div') : null;
+        if (manualCopy) {
             manualCopy.hidden = true;
-            copySummary(win, board, status, () => { manualCopy.hidden = false; });
+            manualCopy.append(boardLabel, board);
+            boardBlock.append(manualCopy);
+        } else boardBlock.append(boardLabel, board, preview);
+        const boardCopy = button('Copy board summary', () => {
+            if (manualCopy) manualCopy.hidden = true;
+            copySummary(win, board, status, manualCopy && (() => { manualCopy.hidden = false; }));
         });
         boardCopy.classList.add('dashboard-button-secondary');
-        boardBlock.append(manualCopy);
         const boardPrint = win && typeof win.print === 'function' ? button('Print board summary', () => {
             const wasOpen = preview.open;
             preview.open = true;
@@ -663,7 +666,7 @@
         if (addPlanControls) addPlanControls(board, (rows, message = '') => { progress = rows; progressMessage = message; render(); }, boardCopy, boardPrint);
         boardBlock.append(boardCopy);
         if (boardPrint) { boardPrint.classList.add('dashboard-button-secondary'); boardBlock.append(boardPrint); }
-        boardBlock.append(preview);
+        if (manualCopy) boardBlock.append(preview);
         return boardBlock;
     }
     // "Your top three gaps": display-only over a result the validator already
