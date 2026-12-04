@@ -199,8 +199,9 @@ function createAccountWipeExecutor({ sources, repository, identity = null, ensur
         };
     }
 
-    async function approve({ actor, sessionSha256, action, email, confirmEmail, confirmWord, reason, store = null }, signal) {
+    async function approve({ actor, sessionSha256, action, email, confirmEmail, confirmWord, reason, store = null, finish = false }, signal) {
         if (!Object.hasOwn(WORDS, action ?? '')) fail('account_wipe_input_invalid');
+        if (finish !== false && (finish !== true || action !== 'delete')) fail('account_wipe_input_invalid');
         if (!REASONS.includes(reason)) fail('account_wipe_input_invalid');
         if (store !== null && !Object.hasOwn(STORES, store)) fail('account_wipe_input_invalid');
         const storeKind = store === null ? null : STORES[store];
@@ -213,6 +214,14 @@ function createAccountWipeExecutor({ sources, repository, identity = null, ensur
         prune();
         const inventory = located?.inventory ?? null;
         if (action === 'reset' && !inventory?.account || action === 'delete' && !inventory && !heldIn(targetSha256, storeKind)) fail('account_wipe_account_not_found');
+        // An automatic finish of a delete that stopped partway: only the account
+        // that delete started on. Its reference must still be held, and any
+        // account found now must be that same account (not one signed up again).
+        if (finish) {
+            const held = heldIn(targetSha256, storeKind ?? located?.kind ?? null);
+            if (!held?.accountId || inventory?.account && (inventory.account.accountId !== held.accountId ||
+                held.kind && located.kind !== held.kind)) fail('account_wipe_target_changed');
+        }
         if (inventory?.account && !inventory.subjectKey) {
             const held = heldIn(targetSha256, located.kind);
             const resumable = action === 'delete' && (held?.accountId === inventory.account.accountId && held.subjectKey ||

@@ -153,7 +153,7 @@ describe('customer accounts list: opens by itself, with Reset and Delete on ever
             setTimeout: (fn, ms) => { timers.push([fn, ms]); return timers.length; }, clearTimeout: jest.fn() });
         const dialog = nodes.get('accountListPanel').querySelector('dialog');
         const button = name => nodes.get('accountListResults').querySelectorAll('button').find(item => item.textContent === name);
-        return { fetch, perform, timers, nodes, dialog, button };
+        return { fetch, perform, timers, nodes, dialog, button, window };
     }
     const pick = (h, why) => { const select = h.dialog.querySelector('select'); select.value = why; [...select.events.change].forEach(fn => fn({ currentTarget: select })); };
     const yesButton = (h, label) => h.dialog.querySelectorAll('button').find(item => item.textContent === label);
@@ -260,9 +260,23 @@ describe('customer accounts list: opens by itself, with Reset and Delete on ever
             const [wait, ms] = h.timers.at(-1); expect(ms).toBe(15000);
             wait(); for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
             expect(h.perform).toHaveBeenCalledTimes(4);
-            expect(h.perform.mock.calls[3]).toEqual(['delete', 'b@test.example', 'external', 'test_account']);
+            // The retry asks the server to finish only the account that delete started on.
+            expect(h.perform.mock.calls[3]).toEqual(['delete', 'b@test.example', 'external', 'test_account', true]);
             expect(h.nodes.get('accountListStatus').textContent).toBe('Deleted 3 of 3 accounts.');
             expect(h.nodes.get('accountListResults').querySelectorAll('.account-deleted')).toHaveLength(3);
+        });
+
+        test('leaving the page during the wait ends the retry; nothing more is deleted', async () => {
+            const h = setup(true, async () => ({ done: false, outcome: 'partial', code: 'account_wipe_identity_pending', text: 'Delete only partly done.' }), three);
+            await autoload(h);
+            tick(h, 1);
+            h.nodes.get('accountListBulkDelete').click();
+            await confirm(h, 'DELETE', 'Yes, delete 1 account');
+            expect(h.perform).toHaveBeenCalledTimes(1);
+            const [wait] = h.timers.at(-1);
+            h.window.dispatch('pagehide');
+            wait(); for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
+            expect(h.perform).toHaveBeenCalledTimes(1);
         });
 
         test('"Select shown" ticks at most 25 accounts', async () => {

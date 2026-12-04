@@ -270,6 +270,16 @@ test('the optional store reaches the executor; any other extra key or store valu
     expect(h.storage.delete).not.toHaveBeenCalled();
 });
 
+test('the optional finish flag reaches the executor with or without a store', async () => {
+    const approveSpy = jest.fn(async () => ({ approvalId: 'x', action: 'delete', approvalExpiresAt: new Date(Date.now() + 60000).toISOString() }));
+    const route = createAccountWipeRoute({ approve: approveSpy, execute: jest.fn(), refused: jest.fn() });
+    const call = body => route(body, { subjectKey: STAFF }, { headers: { cookie: COOKIE } }, new AbortController().signal);
+    expect((await call(approve('delete', { finish: true }).wipe)).status).toBe(200);
+    expect(approveSpy.mock.calls[0][0]).toMatchObject({ action: 'delete', finish: true });
+    expect((await call(approve('delete', { store: 'external', finish: true }).wipe)).status).toBe(200);
+    expect(approveSpy.mock.calls[1][0]).toMatchObject({ store: 'external', finish: true });
+});
+
 describe('recorded reason', () => {
     test.each(['test_account', 'customer_request', 'retention_rule'])('%s is recorded in the approval record and reaches the executor', async reason => {
         const h = harness();
