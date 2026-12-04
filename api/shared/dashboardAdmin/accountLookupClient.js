@@ -373,7 +373,7 @@
             if (listActive !== controller) return;
             if (response.status !== 200) throw Object.assign(new Error('refused'), { status: response.status });
             const value = response.value;
-            if (!value.rows.length) { listStatus.textContent = 'No accounts found.'; return; }
+            if (!value.rows.length) { stats([], false); listStatus.textContent = 'No accounts found.'; return; }
             const table = document.createElement('table');
             table.createCaption().textContent = 'Customer accounts, newest first';
             const head = table.createTHead().insertRow();

@@ -144,7 +144,7 @@ describe('customer accounts list: opens by itself, with Reset and Delete on ever
             if (tag === 'dialog') { node.open = false; node.showModal = jest.fn(() => { node.open = true; }); node.close = jest.fn(() => { node.open = false; }); }
             return node;
         };
-        for (const match of html.matchAll(/<(\w+)\b[^>]*\bid="(accountL(?:ookup|ist)[^"]+)"[^>]*>/g)) { const node = document.createElement(match[1]); node.value = ''; nodes.set(match[2], node); }
+        for (const match of html.matchAll(/<(\w+)\b[^>]*\bid="((?:accountL(?:ookup|ist)|adminStat-)[^"]+)"[^>]*>/g)) { const node = document.createElement(match[1]); node.value = ''; nodes.set(match[2], node); }
         document.getElementById = id => nodes.get(id);
         nodes.get('accountLookupForm').append(document.createElement('button'));
         window.dispatchEvent = event => window.dispatch(event.type);
@@ -158,6 +158,19 @@ describe('customer accounts list: opens by itself, with Reset and Delete on ever
     const pick = (h, why) => { const select = h.dialog.querySelector('select'); select.value = why; [...select.events.change].forEach(fn => fn({ currentTarget: select })); };
     const yesButton = (h, label) => h.dialog.querySelectorAll('button').find(item => item.textContent === label);
     const autoload = async h => { const [fn, ms] = h.timers.find(([, ms]) => ms === 0); expect(ms).toBe(0); await fn(); };
+
+    test('the overview tiles count the list, and an empty list resets them to zero', async () => {
+        const consultant = { ...listed.rows[0], email: 'c@example.test', accountType: 'consultant', signup: 'activated' };
+        let data = { rows: [listed.rows[0], consultant], truncated: false };
+        const h = setup(true, undefined, { get rows() { return data.rows; }, get truncated() { return data.truncated; } });
+        await autoload(h);
+        const tiles = () => ['total', 'company', 'consultant', 'activated', 'unfinished'].map(key => h.nodes.get('adminStat-' + key).textContent);
+        expect(tiles()).toEqual(['2', '1', '1', '1', '1']);
+        data = { rows: [], truncated: false };
+        h.nodes.get('accountListLoad').click(); for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
+        expect(h.nodes.get('accountListStatus').textContent).toBe('No accounts found.');
+        expect(tiles()).toEqual(['0', '0', '0', '0', '0']);
+    });
 
     describe('several accounts at once', () => {
         const account = (email, org) => ({ ...listed.rows[0], email, organisations: [{ name: org, kind: 'own' }] });
