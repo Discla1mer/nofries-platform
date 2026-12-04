@@ -3584,6 +3584,25 @@ function registerRealPostgresTests() {
                 expect((await exportAll()).dashboard_runtime_audit).toHaveLength(before.dashboard_runtime_audit.length + 2);
                 await loginClean();
             });
+            test('#948 extras: Still true runs through the request runtime and records one audit row and its answer events', async () => {
+                const f = await resourceSetup();
+                await f.facade.ncsc.executeNcscAssessment(f.context, createCommand());
+                await f.facade.ncsc.executeNcscAssessment(f.context, saveCommand());
+                const submitted = await f.facade.ncsc.executeNcscAssessment(f.context, submitCommand());
+                const itemIds = submitted.assessment.responses.slice(0, 2).map(row => row.itemId).sort();
+                const before = await exportAll();
+                const confirmed = await f.facade.ncsc.confirmNcscAnswers(f.context, { assessmentId: 'assessment-a', itemIds });
+                expect(confirmed).toMatchObject({ schemaVersion: 1, action: 'confirm', assessmentId: 'assessment-a', itemIds });
+                const after = await exportAll();
+                const added = after.dashboard_runtime_audit.filter(row => !before.dashboard_runtime_audit.some(old => old.event_id === row.event_id));
+                expect(added).toHaveLength(1);
+                expect(JSON.stringify(added[0])).toContain('assessment.write');
+                const events = await ownerPool.query('SELECT item_id, kind, assessment_id FROM nofries.dashboard_answer_events WHERE tenant_id=$1 ORDER BY item_id',
+                    [f.context.scope.tenantId]);
+                expect(events.rows).toEqual(itemIds.map(itemId => ({ item_id: itemId, kind: 'confirmed', assessment_id: 'assessment-a' })));
+                expect(after.dashboard_ncsc_assessment_revisions).toEqual(before.dashboard_ncsc_assessment_revisions);
+                await loginClean();
+            });
             test('same tenant and cross-tenant scopes retain colliding assessment and idempotency IDs independently', async () => {
                 const f = await resourceSetup();
                 await f.facade.ncsc.executeNcscAssessment(f.context, createCommand('collision', 'same-key', 'First organisation'));

@@ -42,7 +42,7 @@ function errorResponse(error) {
 }
 function routeSelection(relativeRoute, amendEnabled) {
     if (relativeRoute === '') return { kind: 'collection', allow: 'GET, POST' };
-    if (typeof relativeRoute !== 'string' || relativeRoute.length > 127) return null;
+    if (typeof relativeRoute !== 'string' || relativeRoute.length > 128) return null; // a 120-character id plus '/confirm'
     const match = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,119})(?:\/(save|submit|amend|confirm))?$/.exec(relativeRoute);
     if (!match || (['amend', 'confirm'].includes(match[2]) && !amendEnabled)) return null;
     return { assessmentId: match[1], kind: match[2] || 'item', allow: match[2] ? 'POST' : 'GET' };

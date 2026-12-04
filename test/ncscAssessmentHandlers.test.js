@@ -427,6 +427,13 @@ describe('confirm route and trend view (#948 extras)', () => {
         expect(h.guardMutation).toHaveBeenCalledWith(request);
         expect(h.service.confirm).toHaveBeenCalledWith(request, { assessmentId: 'assessment-1', itemIds: ['q1', 'q2'] });
     });
+    test('accepts the longest assessment id (120 characters) on every suffix, and nothing longer', async () => {
+        const h = confirmHarness(true), id = 'a'.repeat(120);
+        const result = await h.handlers.handleRequest({ method: 'POST', body: { schemaVersion: 1, itemIds: ['q1'] } }, id + '/confirm');
+        expect(result.status).toBe(200);
+        expect(h.service.confirm).toHaveBeenCalledWith(expect.anything(), { assessmentId: id, itemIds: ['q1'] });
+        expectError(await h.handlers.handleRequest({ method: 'POST', body: { schemaVersion: 1, itemIds: ['q1'] } }, id + 'a/confirm'), 404, 'ncsc_not_found');
+    });
     test('refuses a denied guard, GET, no answers, duplicates, too many, a bad id, a missing version and extra fields', async () => {
         const h = confirmHarness(true);
         h.guardMutation.mockReturnValueOnce(false);
