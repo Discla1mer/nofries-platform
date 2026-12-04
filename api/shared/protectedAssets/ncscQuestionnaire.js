@@ -2310,7 +2310,8 @@
             const reportJumps = node('div', 'dashboard-group-links');
             reportJumps.setAttribute('role', 'group');
             reportJumps.setAttribute('aria-label', 'Result reports');
-            if (results) panel.append(reportJumps);
+            const handoff = node('details', 'ncsc-followup-summary');
+            if (results) panel.append(reportJumps, handoff);
             const boardExportGate = options.boardExportGate || (content => content());
             const gated = typeof options.detailsGate === 'function' ? options.detailsGate : content => content();
             // Keep the same gated anchor and keyboard focus while one shared probe settles.
@@ -2377,7 +2378,7 @@
                 if (showOffer && !offered) { panel.append(resultHelp('', true)); offered = true; }
             }
             if (results && options.appendFrameworkComparison) options.appendFrameworkComparison(panel);
-            renderNextSteps(panel, results ? topGaps(results, metadata) : undefined, toCheck);
+            renderNextSteps(panel, results ? topGaps(results, metadata) : undefined, toCheck, handoff);
             // The board or insurer summary is on Results for every visit, not only
             // when a board or insurance campaign tag survived sign-up (#441 G04).
             if (results && campaign !== 'board' && campaign !== 'insurance') appendBoardSummary();
@@ -2474,7 +2475,7 @@
             const upTo = node('p', 'ncsc-result-upper', 'Up to ' + model.upperDisplay + ' if every answer still to confirm turns out to be in place.');
             const children = Array.from(card.children); children.splice(children.indexOf(value) + 1, 0, upTo); card.replaceChildren.apply(card, children);
         }
-        function renderNextSteps(panel, gaps, toCheck) {
+        function renderNextSteps(panel, gaps, toCheck, handoff) {
             const section = node('details', 'ncsc-next-steps'); section.append(node('summary', '', 'Suggested follow-ups'));
             if (toCheck && !consultantViewer(doc)) section.append(node('p', 'dashboard-muted', 'Not sure who to ask? No Fries can check these with you.'));
             const list = node('ol'), summary = providerSummary(acknowledged, metadata, gaps, consultantViewer(doc));
@@ -2496,9 +2497,9 @@
                 section.append(more);
             }
             if (!followUpCount) section.append(node('p', '', consultantViewer(doc) ? 'Every answer is Yes. Check these answers and agree when to review them.' : 'You answered Yes throughout. No Fries can check these answers with you and agree when to review them.'));
-            const handoff = node('details'); handoff.append(node('summary', '', 'Summary to share with whoever is fixing these'));
+            handoff.append(node('summary', '', 'Share follow-up summary'));
             const label = node('label', '', 'Copy this summary into an email or document'); label.htmlFor = 'ncsc-provider-summary';
-            const input = node('textarea', 'ncsc-textarea'); input.id = label.htmlFor; input.readOnly = true; input.rows = 8; input.value = summary.text; handoff.append(label, input);
+            const input = node('textarea', 'ncsc-textarea'); input.id = label.htmlFor; input.readOnly = true; input.rows = 8; input.value = summary.text;
             const copied = node('p', 'dashboard-muted'); copied.setAttribute('role', 'status');
             const copy = button('Copy summary', function () { copySummary(win, input, copied); }, 'dashboard-button dashboard-button-secondary');
             handoff.append(copy);
@@ -2506,7 +2507,9 @@
             // scope, date and the follow-ups, with no navigation or account details.
             const printed = node('pre', 'picture-summary-print', summary.text); printed.setAttribute('aria-hidden', 'true'); handoff.append(printed);
             if (win && typeof win.print === 'function') handoff.append(button('Print these results', function () { printOnly(win, printed); }, 'dashboard-button dashboard-button-secondary'));
-            handoff.append(copied); section.append(handoff); panel.append(section);
+            handoff.append(copied, label, input);
+            if (!handoff.parentElement) section.append(handoff);
+            panel.append(section);
         }
         function renderQuestionnaireAnswers(panel, results) {
             const pack = submittedAnswerPack(acknowledged, metadata);

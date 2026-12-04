@@ -4009,7 +4009,7 @@ describe('campaign Results next steps', () => {
         const before = clone([...h.versions.values()]), dom = campaignDom(campaign), ui = await resumeUi(h, { dom });
         try {
             const panel = ui.root.querySelector('.ncsc-results');
-            expect(panel.children.slice(1, 2 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', ...order]);
+            expect(panel.children.slice(1, 3 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', 'ncsc-followup-summary', ...order]);
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
             expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
             const reports = panel.querySelector('[aria-label="Result reports"]');
