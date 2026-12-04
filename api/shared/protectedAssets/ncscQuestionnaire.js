@@ -92,6 +92,19 @@
         'NF-NCSC-CC-EM-01-Q1': ['Without anti-spoofing settings, anyone can send email that looks like it came from you to your customers and suppliers.', 'unknown',
             'We use Microsoft 365, but we do not know whether SPF, DKIM and DMARC are set up.']
     };
+    // #885, #886: extra answering help for two v2 questions. Shown beside the profile's own
+    // hint, so the published profile (and every stored assessment's profile digest) is unchanged.
+    const V2_ANSWER_HELP = Object.freeze({
+        'NF-NCSC-MCSS-RP-01-Q1': {
+            text: 'A plan fits on one page: who to call (your IT provider, your insurer, a lawyer and NCSC), what to switch off or disconnect first to contain the damage, and another way to reach each other if email is down. Keep a printed copy somewhere you can reach if the network is down. If personal information may be involved, the Privacy Commissioner expects to hear about a serious breach as soon as practicable, ideally within 72 hours.',
+            links: [['Report an incident to NCSC', 'https://www.ncsc.govt.nz/report/'],
+                ['Privacy Commissioner: NotifyUs for privacy breaches', 'https://www.privacy.org.nz/responsibilities/privacy-breaches/notify-us/']]
+        },
+        'NF-NCSC-MCSS-DR-01-Q1': {
+            text: 'Copies in OneDrive, Dropbox or a synced folder are not backups on their own, because deleted or locked files sync too. Include Microsoft 365 or Google data and your website. Backups should be encrypted and send someone an alert if they fail.',
+            links: []
+        }
+    });
     const NZISM_NOTE = 'Selected NZISM v3.9 starting points for government customers and suppliers. A No Fries topic mapping, not a compliance assessment.';
     const TILE_HINT = {
         yes: 'In place across your scope.', partial: 'Some parts are in place.', partly: 'Some parts are in place.',
@@ -2696,6 +2709,20 @@
             // Without AI the panel is plain guidance; do not promise help that is switched off.
             panel.append(node('summary', '', assisted ? 'Help me answer this question' : 'How to answer this question'));
             panel.append(node('p', '', question.guidance && question.guidance.summary || question.prompt));
+            const extra = isV2(metadata) && Object.hasOwn(V2_ANSWER_HELP, question.id) && V2_ANSWER_HELP[question.id];
+            if (extra) {
+                const more = node('p', 'ncsc-answer-help', extra.text); more.id = 'ncsc-answer-help-' + question.id;
+                panel.append(more);
+                if (extra.links.length) {
+                    const list = node('ul', 'ncsc-answer-help-links');
+                    extra.links.forEach(function (pair) {
+                        const link = node('a', '', pair[0] + ' (opens in a new tab)'); link.href = pair[1];
+                        link.target = '_blank'; link.rel = 'noopener noreferrer';
+                        const item = node('li'); item.append(link); list.append(item);
+                    });
+                    panel.append(list);
+                }
+            }
             panel.append(node('p', 'dashboard-muted', 'Describe what actually happens, who manages it, and what information supports it. Unknown is a valid answer.' + (assisted ? ' AI suggestions need your review and do not verify evidence.' : '')));
             side.append(panel);
             if (!assisted) return;
