@@ -77,13 +77,29 @@
                 shown = state.base;
                 gaps = gapIds(questionnaire.resultModel(shown, metadata, organisationId));
             }
-            status.textContent = state.status;
+            if (state.edits.size) note = '';
+            status.textContent = state.status || note;
+            still.hidden = typeof options.stillTrue !== 'function';
+            still.disabled = confirming || state.locked || state.edits.size > 0;
             discard.hidden = !state.quotaBlocked;
             retry.hidden = !(state.review && state.edits.size || state.locked && state.status.startsWith('Save could'));
             retry.textContent = state.review ? 'Save remaining changes' : 'Retry save';
             for (const view of views) view(state);
         }
-        panel.append(heading, close, rows, status, retry, discard);
+        // #948 extras: confirm this category's answers as still true, without changing them.
+        let confirming = false, note = '';
+        const still = button('Still true', async () => {
+            const state = edits.state();
+            if (confirming || state.locked || state.edits.size || typeof options.stillTrue !== 'function') return;
+            confirming = true; note = 'Confirming…'; paint(edits.state());
+            let confirmed = false;
+            try { confirmed = await options.stillTrue(questions.map(question => question.id)) === true; } catch (_) { confirmed = false; }
+            confirming = false;
+            if (!current()) return;
+            note = confirmed ? 'Confirmed as still true.' : 'Could not confirm. Try again.';
+            paint(edits.state());
+        });
+        panel.append(heading, close, rows, still, status, retry, discard);
         const splitTitles = questionnaire.splitQuestionTitles(metadata);
         for (const question of questions) {
             const id = question.id, title = splitTitles[id] || controls.get(question.controlId).title, top = question.responseOptionIds[0];
@@ -150,8 +166,8 @@
                 add.disabled = planning || state.locked || state.edits.size > 0;
                 conflict.hidden = !state.attention.includes(id);
                 const change = options.lastChanged?.(state.base, id);
-                changed.hidden = !(change?.dateLabel && change?.name);
-                changed.textContent = changed.hidden ? '' : 'Last changed ' + change.dateLabel + ' by ' + change.name;
+                changed.hidden = !change?.dateLabel;
+                changed.textContent = changed.hidden ? '' : 'Last changed ' + change.dateLabel + (change.name ? ' by ' + change.name : '');
             });
         }
         mounts.set(root, controller); root.append(panel); paint(edits.state()); heading.focus(); return controller;
