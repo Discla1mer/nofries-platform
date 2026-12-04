@@ -197,12 +197,15 @@ test('a saved change offers related NIST outcomes beside the newer assessment on
     panel.querySelectorAll('button').find(button => button.textContent === 'Close').click();
     await settle(); await settle(); await settle();
     expect(relatedOutcomes).toHaveBeenCalledTimes(1);
-    const [container, source, later] = relatedOutcomes.mock.calls[0];
+    const [container, source, later, stillShown] = relatedOutcomes.mock.calls[0];
     expect([source.assessmentId, later.assessmentId]).toEqual(['submitted', 'amended']);
     const children = view.root.children;
     const grid = children.findIndex(child => child.classList.contains('picture-live-grid'));
-    expect(children[grid + 1]).toBe(container);
+    expect(children[grid + 1].children[0]).toBe(container);
     expect(container.children).toHaveLength(1);
+    expect(stillShown()).toBe(true);
+    view.controller.destroy();
+    expect(stillShown()).toBe(false);
 });
 
 test('closing without a change offers no related outcomes', async () => {

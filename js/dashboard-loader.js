@@ -2191,12 +2191,14 @@
                     // #948 L13: after a confirmed NCSC change, offer the related NIST outcomes
                     // through the organisation's own NIST host. Any failure shows nothing.
                     ...(cycle.session?.liveAssessmentAvailable === true && typeof mountCyber.paidHost === 'function' && nistReference() ? {
-                        relatedOutcomes: function (container, source, next) {
+                        relatedOutcomes: function (container, source, next, stillShown) {
                             const ref = nistReference();
                             if (!ref || !current(cycle) || cycle.authorityPending) return Promise.resolve(null);
                             // The slot may be off the page while Overview reloads the newer assessment.
+                            // Only the latest confirmed change's slot may be filled (stillShown).
                             const host = mountCyber.paidHost(ref, function () {
-                                return current(cycle) && !cycle.authorityPending && cycle.session?.liveAssessmentAvailable === true;
+                                return current(cycle) && !cycle.authorityPending && cycle.session?.liveAssessmentAvailable === true &&
+                                    (typeof stillShown !== 'function' || stillShown() === true);
                             });
                             return (async function () {
                                 const factory = await host.renderer('results');

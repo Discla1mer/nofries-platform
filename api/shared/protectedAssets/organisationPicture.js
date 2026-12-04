@@ -416,8 +416,12 @@
                     if (panelTicket === ticket) { panelTicket = null; openPanel = null; }
                     // A changed answer seals a newer assessment: show the current one again.
                     if (live() && saved && saved.assessmentId !== source.assessmentId) {
-                        relatedHost.replaceChildren(); relatedFor = saved.assessmentId;
-                        if (relatedOutcomes) Promise.resolve().then(() => relatedOutcomes(relatedHost, source, saved)).catch(() => {});
+                        // Each confirmed change gets its own slot; a slower earlier load
+                        // can only ever fill a slot that is no longer shown.
+                        const slot = node('div');
+                        relatedHost.replaceChildren(slot); relatedFor = saved.assessmentId;
+                        const stillShown = () => live() && relatedHost.contains(slot) && relatedFor === saved.assessmentId;
+                        if (relatedOutcomes) Promise.resolve().then(() => relatedOutcomes(slot, source, saved, stillShown)).catch(() => {});
                         manualSelection = false; selected = ''; load(false);
                     }
                 } });
@@ -436,7 +440,7 @@
             if (!liveOverview || !ncscChanges || !liveClient || !detail) return;
             root.append(changesHost);
             // The timeline closes itself if it was ever shown out of date; mount it again then.
-            if (changesFor === detail.assessmentId && changesHost.firstChild) return;
+            if (changesFor === detail.assessmentId && changesHost.children.length > 0) return;
             changesFor = detail.assessmentId;
             const shown = detail.assessmentId;
             const handle = ncscChanges.mount(changesHost, { session: liveSession, client, metadata: selectedMetadata(),
