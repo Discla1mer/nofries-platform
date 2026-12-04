@@ -359,3 +359,31 @@ describe('amend route (#948)', () => {
             .toThrow(NcscAssessmentError);
     });
 });
+
+describe('live view reads (#948)', () => {
+    function liveHarness(amendEnabled) {
+        const service = { list: jest.fn(async () => ({ schemaVersion: 1, assessments: [], nextAfterAssessmentId: null })),
+            read: jest.fn(), execute: jest.fn(), amend: jest.fn(),
+            live: jest.fn(async (_request, selector) => ({ schemaVersion: 1, view: selector.view })) };
+        return { service, handlers: createNcscAssessmentHandlers({ service, guardMutation: () => true, ...(amendEnabled ? { amendEnabled } : {}) }) };
+    }
+    test('current and history pass canonical selectors only when enabled', async () => {
+        const h = liveHarness(true), request = { method: 'GET', query: { view: 'current' } };
+        expect((await h.handlers.handleRequest(request, '')).status).toBe(200);
+        expect(h.service.live).toHaveBeenLastCalledWith(request, { view: 'current', before: null });
+        const history = { method: 'GET', query: { view: 'history', before: 'assessment-2' } };
+        await h.handlers.handleRequest(history, '');
+        expect(h.service.live).toHaveBeenLastCalledWith(history, { view: 'history', before: 'assessment-2' });
+        expect(h.service.list).not.toHaveBeenCalled();
+    });
+    test('refuses a before on current, an unknown view and extra keys; off, a view query is refused like any unknown key', async () => {
+        const h = liveHarness(true);
+        for (const query of [{ view: 'current', before: 'a' }, { view: 'everything' }, { view: 'history', limit: '5' }]) {
+            expectError(await h.handlers.handleRequest({ method: 'GET', query }, ''), 400, 'ncsc_input_invalid');
+        }
+        expect(h.service.live).not.toHaveBeenCalled();
+        const off = liveHarness(false);
+        expectError(await off.handlers.handleRequest({ method: 'GET', query: { view: 'current' } }, ''), 400, 'ncsc_input_invalid');
+        expect(off.service.live).not.toHaveBeenCalled();
+    });
+});

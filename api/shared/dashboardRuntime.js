@@ -5,7 +5,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { createDashboardRequestDatabase } = require('./database/dashboardRequestDatabase');
 const { createTenantRequestContext, requireTenantRequestContext } = require('./appLifecycle/tenantRequestContext');
 const { createPostgresDashboardRepository, DashboardPersistenceError } = require('./appLifecycle/postgresDashboardRepository');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscPage, normaliseNcscSelector } = require('./ncscAssessmentService');
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscPage, normaliseNcscSelector } = require('./ncscAssessmentService');
 const { copy, fields, freeze, equal, scope, subject, digest } = require('./appLifecycle/dashboardRuntimeRecords');
 const { hostResourceForRoute } = require('./appLifecycle/dashboardRuntimeEvents');
 const { createPostgresEvidenceMetadataRepository } = require('./appLifecycle/postgresEvidenceMetadataRepository');
@@ -281,6 +281,11 @@ function createDashboardResourceRuntime(options) {
                     async amendNcscAssessment(contextInput, command) {
                         const selected = matchingContext(contextInput), input = normaliseNcscAmend(command);
                         return invoke('ncsc.execute', 'amendNcscAssessment', [selected, input]);
+                    },
+                    // #948: the current assessment and its chain of changes, as one read operation.
+                    async readNcscLive(contextInput, selector) {
+                        const selected = matchingContext(contextInput), input = normaliseNcscLiveSelector(selector);
+                        return invoke('ncsc.read', 'readNcscLive', [selected, input]);
                     }
                 })
             });

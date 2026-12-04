@@ -112,6 +112,21 @@ describe('live assessment amend route refusals', () => {
         closed(await h.sameOrigin(request(h.app).post('/api/dashboard/ncsc/assessments/assessment-1/amendment')).send(BODY), 404, 'dashboard_not_found');
         noPrivateWork(h);
     });
+    test.each(['view=current', 'view=history', 'view=history&before=assessment-1'])('flag on: GET ?%s is refused unauthenticated before SQL', async query => {
+        const h = harness();
+        const result = await h.sameOrigin(request(h.app).get('/api/dashboard/ncsc/assessments?' + query));
+        expect(result.status).toBe(401);
+        expect(h.pool.connect).not.toHaveBeenCalled();
+    });
+    test.each(['view=current', 'view=everything', 'view=current&before=a', 'view=history&limit=5', 'before=a'])('flag off or malformed: GET ?%s is a 400 before any session work', async query => {
+        for (const enabled of [false, true]) {
+            if (enabled && query === 'view=current') continue;
+            const h = harness({ enabled });
+            const result = await h.sameOrigin(request(h.app).get('/api/dashboard/ncsc/assessments?' + query));
+            expect([400, 404]).toContain(result.status);
+            noPrivateWork(h);
+        }
+    });
     test.each([false, null, 'true', 1, {}])('rejects explicit liveAssessmentEnabled=%p', value => {
         const h = harness({ enabled: false });
         expect(() => createNoFriesApp({ dashboard: { ...h.configuration, liveAssessmentEnabled: value } })).toThrow();

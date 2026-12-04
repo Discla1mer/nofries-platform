@@ -512,6 +512,37 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             expect((await assessmentRows(example.scope)).dashboard_ncsc_assessment_revisions).toHaveLength(5);
         });
 
+        test('#948 the live view returns the head of the chain, a newer draft, and the changes newest first', async () => {
+            const example = await seed({ capacity: 5 });
+            expect(await repository.readNcscLive(example.context, { view: 'current' })).toEqual({ schemaVersion: 1, current: null, draft: null });
+            await submitted(example);
+            const first = await repository.readNcscLive(example.context, { view: 'current' });
+            expect(first.current.assessmentId).toBe('assessment-a'); expect(first.draft).toBeNull();
+            expect(await repository.readNcscLive(example.context, { view: 'history' })).toEqual({ schemaVersion: 1, changes: [], more: false });
+            clock.advance(1000);
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'live-1', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            clock.advance(1000);
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a2', 'assessment-a3', 2, 'live-2', [{ itemId: SECOND, optionId: 'partial', rationale: null }]));
+            const current = await repository.readNcscLive(example.context, { view: 'current' });
+            expect(current.current.assessmentId).toBe('assessment-a3');
+            const history = await repository.readNcscLive(example.context, { view: 'history' });
+            expect(history.more).toBe(false);
+            expect(history.changes).toEqual([
+                { assessmentId: 'assessment-a3', supersedesAssessmentId: 'assessment-a2', changedAt: expect.any(String), byYou: true,
+                    answers: [{ itemId: SECOND, from: 'yes', to: 'partial' }] },
+                { assessmentId: 'assessment-a2', supersedesAssessmentId: 'assessment-a', changedAt: expect.any(String), byYou: true,
+                    answers: [{ itemId: FIRST, from: 'yes', to: 'no' }] }]);
+            expect(history.changes[0].changedAt > history.changes[1].changedAt).toBe(true);
+            expect((await repository.readNcscLive(example.context, { view: 'history', before: 'assessment-a2' })).changes.map(row => row.assessmentId)).toEqual(['assessment-a2']);
+            expect((await capture(repository.readNcscLive(example.context, { view: 'history', before: 'not-in-chain' }))).error.code).toBe('ncsc_not_found');
+            // A newer unsealed draft is offered beside the sealed current one.
+            clock.advance(1000);
+            await repository.executeNcscAssessment(example.context, createCommand('draft-b', 'create-draft-b'));
+            const withDraft = await repository.readNcscLive(example.context, { view: 'current' });
+            expect(withDraft.current.assessmentId).toBe('assessment-a3'); expect(withDraft.draft.assessmentId).toBe('draft-b');
+            expect(withDraft.draft.status).toBe('created');
+        });
+
         test('lists closed summaries with deterministic bounded keyset pages', async () => {
             const example = await seed();
             for (const id of ['assessment-b', 'assessment-A', 'assessment-a']) await repository.executeNcscAssessment(example.context, createCommand(id));
