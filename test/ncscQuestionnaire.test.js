@@ -4380,3 +4380,34 @@ describe('anonymous funnel steps (#151 F4)', () => {
         ui.controller.destroy();
     });
 });
+
+describe('live first seal after the final persisted answer', () => {
+    test.each(['first', 'off', 'superseded', 'changed context', 'wrong draft', 'read unavailable'])('%s', async scenario => {
+        const h = await backend(), rows = allResponses('yes');
+        await h.execute(createCommand());
+        await h.execute(saveCommand('assessment-a', 0, 'earlier-answers', rows.slice(0, -1)));
+        let active = scenario !== 'off';
+        const openOverview = jest.fn();
+        const live = jest.fn(async () => {
+            if (scenario === 'changed context') active = false;
+            if (scenario === 'read unavailable') throw Error('unavailable');
+            return { current: scenario === 'superseded' ? {} : null, draft: {
+                assessmentId: scenario === 'wrong draft' ? 'another' : 'assessment-a', revision: 2 } };
+        });
+        const ui = await resumeUi(h, { client: { ...h.client, live }, firstSeal: { current: () => active, openOverview } });
+        try {
+            choose(ui, rows.length - 1, 'yes');
+            control(ui, 'Save progress').click();
+            await until(() => h.records.length >= 3);
+            if (scenario === 'first') {
+                await until(() => openOverview.mock.calls.length === 1, 'confirmed seal opens Overview');
+                expect(h.records).toHaveLength(4);
+            } else {
+                await until(() => control(ui, 'Review and submit'));
+                expect(h.records).toHaveLength(3);
+                expect(openOverview).not.toHaveBeenCalled();
+            }
+            expect(live).toHaveBeenCalledTimes(scenario === 'off' ? 0 : 1);
+        } finally { ui.controller.destroy(); }
+    });
+});
