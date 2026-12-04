@@ -1701,12 +1701,16 @@ describe('next step under the top gaps', () => {
         const board = handoff.querySelectorAll('textarea')[1], labels = handoff.querySelectorAll('label');
         assert.ok(board); assert.equal(labels[1].htmlFor, board.id); assert.equal(board.readOnly, true);
         const { questionnaire, record, metadata } = summarySource();
-        assert.equal(withoutTopGaps(board.value), questionnaire.boardSummary(record, metadata).text);
+        // #655: the copy names the organisation and the assessment reference, like the paper.
+        assert.equal(withoutTopGaps(board.value), questionnaire.boardSummary(record, metadata, undefined, undefined, { organisationName: 'Synthetic organisation A' }).text);
+        assert.match(board.value, /^Cyber security position: summary for the board or insurer\nOrganisation: Synthetic organisation A\nAssessment reference: [^\n]{8}\n/);
         assert.match(board.value, /What needs attention first:\n1\. /);
-        assert.match(board.value, /^Cyber security position: summary for the board or insurer\nScope: Synthetic office and cloud scope\./);
+        assert.match(board.value, /^Cyber security position: summary for the board or insurer\nOrganisation: Synthetic organisation A\nAssessment reference: [^\n]{8}\nScope: Synthetic office and cloud scope\./);
         assert.match(board.value, /Not certification or independent assurance\./);
         assert.match(board.value, /Next steps agreed \(owner and date\): $/);
-        assert.doesNotMatch(board.value, /Synthetic organisation A|shared-preview-organisation|46\.4%/);
+        // #655: the board copy names its own organisation once, never another one, and still leaves the score to the paper.
+        assert.equal(board.value.split("Synthetic organisation A").length, 2);
+        assert.doesNotMatch(board.value, /shared-preview-organisation|46\.4%/);
         const report = handoff.querySelector('.board-paper');
         assert.match(report.textContent, /Synthetic organisation A/);
         assert.match(report.textContent, /Author and role are not available/);

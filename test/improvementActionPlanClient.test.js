@@ -1436,3 +1436,25 @@ describe('#878 a newer submitted assessment', () => {
         expect(notice(h).textContent).toContain('open Overview, choose the newer assessment');
     });
 });
+
+test.each(['apply', 'dismiss', 'unproven', 'stale'])('confirmed completion offers a separate answer decision: %s', async mode => {
+    const apply = jest.fn(async () => true);
+    const completedAnswer = jest.fn(async () => mode === 'unproven' ? null : { question: 'Are backups tested?', label: 'Yes', apply });
+    const h = harness({ plan: started(), options: { completedAnswer } });
+    await h.controller.ready;
+    const actionId = chooseAction(h);
+    button(h, 'Complete action').click();
+    fill(h, 'Completion note', 'Reviewed the test record.');
+    fill(h, 'Where the proof is kept (required)', 'synthetic:record');
+    await submitForm(h);
+    expect(completedAnswer).toHaveBeenCalledWith(presentation(h.state.plans.get('plan-a')).source,
+        expect.objectContaining({ actionId, status: 'completed' }), expect.any(Function));
+    expect(apply).not.toHaveBeenCalled();
+    if (mode === 'unproven') expect(button(h, 'Update answer')).toBeUndefined();
+    else if (mode === 'dismiss') button(h, 'Keep current answer').click();
+    else {
+        if (mode === 'stale') h.state.current = false;
+        button(h, 'Update answer').click(); await settle();
+    }
+    expect(apply).toHaveBeenCalledTimes(mode === 'apply' ? 1 : 0);
+});

@@ -64,6 +64,10 @@ test('lost response and concurrent repeated saves retain one linked record and o
     expect(JSON.stringify([f.saved, f.preparation, f.receipt, f.activation])).toBe(before);
     await expect(requireRepresentativeDetails(f.tx, f.context)).resolves.toBeUndefined();
     await expect(representativeDetails(f.deps, { ...DATA, role: 'Changed' })).rejects.toMatchObject({ code: 'representative_details_locked' });
+    // #655, #922: a ready read returns the saved name and role, and never the business address.
+    const read = await representativeDetails(f.deps);
+    expect(read).toEqual({ schemaVersion: 1, status: 'ready', details: { name: DATA.name, role: DATA.role } });
+    expect(JSON.stringify(read)).not.toContain(DATA.address);
 });
 test('forged receipt or changed evidence fails closed', async () => {
     const f = await fixture(); f.submit(); await representativeDetails(f.deps, DATA);
@@ -91,7 +95,8 @@ test('hidden starter scope: verified completion unlocks only readiness, never a 
         throw new Error('Unexpected query');
     } };
     const deps = { ...f.deps, database: { withTenantTransaction: (_, cb) => cb(tx) } };
-    await expect(representativeDetails(deps)).resolves.toEqual({ schemaVersion: 1, status: 'ready' });
+    // #655: a member sees who saved the details (name and role), never the address.
+    await expect(representativeDetails(deps)).resolves.toEqual({ schemaVersion: 1, status: 'ready', details: { name: DATA.name, role: DATA.role } });
     await expect(requireRepresentativeDetails(tx, f.context)).resolves.toBeUndefined();
     await expect(representativeDetails(deps, DATA)).rejects.toMatchObject({ code: 'representative_details_access_denied' });
     const retained = JSON.parse(JSON.stringify(f.row().payload));

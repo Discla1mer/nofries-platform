@@ -79,7 +79,12 @@
         const button = text => { const node = make('button', text); node.type = 'button'; node.className = 'dashboard-button'; return node; };
         let busy = false;
         const live = () => !port.isCurrent || port.isCurrent();
-        function ready() { if (live()) { root.replaceChildren(); root.append(content()); } }
+        // #655: content receives who saved the details ({ name, role }) when the read says.
+        function ready(value) {
+            if (!live()) return;
+            const details = value && value.details && typeof value.details.name === 'string' && typeof value.details.role === 'string' ? value.details : undefined;
+            root.replaceChildren(); root.append(content(details));
+        }
         function form() {
             root.replaceChildren();
             root.append(make('h4', 'Your details'));
@@ -99,8 +104,9 @@
                 try {
                     const result = await port.save(Object.fromEntries(Object.entries(controls).map(([name, input]) => [name, input.value])));
                     if (result.status !== 'ready') throw new Error();
-                    if ((await port.read()).status !== 'ready') throw new Error();
-                    ready();
+                    const confirmed = await port.read();
+                    if (confirmed.status !== 'ready') throw new Error();
+                    ready(confirmed);
                 } catch (_) {
                     if (live()) status.textContent = 'Your details could not be confirmed. Retry with the same details, or cancel and check what was saved.';
                 } finally { busy = false; save.disabled = false; cancel.disabled = false; }
@@ -110,7 +116,7 @@
             root.replaceChildren(status); status.textContent = 'Checking your details…';
             try {
                 const value = await port.read(); if (!live()) return;
-                if (value.status === 'ready') return ready();
+                if (value.status === 'ready') return ready(value);
                 if (value.status === 'result_required') { status.textContent = 'Complete your first assessment before continuing.'; return; }
                 if (value.status !== 'details_required') throw new Error();
                 status.textContent = purpose === 'questionnaire'
@@ -120,7 +126,7 @@
                 if (purpose === 'reports') open.setAttribute('aria-label', 'Add your details to share reports');
                 open.addEventListener('click', async () => {
                     if (busy) return; busy = true;
-                    try { const current = await port.read(); if (live()) current.status === 'ready' ? ready() : current.status === 'details_required' ? form() : check(); }
+                    try { const current = await port.read(); if (live()) current.status === 'ready' ? ready(current) : current.status === 'details_required' ? form() : check(); }
                     catch (_) { check(); } finally { busy = false; }
                 }); root.append(open);
             } catch (_) {
@@ -1112,7 +1118,22 @@
                 cards.append(card);
             }
             const terms = element('p', '', 'NZ$99 + GST per organisation per month or NZ$990 + GST per year (two months free). One plan includes both the NIST CSF 2.0 and ISO 27001 readiness self-assessments. There is no per-framework charge. Both are included at no extra charge during the NZ$1,250 + GST 90-day engagement. We invoice manually, then our staff enable access. No payment card is needed.');
-            root.replaceChildren(heading, terms, cards);
+            const resume = element('div');
+            root.replaceChildren(resume, heading, terms, cards);
+            if (typeof options.mountCyber.readSavedDraft === 'function') {
+                const onPicker = () => active() && main.contains(resume);
+                options.mountCyber.readSavedDraft(onPicker).then(function (draft) {
+                    if (!onPicker() || !draft) return;
+                    const saved = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' })
+                        .format(new Date(draft.updatedAt));
+                    const card = panel('Your cyber check is in progress', draft.progress.answered + ' of ' + draft.progress.total +
+                        ' responses saved · Last saved ' + saved + ' NZ time');
+                    card.append(button('Continue saved assessment', function () {
+                        if (onPicker()) navigate('cyber-security', true, undefined, draft.assessmentId);
+                    }));
+                    resume.append(card);
+                }).catch(function () { /* The ordinary NCSC entry still offers the full list and its retry control. */ });
+            }
         }
         function openFramework(root, ref, assessmentId) {
             const back = button('Back to assessment choices', backToFrameworkPicker, 'dashboard-text-button');
@@ -1148,6 +1169,11 @@
                     return item.key === 'improvement_plan' && stateFor(item.key) === 'ready';
                 });
                 let mountedChild;
+                const overview = available.find(item => item.key === 'overview' && stateFor(item.key) === 'ready');
+                if (overview) presentation.openLiveOverview = function () {
+                    if (active() && mountedChild && child === mountedChild) return navigate(overview.route, true);
+                    return false;
+                };
                 if (improvementReady) {
                     presentation.openImprovement = function (sourceAssessment) {
                         if (!active() || child !== mountedChild) return Promise.resolve(false);

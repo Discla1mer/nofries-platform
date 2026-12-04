@@ -3338,8 +3338,7 @@ describe('final submission review step', () => {
             choose(ui, 1, 'partial'); choose(ui, 3, 'not_applicable', ' ');
             const before = h.calls.length;
             control(ui, 'Review and submit').click();
-            const title = byId(ui, 'ncsc-review-title');
-            expect(ui.document.activeElement).toBe(title);
+            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-review-readiness'));
             expect(ui.root.querySelector('.ncsc-review').textContent).toContain('Synthetic office and cloud services.');
             expect(ui.root.querySelectorAll('.ncsc-review-item')).toHaveLength(questions.length);
             questions.forEach((question, index) => {
@@ -4010,7 +4009,7 @@ describe('campaign Results next steps', () => {
         const before = clone([...h.versions.values()]), dom = campaignDom(campaign), ui = await resumeUi(h, { dom });
         try {
             const panel = ui.root.querySelector('.ncsc-results');
-            expect(panel.children.slice(1, 2 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', ...order]);
+            expect(panel.children.slice(1, 3 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', 'ncsc-followup-summary', ...order]);
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
             expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
             const reports = panel.querySelector('[aria-label="Result reports"]');
@@ -4021,6 +4020,8 @@ describe('campaign Results next steps', () => {
                 control(ui, label).click();
                 expect(ui.document.activeElement).toBe(byId(ui, id));
             }
+            expect(panel.querySelector('.board-paper-preview').open).toBe(true);
+            expect(byId(ui, 'ncsc-board-summary').parentElement.hidden).toBe(true);
             expect(h.calls.every(call => call.init.method === 'GET')).toBe(true);
             expect([...h.versions.values()]).toEqual(before);
             expect(dom.window.sessionStorage.getItem).toHaveBeenCalledWith('nofries-enquiry-campaign');
@@ -4378,5 +4379,36 @@ describe('anonymous funnel steps (#151 F4)', () => {
         expect(steps).toEqual([]);
         expect(byId(ui, `ncsc-answer-${metadata().questions[1].id}-yes`).checked).toBe(true);
         ui.controller.destroy();
+    });
+});
+
+describe('live first seal after the final persisted answer', () => {
+    test.each(['first', 'off', 'superseded', 'changed context', 'wrong draft', 'read unavailable'])('%s', async scenario => {
+        const h = await backend(), rows = allResponses('yes');
+        await h.execute(createCommand());
+        await h.execute(saveCommand('assessment-a', 0, 'earlier-answers', rows.slice(0, -1)));
+        let active = scenario !== 'off';
+        const openOverview = jest.fn();
+        const live = jest.fn(async () => {
+            if (scenario === 'changed context') active = false;
+            if (scenario === 'read unavailable') throw Error('unavailable');
+            return { current: scenario === 'superseded' ? {} : null, draft: {
+                assessmentId: scenario === 'wrong draft' ? 'another' : 'assessment-a', revision: 2 } };
+        });
+        const ui = await resumeUi(h, { client: { ...h.client, live }, firstSeal: { current: () => active, openOverview } });
+        try {
+            choose(ui, rows.length - 1, 'yes');
+            control(ui, 'Save progress').click();
+            await until(() => h.records.length >= 3);
+            if (scenario === 'first') {
+                await until(() => openOverview.mock.calls.length === 1, 'confirmed seal opens Overview');
+                expect(h.records).toHaveLength(4);
+            } else {
+                await until(() => control(ui, 'Review and submit'));
+                expect(h.records).toHaveLength(3);
+                expect(openOverview).not.toHaveBeenCalled();
+            }
+            expect(live).toHaveBeenCalledTimes(scenario === 'off' ? 0 : 1);
+        } finally { ui.controller.destroy(); }
     });
 });

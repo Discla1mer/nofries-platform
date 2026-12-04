@@ -826,6 +826,29 @@
             target = checked;
             return readView(checked.planId, checked);
         }
+        async function offerCompletedAnswer(captured, revision) {
+            const snapshot = model, token = serial;
+            const action = snapshot?.actions.find(row => row.actionId === captured.actionId && row.status === 'completed');
+            const selectedPlan = () => active() && serial === token && model === snapshot && !pending && !draft &&
+                selected === captured.planId && selectedRevision === revision;
+            if (!action || !selectedPlan()) return;
+            const offer = await options.completedAnswer(snapshot.source, action, selectedPlan);
+            if (!offer || !selectedPlan()) return;
+            const prompt = node('section'), heading = node('h3', 'Update the answer to match?');
+            const update = button('Update answer', async () => {
+                if (!selectedPlan() || !content.contains(prompt)) return;
+                update.disabled = true;
+                let saved = false;
+                try { saved = await offer.apply(); } catch (_) { /* No automatic retry on an uncertain response. */ }
+                if (selectedPlan()) {
+                    prompt.replaceChildren(node('p', saved ? 'Answer updated.' : 'Update could not be confirmed. Check the current answer in Overview.'));
+                    prompt.setAttribute('role', 'status');
+                }
+            });
+            prompt.append(heading, node('p', offer.question + ' — ' + offer.label), update,
+                button('Keep current answer', () => prompt.remove()));
+            content.append(prompt);
+        }
         async function submit() {
             if (!active() || busy || pending === null || scope === null) return false;
             const token = ++serial, captured = pending; busy = true; message = 'Saving your change…'; render();
@@ -855,7 +878,11 @@
                 if (captured.type === 'generate') generatedPlanId = captured.planId;
                 accepted();
                 pending = null; removeDraft(); selected = captured.planId; selectedRevision = value.plan.revision; busy = false;
-                return readView(selected);
+                const loaded = await readView(selected);
+                if (loaded && captured.type === 'complete' && typeof options.completedAnswer === 'function') {
+                    try { await offerCompletedAnswer(captured, value.plan.revision); } catch (_) { /* Completion is already confirmed. */ }
+                }
+                return loaded;
             } catch (_) { if (active() && token === serial) unavailable(null, pending !== null); return false; }
             finally { if (alive && token === serial) { busy = false; render(); } }
         }
