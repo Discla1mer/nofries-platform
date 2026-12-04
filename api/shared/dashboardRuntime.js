@@ -5,7 +5,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { createDashboardRequestDatabase } = require('./database/dashboardRequestDatabase');
 const { createTenantRequestContext, requireTenantRequestContext } = require('./appLifecycle/tenantRequestContext');
 const { createPostgresDashboardRepository, DashboardPersistenceError } = require('./appLifecycle/postgresDashboardRepository');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscPage, normaliseNcscSelector } = require('./ncscAssessmentService');
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscPage, normaliseNcscSelector } = require('./ncscAssessmentService');
 const { copy, fields, freeze, equal, scope, subject, digest } = require('./appLifecycle/dashboardRuntimeRecords');
 const { hostResourceForRoute } = require('./appLifecycle/dashboardRuntimeEvents');
 const { createPostgresEvidenceMetadataRepository } = require('./appLifecycle/postgresEvidenceMetadataRepository');
@@ -276,6 +276,11 @@ function createDashboardResourceRuntime(options) {
                     async executeNcscAssessment(contextInput, command) {
                         const selected = matchingContext(contextInput), input = normaliseNcscCommand(command);
                         return invoke('ncsc.execute', 'executeNcscAssessment', [selected, input]);
+                    },
+                    // #948: one write operation that seals the amended assessment.
+                    async amendNcscAssessment(contextInput, command) {
+                        const selected = matchingContext(contextInput), input = normaliseNcscAmend(command);
+                        return invoke('ncsc.execute', 'amendNcscAssessment', [selected, input]);
                     }
                 })
             });

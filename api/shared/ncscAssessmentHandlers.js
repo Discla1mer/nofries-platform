@@ -3,7 +3,7 @@
 const { types } = require('node:util');
 const { apiSecurityHeaders } = require('./securityHeaders');
 const { TenantRequestContextError } = require('./appLifecycle/tenantRequestContext');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscPage,
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscPage,
     normaliseNcscSelector } = require('./ncscAssessmentService');
 
 const PUBLIC_ERRORS = Object.freeze({
@@ -40,11 +40,11 @@ function errorResponse(error) {
         ? error.code : 'ncsc_unavailable';
     return response(PUBLIC_ERRORS[code], { code });
 }
-function routeSelection(relativeRoute) {
+function routeSelection(relativeRoute, amendEnabled) {
     if (relativeRoute === '') return { kind: 'collection', allow: 'GET, POST' };
     if (typeof relativeRoute !== 'string' || relativeRoute.length > 127) return null;
-    const match = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,119})(?:\/(save|submit))?$/.exec(relativeRoute);
-    if (!match) return null;
+    const match = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,119})(?:\/(save|submit|amend))?$/.exec(relativeRoute);
+    if (!match || (match[2] === 'amend' && !amendEnabled)) return null;
     return { assessmentId: match[1], kind: match[2] || 'item', allow: match[2] ? 'POST' : 'GET' };
 }
 function page(query) {
@@ -60,6 +60,12 @@ function page(query) {
 function mutationCommand(request, selected) {
     const suppliedQuery = requestField(request, 'query');
     record(suppliedQuery === undefined ? {} : suppliedQuery, []);
+    if (selected.kind === 'amend') {
+        // #948: the route names the superseded assessment; the body names the new one.
+        const envelope = record(requestField(request, 'body'), ['assessmentId', 'idempotencyKey', 'expectedRevision', 'payload']);
+        return normaliseNcscAmend({ supersedesAssessmentId: selected.assessmentId, assessmentId: envelope.assessmentId,
+            idempotencyKey: envelope.idempotencyKey, expectedRevision: envelope.expectedRevision, payload: envelope.payload });
+    }
     const create = selected.kind === 'collection';
     const envelope = record(requestField(request, 'body'), create
         ? ['assessmentId', 'idempotencyKey', 'expectedRevision', 'payload']
@@ -74,13 +80,15 @@ function mutationCommand(request, selected) {
  * environment, session or permissive mutation policy is installed here.
  */
 function createNcscAssessmentHandlers(adapters) {
-    const { service, guardMutation } = record(adapters, ['service', 'guardMutation']);
-    if (!service || typeof guardMutation !== 'function' ||
-        ['list', 'read', 'execute'].some(key => typeof service[key] !== 'function')) invalid();
+    const { service, guardMutation, amendEnabled = false } = record(adapters, ['service', 'guardMutation'], ['amendEnabled']);
+    if (!service || typeof guardMutation !== 'function' || typeof amendEnabled !== 'boolean' ||
+        ['list', 'read', 'execute'].some(key => typeof service[key] !== 'function') ||
+        (amendEnabled && typeof service.amend !== 'function')) invalid();
     const list = service.list.bind(service), read = service.read.bind(service), execute = service.execute.bind(service);
+    const amend = amendEnabled ? service.amend.bind(service) : null;
     return Object.freeze({
         async handleRequest(request, relativeRoute) {
-            const selected = routeSelection(relativeRoute);
+            const selected = routeSelection(relativeRoute, amendEnabled);
             if (!selected) return response(404, { code: 'ncsc_not_found' });
             try {
                 const method = requestField(request, 'method');
@@ -97,6 +105,7 @@ function createNcscAssessmentHandlers(adapters) {
                     try { allowed = await guardMutation(request); } catch { /* Fail closed without exposing the guard. */ }
                     if (allowed !== true) return response(403, { code: 'ncsc_access_denied' });
                     if (parseError) throw parseError;
+                    if (selected.kind === 'amend') return response(200, await amend(request, command));
                     return response(selected.kind === 'collection' ? 201 : 200, await execute(request, command));
                 }
                 const suppliedQuery = requestField(request, 'query');
