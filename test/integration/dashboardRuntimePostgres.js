@@ -720,7 +720,7 @@ function registerRealPostgresTests() {
                 'dashboard_improvement_revisions', 'dashboard_improvement_heads', 'email_outbox', 'email_preferences',
                 'dashboard_contact_requests', 'dashboard_representative_details', 'dashboard_deferred_agreements',
                 'dashboard_framework_revisions', 'dashboard_iso_report_artifacts', 'dashboard_iso_report_decisions',
-                'dashboard_paid_framework_access', 'dashboard_organisation_profiles', 'dashboard_share_links', 'dashboard_consultant_assignments'];
+                'dashboard_paid_framework_access', 'dashboard_organisation_profiles', 'dashboard_share_links', 'dashboard_consultant_assignments', 'dashboard_assessment_successions'];
             await ownerPool.query('TRUNCATE ' + tables.map(table => 'nofries.' + table).join(', '));
             fixture = harness();
         });
@@ -2660,7 +2660,7 @@ function registerRealPostgresTests() {
                 for (const route of ['app.js', 'dashboard.css']) {
                     const call = host(f, route), before = await exportAll(), response = await call.invoke();
                     expect(response.status).toBe(200); expect(response.isRaw).toBe(true);
-                    const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+                    const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
                     expect(response.body).toBe(expectedBytes);
@@ -4945,7 +4945,7 @@ function registerRealPostgresTests() {
                     const response = await h.get(route); expect(response.status).toBe(200);
                     expect(response.headers['cache-control']).toMatch(/private.*no-store/);
                     expect(response.headers['content-type']).toMatch(route === 'app.js' ? /javascript/ : /^text\/css/);
-                    const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+                    const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
                     expect(response.text).toBe(expected);

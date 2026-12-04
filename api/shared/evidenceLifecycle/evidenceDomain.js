@@ -23,6 +23,7 @@ const MIME = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,62}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}$
 const CLASSIFICATIONS = ['Public', 'Internal', 'Confidential', 'Restricted'];
 const TAGS = ['personal', 'high-risk-personal', 'credential-secret',
     'customer-confidential', 'security-sensitive', 'legal-hold'];
+const SCAN_VERDICTS = ['clean', 'malicious'];
 const SOURCE_KINDS = ['operator-declaration', 'system-derivation', 'provider-observation'];
 const ERROR_STATUS = Object.freeze({
     shape_invalid: 400, collection_invalid: 400, identifier_invalid: 400,
@@ -69,8 +70,12 @@ function normaliseEvidenceCommand(input) {
         return { ...scope, action: row.action, expectedRevision: row.expectedRevision,
             actorSubjectKey: subject(row.actorSubjectKey), now,
             idempotencyKey: identifier(row.idempotencyKey),
-            payload: record(row.payload, DECLARATION_FIELDS, stack, payload =>
-                declaration(payload, now, scope, stack, new Map())) };
+            payload: record(row.payload, DECLARATION_FIELDS, stack, payload => {
+                const value = declaration(payload, now, scope, stack, new Map());
+                // Scan verdict version IDs are derived by the domain only.
+                if (value.versionId.startsWith('scan-')) fail('identifier_invalid');
+                return value;
+            }) };
     });
     assertBytes(command, EVIDENCE_LIMITS.commandBytes);
     return freeze(command);
@@ -90,6 +95,7 @@ function normaliseEvidenceState(input) {
         const references = new Map();
         const policies = new Map();
         const versionIds = new Set();
+        const malicious = new Set();
         let previous = null;
         result.versions = collection(row.versions, 1, EVIDENCE_LIMITS.versions, stack,
             (inputVersion, index) => record(inputVersion, [...DECLARATION_FIELDS,
@@ -101,12 +107,18 @@ function normaliseEvidenceState(input) {
                     previousVersionId: version.previousVersionId === null
                         ? null : identifier(version.previousVersionId),
                     recordedAt, recordedBy: subject(version.recordedBy),
-                    quarantine: record(version.quarantine, ['state', 'reason'], stack, quarantine => {
-                        if (quarantine.state !== 'quarantined' || quarantine.reason !== 'content-unverified') {
-                            fail('history_invalid');
-                        }
-                        return { state: 'quarantined', reason: 'content-unverified' };
-                    }) };
+                    quarantine: quarantineOf(version.quarantine, recordedAt, stack) };
+                // A scan verdict only settles the version before it: identical
+                // declaration, and that version must still be unverified. Content
+                // once found malicious can never later be recorded as clean.
+                if (value.quarantine.reason === 'malware-scan' && (!previous ||
+                    previous.quarantine.state !== 'quarantined' ||
+                    value.versionId !== scanVersionId(previous.versionId) ||
+                    canonicalJson(declarationOf(value)) !== canonicalJson(declarationOf(previous)) ||
+                    value.quarantine.scannedAt < previous.recordedAt ||
+                    (value.quarantine.state === 'clean' && malicious.has(value.declaredContent.sha256)))) fail('history_invalid');
+                if (value.quarantine.reason !== 'malware-scan' && value.versionId.startsWith('scan-')) fail('history_invalid');
+                if (value.quarantine.state === 'malicious') malicious.add(value.declaredContent.sha256);
                 if (value.introducedRevision !== index ||
                     value.previousVersionId !== (previous ? previous.versionId : null) ||
                     (previous && value.recordedAt < previous.recordedAt) ||
@@ -156,13 +168,119 @@ function applyEvidenceCommand(stateInput, tenantAggregate, commandInput) {
         versions: [...state.versions, newVersion(command, state.revision + 1, state.currentVersionId)] });
 }
 
+// Records the malware scan verdict for the current version as a new revision.
+// The verdict comes from trusted server code reading the scanner's result; the
+// domain only enforces that it settles an unverified version exactly once.
+// The scan proof names the scanner's result time and the storage version of the
+// exact bytes it read; the caller binds content to sha256 by content-addressed,
+// write-once storage names.
+function normaliseScanCommand(input) {
+    const command = record(input, [...SCOPE_FIELDS, 'action', 'expectedRevision',
+        'actorSubjectKey', 'now', 'idempotencyKey', 'versionId', 'sha256', 'verdict',
+        'scannedAt', 'contentVersionId'], new Set(), row => {
+        if (row.action !== 'record-scan') fail('action_invalid');
+        if (!SCAN_VERDICTS.includes(row.verdict)) fail('action_invalid');
+        const now = instant(row.now), scannedAt = instant(row.scannedAt);
+        if (scannedAt > now) fail('time_invalid');
+        return { ...scopeOf(row), action: 'record-scan', expectedRevision: revision(row.expectedRevision),
+            actorSubjectKey: subject(row.actorSubjectKey), now,
+            idempotencyKey: identifier(row.idempotencyKey), versionId: identifier(row.versionId),
+            sha256: digest(row.sha256), verdict: row.verdict, scannedAt,
+            contentVersionId: identifier(row.contentVersionId) };
+    });
+    assertBytes(command, EVIDENCE_LIMITS.commandBytes);
+    return freeze(command);
+}
+
+// Dispatches stored or incoming commands of either kind.
+function normaliseAnyEvidenceCommand(input) {
+    const action = input !== null && typeof input === 'object' && !types.isProxy(input) &&
+        Object.getOwnPropertyDescriptor(input, 'action')?.value;
+    return action === 'record-scan' ? normaliseScanCommand(input) : normaliseEvidenceCommand(input);
+}
+
+function applyAnyEvidenceCommand(stateInput, tenantAggregate, commandInput) {
+    const command = normaliseAnyEvidenceCommand(commandInput);
+    if (command.action === 'record-scan') return recordScanVerdict(stateInput, tenantAggregate, command);
+    if (command.action === 'create') return createEvidence(tenantAggregate, command);
+    return applyEvidenceCommand(stateInput, tenantAggregate, command);
+}
+
+function quarantineOf(input, recordedAt, stack) {
+    if (input !== null && typeof input === 'object' && !types.isProxy(input) &&
+        Object.getOwnPropertyDescriptor(input, 'reason')?.value === 'malware-scan') {
+        return record(input, ['state', 'reason', 'scannedAt', 'contentVersionId'], stack, row => {
+            if (!SCAN_VERDICTS.includes(row.state)) fail('history_invalid');
+            const scannedAt = instant(row.scannedAt);
+            if (scannedAt > recordedAt) fail('history_invalid');
+            return { state: row.state, reason: 'malware-scan', scannedAt,
+                contentVersionId: identifier(row.contentVersionId) };
+        });
+    }
+    return record(input, ['state', 'reason'], stack, row => {
+        if (row.state !== 'quarantined' || row.reason !== 'content-unverified') fail('history_invalid');
+        return { state: 'quarantined', reason: 'content-unverified' };
+    });
+}
+
+function recordScanVerdict(stateInput, tenantAggregate, commandInput) {
+    const command = normaliseScanCommand(commandInput);
+    const state = normaliseEvidenceState(stateInput);
+    if (SCOPE_FIELDS.some(field => state[field] !== command[field])) fail('not_found');
+    assertActiveOwnership(tenantAggregate, command);
+    if (command.expectedRevision !== state.revision) fail('revision_conflict');
+    const current = state.versions[state.versions.length - 1];
+    // The verdict must name the exact version and content that was scanned.
+    if (current.versionId !== command.versionId || current.declaredContent.sha256 !== command.sha256 ||
+        current.quarantine.state !== 'quarantined') fail('revision_conflict');
+    // A scan that finished before this upload was recorded cannot be about it.
+    if (command.scannedAt < current.recordedAt) fail('time_invalid');
+    if (command.now < state.updatedAt) fail('time_regression');
+    if (state.versions.length === EVIDENCE_LIMITS.versions) fail('capacity_reached');
+    if (command.verdict === 'clean' && state.versions.some(version => version.quarantine.state === 'malicious' &&
+        version.declaredContent.sha256 === command.sha256)) fail('policy_conflict');
+    return normaliseEvidenceState({ ...state, revision: state.revision + 1,
+        updatedAt: command.now, updatedBy: command.actorSubjectKey,
+        currentVersionId: scanVersionId(current.versionId),
+        versions: [...state.versions, { ...declarationOf(current), versionId: scanVersionId(current.versionId),
+            introducedRevision: state.revision + 1, previousVersionId: current.versionId,
+            recordedAt: command.now, recordedBy: command.actorSubjectKey,
+            quarantine: { state: command.verdict, reason: 'malware-scan', scannedAt: command.scannedAt,
+                contentVersionId: command.contentVersionId } }] });
+}
+
+// Current download eligibility: only a version whose scan found no threat.
+function evidenceContentStatus(stateInput) {
+    const state = normaliseEvidenceState(stateInput);
+    const current = state.versions[state.versions.length - 1];
+    // Content is stored under the uploaded (declared) version; a verdict version
+    // points back to it and carries the storage version of the scanned bytes.
+    const verdict = current.quarantine.reason === 'malware-scan';
+    return freeze({ versionId: current.versionId,
+        uploadedVersionId: verdict ? current.previousVersionId : current.versionId,
+        sha256: current.declaredContent.sha256, state: current.quarantine.state,
+        contentVersionId: verdict ? current.quarantine.contentVersionId : null,
+        downloadable: current.quarantine.state === 'clean' });
+}
+
+function scanVersionId(versionId) {
+    return 'scan-' + crypto.createHash('sha256').update('nofries:evidence-scan:v1\n' + versionId, 'utf8')
+        .digest('hex').slice(0, 40);
+}
+
+function declarationOf(version) {
+    const { declaredContent, source, classification, policySnapshot, governanceRefs } = version;
+    return { declaredContent, source, classification, policySnapshot, governanceRefs };
+}
+
 function evidenceCommandFingerprint(commandInput) {
-    const command = normaliseEvidenceCommand(commandInput);
+    const command = normaliseAnyEvidenceCommand(commandInput);
     const intent = {};
     for (const key of Object.keys(command)) {
         if (key !== 'now' && key !== 'idempotencyKey') intent[key] = command[key];
     }
-    return crypto.createHash('sha256').update('nofries:evidence-command:v1\n', 'utf8')
+    const tag = command.action === 'record-scan' ? 'nofries:evidence-scan-command:v1\n' : 'nofries:evidence-command:v1\n';
+    return crypto.createHash('sha256').update(tag, 'utf8')
         .update(canonicalJson(intent), 'utf8').digest('hex');
 }
 
@@ -427,5 +545,7 @@ function freeze(value) {
 module.exports = Object.freeze({
     SCHEMA_VERSION, EVIDENCE_LIMITS, EvidenceDomainError,
     normaliseEvidenceSelector, normaliseEvidenceCommand, normaliseEvidenceState,
-    createEvidence, applyEvidenceCommand, evidenceCommandFingerprint
+    createEvidence, applyEvidenceCommand, evidenceCommandFingerprint,
+    normaliseScanCommand, recordScanVerdict, evidenceContentStatus, scanVersionId,
+    normaliseAnyEvidenceCommand, applyAnyEvidenceCommand
 });

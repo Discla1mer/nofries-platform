@@ -62,8 +62,8 @@ const { createEnquiryService, isHoneypotEnquiry } = require('./api/shared/enquir
 const { errorResult: enquiryErrorResult } = require('./api/enquiry');
 const { API_SECURITY_HEADERS, assertSameOriginForMutation, clearDefaultPragmaForImmutable } = require('./api/shared/securityHeaders');
 const { requestBodySize } = require('./api/shared/requestLimits');
-const { createFunnelCountReader, createFunnelCountWriter, createServerFunnelCounter, funnelCountsEnabled, handleFunnelCountRequest,
-    isAssessmentSubmit } = require('./api/shared/funnelCounts');
+const { createFunnelCountReader, createFunnelCountWriter, createServerFunnelCounter, funnelCampaignCountsEnabled, funnelCountsEnabled,
+    handleFunnelCountRequest, isAssessmentSubmit, MAX_CAMPAIGN_REQUEST_BYTES } = require('./api/shared/funnelCounts');
 const { PATH: SHARE_PATH, createShareViewReader, handleShareRequest } = require('./api/shared/shareLinks/sharePage');
 const { PATH: UNSUBSCRIBE_PATH, MAX_BODY_BYTES: UNSUBSCRIBE_BODY_BYTES, createUnsubscribeWriter, handleUnsubscribeRequest } = require('./api/shared/lifecycleEmail/unsubscribeEndpoint');
 const { PATH: EMAIL_SETTINGS_PAGE, LEGACY_PATH: EMAIL_SETTINGS_LEGACY, REWRITE_PATH: EMAIL_SETTINGS_REWRITE, MAX_BODY_BYTES: EMAIL_SETTINGS_BODY_BYTES, handleEmailSettingsRequest, legacyEmailSettingsRedirect } = require('./api/shared/lifecycleEmail/emailSettings');
@@ -140,7 +140,7 @@ function createNoFriesApp(configuration = {}) {
             const supplied = configuration.dashboard;
             const names = ['browserAuthOptions', 'identityPolicy', 'proofStore', 'clock', 'readExternalRuntimeEpoch',
                 'newRequestId', 'requestBudgetMs', 'pool', 'instanceId', 'historyBudget', 'newId', 'newGenerationToken', 'newOperationId'];
-            for (const optional of ['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation']) if (supplied && !isProxy(supplied) && Object.prototype.hasOwnProperty.call(supplied, optional)) names.push(optional);
+            for (const optional of ['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation']) if (supplied && !isProxy(supplied) && Object.prototype.hasOwnProperty.call(supplied, optional)) names.push(optional);
             fields(supplied, names);
             const snapshot = Object.fromEntries(names.map(name => [name, supplied[name]]));
             const auth = snapshot.browserAuthOptions;
@@ -254,7 +254,7 @@ function createNoFriesApp(configuration = {}) {
         accountLookupReader: dashboardAdminAccountLookup,
         readOperatorSession: dashboard ? cookie => dashboard.authServices.session.readSessionDetails(cookie) : null,
         // #151 F5: aggregate counts only; the handler adds the route only with the flag on.
-        funnelReader: funnelPool ? createFunnelCountReader({ pool: funnelPool }) : null,
+        funnelReader: funnelPool ? createFunnelCountReader({ pool: funnelPool, env: apiEnvironment }) : null,
         env: apiEnvironment, requestBudgetMs: dashboardAdminRequestBudgetMs });
 
 const app = express();
@@ -495,6 +495,8 @@ app.use('/api', applyApiSecurityHeaders, applyPrivateHeaders, rateLimitApiReques
 // already make carries this marker. Flag off: no marker, so no browser counts.
 app.use('/api', (req, res, next) => {
     if (funnelCountsEnabled(apiEnvironment)) res.setHeader('X-NoFries-Funnel', 'on');
+    // #784: a second marker tells the page its beacons may carry the tab's campaign label.
+    if (funnelCampaignCountsEnabled(apiEnvironment)) res.setHeader('X-NoFries-Funnel-Campaign', 'on');
     next();
 });
 // These exact protected routes own their bounded wire parsing before the
@@ -678,7 +680,7 @@ for (const [prefix, setup, customerAuth, signup] of [
 // a 64-byte {event} POST and writes one aggregate daily count (issue #151).
 app.all('/api/telemetry', (req, res, next) => funnelCountsEnabled(apiEnvironment) ? next()
     : sendResult(res, { status: 410, body: { error: 'Public acquisition telemetry is disabled', code: 'telemetry_disabled' } }),
-express.json({ limit: 64 }), asyncRoute(async (req, res) => {
+express.json({ limit: funnelCampaignCountsEnabled(apiEnvironment) ? MAX_CAMPAIGN_REQUEST_BYTES : 64 }), asyncRoute(async (req, res) => {
     const result = await handleFunnelCountRequest(req, { env: apiEnvironment, record: recordFunnelCount,
         clientKey: req.ip || req.socket.remoteAddress, log: console });
     if (result.status === 204) {
@@ -805,7 +807,7 @@ app.post('/api/enquiry', asyncRoute(async (req, res) => {
         return sendResult(res, enquiryErrorResult(error, { log: console }));
     }
     res.status(200).json(sent);
-    if (!isHoneypotEnquiry(req.body)) countFunnelEvent('enquiry_sent', req.headers);
+    if (!isHoneypotEnquiry(req.body)) countFunnelEvent('enquiry_sent', req.headers, req.body && req.body.campaign);
 }));
 
 app.post('/api/scope/verify', asyncRoute(async (req, res) => {

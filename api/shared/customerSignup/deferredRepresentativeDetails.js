@@ -82,8 +82,11 @@ async function memberReady(tx, scope, resolvedAt) {
         receipt.acceptedAt > Date.parse(resolvedAt) || instant(value.recordedAt) > resolvedAt ||
         payload_sha256 !== hash(value) || !equal(value.link, expected) ||
         !equal(value.details, normaliseRepresentativeDetails(value.details))) fail();
-    return true;
+    return attribution(value.details);
 }
+// #655, #922: the saved name and role, shown back to the organisation on its board
+// summary and in Settings. The business address stays out of every read.
+function attribution(details) { return freeze({ name: details.name, role: details.role }); }
 async function representativeDetails({ database, context: input, clock, audit, enrolledScope }, detailsInput) {
     const context = requireTenantRequestContext(input);
     const details = detailsInput === undefined ? null : normaliseRepresentativeDetails(detailsInput);
@@ -91,7 +94,8 @@ async function representativeDetails({ database, context: input, clock, audit, e
         const link = await agreement(tx, context);
         if (link?.memberScope) {
             if (details) fail('representative_details_access_denied', 403);
-            return { schemaVersion: 1, status: await memberReady(tx, link.memberScope, context.resolvedAt) ? 'ready' : 'details_required' };
+            const saved = await memberReady(tx, link.memberScope, context.resolvedAt);
+            return saved ? { schemaVersion: 1, status: 'ready', details: saved } : { schemaVersion: 1, status: 'details_required' };
         }
         if (!link) {
             if (details) fail('representative_details_not_required', 409);
@@ -104,7 +108,7 @@ async function representativeDetails({ database, context: input, clock, audit, e
         const before = await readEvidence(tx, link);
         if (before) {
             if (details && !equal(before.details, details)) fail('representative_details_locked', 409);
-            return { schemaVersion: 1, status: 'ready' };
+            return { schemaVersion: 1, status: 'ready', details: attribution(before.details) };
         }
         // Any submitted result in this selected organisation is enough; no scores
         // or questionnaire metadata are modified, and a draft never qualifies.
@@ -126,7 +130,7 @@ async function representativeDetails({ database, context: input, clock, audit, e
         if (!saved || !equal(saved.details, details)) fail('representative_details_locked', 409);
         if (inserted.rowCount === 1) await audit.writeEvent(audit.createEvent(context,
             { action: 'representative.record', module: 'overview', result: 'succeeded' }));
-        return { schemaVersion: 1, status: 'ready' };
+        return { schemaVersion: 1, status: 'ready', details: attribution(saved.details) };
     });
 }
 // The service-request writer calls this in its own transaction, before storing

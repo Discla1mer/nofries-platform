@@ -9,7 +9,7 @@ const links = { signInUrl: 'https://example.invalid/dashboard',
 
 describe.each([
     [unfinishedNudge, /start it, or to carry on/],
-    [reassessmentReminder, /start a new one/],
+    [reassessmentReminder, /update anything you have fixed or changed/],
     [monthlyStatus, /decide what to work on next/]
 ])('%p', (render, copy) => {
     test('both formats preserve the action, privacy and per-type unsubscribe', () => {

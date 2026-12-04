@@ -117,6 +117,11 @@ test('the privacy notice describes anonymous funnel totals in the visitor tracki
         'are not used to identify you or your organisation',
         'If your browser sends a Global Privacy Control or Do Not Track signal, your visit is not counted.']) expect(section[1]).toContain(text);
     expect(section[1]).not.toContain('cannot be linked to you');
+    // #784: totals by ad campaign name are disclosed before they can be switched on.
+    expect(section[1]).toContain('If you arrive from one of our ads, some totals are also kept under the campaign name in the ad’s link (its source, medium and name); a campaign total is only a date, the step, the campaign name and a number.');
+    const privacy = read('privacy.html');
+    expect(privacy).toContain('It is kept only in that browser tab. It is sent with the form and, when enabled, with the anonymous totals described under Website visitor tracking. No cookie or advertising click ID is stored.');
+    expect(privacy).not.toContain('until you send the form, and no cookie');
 });
 
 test('the privacy notice describes dashboard contact requests and their retention (#409)', () => {
@@ -125,7 +130,7 @@ test('the privacy notice describes dashboard contact requests and their retentio
     expect(section).not.toBeNull();
     expect(section[1]).toContain('If you ask No Fries to contact you from your dashboard, we record the request (your organisation, your sign-in, the topic and the date). No Fries staff use your sign-in email address and a summary of your results to contact you about it. We don’t use it for marketing. We keep contact requests for 24 months.');
     expect(privacy).toContain('<li><a href="#contact-requests">Contact requests</a></li>');
-    expect(privacy).toContain('Last updated: 28 November 2026.');
+    expect(privacy).toContain('Last updated: 4 December 2026.');
     expect(privacy.indexOf('id="contact-requests"')).toBeLessThan(privacy.indexOf('id="staff-workspaces"'));
 });
 
@@ -140,4 +145,33 @@ test('the privacy notice states New Zealand storage and the Australian sign-in i
     // #789 (owner approved 30 Nov 2026): the landing names both regions by data type.
     expect(home).toContain('Your answers are stored in New Zealand. Your sign-in email is handled by Microsoft in Australia.');
     expect(home).not.toMatch(/all (?:your |customer )?data is stored/i);
+});
+
+// #875: the notice says what the share-link code does: a frozen copy, kept
+// after expiry or revoke, opens counted (previews included), who can do what.
+test('the shared summary links section matches what the service stores and counts', () => {
+    const privacy = read('privacy.html');
+    const section = privacy.match(/<section id="share-links">([\s\S]*?)<\/section>/);
+    expect(section).not.toBeNull();
+    for (const sentence of [
+        'The summary is a copy taken when the link is created and does not change if you submit again later.',
+        'so a reader who knows the framework can work out which controls are not.',
+        'Any member of the organisation can see its list of links; only admins can create or revoke one.',
+        'We count each time the link is opened, including automatic previews made by chat and social apps, and keep the time it was last opened.',
+        'To limit repeated requests we hold the visitor’s network address in memory for a short time; it is not saved with the link or in our database.',
+        'The copy is kept after the link expires or is revoked, and is removed when the account is reset or deleted.'
+    ]) expect(section[1]).toContain(sentence);
+    expect(section[1]).not.toContain('Links are removed when the account is reset or deleted.');
+    const service = read('api/shared/shareLinks/shareLinksService.js'), page = read('api/shared/shareLinks/sharePage.js');
+    expect(service).toContain('last_viewed_at');
+    expect(page).toContain('Link previews that GET the page do count as views.');
+});
+
+test('the privacy notice names one provider for the No Fries signup code (#916)', () => {
+    const privacy = read('privacy.html');
+    const glance = privacy.match(/<li><strong>Where it is stored:<\/strong>[\s\S]*?<\/li>/)[0];
+    expect(glance).not.toMatch(/Entra[^.]*sends your verification code/);
+    expect(glance).toContain('Resend emails No Fries signup codes');
+    expect(privacy).toContain('When enabled, Resend delivers the requested code.');
+    expect(privacy).toContain('When enabled, Resend delivers signup codes and service emails.');
 });

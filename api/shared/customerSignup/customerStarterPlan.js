@@ -28,6 +28,10 @@ function usesUnlimitedConsultantPolicy(input) {
 // server composition and state the access terms in the new wording.
 const ACCESS_POLICY = 'no-fixed-end-v1';
 const DETAILS_POLICY = 'after-first-result-v1';
+// #760: storage moved to Azure New Zealand North on 28 Nov 2026. Additive like the
+// policies above: schedules compiled without it keep their exact text and digest.
+// Selected only for Microsoft Entra External ID sign-ups, which send no B2B invitation.
+const PROVIDERS_POLICY = 'nz-north-v1';
 const preparations = new WeakMap();
 const sha = value => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 const fail = () => { throw new Error('starter_plan_invalid'); };
@@ -117,7 +121,8 @@ function compileStarterSchedule(input) {
         'accountType', 'kind', 'grantId', 'scheduleId', 'contact', 'framework', ...(Object.hasOwn(input, 'planId') ? ['planId'] : []),
         ...(Object.hasOwn(input, 'consultantOrganisationPolicy') ? ['consultantOrganisationPolicy'] : []),
         ...(Object.hasOwn(input, 'accessPolicy') ? ['accessPolicy'] : []),
-        ...(Object.hasOwn(input, 'detailsPolicy') ? ['detailsPolicy'] : [])]);
+        ...(Object.hasOwn(input, 'detailsPolicy') ? ['detailsPolicy'] : []),
+        ...(Object.hasOwn(input, 'providersPolicy') ? ['providersPolicy'] : [])]);
     const open = Object.hasOwn(value, 'accessPolicy');
     if (open && value.accessPolicy !== ACCESS_POLICY) fail();
     uuid(value.tenantId); uuid(value.organisationId); uuid(value.grantId); uuid(value.scheduleId);
@@ -128,6 +133,8 @@ function compileStarterSchedule(input) {
     if (unlimited && (value.consultantOrganisationPolicy !== CONSULTANT_ORGANISATION_POLICY || value.accountType !== 'consultant')) fail();
     const deferred = Object.hasOwn(value, 'detailsPolicy');
     if (deferred && (value.detailsPolicy !== DETAILS_POLICY || value.kind !== 'own')) fail();
+    const nzProviders = Object.hasOwn(value, 'providersPolicy');
+    if (nzProviders && value.providersPolicy !== PROVIDERS_POLICY) fail();
     const contact = fields(value.contact, deferred ? ['email', 'authorityEvidenceId']
         : ['name', 'role', 'email', 'address', 'registrationId', 'authorityEvidenceId']);
     if (!deferred) { text(contact.name, 160); text(contact.role, 120); text(contact.address, 500); }
@@ -177,11 +184,15 @@ function compileStarterSchedule(input) {
         open ? 'Suspension or the end of the agreement does not delete saved work. Existing retention and lawful-hold rules apply.' :
             legacy ? 'Expiry ends this allowance; it does not delete saved work. Existing retention and lawful-hold rules apply.' :
                 'Expiry ends creating, editing and submitting assessments. Authorised users retain read-only access to saved results. Existing retention and lawful-hold rules apply.',
-        'Providers: application/assessment data — Microsoft Azure, New Zealand North; authentication sessions,',
-        'invitations and agreement/access archives — private Azure Storage, Australia East; identity — Microsoft Entra ID;',
-        'invitation messages — Microsoft Entra B2B through Microsoft Graph; verification email — Resend.',
+        ...(nzProviders ? [
+            'Providers: application/assessment data — Microsoft Azure, New Zealand North; authentication sessions,',
+            'invitations and agreement/access archives — private Azure Storage, New Zealand North; identity — Microsoft Entra',
+            'External ID (sign-in identities kept in Australia); verification email — Resend.'] : [
+            'Providers: application/assessment data — Microsoft Azure, New Zealand North; authentication sessions,',
+            'invitations and agreement/access archives — private Azure Storage, Australia East; identity — Microsoft Entra ID;',
+            'invitation messages — Microsoft Entra B2B through Microsoft Graph; verification email — Resend.']),
         'Manual assessment and deterministic results require no AI processing.',
-        'Privacy notice: privacy.html, 29 September 2026.',
+        nzProviders ? 'Privacy notice: privacy.html, 28 November 2026.' : 'Privacy notice: privacy.html, 29 September 2026.',
         `Agreement: ${plan.termsVersion}; SHA-256: ${plan.termsDigest}.`,
         'Acceptance must be the authenticated representative’s deliberate action. This schedule records no acceptance.',
         ''
@@ -199,7 +210,8 @@ function compileStarterOrganisation(input, occurredAt = input.activatedAt) {
         'accountType', 'kind', 'activatedAt', 'grantId', 'scheduleId', 'contact', 'framework', ...(Object.hasOwn(input, 'planId') ? ['planId'] : []),
         ...(Object.hasOwn(input, 'consultantOrganisationPolicy') ? ['consultantOrganisationPolicy'] : []),
         ...(Object.hasOwn(input, 'accessPolicy') ? ['accessPolicy'] : []),
-        ...(Object.hasOwn(input, 'detailsPolicy') ? ['detailsPolicy'] : [])]);
+        ...(Object.hasOwn(input, 'detailsPolicy') ? ['detailsPolicy'] : []),
+        ...(Object.hasOwn(input, 'providersPolicy') ? ['providersPolicy'] : [])]);
     const { activatedAt, ...scheduleInput } = value;
     const offer = compileStarterSchedule(scheduleInput);
     const plan = starterOfferPlan(value), shared = accountWindow(activatedAt, plan.planId), framework = value.framework;
@@ -305,5 +317,5 @@ function compileStarterActivation(input) {
     return freeze({ nextState, activationIntent });
 }
 
-module.exports = { consultantClientLimit, DETAILS_POLICY, LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID, CONSULTANT_ORGANISATION_POLICY, ACCESS_POLICY, usesUnlimitedConsultantPolicy, approvedStarterPlan, starterOfferPlan, accountWindow,
+module.exports = { consultantClientLimit, DETAILS_POLICY, PROVIDERS_POLICY, LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID, CONSULTANT_ORGANISATION_POLICY, ACCESS_POLICY, usesUnlimitedConsultantPolicy, approvedStarterPlan, starterOfferPlan, accountWindow,
     starterAuthorityExpiry, compileStarterSchedule, compileStarterPreparation, compileStarterActivation };

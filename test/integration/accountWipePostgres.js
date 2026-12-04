@@ -184,6 +184,11 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             VALUES ($1,$2,$3,$4,'{}'::jsonb,$5,date_trunc('milliseconds', clock_timestamp()),
                 date_trunc('milliseconds', clock_timestamp()) + interval '30 days')`,
         [crypto.randomUUID(), first.scope.tenantId, first.scope.organisationId, crypto.randomBytes(32).toString('hex'), c.actor]);
+        // A succession link (0041): removed on reset and on delete, before the organisation row.
+        await db.query(`INSERT INTO nofries.dashboard_assessment_successions
+            (tenant_id,organisation_id,module_id,assessment_id,supersedes_assessment_id,recorded_at,recorded_by)
+            VALUES ($1,$2,'ncsc-cyber-security','synthetic-a2','synthetic-a1',date_trunc('milliseconds', clock_timestamp()),$3)`,
+        [first.scope.tenantId, first.scope.organisationId, c.actor]);
         return { c, scope: first.scope, source, root, assigned, ncsc, tenants: [first.scope.tenantId, second.scope.tenantId] };
     }
     // Row counts per table for one account, read by the CI owner (superuser).
@@ -361,6 +366,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_improvement_revisions).toBe(2); expect(before.dashboard_improvement_heads).toBe(1);
         expect(before.dashboard_ncsc_assessment_revisions).toBe(3); expect(before.dashboard_paid_framework_access).toBe(1);
         expect(before.dashboard_organisation_profiles).toBe(1); expect(before.dashboard_share_links).toBe(1);
+        expect(before.dashboard_assessment_successions).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
         const result = await createAccountWipeRepository(pool).delete(wipeTarget(doomed));
@@ -378,6 +384,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_improvement_revisions).toBe(2); expect(before.dashboard_improvement_heads).toBe(1);
         expect(before.dashboard_ncsc_assessment_revisions).toBe(3); expect(before.dashboard_paid_framework_access).toBe(1);
         expect(before.dashboard_organisation_profiles).toBe(1); expect(before.dashboard_share_links).toBe(1);
+        expect(before.dashboard_assessment_successions).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
         await createAccountWipeRepository(pool).reset(wipeTarget(a));

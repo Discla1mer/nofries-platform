@@ -402,7 +402,7 @@ describe('consultant client setup', () => {
         expect(h.status).toBe('ready');
         h.document.getElementById('consultantPortfolioControls').onclick();await flush();
         await h.reply(8,200,selected);await h.reply(9,200,listing([A]));await h.reply(10,200,readerClients(4));
-        expect(h.status).toBe('selection');expect(h.window.location.hash).toBe('#organisations');
+        expect(h.status).toBe('selection');expect(String(h.window.location.hash)).toMatch(/#organisations$/);
         expect(buttons(h).some(button=>/Add organisation|Continue|Accept/.test(button.textContent))).toBe(false);
         expect(h.requests.filter(request=>request.init.method==='POST')).toHaveLength(1);
     });
@@ -782,6 +782,96 @@ describe('consultant client setup', () => {
         await back.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
         expect(back.document.getElementById('clientSetupControls').querySelector('form')).not.toBeNull();
         expect(sessionStorage.getItem('nofries-return-add-organisation')).toBeNull();
+    });
+    test('#693: a create refused for a stale sign-in keeps what was typed and restores it after sign-in, without the tick', async () => {
+        const storage = new Map();
+        const sessionStorage = { setItem: (key, value) => storage.set(key, value), getItem: key => storage.has(key) ? storage.get(key) : null,
+            removeItem: key => storage.delete(key) };
+        const h = await portfolio(); h.window.sessionStorage = sessionStorage;
+        await h.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
+        buttons(h).find(b => b.textContent === 'Add organisation').click();
+        const form = h.document.getElementById('clientSetupControls').querySelector('form');
+        const values = { organisationName: 'Synthetic client', name: 'Synthetic User', role: 'Consultant', address: 'Synthetic address', registrationId: '' };
+        form.querySelectorAll('input').forEach(input => { if (input.type === 'checkbox') input.checked = true; else input.value = values[input.name]; });
+        for (const submit of form.events.submit) submit({ preventDefault() {} }); await flush();
+        const refused = JSON.parse(h.requests[3].init.body).requestId;
+        await h.reply(3, 401, { code: 'starter_reauthentication_required' });
+        const controls = h.document.getElementById('clientSetupControls');
+        expect(controls.textContent).toContain('After you sign in, you come back to this step to add the organisation.');
+        expect(storage.size).toBe(0);
+        controls.querySelector('a').click();
+        expect(JSON.parse(storage.get('nofries-add-organisation-draft'))).toEqual({ requestId: refused, values });
+        expect(storage.get('nofries-return-add-organisation')).toBe('1');
+
+        const back = await portfolio(); back.window.sessionStorage = sessionStorage;
+        await back.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
+        const restored = back.document.getElementById('clientSetupControls').querySelector('form');
+        const typed = Object.fromEntries(restored.querySelectorAll('input').filter(input => input.type !== 'checkbox').map(input => [input.name, input.value]));
+        expect(typed).toEqual(values);
+        expect(restored.querySelectorAll('input').find(input => input.type === 'checkbox').checked).toBe(false);
+        expect(back.document.querySelector('.client-workspace-status').textContent).toContain('You are signed in again.');
+        expect(storage.size).toBe(0);
+        restored.querySelectorAll('input').find(input => input.type === 'checkbox').checked = true;
+        for (const submit of restored.events.submit) submit({ preventDefault() {} }); await flush();
+        const again = JSON.parse(back.requests[3].init.body);
+        expect(again).toMatchObject({ action: 'create', organisationName: 'Synthetic client', details: { name: 'Synthetic User', authorityConfirmed: true } });
+        expect(again.requestId).toBe(refused);
+    });
+    test('#693: a saved client being completed keeps its own request ID through the sign-in, and one that moved on is not reopened', async () => {
+        const values = { organisationName: 'Details client', name: 'Synthetic User', role: 'Consultant', address: 'Synthetic address', registrationId: '' };
+        for (const [status, reopened] of [['details_required', true], ['pending', false]]) {
+            const storage = new Map([['nofries-return-add-organisation', '1'], ['nofries-add-organisation-draft', JSON.stringify({ requestId: B, values })]]);
+            const back = await portfolio();
+            back.window.sessionStorage = { setItem: (key, value) => storage.set(key, value), getItem: key => storage.has(key) ? storage.get(key) : null,
+                removeItem: key => storage.delete(key) };
+            await back.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 0, clients: [{ requestId: B, organisationName: 'Details client', status }] } });
+            const form = back.document.getElementById('clientSetupControls').querySelector('form');
+            expect(form !== null).toBe(reopened);
+            expect(storage.size).toBe(0);
+            if (!reopened) continue;
+            const name = form.querySelectorAll('input').find(input => input.name === 'organisationName');
+            expect(name.value).toBe('Details client'); expect(name.readOnly).toBe(true);
+            form.querySelectorAll('input').find(input => input.type === 'checkbox').checked = true;
+            for (const submit of form.events.submit) submit({ preventDefault() {} }); await flush();
+            expect(JSON.parse(back.requests[3].init.body)).toMatchObject({ action: 'create', requestId: B, organisationName: 'Details client' });
+        }
+    });
+    const keptDraft = (values, requestId = B) => JSON.stringify({ requestId, values });
+    test.each([['not json', '{'], ['the bare values', JSON.stringify({ organisationName: 'a', name: 'b', role: 'c', address: 'd', registrationId: '' })],
+        ['a bad request ID', keptDraft({ organisationName: 'a', name: 'b', role: 'c', address: 'd', registrationId: '' }, 'nope')],
+        ['an extra key', keptDraft({ organisationName: 'a', name: 'b', role: 'c', address: 'd', registrationId: '', other: 'x' })],
+        ['an overlong value', keptDraft({ organisationName: 'a'.repeat(121), name: 'b', role: 'c', address: 'd', registrationId: '' })],
+        ['a non-string value', keptDraft({ organisationName: 1, name: 'b', role: 'c', address: 'd', registrationId: '' })]])(
+        '#693: a kept draft that is %s opens a blank add form', async (_name, kept) => {
+            const storage = new Map([['nofries-return-add-organisation', '1'], ['nofries-add-organisation-draft', kept]]);
+            const back = await portfolio();
+            back.window.sessionStorage = { setItem: (key, value) => storage.set(key, value), getItem: key => storage.has(key) ? storage.get(key) : null,
+                removeItem: key => storage.delete(key) };
+            await back.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
+            const form = back.document.getElementById('clientSetupControls').querySelector('form');
+            expect(form.querySelectorAll('input').filter(input => input.type !== 'checkbox').every(input => !input.value)).toBe(true);
+            expect(storage.size).toBe(0);
+        });
+    test('#693: back from Sign in again, a consultant with an organisation open lands on organisations, not its Overview', async () => {
+        const storage = new Map([['nofries-return-add-organisation', '1']]);
+        const sessionStorage = { setItem: (key, value) => storage.set(key, value), getItem: key => storage.has(key) ? storage.get(key) : null,
+            removeItem: key => storage.delete(key) };
+        for (const hash of ['', '#overview']) {
+            storage.set('nofries-return-add-organisation', '1');
+            const h = harness({ hash, provider: undefined }); h.window.sessionStorage = sessionStorage;
+            await flush();
+            await h.reply(0, 200, consultant()); await h.reply(1, 200, listing([A]));
+            expect(h.requests[2].url).toBe('/api/customer-signup/clients');
+            expect(String(h.window.location.hash)).toMatch(/#organisations$/);
+            await h.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
+            expect(h.document.getElementById('clientSetupControls').querySelector('form')).not.toBeNull();
+            expect(storage.size).toBe(0);
+        }
+        // Without the marker the same visit opens the selected organisation as before.
+        const plain = harness({ hash: '', provider: undefined }); plain.window.sessionStorage = sessionStorage;
+        await flush();
+        await plain.reply(0, 200, consultant()); await plain.reply(1, 200, listing([A]));
+        expect(plain.requests[2]?.url).not.toBe('/api/customer-signup/clients');
     });
     test('draft client organisations are labelled and offer Resume', async () => {
         const h = await portfolio();
@@ -1798,6 +1888,12 @@ describe('ready Cyber composition', () => {
             node.onload();
         };
         await ready(h, mode, grants ? { paidFrameworks: grants } : {});
+        if (grants && hash === '#cyber-security' && mode === 'editable') {
+            expect(h.requests[5].url).toBe('/api/dashboard/ncsc/assessments?limit=50');
+            expect(h.requests[5].init.method).toBe('GET');
+            expect(h.requests[5].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+            await ncscReply(h, 5, 200, { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
+        }
         return h;
     }
     const pickButton = (h, text) => h.elements.dashboardApp.querySelectorAll('button').find(button => button.textContent === text);
@@ -1813,6 +1909,9 @@ describe('ready Cyber composition', () => {
         const comparison = () => root.querySelectorAll('a').filter(link => link.textContent === 'Compare assessment options');
         expect(comparison()).toHaveLength(count);
         if (count) {
+            const main = root.querySelector('main');
+            expect(main.children.indexOf(comparison()[0].parentElement)).toBeGreaterThan(
+                main.children.indexOf(root.querySelector('.dashboard-picture-workspace')));
             expect(comparison()[0].href).toBe('/dashboard#cyber-security');
             comparison()[0].click();
         } else {
@@ -1820,16 +1919,19 @@ describe('ready Cyber composition', () => {
         }
         await flush();
         expect(comparison()).toHaveLength(0);
-        if (included) pickButton(h, 'Open NCSC check').click();
+        if (included) {
+            await ncscReply(h, 5, 200, { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
+            pickButton(h, 'Open NCSC check').click();
+        }
         await flush();
         const stored = await records();
         stored.execute(createCommand('result', 'create-result', 'Fictional workshop'));
         stored.execute(saveCommand('result', 0, 'save-result', allResponses('yes')));
         stored.execute(submitCommand('result', 1, 'submit-result'));
-        await ncscReply(h, 5, 200, stored.list());
+        await ncscReply(h, included ? 6 : 5, 200, stored.list());
         expect(comparison()).toHaveLength(0);
         root.querySelector('.ncsc-assessment-list').querySelector('button').click();
-        await flush(); await ncscReply(h, 6, 200, stored.read('result'));
+        await flush(); await ncscReply(h, included ? 7 : 6, 200, stored.read('result'));
         expect(root.querySelector('.ncsc-results')).toBeTruthy();
         expect(comparison()).toHaveLength(count);
         if (count) {
@@ -1881,9 +1983,9 @@ describe('ready Cyber composition', () => {
         expect(root.textContent.match(/Locked/g)).toHaveLength(2);
         expect(root.textContent).toContain('This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.');
         const link = root.querySelectorAll('a').find(a => a.textContent === 'Ask No Fries to set this up');
-        expect(link.href).toBe('/contact.html'); expect(h.requests).toHaveLength(5);
+        expect(link.href).toBe('/contact.html'); expect(h.requests).toHaveLength(6);
         pickButton(h, 'Open NCSC check').click(); await flush();
-        expect(h.requests[5].url).toMatch(/^\/api\/dashboard\/ncsc\/assessments/);
+        expect(h.requests[6].url).toMatch(/^\/api\/dashboard\/ncsc\/assessments/);
         pickButton(h, 'Back to assessment choices').click(); await flush();
         expect(root.textContent).toContain('Choose an assessment');
         expect(h.requests.every(row => row.init.method === 'GET')).toBe(true);
@@ -1894,14 +1996,14 @@ describe('ready Cyber composition', () => {
         expect(pickButton(h, 'Open ' + registry.paidFrameworks.find(other => other !== ref).label)).toBeUndefined();
         pickButton(h, 'Open ' + ref.label).click(); await flush();
         const path = '/api/dashboard/frameworks/' + ref.profileId + '/' + ref.version + '/assessments';
-        expect(h.requests[5].url).toBe(path);
-        expect(h.requests[5].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+        expect(h.requests[6].url).toBe(path);
+        expect(h.requests[6].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
         const page = { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version } },
             assessments: [{ assessmentId: 'saved-1', status: 'submitted', revision: 3, updatedAt: NOW }], nextAfterAssessmentId: 'saved-1' };
-        await h.reply(5, 200, page); expect(root.textContent).toContain('saved-1');
+        await h.reply(6, 200, page); expect(root.textContent).toContain('saved-1');
         pickButton(h, 'Load more assessments').click(); await flush();
-        expect(h.requests[6].url).toBe(path + '?afterAssessmentId=saved-1');
-        await h.reply(6, 403, {}); expect(root.textContent).not.toContain('saved-1');
+        expect(h.requests[7].url).toBe(path + '?afterAssessmentId=saved-1');
+        await h.reply(7, 403, {}); expect(root.textContent).not.toContain('saved-1');
         pickButton(h, 'Back to assessment choices').click(); await flush();
         expect(root.textContent).toContain('Choose an assessment');
         expect(h.requests.every(row => row.init.method === 'GET')).toBe(true);
@@ -1966,7 +2068,7 @@ describe('ready Cyber composition', () => {
     test('refused collection script cannot read or mount a paid screen', async () => {
         const ref = registry.paidFrameworks[0], h = await pick([tuple(ref)], false);
         pickButton(h, 'Open ' + ref.label).click(); await flush();
-        expect(h.requests).toHaveLength(5);
+        expect(h.requests).toHaveLength(6);
         expect(h.elements.dashboardApp.textContent).toContain('This assessment is unavailable.');
     });
     test('paid renderer completion at session expiry cannot mount or start the collection read', async () => {
@@ -1978,24 +2080,24 @@ describe('ready Cyber composition', () => {
         // Advance the wall clock without firing the scheduled session-expiry callback.
         jest.setSystemTime(new Date(state().expiresAt));
         complete(); await flush();
-        expect(h.requests).toHaveLength(5);
+        expect(h.requests).toHaveLength(6);
         expect(h.window.NoFriesPaidCollection).toBeUndefined();
         expect(h.elements.dashboardApp.textContent).not.toContain('Saved assessments');
     });
     test('paid collection data delivered at session expiry stays out of the document', async () => {
         const ref = registry.paidFrameworks[0], h = await pick([tuple(ref)]);
         pickButton(h, 'Open ' + ref.label).click(); await flush();
-        expect(h.requests[5].url).toContain('/assessments');
+        expect(h.requests[6].url).toContain('/assessments');
         jest.setSystemTime(new Date(state().expiresAt));
-        await h.reply(5, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version } },
+        await h.reply(6, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version } },
             assessments: [{ assessmentId: 'synthetic-expired', status: 'submitted', revision: 1, updatedAt: NOW }], nextAfterAssessmentId: null });
         expect(h.elements.dashboardApp.textContent).not.toContain('synthetic-expired');
-        expect(h.requests).toHaveLength(6);
+        expect(h.requests).toHaveLength(7);
     });
     test('a different publication cannot disclose saved assessment headers', async () => {
         const [nist, iso] = registry.paidFrameworks, h = await pick([tuple(nist)]);
         pickButton(h, 'Open ' + nist.label).click(); await flush();
-        await h.reply(5, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: iso.profileId, version: iso.version } },
+        await h.reply(6, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: iso.profileId, version: iso.version } },
             assessments: [{ assessmentId: 'wrong-profile', status: 'submitted', revision: 1, updatedAt: NOW }], nextAfterAssessmentId: null });
         expect(h.elements.dashboardApp.textContent).toContain('This assessment is unavailable.');
         expect(h.elements.dashboardApp.textContent).not.toContain('wrong-profile');
@@ -2004,7 +2106,7 @@ describe('ready Cyber composition', () => {
         const ref = registry.paidFrameworks[1], h = await pick([tuple(ref)]);
         pickButton(h, 'Open ' + ref.label).click(); await flush();
         pickButton(h, 'Back to assessment choices').click(); await flush();
-        await h.reply(5, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version } },
+        await h.reply(6, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version } },
             assessments: [], nextAfterAssessmentId: null });
         expect(h.elements.dashboardApp.textContent).toContain('Choose an assessment');
         expect(h.elements.dashboardApp.textContent).not.toContain('No saved assessments yet.');
@@ -2012,8 +2114,8 @@ describe('ready Cyber composition', () => {
     test('a revoked grant on focus clears the selected paid collection', async () => {
         const ref = registry.paidFrameworks[0], h = await pick([tuple(ref)]);
         pickButton(h, 'Open ' + ref.label).click(); await flush();
-        h.window.dispatch('focus'); await flush(); await refreshToModule(h, 6);
-        await h.reply(9, 200, { ...h.cyberProjection, paidFrameworks: [] });
+        h.window.dispatch('focus'); await flush(); await refreshToModule(h, 7);
+        await h.reply(10, 200, { ...h.cyberProjection, paidFrameworks: [] });
         expect(h.mounts[0].destroy).toHaveBeenCalledTimes(1);
         expect(h.elements.dashboardApp.textContent).not.toContain(ref.label);
     });
@@ -2442,7 +2544,7 @@ describe('ready Cyber composition', () => {
         [false, 0, '/roadmap.html'],
         [true, 0, '/'], [true, 1, '/pricing.html'], [true, 2, '/managed-it.html'], [true, 3, '/roadmap.html'],
         [true, 4, '/contact.html'], [true, 5, '/about.html'], [true, 6, '/security.html'], [true, 7, '/faq.html'],
-        [true, 8, '/privacy.html'], [true, 9, '/terms.html'], [true, 10, '/offer']
+        [true, 8, '/privacy.html'], [true, 9, '/terms.html'], [true, 10, '/invoice-scams']
     ];
     test.each(footerTargets)('footer gateway=%s link=%s preserves draft, focus and first destination %s', async (gateway, index, target) => {
         const h = harness({ gateway, cyber: true, hash: '#cyber-security' }); await ready(h);
@@ -2968,7 +3070,7 @@ test.each(['button', 'hash'])('consultant completion opens the portfolio first, 
     await flush();
     await h.reply(11, 200, selected); await h.reply(12, 200, listing());
     expect(h.status).toBe('selection'); expect(h.elements.dashboardApp.hidden).toBe(true);
-    expect(back.hidden).toBe(true); expect(h.window.location.hash).toBe('#organisations');
+    expect(back.hidden).toBe(true); expect(String(h.window.location.hash)).toMatch(/#organisations$/);
     h.event('pageshow', { persisted: true }); await flush();
     await h.reply(13, 200, selected); await h.reply(14, 200, listing());
     expect(h.status).toBe('selection'); expect(h.elements.dashboardApp.hidden).toBe(true);
@@ -4019,7 +4121,7 @@ describe('Consultant paging view', () => {
 
     test.each(['#overview', '#cyber-security'])('mounted %s More adopts the list route and quietly refreshes both loaded pages', async hash => {
         const { h, value } = await mounted(hash); await expanded(h);
-        expect(h.window.location.hash).toBe('#organisations');
+        expect(String(h.window.location.hash)).toMatch(/#organisations$/);
         expect(h.document.activeElement === readyRows(h)[50]).toBe(true);
         const retained = readyRows(h), focused = retained[80]; focused.focus();
         const first = h.requests.length; h.event('focus'); await flush();
@@ -4036,7 +4138,7 @@ describe('Consultant paging view', () => {
             '/api/dashboard/organisations?limit=50', '/api/dashboard/organisations?limit=50&afterBindingId=' + binding(50), '/api/dashboard/session']);
         expect(h.status).toBe('selection'); expect(readyRows(h)).toHaveLength(100);
         expect(h.document.activeElement === focused).toBe(true); expect(h.mounts).toHaveLength(1);
-        expect(h.window.location.hash).toBe('#organisations');
+        expect(String(h.window.location.hash)).toMatch(/#organisations$/);
 
         const selection = h.requests.length; readyRows(h)[80].click(); await flush();
         expect(h.requests[selection].url).toBe('/api/dashboard/selection');
@@ -4074,7 +4176,7 @@ describe('Consultant paging view', () => {
         const { h } = await mounted('#cyber-security'); editScope(h); const first = h.requests.length;
         h.click('dashboardMore'); await flush(); expect(h.window.location.hash).toBe('#cyber-security');
         h.elements.dashboardMore.focus(); button(h, 'Discard unsent changes').click(); await flush();
-        expect(h.window.location.hash).toBe('#organisations');
+        expect(String(h.window.location.hash)).toMatch(/#organisations$/);
         await h.reply(first, 200, page(rows.slice(50)));
         expect(h.status).toBe('selection'); expect(readyRows(h)).toHaveLength(100);
         expect(h.document.activeElement === readyRows(h)[50]).toBe(true);
@@ -4135,7 +4237,7 @@ describe('Overview Actions card', () => {
         const read = at(h, /^\/api\/dashboard\/improvement\/list\?planId=plan-a$/);
         expect(read).toBe(7); expect(h.requests[read].init.method).toBe('GET');
         await h.reply(read, 200, list);
-        expect(card(h).textContent).toMatch(/Overdue \(1\).*Synthetic overdue action.*Owner: Synthetic owner.*Due in the next 14 days \(1\).*Synthetic upcoming action/s);
+        expect(card(h).textContent).toMatch(/Next open actions.*Synthetic overdue action.*Owner: Synthetic owner.*Synthetic upcoming action.*Overdue \(1\).*Due in the next 14 days \(1\)/s);
         await h.reply(assessments, 200, empty, { text: async () => JSON.stringify(empty) });
         expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet');
         expect(card(h)).not.toBeNull();
@@ -4163,6 +4265,30 @@ describe('Overview Actions card', () => {
         expect(stamp().dateTime).toBe(before);
         await h.reply(at(h, /improvement\/list/), 200, valid ? list : { schemaVersion: 1, asOf: NOW });
         expect(stamp().dateTime).toBe(valid ? '2026-09-08T23:51:00.000Z' : before);
+        h.window.dispatch('pagehide');
+    });
+    // #889: an "Assign to me" action reads "Owner: You" on Overview, resolved through the plan editor like the Plan.
+    test.each([[200, 'You'], [503, 'someone in your organisation']])('a member assignment with editor %s shows Owner: %s', async (status, owner) => {
+        const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' }), model = await ready(h);
+        const me = '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222';
+        await h.reply(at(h, /improvement\/plans/), 200, plans(model));
+        const mine = { ...list, scope: { planId: 'plan-a', tenantId: 't', organisationId: model.context.organisationId }, planRevision: 2,
+            actions: [{ ...list.actions[1], ownerSubjectKey: me }] };
+        await h.reply(at(h, /improvement\/list/), 200, mine);
+        const editor = at(h, /^\/api\/dashboard\/improvement\/editor\?planId=plan-a$/);
+        expect(editor).toBeGreaterThan(0); expect(h.requests[editor].init.method).toBe('GET');
+        await h.reply(editor, status, status === 200 ? { schemaVersion: 1, ownerChoices: [{ subjectKey: me, label: 'Assign to me' }] } : { code: 'improvement_editor_unavailable' });
+        await h.reply(at(h, /ncsc\/assessments/), 200, empty, { text: async () => JSON.stringify(empty) });
+        expect(card(h).textContent).toContain('Synthetic upcoming action');
+        expect(card(h).textContent).toContain('Owner: ' + owner);
+        expect(card(h).textContent).not.toContain('a dashboard user');
+        h.window.dispatch('pagehide');
+    });
+    test('no member assignment, no editor read', async () => {
+        const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' }), model = await ready(h);
+        await h.reply(at(h, /improvement\/plans/), 200, plans(model));
+        await h.reply(at(h, /improvement\/list/), 200, { ...list, scope: { planId: 'plan-a', tenantId: 't', organisationId: model.context.organisationId }, planRevision: 2 });
+        expect(at(h, /improvement\/editor/)).toBe(-1);
         h.window.dispatch('pagehide');
     });
     test('a named action opens that saved action in the improvement plan', async () => {
@@ -4269,8 +4395,42 @@ describe('#653 an unfinished sign-up is offered its set-up form, not an access r
         expect(h.elements.dashboardSignIn.href).toBe('/login?provider=external');
         expect(h.document.getElementById('dashboardSetupSwitch')).toBeNull();
     });
+    // The pages nofries.nz actually serves are built with provider "auto"
+    // (scripts/build-static.js). #777 only handled "external", so it never ran there.
+    test.each([[{ provider: 'auto' }, 'dashboard'], [{ provider: 'auto', gateway: true }, 'home page']])(
+        'the public site\'s %j page (%s) offers Finish setting up', async options => {
+            const h = harness(options); await flush();
+            await h.reply(0, 403, { code: 'dashboard_access_denied' });
+            expect(h.requests).toHaveLength(2);
+            expect(h.requests[1].url).toBe(SETUP);
+            await h.reply(1, 200, pending('setup_details'));
+            expect(h.status).toBe('setup');
+            expect(h.elements.dashboardHeading.textContent).toBe('Finish setting up your account');
+            expect(h.elements.dashboardStatusPanel.hidden).toBe(false);
+            expect(h.elements.dashboardSignIn.href).toBe('/signup?provider=external');
+            expect(h.elements.dashboardSignIn.textContent).toBe('Finish setting up');
+            expect(h.document.getElementById('dashboardSetupSwitch').hidden).toBe(false);
+        });
+    test('the built public pages carry the provider this fix handles', () => {
+        const build = require('node:fs').readFileSync(require('node:path').join(__dirname, '../scripts/build-static.js'), 'utf8');
+        expect(build.match(/customerTransport: '([a-z]+)'/g)).toEqual(["customerTransport: 'auto'", "customerTransport: 'auto'"]);
+        const loader = require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/dashboard-loader.js'), 'utf8');
+        expect(loader).toContain("const setupResumeEntry = externalCustomer || customerProvider === 'auto';");
+    });
+    test('a refusal of the first initialise, after the session read asks for one, is offered set-up too', async () => {
+        const h = harness({ provider: 'auto' }); await flush();
+        await h.reply(0, 409, { code: 'dashboard_initialization_required' });
+        const last = h.requests.length - 1;
+        expect(h.requests[last].init.method).toBe('POST');
+        await h.reply(last, 403, { code: 'dashboard_access_denied' });
+        expect(h.status).toBe('denied');
+        const probe = h.requests.length - 1;
+        expect(h.requests[probe].url).toBe(SETUP);
+        await h.reply(probe, 200, pending('setup_details'));
+        expect(h.status).toBe('setup');
+    });
     test('staff and legacy sign-ins never ask the sign-up service', async () => {
-        for (const options of [{}, { provider: 'legacy' }]) {
+        for (const options of [{}, { provider: 'staff' }, { provider: 'legacy' }, { provider: undefined }]) {
             const h = harness(options); await flush();
             await h.reply(0, 403, { code: 'dashboard_access_denied' });
             expect(h.status).toBe('denied'); expect(h.requests).toHaveLength(1);

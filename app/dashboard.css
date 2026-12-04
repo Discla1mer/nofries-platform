@@ -74,6 +74,19 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .dashboard-text-button { color: var(--dashboard-blue); background: transparent; border-color: transparent; padding-left: 0; }
 /* Shared primary-button tokens from style.css (F1-R08), with the same values as fallbacks. */
 .nofries-dashboard .dashboard-button, .ncsc-questionnaire .dashboard-button { font-family: var(--button-font, Inter, ui-sans-serif, system-ui, sans-serif); font-size: var(--button-size, 1rem); font-weight: var(--button-weight, 600) !important; }
+/* NCSC category panel */
+.ncsc-live-panel { padding: 1rem; color: var(--dashboard-ink); background: var(--dashboard-surface); }
+.ncsc-live-panel h3 { font-size: var(--dashboard-font-display); margin: 0 0 .75rem; }
+.ncsc-live-panel details { padding: .9rem 0; border-top: 1px solid var(--dashboard-line); }
+.ncsc-live-panel summary, .ncsc-live-panel label { cursor: pointer; }
+.ncsc-live-panel summary, .ncsc-live-panel legend { font-weight: var(--dashboard-weight-emphasis); }
+.ncsc-live-panel fieldset { min-width: 0; padding: .5rem 0; margin: .75rem 0; border: 0; }
+.ncsc-live-panel label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
+.ncsc-live-panel input { accent-color: var(--dashboard-blue); }
+.ncsc-live-panel h4 { margin: .7rem 0 .2rem; }
+.ncsc-live-panel p { margin: .2rem 0 .6rem; }
+.ncsc-live-panel .dashboard-button { margin: .2rem .4rem .2rem 0; }
+.ncsc-live-panel textarea { max-width: 100%; }
 .dashboard-button:not(.dashboard-button-secondary) { border-color: var(--button-fill, #dbb157); background: var(--button-fill, #dbb157); color: var(--button-ink, #151816); }
 .dashboard-button:not(.dashboard-button-secondary):hover { background: var(--button-fill-hover, #e4be6e); border-color: var(--button-fill-hover, #e4be6e); }
 .nofries-dashboard .dashboard-button:focus-visible, .ncsc-questionnaire .dashboard-button:focus-visible { outline: var(--button-focus-ring, 3px solid #17140f); outline-offset: var(--button-focus-offset, 4px); }
@@ -672,6 +685,17 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 
 .paid-results { min-width: 0; max-width: 65ch; overflow-wrap: anywhere; }
 .paid-results li { margin-block: .45rem; }
+.paid-category-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .8rem; }
+.paid-category-grid article { display: flex; flex-direction: column; align-items: start; gap: .45rem; padding: 1rem;
+    background: var(--dashboard-surface); border: 1px solid var(--dashboard-line); border-radius: 1rem; }
+.paid-category-grid :is(h4, p), .paid-category-view details p { margin: 0; }
+.paid-category-grid meter { width: 100%; }
+.paid-category-grid meter::-webkit-meter-optimum-value { background: var(--dashboard-blue); }
+.paid-category-grid meter::-moz-meter-bar { background: var(--dashboard-blue); }
+.paid-category-grid button { margin-top: auto; }
+.paid-category-view details { margin-block: .5rem; padding: .7rem; border: 1px solid var(--dashboard-line); border-radius: .6rem; }
+.paid-category-view summary { cursor: pointer; }
+@media (min-width: 64rem) { .paid-category-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .paid-readiness-groups { padding: 0; list-style: none; }
 .paid-readiness-groups li { display: grid; grid-template-columns: 1fr auto; gap: .15rem .65rem; padding-block: .4rem; border-top: 1px solid var(--dashboard-line); }
 .paid-readiness-groups small { grid-column: 1 / -1; color: var(--dashboard-muted); font-size: .9rem; }
@@ -733,6 +757,31 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .ncsc-content:has(.ncsc-focus-header) :is(.ncsc-question, button, summary, select, input, textarea, legend, a) { scroll-margin-block-start: 15rem; }
 }
 @media (max-height: 28rem) { .ncsc-focus-header { position: static; } }
+/* Keep the draft question in normal page flow. Only the progress line needs
+   space above the stem when moving to another question. */
+@media screen {
+    .ncsc-draft-question-page > .ncsc-focus-header { position: static; }
+    .ncsc-draft-question-page > .ncsc-focus-header + .ncsc-question { scroll-margin-block-start: 3.5rem; }
+    .ncsc-draft-question-page .ncsc-focus-progress { line-height: 1.25; }
+    .ncsc-draft-question-page .ncsc-focus-answers > .dashboard-eyebrow { margin: 0 0 .5rem; }
+    .ncsc-draft-question-page .ncsc-answer { margin-block-end: .5rem; }
+    .ncsc-draft-question-page .ncsc-answer legend { padding-block-end: .5rem; }
+    .ncsc-draft-question-page .ncsc-answer .ncsc-input-guidance { margin: 0 0 .75rem; }
+    .ncsc-draft-question-page .ncsc-answer-tiles .ncsc-option { min-height: 2.75rem; padding-block: .4rem; }
+}
+@media screen and (min-width: 40rem) {
+    /* Keep navigation in the answer column so opening guidance cannot displace it.
+       The column can grow for a rationale or enlarged text. */
+    .ncsc-draft-question-page .ncsc-focus-layout { grid-template-columns: minmax(0, 2fr) minmax(13rem, 1fr); }
+    .ncsc-question-column > .ncsc-focus-answers { min-height: min(58rem, calc(100svh - 7.75rem)); }
+    .ncsc-draft-question-page .ncsc-answer-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ncsc-draft-question-page .ncsc-question-navigation { margin: 0; padding-block-start: .5rem; }
+}
+@media screen and (min-width: 48.0625rem) {
+    /* The desktop document already supplies a scroll inset for the dashboard. */
+    .ncsc-draft-question-page > .ncsc-focus-header + .ncsc-question { scroll-margin-block-start: 2.75rem; }
+    .ncsc-question-column > .ncsc-focus-answers { min-height: min(58rem, calc(100svh - 11.75rem)); }
+}
 /* Chart kit (#604): gauge and answer mix on the Overview result cards. */
 .nf-chart { display: block; max-width: 100%; height: auto; }
 .nf-chart-gauge { width: min(100%, 16rem); margin: .25rem auto .5rem; }
@@ -767,3 +816,128 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .picture-domain > strong { font-size: var(--dashboard-font-small, .9rem); line-height: 1.3; }
     .picture-domain-detail { margin: 0; font-size: var(--dashboard-font-small, .9rem); }
 }
+
+/* Ready desktop header: one bar holding brand, home link, consultant views and Account.
+   The status panel sits over the header row; a visible access warning keeps the stacked layout.
+   Dashboard page only: the signed-in home gateway keeps its public navigation in that row. */
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .consultant-navigation button,
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-account-menu > #dashboardAccountToggle {
+    min-height: 44px; padding: .45rem .95rem; border-radius: 8px; font-size: .9375rem; font-weight: 500; line-height: 1.2;
+}
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .consultant-navigation { margin-top: 0; justify-content: flex-end; }
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-account-menu > #dashboardAccountToggle { display: inline-flex; align-items: center; gap: .45rem; background: var(--page, #f6f2ea); }
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-account-menu > #dashboardAccountToggle::after {
+    content: ""; width: .45rem; height: .45rem; margin-top: -.2rem; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .15s;
+}
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-account-menu > #dashboardAccountToggle[aria-expanded="true"]::after { margin-top: .2rem; transform: rotate(-135deg); }
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] #dashboardStatusPanel { padding-inline-end: 1rem; }
+@media screen and (min-width: 64rem) {
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .site-header {
+        display: flex; align-items: center; justify-content: flex-start; gap: 1.5rem; box-sizing: border-box; height: 4.25rem; min-height: 0; padding-block: 0;
+    }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .site-header .text-link {
+        display: inline-flex; align-items: center; min-height: 44px; padding-inline-start: 1.5rem; border-inline-start: 1px solid var(--line-strong, rgba(0,0,0,.2)); color: var(--ink-soft, #5c5346);
+    }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) #dashboardEntry { position: relative; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) #dashboardStatusPanel {
+        position: absolute; z-index: 5; top: -4.25rem; right: 0; height: 4.25rem; box-sizing: border-box; display: flex; flex-direction: row-reverse; align-items: center; gap: 1.25rem;
+        max-width: calc(100% - 22rem); padding: 0 1rem 0 0;
+    }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .consultant-navigation {
+        flex: none; flex-wrap: nowrap; gap: 0; padding-inline-end: 1.25rem; border-inline-end: 1px solid var(--line-strong, rgba(0,0,0,.2));
+    }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .consultant-navigation button { white-space: nowrap; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .consultant-navigation button:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .consultant-navigation button:not(:first-child) { margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-menu {
+        display: flex; flex: none; align-items: center; gap: .85rem; align-self: center; max-width: none;
+    }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity {
+        display: flex; gap: .3rem; margin: 0; max-width: 20rem; font-size: .875rem; white-space: nowrap;
+    }
+    /* A named account shows its name; the email stays in the stacked layout. */
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity:has(strong) .dashboard-account-identity-email { display: none; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity strong { font-weight: 500; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-actions { gap: .25rem; min-width: 13rem; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-actions > :is(.button, button) {
+        justify-content: flex-start; margin: 0; padding: .55rem .8rem; border-color: transparent; background: transparent; color: var(--ink, #17140f);
+        font-size: .9375rem; font-weight: 400; text-align: start; box-shadow: none;
+    }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-actions > :is(.button, button):hover { border-color: transparent; background: var(--green-soft, rgba(0,0,0,.06)); }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-actions > #dashboardSignOut { margin-top: .25rem; border-top: 1px solid var(--line, rgba(0,0,0,.12)); border-radius: 0 0 6px 6px; padding-top: .75rem; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity > * { display: inline; overflow: hidden; text-overflow: ellipsis; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity-label { flex: none; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-actions {
+        position: absolute; top: calc(100% - .4rem); right: 0; z-index: 6; padding: .5rem; border: 1px solid var(--line-strong, rgba(0,0,0,.2)); border-radius: 10px;
+        background: #fbf8f2; box-shadow: 0 10px 28px rgba(23, 20, 15, .16);
+    }
+}
+
+/* Mid-width desktop: keep one row by dropping the "Signed in as" label and shortening the identity. */
+@media screen and (min-width: 64rem) and (max-width: 80rem) {
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity-label { display: none; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .dashboard-account-identity { max-width: 11rem; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .site-header { gap: 1rem; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .site-header .text-link { padding-inline-start: 1rem; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) #dashboardStatusPanel { gap: .9rem; max-width: calc(100% - 19rem); }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .consultant-navigation { padding-inline-end: .9rem; }
+}
+
+/* Questionnaire footer: one Review and submit, no greyed-out jumps, and the "all answered"
+   line kept for screen readers only because the progress ring already says it. */
+.ncsc-actions [hidden], .ncsc-question-navigation .ncsc-navigation-more-toggle[hidden] { display: none !important; }
+.ncsc-question-navigation .ncsc-navigation-ready { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ncsc-actions { margin-top: .5rem; }
+
+/* Talking points: the workshop slide for this question, beside the answers. */
+.ncsc-talking-points { margin: 0 0 1rem; padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-top: 4px solid var(--dashboard-yellow, #e2b13c); border-radius: .5rem; background: #fbf8f2; }
+.ncsc-talking-points > .dashboard-eyebrow { margin: 0; }
+.ncsc-talking-points h3 { margin: .15rem 0 .35rem; font-family: var(--font-serif, Georgia, serif); font-size: 1.15rem; }
+.ncsc-talking-points > p { margin: 0; }
+.ncsc-talking-example { margin: .9rem 0 0; padding: .7rem .85rem; border-radius: .4rem; background: var(--dashboard-surface, #f3ede2); }
+.ncsc-talking-example figcaption { font-size: .875rem; color: var(--dashboard-muted, #5f574b); }
+.ncsc-talking-example figcaption strong { color: var(--dashboard-ink, #17140f); font-weight: var(--dashboard-weight-emphasis, 600); }
+.ncsc-talking-example blockquote { margin: .3rem 0 0; font-style: italic; }
+.ncsc-talking-nzism { margin-top: .8rem; font-size: .875rem; }
+.ncsc-talking-nzism summary { min-height: 44px; padding-block: .7rem; box-sizing: border-box; cursor: pointer; color: var(--dashboard-muted, #5f574b); }
+.ncsc-talking-nzism p { margin: .35rem 0 0; }
+@media print { .ncsc-talking-nzism:not([open]) { display: none; } }
+.ncsc-actions .ncsc-save-status { margin: 0; color: var(--dashboard-muted, #5f574b); font-size: .9375rem; }
+
+@media screen and (max-width: 30rem) {
+    .nofries-dashboard .dashboard-overview-heading { margin-bottom: .5rem; padding-bottom: .5rem; }
+    .dashboard-overview-heading .dashboard-eyebrow,
+    .picture-first-use .picture-first-use-eyebrow { display: none; }
+    .picture-first-use .picture-illustration { float: right; width: 3rem; margin: 0 0 .5rem .5rem; }
+    .picture-first-use .picture-first-use-action { margin-top: .5rem; }
+    .picture-actions .picture-actions-next { padding-left: 0; list-style: none; }
+    .picture-actions .picture-actions-next .picture-action-title { display: flex; align-items: center; padding-block: 0; }
+}
+
+/* Live NCSC Overview. Only the session-gated panel uses this layout. */
+.picture-live-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: .8rem; margin-block: 1rem;
+}
+.picture-live-grid > :is(header, article) {
+    display: grid; align-content: start; gap: .55rem; min-width: 0;
+    padding: 1.1rem; border: 1px solid var(--dashboard-line); border-radius: var(--result-card-radius, 1rem);
+    background: var(--dashboard-surface); box-shadow: var(--result-card-shadow);
+}
+.picture-live-grid > header { background: var(--dashboard-navy); }
+.picture-live-grid article { display: flex; flex-direction: column; align-items: start; }
+.picture-live-grid article button { margin-top: auto; }
+.picture-live-grid header strong { font-family: var(--font-display, Georgia, serif); margin: 0; }
+@media (min-width: 64rem) { .picture-live-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.picture-live-grid :is(h3, h4, p, .nf-chart-gauge) { margin: 0; }
+.picture-live-grid .nf-chart-gauge { max-width: 9rem; }
+.picture-live-grid .nf-chart-ring { width: 4.5rem; }
+.picture-live-grid h4 { font-size: var(--dashboard-font-section); }
+.picture-live-grid .dashboard-button { justify-self: start; }
+.picture-live-grid button:disabled { color: var(--dashboard-muted); border-style: dashed; cursor: default; }
+.picture-live-grid > .picture-live-panel {
+    grid-column: 1 / -1; min-width: 0; border: 1px solid var(--dashboard-line); border-radius: var(--result-card-radius, 1rem);
+}
+.picture-live-grid .ncsc-live-panel h3 { margin: 0 0 .75rem; }
+.picture-live-grid .ncsc-live-panel h4 { margin: .7rem 0 .2rem; }
+.picture-live-grid .ncsc-live-panel p { margin: .2rem 0 .6rem; }

@@ -8,7 +8,11 @@
     // Only an explicitly composed staff document uses workforce dashboard entry.
     const customerEntry = externalCustomer ? '/login?provider=external'
         : customerProvider === 'legacy' ? '/login?provider=legacy' : '/login';
-    const securityBase = externalCustomer ? '/api/external-customer-auth' : customerProvider === 'legacy' ? '/api/customer-auth' : null;
+    // #734 A: production serves the dashboard with provider "auto", where the page
+    // cannot tell which sign-in service holds the session. Try the external one
+    // first, then the legacy one; each answers 401 for the other's session.
+    const securityBases = externalCustomer ? ['/api/external-customer-auth'] : customerProvider === 'legacy' ? ['/api/customer-auth']
+        : customerProvider === 'auto' ? ['/api/external-customer-auth', '/api/customer-auth'] : [];
     const customerReauthentication = externalCustomer ? '/api/external-customer-auth/login'
         : customerProvider === 'legacy' ? '/api/customer-auth/login' : '/login?reauthenticate=1';
     if (document.body.dataset.page !== 'operator-dashboard' && !gateway) return;
@@ -31,6 +35,10 @@
     const OPENING_DETAIL = 'Please keep this page open.';
     const MAX_RECONCILIATIONS = 2;
     const ADD_ORG_RETURN = 'nofries-return-add-organisation';
+    // #693: what was typed into Add organisation, kept in this tab only while
+    // the consultant signs in again. Never the authority tick.
+    const ADD_ORG_DRAFT = 'nofries-add-organisation-draft';
+    const ADD_ORG_FIELDS = { organisationName: 120, name: 160, role: 120, address: 500, registrationId: 160 };
     // Customer sign-in returns through /signup, which reads this once. Only a
     // listed dashboard fragment is stored; /signup checks it against its own list.
     const SIGNIN_RETURN = 'nofries-return-route';
@@ -318,6 +326,10 @@
     // #653: a signed-in person who has not finished creating their account.
     // These fixed local destinations are the only ones offered; the sign-up
     // page re-reads the state itself and decides what the person may do.
+    // The public site's own pages (home and /dashboard on nofries.nz) are built
+    // with the provider "auto", not "external", so both count as customer entries
+    // here. Staff and legacy pages never ask the sign-up service.
+    const setupResumeEntry = externalCustomer || customerProvider === 'auto';
     const SETUP_STATE = '/api/external-customer-signup/state';
     const SETUP_RESUME = '/signup?provider=external';
     const SETUP_PENDING = ['setup_details', 'resume_setup', 'continue_authentication', 'terms', 'resume_acceptance', 'pending_preparation'];
@@ -502,7 +514,7 @@
         else {
             show(cycle, error && error.status === 403 ? 'denied' : 'unavailable');
             if (error && error.status >= 500 && error.supportReference) elements.status.textContent += ' Support reference: ' + error.supportReference + '.';
-            if (error && error.status === 403 && externalCustomer && firstRead) offerSetupResume(cycle);
+            if (error && error.status === 403 && setupResumeEntry && firstRead) offerSetupResume(cycle);
         }
     }
     function invalid(transport) { const error = new Error('dashboard_response_invalid'); error.validation = !transport; return error; }
@@ -528,6 +540,8 @@
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'organisationProfileAvailable') ? ['organisationProfileAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'shareLinksAvailable') ? ['shareLinksAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'consultantsAvailable') ? ['consultantsAvailable'] : []),
+            ...(Object.prototype.hasOwnProperty.call(value || {}, 'activityAvailable') ? ['activityAvailable'] : []),
+            ...(Object.prototype.hasOwnProperty.call(value || {}, 'liveAssessmentAvailable') ? ['liveAssessmentAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'accountType') ? ['accountType'] : [])]) ||
             Object.prototype.hasOwnProperty.call(value, 'accountLabel') && (value.purpose !== 'customer' || typeof value.accountLabel !== 'string' || !value.accountLabel.trim() || value.accountLabel.length > 254 || /[\u0000-\u001f\u007f-\u009f]/u.test(value.accountLabel)) ||
             Object.prototype.hasOwnProperty.call(value, 'accountName') && (value.purpose !== 'customer' || typeof value.accountName !== 'string' || value.accountName !== value.accountName.trim() || !value.accountName || value.accountName.length > 160 || /[\u0000-\u001f\u007f-\u009f\p{Cf}]/u.test(value.accountName)) ||
@@ -543,6 +557,8 @@
             Object.prototype.hasOwnProperty.call(value, 'organisationProfileAvailable') && (value.organisationProfileAvailable !== true || value.purpose !== 'customer') ||
             Object.prototype.hasOwnProperty.call(value, 'shareLinksAvailable') && (value.shareLinksAvailable !== true || value.purpose !== 'customer') ||
             Object.prototype.hasOwnProperty.call(value, 'consultantsAvailable') && (value.consultantsAvailable !== true || value.accountType !== 'company') ||
+            Object.prototype.hasOwnProperty.call(value, 'activityAvailable') && (value.activityAvailable !== true || value.purpose !== 'customer') ||
+            Object.prototype.hasOwnProperty.call(value, 'liveAssessmentAvailable') && (value.liveAssessmentAvailable !== true || value.purpose !== 'customer') ||
             !canonicalDate(value.expiresAt) || typeof value.generation !== 'string' || !DIGEST.test(value.generation) ||
             value.selectedBindingId !== null && (typeof value.selectedBindingId !== 'string' || !UUID.test(value.selectedBindingId))) throw invalid();
         if (Date.parse(value.expiresAt) <= Date.now()) { const error = invalid(); error.expired = true; throw error; }
@@ -557,12 +573,14 @@
             ...(value.organisationProfileAvailable === true ? { organisationProfileAvailable: true } : {}),
             ...(value.shareLinksAvailable === true ? { shareLinksAvailable: true } : {}),
             ...(value.consultantsAvailable === true ? { consultantsAvailable: true } : {}),
+            ...(value.activityAvailable === true ? { activityAvailable: true } : {}),
+            ...(value.liveAssessmentAvailable === true ? { liveAssessmentAvailable: true } : {}),
             ...(value.accountType ? { accountType: value.accountType } : {}),
             ...(value.accountLabel ? { accountLabel: value.accountLabel } : {}),
             ...(value.accountName ? { accountName: value.accountName } : {}) });
     }
     function sameSession(left, right) {
-        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
+        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'activityAvailable', 'liveAssessmentAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
             .every(function (key) { return left[key] === right[key]; });
     }
     function displayContract(model) {
@@ -669,7 +687,7 @@
             const headers = { Accept: 'application/json' };
             if (body === undefined) headers['X-NoFries-Support-Receipt'] = '1';
             if (body === undefined && path === '/api/dashboard/session') {
-                headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1';
+                headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1 activity-v1 live-assessment-v1';
             }
             if (body !== undefined) headers['Content-Type'] = 'application/json';
             if (generation !== undefined) headers['X-NoFries-Dashboard-Generation'] = generation;
@@ -758,15 +776,40 @@
             return result;
         }
     }
-    function rememberAddOrganisation() {
-        try { window.sessionStorage.setItem(ADD_ORG_RETURN, '1'); } catch (_) {}
+    function addOrganisationValues(source) {
+        if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+        const values = {};
+        const valid = Object.keys(ADD_ORG_FIELDS).every(function (key) {
+            values[key] = source[key];
+            return typeof source[key] === 'string' && source[key].length <= ADD_ORG_FIELDS[key];
+        });
+        return valid && Object.keys(source).length === Object.keys(ADD_ORG_FIELDS).length ? values : null;
     }
+    function rememberAddOrganisation(typed) {
+        try {
+            window.sessionStorage.setItem(ADD_ORG_RETURN, '1');
+            const kept = typed && UUID.test(typed.requestId) ? addOrganisationValues(typed.values) : null;
+            if (kept) window.sessionStorage.setItem(ADD_ORG_DRAFT, JSON.stringify({ requestId: typed.requestId, values: kept }));
+            else window.sessionStorage.removeItem(ADD_ORG_DRAFT);
+        } catch (_) {}
+    }
+    function addOrganisationReturnPending() {
+        try { return window.sessionStorage.getItem(ADD_ORG_RETURN) === '1'; } catch (_) { return false; }
+    }
+    // Returns null when no return is waiting, otherwise { requestId, values },
+    // both null unless a well-formed draft was kept. The request ID is the
+    // refused create's own, so a saved client being completed stays that client.
     function takeAddOrganisationReturn() {
         try {
-            if (window.sessionStorage.getItem(ADD_ORG_RETURN) !== '1') return false;
+            if (window.sessionStorage.getItem(ADD_ORG_RETURN) !== '1') return null;
             window.sessionStorage.removeItem(ADD_ORG_RETURN);
-            return true;
-        } catch (_) { return false; }
+            let kept = null;
+            try { kept = JSON.parse(window.sessionStorage.getItem(ADD_ORG_DRAFT)); } catch (_) { kept = null; }
+            window.sessionStorage.removeItem(ADD_ORG_DRAFT);
+            const values = kept && typeof kept === 'object' && !Array.isArray(kept) && Object.keys(kept).length === 2 &&
+                typeof kept.requestId === 'string' && UUID.test(kept.requestId) ? addOrganisationValues(kept.values) : null;
+            return { requestId: values ? kept.requestId : null, values: values };
+        } catch (_) { return null; }
     }
     async function readSession(cycle, refresh) {
         return session(requireSuccess(await request(cycle, '/api/dashboard/session', undefined, undefined, undefined, refresh)));
@@ -889,6 +932,12 @@
             // Already open: keep it. Otherwise ask the server before any client read.
             if (target !== value.selectedBindingId) { resumeOffered = true; openOrganisationTarget(cycle, value, target); return; }
             cycle.openSelection = true;
+        } else if (value.purpose === 'customer' && value.accountType === 'consultant' && !cycle.openSelection && addOrganisationReturnPending()) {
+            // #693: back from "Sign in again" on Add organisation. Open the
+            // organisations list, where the add step reopens, instead of the
+            // last organisation's Overview.
+            resumeOffered = true; cycle.forcePortfolio = true;
+            try { window.history.replaceState(null, '', String(window.location.pathname || '/dashboard') + '#organisations'); } catch (_) { /* keep going */ }
         }
         // Navigation records the chosen view, never authority. Keep it across
         // focus/pageshow rechecks after a consultant selects a client.
@@ -996,7 +1045,8 @@
             ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
             ...(fresh.shareLinksAvailable === true ? { shareLinks: sharePort(cycle, snapshot) } : {}),
             ...(fresh.consultantsAvailable === true ? { consultants: consultantPort(cycle, snapshot) } : {}),
-            ...(fresh.purpose === 'customer' && securityBase ? { accountSecurity: securityPort(cycle) } : {}) });
+            ...(fresh.activityAvailable === true ? { activity: activityPort(cycle, snapshot) } : {}),
+            ...(fresh.purpose === 'customer' && securityBases.length ? { accountSecurity: securityPort(cycle) } : {}) });
         if (!controller || typeof controller.destroy !== 'function') throw invalid();
         if (cycle.openSelection && fresh.purpose === 'customer') saveLastOrganisation(fresh.selectedBindingId, fresh.expiresAt);
         elements.app.hidden = false;
@@ -1257,6 +1307,9 @@
                 }
                 if (error.status === 401) {
                     const adding = !body || body.action === 'create';
+                    const typed = body?.action === 'create' && body.details
+                        ? { requestId: body.requestId, values: { organisationName: body.organisationName, name: body.details.name,
+                            role: body.details.role, address: body.details.address, registrationId: body.details.registrationId } } : null;
                     const confirmation = element('h3', 'Confirm your sign-in to continue'); confirmation.tabIndex = -1; content.append(confirmation);
                     status.textContent = body?.action === 'accept'
                         ? submitted ? 'Acceptance is not confirmed. Sign in again, then check the same saved client before accepting again.'
@@ -1268,7 +1321,7 @@
                         : 'You will be asked to sign in again. Afterwards you come back to your organisations to resume this step.'));
                     const link = element('a', 'Sign in again to continue');
                     link.href = customerReauthentication; link.className = 'client-action client-action-primary';
-                    if (adding) link.addEventListener('click', rememberAddOrganisation);
+                    if (adding) link.addEventListener('click', function () { rememberAddOrganisation(typed); });
                     content.append(link);
                     confirmation.focus();
                     return;
@@ -1421,7 +1474,22 @@
                     const existing = state.clients.find(function (client) { return client.requestId === draft.requestId; });
                     if (draft.existing ? existing?.status === 'details_required' && existing.organisationName === draft.values.organisationName
                         : !existing && (unlimitedList || state.remaining > 0)) form(existing, draft);
-                } else if (takeAddOrganisationReturn() && !readOnly && (unlimitedList || state.remaining > 0)) form();
+                } else {
+                    const back = takeAddOrganisationReturn();
+                    if (back && !readOnly) {
+                        // The same rule as an in-memory draft: a saved client still
+                        // waiting for details is completed under its own request ID;
+                        // one that has moved on is left alone; otherwise a new client.
+                        const saved = back.values ? state.clients.find(function (client) { return client.requestId === back.requestId; }) : null;
+                        const kept = back.values ? { requestId: back.requestId, values: back.values, authorityConfirmed: false } : null;
+                        const reopened = saved ? saved.status === 'details_required' && saved.organisationName === back.values.organisationName
+                            : unlimitedList || state.remaining > 0;
+                        if (reopened) {
+                            form(saved || undefined, kept || undefined);
+                            if (kept) status.textContent = 'You are signed in again. Check the details, confirm you are authorised, then review the client terms.';
+                        }
+                    }
+                }
             } else if (state?.status === 'setup_read_only' && fields(state, ['status'])) {
                 writesClosed = true; csrf = null; heading.textContent = 'Saved organisation setups';
                 pending = null; cycle.clientDraft = null;
@@ -1787,10 +1855,20 @@
     // page already makes carries X-NoFries-Funnel: on (the flag is on). One
     // same-origin POST per step per page view, with no cookies, referrer or
     // identifiers. After any refusal or error this page sends nothing more.
-    let funnelOn = false, funnelOff = false;
+    let funnelOn = false, funnelOff = false, funnelCampaignOn = false;
     const funnelSent = new Set();
     function funnelMarked(response) {
         try { if (response && response.headers && response.headers.get('x-nofries-funnel') === 'on') funnelOn = true; } catch (_) { /* no marker */ }
+        // #784: a second marker says a count may carry this tab's campaign label.
+        try { if (funnelOn && response.headers.get('x-nofries-funnel-campaign') === 'on') funnelCampaignOn = true; } catch (_) { /* no marker */ }
+    }
+    // The ad label kept in this tab by the landing page (source/medium/campaign only; never a click ID).
+    function funnelCampaign() {
+        if (!funnelCampaignOn) return null;
+        try {
+            const tag = String(window.sessionStorage.getItem('nofries-enquiry-campaign') || '');
+            return /^[a-z0-9._-]{1,40}\/[a-z0-9._-]{0,40}\/[a-z0-9._-]{0,40}$/.test(tag) ? tag : null;
+        } catch (_) { return null; }
     }
     function funnelPrivacySignal() {
         try {
@@ -1803,10 +1881,11 @@
         // Owner decision: Global Privacy Control or Do Not Track means no count.
         if (funnelPrivacySignal()) return;
         funnelSent.add(step);
+        const campaign = funnelCampaign();
         try {
             window.fetch('/api/telemetry', { method: 'POST', keepalive: true, credentials: 'omit', mode: 'same-origin',
                 cache: 'no-store', redirect: 'error', referrerPolicy: 'strict-origin',
-                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: step }) })
+                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(campaign ? { event: step, campaign: campaign } : { event: step }) })
                 .then(function (response) { if (!response || !response.ok) funnelOff = true; }, function () { funnelOff = true; });
         } catch (_) { funnelOff = true; }
     }
@@ -1839,14 +1918,25 @@
             // whose body then stalls, is cut short or is invalid moves nothing.
             informationRead(cycle);
         } });
+        function reportOptions() {
+            const liveAssessmentAvailable = cycle.session?.liveAssessmentAvailable === true;
+            if (!questionnaireExportGateAvailable) return { liveAssessmentAvailable };
+            const reportDetails = window.NoFriesDashboard.reportDetails(document, detailsPort(cycle, snapshot));
+            return { liveAssessmentAvailable, reportDetails, boardExportGate: reportDetails.gate, questionnaireExportGate: reportDetails.gate };
+        }
         const mountCyber = function (root, presentation) {
             if (!current(cycle)) throw invalid();
             return questionnaire.mount(root, { window: window, metadata: value.metadata, ...profileMetadata, client: client,
-                ...(questionnaireExportGateAvailable ? { questionnaireExportGate: function (content) {
-                    return window.NoFriesDashboard.detailsGate(document, detailsPort(cycle, snapshot), content, 'questionnaire');
-                } } : {}),
-                detailsGate: presentation && presentation.detailsGate,
-                boardExportGate: questionnaireExportGateAvailable && presentation ? presentation.detailsGate : undefined,
+                ...(cycle.session?.liveAssessmentAvailable === true && presentation?.openLiveOverview ? {
+                    firstSeal: {
+                        current: () => current(cycle) && !cycle.authorityPending && !cycle.revalidating &&
+                            !cycle.quietRefreshFailed && !unresolved && cycle.session?.liveAssessmentAvailable === true &&
+                            cycle.session.generation === snapshot.generation && cycle.session.selectedBindingId === snapshot.selectedBindingId &&
+                            Date.parse(cycle.session.expiresAt) > Date.now() && root.isConnected,
+                        openOverview: presentation.openLiveOverview
+                    }
+                } : {}),
+                ...reportOptions(),
                 presentationMode: value.presentationMode, organisationId: organisationId,
                 displayName: presentation && presentation.displayName,
                 initialAssessmentId: presentation && presentation.initialAssessmentId,
@@ -1860,6 +1950,23 @@
                     return presentation.openImprovement(sourceAssessment);
                 } } : {}) });
         };
+        if (value.paidFrameworks && value.presentationMode === 'editable') {
+            mountCyber.readSavedDraft = async function (onPicker) {
+                const live = () => current(cycle) && !cycle.authorityPending && Date.parse(cycle.session?.expiresAt) > Date.now() && onPicker();
+                const query = Object.assign(Object.create(null), { limit: 50 });
+                // The list is in ID order. Offer a saved draft from the first page
+                // containing one, without asking for its answers until Continue.
+                while (live()) {
+                    const page = await client.list(query);
+                    if (!live()) return null;
+                    const draft = page.assessments.filter(row => row.status === 'in-progress' && row.progress.answered > 0)
+                        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+                    if (draft || page.nextAfterAssessmentId === null) return draft || null;
+                    query.afterAssessmentId = page.nextAfterAssessmentId;
+                }
+                return null;
+            };
+        }
         if (value.paidFrameworks) {
             mountCyber.paidFrameworks = value.paidFrameworks;
             mountCyber.paidHost = function (ref, selected) {
@@ -1899,7 +2006,11 @@
                     });
                 }
                 const encodedId = '[A-Za-z0-9](?:[A-Za-z0-9._-]|%3A){0,119}';
-                const allowedPath = new RegExp('^/assessments(?:\\?afterAssessmentId=' + encodedId + '|/' + encodedId + '(?:/(?:save|submit))?)?$');
+                // #948: the live view and amend exist only while the session offers the live assessment.
+                const liveAssessment = cycle.session?.liveAssessmentAvailable === true;
+                const allowedPath = new RegExp('^/assessments(?:\\?afterAssessmentId=' + encodedId +
+                    (liveAssessment ? '|\\?view=current|\\?view=history(?:&before=' + encodedId + ')?' : '') +
+                    '|/' + encodedId + '(?:/(?:save|submit' + (liveAssessment ? '|amend' : '') + '))?)?$');
                 async function requestSelected(path, body) {
                     if (!live() || !allowedPath.test(path)) throw invalid();
                     const result = await request(cycle, prefix + path, body, snapshot.generation);
@@ -1907,6 +2018,7 @@
                     return requireSuccess(result);
                 }
                 return { live, renderer, request: requestSelected, prefix, invalid, fields, canonicalDate, newId: secureId, editable: value.presentationMode === 'editable',
+                    liveAssessment: liveAssessment,
                     destroy() { for (const cancel of cleanups) cancel(); } };
             };
         }
@@ -1952,15 +2064,23 @@
         // Each question's concrete follow-up, worded as on the results page, so a
         // plan gap names the actual work (F1-R10). Plan actions are per question,
         // so this is keyed by question id, not control. Display only.
+        // #900: the Plan's patching step names the same NCSC NZ targets as Results (#872). Kept word
+        // for word with PATCHING_TARGETS in the questionnaire; test/patchingTargets.test.js holds them equal.
+        const PLAN_PATCHING_TARGETS = 'Install critical fixes within 2 days for anything reachable from the internet or already being attacked, and within 2 weeks for everything else.';
         const planFollowUps = function (metadata) {
             const followUps = Object.create(null);
+            const v2 = !!(metadata.profileRef && metadata.profileRef.profileVersion === '2026-11-28.1');
             metadata.questions.forEach(function (question) {
-                const followUp = question.smallBusiness && question.smallBusiness.checks.join(' ') ||
+                const step = question.smallBusiness && question.smallBusiness.checks.join(' ') ||
                     question.guidance && question.guidance.startingActions && question.guidance.startingActions[0];
+                const followUp = v2 && question.id === 'NF-NCSC-MCSS-PA-01-Q1' && typeof step === 'string' ? step + ' ' + PLAN_PATCHING_TARGETS : step;
                 if (typeof followUp === 'string' && followUp.trim() && followUp.length <= 1000) {
                     followUps[question.id] = followUp;
                 }
             });
+            // #899: the login-method step depends on the method chosen, which the stored plan
+            // action already records, so the profile's one sentence is not shown for it.
+            if (metadata.profileRef && metadata.profileRef.profileVersion === '2026-11-28.1') delete followUps['NF-NCSC-MCSS-MF-01-Q2'];
             return followUps;
         };
         if (!Array.isArray(value.profileMetadata)) {
@@ -2015,6 +2135,17 @@
                 return wordingByAssessment.get(assessmentId);
             };
         }
+        if (cycle.session?.liveAssessmentAvailable === true && value.presentationMode === 'editable' &&
+            typeof client.live === 'function' && typeof client.amend === 'function') {
+            mountCyber.completedAnswer = async function (source, action, selected) {
+                const currentSelection = () => current(cycle) && !cycle.authorityPending && !cycle.revalidating &&
+                    !cycle.quietRefreshFailed && !unresolved && cycle.session?.liveAssessmentAvailable === true &&
+                    cycle.session.generation === snapshot.generation && cycle.session.selectedBindingId === snapshot.selectedBindingId &&
+                    Date.parse(cycle.session.expiresAt) > Date.now() && selected();
+                return questionnaire.completedAnswerOffer(client, [value.metadata, ...(value.profileMetadata || [])],
+                    organisationId, source, action, currentSelection, secureId);
+            };
+        }
         // The Improvement Plan's empty state offers the latest submitted
         // assessment. This reads the same validated, bounded list as Overview.
         mountCyber.latestSubmitted = async function () {
@@ -2044,10 +2175,46 @@
         };
         const picture = window.NoFriesOrganisationPicture;
         let pictureSelection = null;
+        // The NIST framework this organisation is entitled to, if any.
+        const nistReference = function () {
+            const registry = window.NoFriesDashboardRegistry;
+            if (!registry || !Array.isArray(value.paidFrameworks)) return null;
+            return registry.paidFrameworks.find(function (row) {
+                return row.profileId === 'nf-nist-csf-2-0-core' && value.paidFrameworks.some(function (grant) { return registry.sameFramework(row, grant); });
+            }) || null;
+        };
         if (picture && typeof picture.mount === 'function') {
             mountCyber.mountPicture = function (root, presentation) {
                 if (!current(cycle)) throw invalid();
                 return picture.mount(root, { metadata: value.metadata, ...profileMetadata, client: client, organisationId: organisationId,
+                    liveAssessmentAvailable: cycle.session?.liveAssessmentAvailable === true,
+                    // #948 L13: after a confirmed NCSC change, offer the related NIST outcomes
+                    // through the organisation's own NIST host. Any failure shows nothing.
+                    ...(cycle.session?.liveAssessmentAvailable === true && typeof mountCyber.paidHost === 'function' && nistReference() ? {
+                        relatedOutcomes: function (container, source, next, stillShown) {
+                            const ref = nistReference();
+                            if (!ref || !current(cycle) || cycle.authorityPending) return Promise.resolve(null);
+                            // The slot may be off the page while Overview reloads the newer assessment.
+                            // Only the latest confirmed change's slot may be filled (stillShown).
+                            const host = mountCyber.paidHost(ref, function () {
+                                return current(cycle) && !cycle.authorityPending && cycle.session?.liveAssessmentAvailable === true &&
+                                    (typeof stillShown !== 'function' || stillShown() === true);
+                            });
+                            return (async function () {
+                                const factory = await host.renderer('results');
+                                if (!host.live() || !factory.relatedOutcomes) return null;
+                                const page = await host.request('/assessments');
+                                if (!host.live() || !page || page.schemaVersion !== 1 || !page.publication) return null;
+                                return factory.relatedOutcomes.mount(container, { host: host, session: { liveAssessmentAvailable: true },
+                                    organisationId: organisationId, source: source, next: next, publication: page.publication, results: factory });
+                            }()).catch(function () { return null; }).finally(function () { host.destroy(); });
+                        }
+                    } : {}),
+                    ...(typeof presentation.openCategory === 'function' ? { openCategory: function (selection) {
+                        if (current(cycle) && !cycle.authorityPending && cycle.session?.liveAssessmentAvailable === true) {
+                            presentation.openCategory(selection);
+                        }
+                    } } : {}),
                     displayName: presentation.displayName,
                     ...(typeof presentation.contactControl === 'function' ? { contactControl: presentation.contactControl } : {}),
                     ...(!pictureSelection ? { readFirstPaint: async function () {
@@ -2076,7 +2243,7 @@
                         else if (!pictureSelection) savePictureLatestHint(snapshot.selectedBindingId, assessmentId);
                     },
                     detailsGate: presentation.detailsGate,
-                    boardExportGate: questionnaireExportGateAvailable ? presentation.detailsGate : undefined,
+                    ...reportOptions(),
                     openCyber: presentation.openCyber,
                     ...(typeof presentation.openImprovement === 'function' ? { openImprovement: function (sourceAssessment) {
                         if (!current(cycle) || cycle.authorityPending) return Promise.resolve(false);
@@ -2119,6 +2286,7 @@
     }
     // Overview's Actions card. Reads only the existing plan index and list
     // routes; any failure leaves the card absent and the rest of Overview intact.
+    const OWNER_SUBJECT = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
     async function improvementActions(cycle, snapshot) {
         const read = async function (path) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
@@ -2145,7 +2313,22 @@
             });
         }));
         if (current(cycle) && !cycle.authorityPending) saveActionPlansHint(snapshot.selectedBindingId, page.plans.map(function (plan) { return plan.planId; }));
-        const result = { lists: lists, more: page.nextAfterPlanId !== null };
+        // #889: when an action was assigned to a member ("Assign to me"), ask the plan's
+        // editor who the signed-in member is, as the Plan does, so Overview can say "You".
+        // Any failure leaves the owner unresolved; it never blocks the Actions card.
+        let currentOwner = null;
+        const assignedList = lists.find(function (list) {
+            return list && list.scope && typeof list.scope.planId === 'string' && Array.isArray(list.actions) &&
+                list.actions.some(function (action) { return action && typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey; });
+        });
+        if (assignedList) {
+            try {
+                const editor = await read('/api/dashboard/improvement/editor?planId=' + encodeURIComponent(assignedList.scope.planId));
+                const choices = editor && Array.isArray(editor.ownerChoices) ? editor.ownerChoices : [];
+                if (choices.length === 1 && choices[0] && typeof choices[0].subjectKey === 'string' && OWNER_SUBJECT.test(choices[0].subjectKey)) currentOwner = choices[0].subjectKey;
+            } catch (error) { if (!current(cycle) || cycle.authorityPending) throw error; }
+        }
+        const result = { lists: lists, more: page.nextAfterPlanId !== null, ...(currentOwner ? { currentOwner: currentOwner } : {}) };
         // Advance "Information as at" only when the Actions card will accept
         // every list it was given; an invalid list leaves the time unchanged.
         const picture = window.NoFriesOrganisationPicture;
@@ -2158,9 +2341,16 @@
         async function perform(body) {
             if (!isCurrent()) throw invalid();
             const result = await request(cycle, '/api/dashboard/representative-details', body, snapshot.generation);
-            if (!isCurrent() || result.status !== 200 || !fields(result.value, ['schemaVersion', 'status']) ||
-                result.value.schemaVersion !== 1 || !['ready', 'details_required', 'result_required'].includes(result.value.status)) throw invalid();
-            return result.value;
+            const value = result.value;
+            // #655, #922: a ready read may name who saved the details (name and role only).
+            const named = !!value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'details');
+            if (!isCurrent() || result.status !== 200 || !fields(value, named ? ['schemaVersion', 'status', 'details'] : ['schemaVersion', 'status']) ||
+                value.schemaVersion !== 1 || !['ready', 'details_required', 'result_required'].includes(value.status)) throw invalid();
+            if (named && (value.status !== 'ready' || !fields(value.details, ['name', 'role']) ||
+                typeof value.details.name !== 'string' || !value.details.name.trim() || value.details.name.length > 160 ||
+                typeof value.details.role !== 'string' || !value.details.role.trim() || value.details.role.length > 120)) throw invalid();
+            return named ? { schemaVersion: 1, status: value.status, details: { name: value.details.name.trim(), role: value.details.role.trim() } }
+                : { schemaVersion: 1, status: value.status };
         }
         return { read: () => perform(), save: perform, isCurrent };
     }
@@ -2173,28 +2363,65 @@
     function securityPort(cycle) {
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
         const iso = value => value === null || typeof value === 'string' && !Number.isNaN(Date.parse(value));
-        async function call(path, method) {
+        let base = securityBases.length === 1 ? securityBases[0] : null;
+        async function fetchFrom(root, path, method) {
             if (!isCurrent()) throw invalid();
-            const response = await window.fetch(securityBase + path, { method: method, credentials: 'same-origin', cache: 'no-store',
+            const response = await window.fetch(root + path, { method: method, credentials: 'same-origin', cache: 'no-store',
                 headers: { Accept: 'application/json' } });
-            if (!isCurrent() || response.status !== 200) throw invalid();
-            return response.json();
+            if (!isCurrent()) throw invalid();
+            return response;
+        }
+        async function call(path, method) {
+            if (base === null) {
+                // Only a read finds the service; a sign-out is never sent to a guess.
+                if (method !== 'GET') throw invalid();
+                for (const root of securityBases) {
+                    const response = await fetchFrom(root, path, method);
+                    if (response.status === 200) return { root: root, value: await response.json() };
+                    if (![401, 404].includes(response.status)) throw invalid();
+                }
+                throw invalid();
+            }
+            const response = await fetchFrom(base, path, method);
+            if (response.status !== 200) throw invalid();
+            return { root: base, value: await response.json() };
         }
         return {
             async read() {
-                const value = await call('/security', 'GET');
-                if (!fields(value, ['lastSignInAt', 'previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable']) ||
-                    !iso(value.lastSignInAt) || !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean') throw invalid();
+                const found = await call('/security', 'GET'), value = found.value;
+                if (!fields(value, ['lastSignInAt', 'previousSignInAt', 'signedOutOthersAt', 'sessionHours', 'signOutOthersAvailable', 'signInHistoryAvailable']) ||
+                    !iso(value.lastSignInAt) || !iso(value.previousSignInAt) || !iso(value.signedOutOthersAt) || typeof value.signOutOthersAvailable !== 'boolean' ||
+                    typeof value.signInHistoryAvailable !== 'boolean') throw invalid();
+                base = found.root; // Kept for sign-out only once its answer checks out.
                 return value;
             },
             async signOutOthers() {
-                const value = await call('/sign-out-others', 'POST');
+                const value = (await call('/sign-out-others', 'POST')).value;
                 if (!fields(value, ['signedOutOthers', 'at']) || value.signedOutOthers !== true) throw invalid();
                 return value;
             }
         };
     }
     // #765 B: the consultant No Fries assigned to this company; admins can remove them.
+    // #734 B: the signed-in person's own recent changes in this organisation.
+    function activityPort(cycle, snapshot) {
+        const ACTIONS = ['ncsc.create', 'ncsc.save', 'ncsc.submit', 'assessment.write', 'improvement.write', 'organisation.manage', 'representative.record', 'contact.request'];
+        return {
+            async read() {
+                if (!current(cycle) || cycle.authorityPending) throw invalid();
+                const result = await request(cycle, '/api/dashboard/activity', undefined, snapshot.generation);
+                if (!current(cycle)) throw invalid();
+                const value = result.value;
+                if (result.status !== 200 || !fields(value, ['schemaVersion', 'windowDays', 'entries']) || value.schemaVersion !== 1 ||
+                    !Number.isSafeInteger(value.windowDays) || value.windowDays < 1 || value.windowDays > 366 ||
+                    !Array.isArray(value.entries) || value.entries.length > 20 || !value.entries.every(function (item) {
+                        return fields(item, ['at', 'action', 'result']) && canonicalDate(item.at) && ACTIONS.includes(item.action) &&
+                            ['succeeded', 'denied', 'failed'].includes(item.result);
+                    })) throw invalid();
+                return value;
+            }
+        };
+    }
     function consultantPort(cycle, snapshot) {
         const PATH = '/api/dashboard/consultants';
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
@@ -2254,7 +2481,9 @@
                 const result = await call({ action: 'create', expiresInDays: expiresInDays });
                 const value = result.value;
                 if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
-                    return { status: 'created', url: window.location.origin + '/api/share/' + value.token, links: value.links };
+                    const shareId = value.created?.shareId;
+                    if (!value.links.some(link => link.shareId === shareId && link.status === 'live')) throw invalid();
+                    return { status: 'created', shareId, url: window.location.origin + '/api/share/' + value.token, links: value.links };
                 }
                 const code = value && value.code;
                 if (result.status === 403) return { status: 'denied' };
@@ -2264,7 +2493,7 @@
             },
             async revoke(shareId) {
                 const result = await call({ action: 'revoke', shareId: shareId });
-                if (result.status === 200 && fields(result.value, ['revoked', 'links']) && listed(result.value)) return { status: 'revoked', links: result.value.links };
+                if (result.status === 200 && fields(result.value, ['revoked', 'links']) && result.value.revoked === shareId && listed(result.value)) return { status: 'revoked', links: result.value.links };
                 if (result.status === 403) return { status: 'denied' };
                 if (result.status === 404) return { status: 'gone' };
                 throw invalid();
@@ -2341,6 +2570,7 @@
                 sourceAssessment: presentation && presentation.sourceAssessment,
                 ...(cyber && cyber.controlTitles ? { controlTitles: cyber.controlTitles } : {}),
                 ...(cyber && cyber.itemFollowUps ? { itemFollowUps: cyber.itemFollowUps } : {}),
+                ...(cyber?.completedAnswer ? { completedAnswer: cyber.completedAnswer } : {}),
                 ...(cyber && typeof cyber.planWording === 'function' ? { planWording: cyber.planWording } : {}),
                 ...(cyber && typeof cyber.latestSubmitted === 'function' ? { latestSource: cyber.latestSubmitted } : {}),
                 newId: secureId,

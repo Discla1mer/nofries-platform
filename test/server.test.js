@@ -265,7 +265,7 @@ describe('dormant dashboard document', () => {
         expect(first.text).toMatch(/<body data-page="operator-dashboard" data-customer-provider="legacy">/);
         expect(first.text).toContain('id="dashboardSignIn" href="/login?provider=legacy"');
         expect(scripts[0][2]).toBe(loader);
-        const protectedApplication = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+        const protectedApplication = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
             .map(file => fs.readFileSync(path.resolve(__dirname, '../api/shared/protectedAssets', file), 'utf8')).join('\n');
         const protectedStyle = fs.readFileSync(path.resolve(__dirname, '../app/dashboard.css'), 'utf8');
         for (const [id, source] of [['dashboardApplicationIntegrity', protectedApplication], ['dashboardStyleIntegrity', protectedStyle]]) {
@@ -300,7 +300,7 @@ describe('dormant dashboard document', () => {
             login: ['GET'], 'ncsc/assessments': ['GET', 'POST'], 'ncsc/assessments/*': ['GET', 'POST'],
             'improvement/*': ['GET', 'POST'], 'frameworks/*': ['GET', 'POST'],
             session: ['GET', 'POST'], organisations: ['GET'], 'organisations/paid-framework-status': ['GET'],
-            'representative-details': ['GET', 'POST'], 'organisation-profile': ['GET', 'POST'], 'share-links': ['GET', 'POST'], consultants: ['GET', 'POST'], selection: ['POST'], logout: ['POST'], 'contact-requests': ['POST'], 'work-queue': ['GET'],
+            'representative-details': ['GET', 'POST'], 'organisation-profile': ['GET', 'POST'], 'share-links': ['GET', 'POST'], consultants: ['GET', 'POST'], activity: ['GET'], selection: ['POST'], logout: ['POST'], 'contact-requests': ['POST'], 'work-queue': ['GET'],
             bootstrap: ['GET'], 'app.js': ['GET'], 'dashboard.css': ['GET'],
             'modules/overview': ['GET'], 'modules/ai_governance': ['GET'], 'modules/cyber_security': ['GET'],
             'modules/it_optimisation': ['GET'], 'modules/improvement_plan': ['GET'], 'modules/evidence': ['GET'],

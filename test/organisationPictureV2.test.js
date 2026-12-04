@@ -122,7 +122,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         const confirm = gaps.querySelector('.picture-confirm-next');
         expect(confirm.querySelector('h4').textContent).toBe('Confirm these next');
         expect(confirm.querySelector('ul').children.map(item => [item.dataset.gapItem, item.textContent]))
-            .toEqual([['NF-NCSC-MCSS-DU-01-Q1', 'Detect Unusual Behaviour']]);
+            .toEqual([['NF-NCSC-CC-EM-01-Q1', 'Protect your business email (gap 5 above)'], ['NF-NCSC-MCSS-DU-01-Q1', 'Detect Unusual Behaviour']]);
         // Every graded shortfall is a reported gap (9 part-credit + 5 No), the 2 unknowns are unresolved.
         const categories = dom.root.querySelector('.picture-follow-up').children.filter(node => node.tagName === 'DETAILS');
         expect(categories.map(node => node.children[0].textContent)).toEqual(['Unresolved answers · 2', 'Reported implementation gaps · 14']);
@@ -185,7 +185,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
             const input = board.querySelector('textarea');
             await until(() => input.value.includes('Owner of ' + id));
             expect(input.value.toLowerCase()).toContain(title.toLowerCase());
-            expect(input.value).toContain('Due 26 Nov 2026');
+            expect(input.value).toContain('Due: 26 Nov 2026');
             expect(input.value).not.toContain('Owner of ' + (id === 'assessment-v2' ? 'assessment-v1' : 'assessment-v2'));
             const press = label => board.querySelectorAll('button').find(control => control.textContent === label).click();
             press('Copy board summary');
@@ -220,7 +220,14 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         // An "Assign to me" action has an owner subject but no label: it still shows an owner.
         const mine = { ...list, actions: [{ ...list.actions[0], ownerSubjectKey: 'tenant-1:subject-1' }, list.actions[1]] };
         const owners = picture.actionSummary({ more: false, lists: [mine] }, V1(), [V2()]).next.map(item => item.owner);
-        expect(owners).toEqual(['a dashboard user', null]);
+        expect(owners).toEqual(['someone in your organisation', null]);
+        // #889: once the signed-in member is known, their own assignment reads "You", like the Plan.
+        const named = mine.actions.concat([{ ...list.actions[2], ownerSubjectKey: 'tenant-1:subject-2' }]);
+        const known = picture.actionSummary({ more: false, lists: [{ ...mine, actions: named }], currentOwner: 'tenant-1:subject-1' }, V1(), [V2()]).next.map(item => item.owner);
+        expect(known).toEqual(['You', null, 'someone else in your organisation']);
+        // A named owner is unchanged.
+        const labelled = { ...list, actions: [{ ...list.actions[0], ownerSubjectKey: null, ownerLabel: 'Site Manager – Kelburn (synthetic)' }] };
+        expect(picture.actionSummary({ more: false, lists: [labelled], currentOwner: 'tenant-1:subject-1' }, V1(), [V2()]).next[0].owner).toBe('Site Manager – Kelburn (synthetic)');
         // One profile (flag off): the v1 name, exactly as before.
         expect(picture.actionSummary({ more: false, lists: [list] }, V1()).next[0].title).toBe('Sensitive-request verification check: agree a call-back check.');
         dom.controller.destroy();
@@ -292,6 +299,28 @@ describe('Overview with v1 and v2 results in one organisation', () => {
             ({ itemId: question.id, responseOptionId: EXAMPLE[index], weight: question.weight, answer: EXAMPLE[index] })) }] }] };
         expect(V2().profileRef).toEqual(NCSC_V2_CONTEXT.profileRef);
         expect(picture.topGaps(result, V2())).toHaveLength(5);
-        expect(picture.confirmNext(result, V2()).map(gap => gap.itemId)).toEqual(['NF-NCSC-MCSS-DU-01-Q1']);
+        expect(picture.confirmNext(result, V2()).map(gap => gap.itemId)).toEqual(['NF-NCSC-CC-EM-01-Q1', 'NF-NCSC-MCSS-DU-01-Q1']);
+    });
+});
+
+describe('#877 every Unknown answer is in the confirm list', () => {
+    test('an Unknown that is also a top gap stays in the list, so the list matches the unresolved count', async () => {
+        const h = await backend();
+        // Assets, Least Privilege and Response Planning unknown; five other gaps fill the top five.
+        const answers = Array(16).fill('yes');
+        answers[5] = 'mfa_authenticator';
+        for (const index of [2, 7, 10]) answers[index] = 'unknown';
+        for (const index of [9, 11, 12, 14]) answers[index] = 'no';
+        await h.submitted('assessment-a', NCSC_V2_CONTEXT, answers);
+        const dom = mountPicture(h); await until(() => loaded(dom));
+        const gaps = dom.root.querySelector('.picture-ranked-gaps');
+        const shown = gaps.querySelector('ol').children.map(item => item.dataset.gapItem);
+        expect(shown).toContain('NF-NCSC-MCSS-LP-01-Q1');
+        const items = gaps.querySelector('.picture-confirm-next').querySelector('ul').children;
+        expect(items.map(item => item.dataset.gapItem).sort()).toEqual(['NF-NCSC-MCSS-AI-01-Q1', 'NF-NCSC-MCSS-LP-01-Q1', 'NF-NCSC-MCSS-RP-01-Q1']);
+        const lp = items.find(item => item.dataset.gapItem === 'NF-NCSC-MCSS-LP-01-Q1');
+        expect(lp.textContent).toBe('Least Privilege (gap ' + (shown.indexOf('NF-NCSC-MCSS-LP-01-Q1') + 1) + ' above)');
+        expect(dom.root.querySelector('.picture-information').querySelectorAll('li')).toHaveLength(items.length);
+        dom.controller.destroy();
     });
 });

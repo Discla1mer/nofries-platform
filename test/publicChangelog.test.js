@@ -10,18 +10,19 @@ const data = readChangelog(), html = read('changelog.html');
 test('the customer changelog has strict parity with its editorial source', () => {
     expect(html.match(marker)?.[0]).toBe(renderChangelog(data));
     expect(data.period).toBe('Oct–Dec 2026');
-    expect(data.published.map(e => e.id)).toEqual(['fictional-readiness-examples', 'service-responsibilities', 'paid-assessments', 'adviser-paid-status', 'simpler-sign-up']);
-    expect(data.published[0].release).toBe('942ea196c1bbfe8151ea0ad7971eff60cfee45ba');
-    expect(data.published[1].release).toBe('99771994a1d94e6e777ae8673a6da90a8aec799e');
+    const previous = data.published.slice(10);
+    expect(previous.map(e => e.id)).toEqual(['fictional-readiness-examples', 'service-responsibilities', 'paid-assessments', 'adviser-paid-status', 'simpler-sign-up']);
+    expect(previous[0].release).toBe('942ea196c1bbfe8151ea0ad7971eff60cfee45ba');
+    expect(previous[1].release).toBe('99771994a1d94e6e777ae8673a6da90a8aec799e');
     // Activation of the paid-frameworks and deferred-details flags on 62a9702.
-    for (const entry of data.published.slice(2)) expect(entry.release).toBe('https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7084596099');
+    for (const entry of previous.slice(2)) expect(entry.release).toBe('https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7084596099');
     expect(data.planned).toEqual([]);
     for (const entry of [...data.published, ...data.planned]) expect(entry.prs.length).toBeGreaterThan(0);
 });
 
 test('published entries state the approved paid terms, the ISO limit and the sign-up change exactly', () => {
-    expect(data.published[0].text).toMatch(/fictional.*made-up/);
-    expect(data.published[0].text).toContain('do not provide access');
+    expect(data.published.find(e => e.id === 'fictional-readiness-examples').text).toMatch(/fictional.*made-up/);
+    expect(data.published.find(e => e.id === 'fictional-readiness-examples').text).toContain('do not provide access');
     expect(data.published.find(e => e.id === 'paid-assessments').text).toBe('Paid NIST CSF 2.0 and ISO 27001 readiness self-assessments are now available. ' +
         'The ISO 27001 readiness self-assessment is not certification. For accredited certification, use an accredited certification body.');
     expect(data.published.find(e => e.id === 'adviser-paid-status').text).toBe('Advisers can see paid assessment status for the client organisations they are authorised to manage. They see status only, not answers or results.');
@@ -78,4 +79,22 @@ test('headings run h1, section h2, entry h3 with no empty heading; only publishe
     expect(plannedSection).not.toContain('changelog-period');
     expect(plannedSection.replace(/<[^>]*>/g, ' ')).not.toMatch(/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b|\b20\d{2}\b|\bQ[1-4]\b/);
     expect(html).not.toMatch(/\bFY\d{2}\b|\bquarter(?:s|ly)?\b/i);
+});
+
+test('recent published entries match the Done roadmap and their production receipts', () => {
+    const { readRoadmap } = require('../scripts/generate-roadmap');
+    const roadmap = readRoadmap();
+    for (const [id, pr, release] of [
+        ['answer-packs', 855, 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7341027507'],
+        ['share-results', 837, 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7290859971'],
+        ['update-answers', 827, 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7265865105'],
+        ['other-sessions', 829, 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7267320706'],
+        ['consultant-client-limit', 826, 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7265408523'],
+        ['patching-guidance', 825, 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7263736465'],
+        ['sector-guides', 805, 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7252254956']
+    ]) {
+        const expected = { id, prs: [pr], release };
+        expect(data.published.find(item => item.id === id)).toMatchObject(expected);
+        expect(roadmap.items.find(item => item.id === id)).toMatchObject({ ...expected, lane: 'Done' });
+    }
 });

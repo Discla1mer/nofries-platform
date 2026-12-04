@@ -22,7 +22,7 @@
     const CONTACT_OUTCOMES = { requested: 'Request sent. We’ll be in touch by email.',
         already_requested: 'Someone in your organisation has already asked about this today. We’ll be in touch.' };
     let contactSequence = 0;
-    function contactControl(doc, topic, send, subject) {
+    function contactControl(doc, topic, send, subject, gapLabel) {
         const make = function (tag, className, text) {
             const node = doc.createElement(tag); node.className = className;
             if (text) node.textContent = text;
@@ -31,8 +31,8 @@
         };
         const id = 'dashboard-contact-' + (++contactSequence);
         const control = make('div', 'dashboard-contact');
-        const ask = make('button', 'dashboard-button dashboard-button-secondary', 'Ask No Fries to contact me');
-        if (subject) ask.setAttribute('aria-label', 'Ask No Fries to contact me about ' + subject);
+        const ask = make('button', 'dashboard-button dashboard-button-secondary', gapLabel || 'Ask No Fries to contact me');
+        if (subject) ask.setAttribute('aria-label', ask.textContent + ' about ' + subject);
         const confirm = make('div', 'dashboard-contact-confirm'); confirm.id = id; confirm.hidden = true;
         ask.setAttribute('aria-controls', id); ask.setAttribute('aria-expanded', 'false');
         const consent = make('p', '', CONTACT_CONSENT); consent.id = id + '-consent';
@@ -40,6 +40,7 @@
         sendButton.setAttribute('aria-describedby', consent.id);
         const cancel = make('button', 'dashboard-button dashboard-button-secondary', 'Cancel');
         const actions = make('div', 'dashboard-contact-actions'); actions.append(sendButton, cancel);
+        if (gapLabel && subject) confirm.append(make('strong', '', subject));
         confirm.append(consent, actions);
         const status = make('p', 'dashboard-contact-status'); status.id = id + '-status';
         status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.tabIndex = -1;
@@ -79,7 +80,12 @@
         const button = text => { const node = make('button', text); node.type = 'button'; node.className = 'dashboard-button'; return node; };
         let busy = false;
         const live = () => !port.isCurrent || port.isCurrent();
-        function ready() { if (live()) { root.replaceChildren(); root.append(content()); } }
+        // #655: content receives who saved the details ({ name, role }) when the read says.
+        function ready(value) {
+            if (!live()) return;
+            const details = value && value.details && typeof value.details.name === 'string' && typeof value.details.role === 'string' ? value.details : undefined;
+            root.replaceChildren(); root.append(content(details));
+        }
         function form() {
             root.replaceChildren();
             root.append(make('h4', 'Your details'));
@@ -99,8 +105,9 @@
                 try {
                     const result = await port.save(Object.fromEntries(Object.entries(controls).map(([name, input]) => [name, input.value])));
                     if (result.status !== 'ready') throw new Error();
-                    if ((await port.read()).status !== 'ready') throw new Error();
-                    ready();
+                    const confirmed = await port.read();
+                    if (confirmed.status !== 'ready') throw new Error();
+                    ready(confirmed);
                 } catch (_) {
                     if (live()) status.textContent = 'Your details could not be confirmed. Retry with the same details, or cancel and check what was saved.';
                 } finally { busy = false; save.disabled = false; cancel.disabled = false; }
@@ -110,15 +117,17 @@
             root.replaceChildren(status); status.textContent = 'Checking your details…';
             try {
                 const value = await port.read(); if (!live()) return;
-                if (value.status === 'ready') return ready();
+                if (value.status === 'ready') return ready(value);
                 if (value.status === 'result_required') { status.textContent = 'Complete your first assessment before continuing.'; return; }
                 if (value.status !== 'details_required') throw new Error();
                 status.textContent = purpose === 'questionnaire'
                     ? 'Add your name, role and business address before copying or printing questionnaire answers.'
                     : 'Add your name, role and business address before sharing a board or insurer summary or requesting a service.';
-                const open = button('Add your details'); open.addEventListener('click', async () => {
+                const open = button('Add your details');
+                if (purpose === 'reports') open.setAttribute('aria-label', 'Add your details to share reports');
+                open.addEventListener('click', async () => {
                     if (busy) return; busy = true;
-                    try { const current = await port.read(); if (live()) current.status === 'ready' ? ready() : current.status === 'details_required' ? form() : check(); }
+                    try { const current = await port.read(); if (live()) current.status === 'ready' ? ready(current) : current.status === 'details_required' ? form() : check(); }
                     catch (_) { check(); } finally { busy = false; }
                 }); root.append(open);
             } catch (_) {
@@ -128,6 +137,48 @@
             }
         }
         check(); return root;
+    }
+    // Each mounted report owns its form. A repaint may move an open form, but
+    // every protected block still needs a fresh read against the host selection.
+    function reportDetails(doc, port) {
+        let owner, form, slots = [];
+        function clearIfStale() {
+            if (owner && !owner.isCurrent()) { owner = null; form = null; slots = []; }
+        }
+        function begin(current) {
+            const keepForm = owner && owner.isCurrent() && form.querySelector('form');
+            slots = [];
+            if (!keepForm) {
+                const active = () => owner === thisOwner && current() && port.isCurrent();
+                const thisOwner = { isCurrent: active, save: values => {
+                    if (!active()) throw new Error('stale_view');
+                    return port.save(values);
+                }, read: async () => {
+                    // All slots register synchronously during the paint.
+                    await Promise.resolve();
+                    let checked, results;
+                    do {
+                        if (!active()) throw new Error('stale_view');
+                        checked = slots;
+                        results = await Promise.all(checked.map(() => port.read()));
+                    } while (active() && slots !== checked);
+                    if (!active() || !results.length) throw new Error('stale_view');
+                    return results.find(value => value.status !== 'ready') || results[0];
+                } };
+                owner = thisOwner;
+                form = detailsGate(doc, owner, function (details) {
+                    for (const slot of slots) slot.root.replaceChildren(slot.content(details));
+                    return doc.createElement('span');
+                }, 'reports');
+            }
+        }
+        function gate(content) {
+            const root = doc.createElement('div');
+            slots.push({ root, content });
+            if (slots.length === 1) root.append(form);
+            return root;
+        }
+        return { begin, gate, clearIfStale, get prompt() { return form; } };
     }
     const mounted = new WeakMap();
     const START_NEW_ASSESSMENT = Object.freeze({ startNew: true });
@@ -440,6 +491,7 @@
             if (child) { child.destroy(); child = null; }
             main.replaceChildren();
             const head = element('header', 'dashboard-page-heading');
+            if (current.key === 'overview') head.classList.add('dashboard-overview-heading');
             const title = element('h1', '', current.label); title.tabIndex = -1;
             head.append(element('p', 'dashboard-eyebrow', (clientName || 'Your organisation') + ' / ' + current.label), title);
             if (current === settingsRoute) {
@@ -463,8 +515,8 @@
             if (stateFor(current.key) === 'disabled') {
                 main.append(panel('This module is temporarily unavailable', 'Your subscription includes this module, but it has not been enabled. Other included modules remain available.'));
             } else if (current.key === 'overview') {
-                if (showFrameworkComparison) appendFrameworkComparison(main);
                 renderOverview();
+                if (showFrameworkComparison) appendFrameworkComparison(main);
             } else if (current.key === 'services') renderServices();
             else if (current.key === 'cyber_security' && stateFor(current.key) === 'ready' && typeof options.mountCyber === 'function') renderCyber(initialAssessmentId);
             else if (current.key === 'improvement_plan' && stateFor(current.key) === 'ready' && typeof options.mountImprovement === 'function') renderImprovement(sourceAssessment);
@@ -508,7 +560,8 @@
             preferences.href = '/account/email';
             notifications.append(preferences);
             const privacy = panel('Data and privacy');
-            const requests = element('a', '', 'Request a data export or deletion');
+            if (contactSend) renderPrivacyRequests(privacy, contactSend);
+            const requests = element('a', '', contactSend ? 'How we handle privacy requests' : 'Request a data export or deletion');
             requests.href = '/privacy.html#requests';
             privacy.append(requests);
             // #734 (D): say how long a sign-in lasts. The server ends a session 4 hours
@@ -530,6 +583,31 @@
                 consultants.id = 'consultants'; main.append(consultants);
                 renderConsultants(consultants, options.consultants);
             }
+            if (options.activity && typeof options.activity.read === 'function') {
+                const activity = panel('Your recent activity');
+                activity.id = 'activity'; main.append(activity);
+                renderActivity(activity, options.activity);
+            }
+        }
+        // #734 B: the signed-in person's own changes here, newest first. Reads
+        // are not listed; sign-ins are shown under Security.
+        function renderActivity(section, port) {
+            const labels = { 'ncsc.create': 'Started an assessment', 'ncsc.save': 'Saved assessment answers', 'ncsc.submit': 'Submitted an assessment',
+                'assessment.write': 'Changed assessment answers', 'improvement.write': 'Changed the improvement plan',
+                'organisation.manage': 'Changed organisation settings', 'representative.record': 'Saved your contact details',
+                'contact.request': 'Sent a request to No Fries' };
+            const outcome = { denied: ' (not allowed)', failed: ' (did not complete)', succeeded: '' };
+            const status = element('p', 'dashboard-muted', 'Loading your recent activity…');
+            status.setAttribute('role', 'status'); status.id = 'activity-status';
+            const list = element('ul', ''); list.id = 'activity-list';
+            section.append(status, list);
+            const when = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+            port.read().then(function (value) {
+                list.replaceChildren();
+                value.entries.forEach(function (item) { list.append(element('li', '', when(item.at) + ': ' + labels[item.action] + outcome[item.result])); });
+                status.textContent = value.entries.length ? 'Your changes in the last ' + value.windowDays + ' days, newest first.'
+                    : 'You have made no changes in the last ' + value.windowDays + ' days.';
+            }, function () { status.textContent = 'Your recent activity could not be loaded just now.'; });
         }
         // #765 B: the consultant No Fries assigned to this company. An admin can
         // remove them; access ends on their next request. Removal asks once more.
@@ -569,13 +647,60 @@
         // can open it until it expires or is revoked.
         function renderShareLinks(section, port) {
             const status = element('p', 'dashboard-muted', 'Loading your share links…');
-            status.setAttribute('role', 'status'); status.id = 'share-links-status';
+            status.setAttribute('role', 'status'); status.id = 'share-links-status'; status.tabIndex = -1;
             const note = element('p', 'dashboard-muted', 'A reader who knows the NCSC framework can tell which controls are not listed. This is a self-assessment, not a certification.');
             const list = element('ul', 'dashboard-share-links'); list.id = 'share-links-list';
             const created = element('div', 'dashboard-share-created'); created.hidden = true;
             const formSlot = element('div', '');
             section.append(note, formSlot, created, list, status);
             const nzDate = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+            let createdId = null, pending = false;
+            function setPending(value) {
+                pending = value;
+                for (const control of [...formSlot.querySelectorAll('button'), ...list.querySelectorAll('button')]) control.disabled = value;
+            }
+            function clearCreated(shareId) {
+                if (createdId !== shareId) return;
+                created.replaceChildren(); created.hidden = true; createdId = null;
+            }
+            function revokeControl(link) {
+                const actions = element('span', '');
+                const label = 'the link created ' + nzDate(link.createdAt);
+                const start = button('Revoke', function () {
+                    if (pending) return;
+                    actions.replaceChildren(confirm, cancel); cancel.focus();
+                }, 'dashboard-text-button');
+                start.setAttribute('aria-label', 'Revoke ' + label);
+                function restore() {
+                    confirm.disabled = false; cancel.disabled = false;
+                    actions.replaceChildren(start); start.focus();
+                }
+                const cancel = button('Cancel', restore, 'dashboard-text-button');
+                const confirm = button('Confirm revoke', async function () {
+                    if (pending || disposed || !main.contains(actions)) return;
+                    setPending(true); status.textContent = 'Revoking…';
+                    try {
+                        const result = await port.revoke(link.shareId);
+                        if (disposed || !main.contains(actions)) return;
+                        if (result.status === 'denied') {
+                            restore(); status.textContent = 'Only an organisation admin can revoke links.'; return;
+                        }
+                        if (result.status === 'revoked') {
+                            clearCreated(link.shareId); showLinks(result.links);
+                            status.textContent = 'Link revoked. It no longer opens.';
+                        } else if (result.status === 'gone') {
+                            clearCreated(link.shareId); actions.replaceChildren(); status.textContent = 'That link was already revoked.';
+                            const value = await port.read().catch(() => null);
+                            if (value && !disposed && main.contains(section)) showLinks(value.links);
+                        } else throw new Error('unconfirmed_revoke');
+                        if (!disposed && main.contains(section)) status.focus();
+                    } catch (_) {
+                        if (!disposed && main.contains(actions)) { restore(); status.textContent = "The link wasn't revoked. Try again."; }
+                    } finally { setPending(false); }
+                }, 'dashboard-text-button');
+                confirm.setAttribute('aria-label', 'Confirm revoke of ' + label);
+                actions.append(start); return actions;
+            }
             function showLinks(links) {
                 list.replaceChildren();
                 links.forEach(function (link) {
@@ -583,24 +708,12 @@
                     const views = link.viewCount === 1 ? '1 view' : link.viewCount + ' views';
                     const state = link.status === 'live' ? 'Expires ' + nzDate(link.expiresAt) : link.status === 'revoked' ? 'Revoked ' + nzDate(link.revokedAt) : 'Expired ' + nzDate(link.expiresAt);
                     item.append(element('span', '', 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + views + '.'));
-                    if (link.status === 'live') {
-                        const revoke = button('Revoke', function () {
-                            revoke.disabled = true; status.textContent = 'Revoking…';
-                            port.revoke(link.shareId).then(function (result) {
-                                if (disposed) return;
-                                if (result.status === 'revoked') { showLinks(result.links); status.textContent = 'Link revoked. It no longer opens.'; }
-                                else if (result.status === 'denied') { revoke.disabled = false; status.textContent = 'Only an organisation admin can revoke links.'; }
-                                else { status.textContent = 'That link was already revoked.'; port.read().then(function (value) { if (!disposed) showLinks(value.links); }, function () {}); }
-                            }, function () { if (!disposed) { revoke.disabled = false; status.textContent = 'The link wasn\'t revoked. Try again.'; } });
-                        }, 'dashboard-text-button');
-                        revoke.setAttribute('aria-label', 'Revoke the link created ' + nzDate(link.createdAt));
-                        item.append(revoke);
-                    }
+                    if (link.status === 'live') item.append(revokeControl(link));
                     list.append(item);
                 });
             }
-            function showCreated(url) {
-                created.replaceChildren();
+            function showCreated(url, shareId) {
+                createdId = shareId; created.replaceChildren();
                 const label = element('label', '', 'Your new link (shown once; copy it now)'); label.htmlFor = 'share-link-url';
                 const input = element('input'); input.id = label.htmlFor; input.type = 'text'; input.readOnly = true; input.value = url;
                 const copy = button('Copy link', function () {
@@ -630,21 +743,52 @@
                 form.append(wrap, create);
                 form.addEventListener('submit', function (event) {
                     event.preventDefault();
-                    if (create.disabled) return;
-                    create.disabled = true; status.textContent = 'Creating a link…';
+                    if (pending || create.disabled) return;
+                    setPending(true); status.textContent = 'Creating a link…';
                     port.create(Number(expiry.value)).then(function (result) {
                         if (disposed) return;
-                        if (result.status === 'created') { showLinks(result.links); showCreated(result.url); status.textContent = 'Link created. Anyone with it can view the summary until it expires or you revoke it.'; }
+                        if (result.status === 'created') { showLinks(result.links); showCreated(result.url, result.shareId); status.textContent = 'Link created. Anyone with it can view the summary until it expires or you revoke it.'; }
                         else if (result.status === 'denied') status.textContent = 'Only an organisation admin can create share links.';
                         else if (result.status === 'no_results') status.textContent = 'Submit an assessment first. The summary is built from your latest submitted result.';
                         else status.textContent = 'You have 20 live links. Revoke one before creating another.';
-                    }, function () { if (!disposed) status.textContent = 'The link wasn\'t created. Try again.'; }).finally(function () { create.disabled = false; });
+                    }, function () { if (!disposed) status.textContent = 'The link wasn\'t created. Try again.'; }).finally(function () { setPending(false); });
                 });
                 formSlot.append(form);
                 status.textContent = '';
             }, function () {
                 if (!disposed) status.textContent = 'Your share links could not be loaded. Refresh to try again.';
             });
+        }
+        // #734 (C): ask for a copy of, or the deletion of, this person's information.
+        // The request only tells No Fries; staff reply by email and act by hand.
+        // Deletion takes a second click and deletes nothing itself.
+        function renderPrivacyRequests(section, send) {
+            const status = element('p', 'dashboard-muted', '');
+            status.setAttribute('role', 'status'); status.id = 'privacy-request-status';
+            const sent = { privacy_export: 'We have your request for a copy of your information.',
+                privacy_deletion: 'We have your request to delete your information.' };
+            function ask(topic, control) {
+                control.disabled = true; status.textContent = 'Sending your request…';
+                send(topic).then(function (result) {
+                    control.disabled = false;
+                    status.textContent = result === 'requested' ? sent[topic] + ' We will reply by email within 20 working days.'
+                        : result === 'already_requested' ? 'A request like this was already sent for your organisation today. We will reply by email within 20 working days. If it wasn\'t you, email hello@nofries.nz.'
+                            : 'Your request was not sent. Try again, or email hello@nofries.nz.';
+                }, function () { control.disabled = false; status.textContent = 'Your request was not sent. Try again, or email hello@nofries.nz.'; });
+            }
+            const exportButton = button('Request a copy of my information', function () { ask('privacy_export', exportButton); }, 'dashboard-text-button');
+            exportButton.id = 'privacy-request-export';
+            let confirming = false;
+            const deleteButton = button('Request deletion of my information', function () {
+                if (!confirming) {
+                    confirming = true; deleteButton.textContent = 'Confirm deletion request';
+                    status.textContent = 'We will confirm with you by email before deleting anything.'; return;
+                }
+                confirming = false; deleteButton.textContent = 'Request deletion of my information';
+                ask('privacy_deletion', deleteButton);
+            }, 'dashboard-text-button');
+            deleteButton.id = 'privacy-request-deletion';
+            section.append(exportButton, deleteButton, status);
         }
         // #734 (A): the previous sign-in, and ending every other session. The
         // server keeps this browser signed in and ends the others at their next request.
@@ -655,6 +799,9 @@
             section.append(previous, status);
             const nzTime = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)) + ' NZ time'; } catch (_) { return null; } };
             function show(value) {
+                if (value.signInHistoryAvailable === false) {
+                    previous.textContent = 'Your recent sign-ins could not be loaded just now.'; previous.hidden = false; status.textContent = ''; return;
+                }
                 // Account-wide: the two latest sign-ins on any browser, not per session.
                 const latest = value.lastSignInAt ? nzTime(value.lastSignInAt) : null, before = value.previousSignInAt ? nzTime(value.previousSignInAt) : null;
                 // Sign-in times are kept only briefly (about a day) with the session records.
@@ -663,29 +810,34 @@
                 previous.hidden = false;
                 status.textContent = value.signedOutOthersAt && nzTime(value.signedOutOthersAt) ? 'Other sessions were last signed out ' + nzTime(value.signedOutOthersAt) + '.' : '';
             }
-            port.read().then(function (value) {
-                show(value);
-                if (value.signOutOthersAvailable !== true) return;
-                const start = button('Sign out of all other sessions', function () {
-                    start.hidden = true;
-                    const question = element('p', '', 'Sign out everywhere else? Other browsers and devices signed in as you will need to sign in again. This browser stays signed in.');
-                    const yes = button('Yes, sign out other sessions', function () {
-                        yes.disabled = true; keep.disabled = true; status.textContent = 'Signing out your other sessions…';
-                        port.signOutOthers().then(function () {
-                            question.remove(); yes.remove(); keep.remove(); start.hidden = false;
-                            status.textContent = 'Other sessions are signed out. This browser stays signed in.';
-                        }).catch(function () {
-                            yes.disabled = false; keep.disabled = false;
-                            status.textContent = 'Your other sessions could not be signed out. Try again, or sign in again if you were signed out.';
+            function load() {
+                port.read().then(function (value) {
+                    show(value);
+                    if (value.signOutOthersAvailable !== true) return;
+                    const start = button('Sign out of all other sessions', function () {
+                        start.hidden = true;
+                        const question = element('p', '', 'Sign out everywhere else? Other browsers and devices signed in as you will need to sign in again. This browser stays signed in.');
+                        const yes = button('Yes, sign out other sessions', function () {
+                            yes.disabled = true; keep.disabled = true; status.textContent = 'Signing out your other sessions…';
+                            port.signOutOthers().then(function () {
+                                question.remove(); yes.remove(); keep.remove(); start.hidden = false;
+                                status.textContent = 'Other sessions are signed out. This browser stays signed in.';
+                            }).catch(function () {
+                                yes.disabled = false; keep.disabled = false;
+                                status.textContent = 'Your other sessions could not be signed out. Try again, or sign in again if you were signed out.';
+                            });
                         });
+                        const keep = button('Cancel', function () { question.remove(); yes.remove(); keep.remove(); start.hidden = false; start.focus(); }, 'dashboard-text-button');
+                        section.append(question, yes, keep); keep.focus();
                     });
-                    const keep = button('Cancel', function () { question.remove(); yes.remove(); keep.remove(); start.hidden = false; start.focus(); }, 'dashboard-text-button');
-                    section.append(question, yes, keep); keep.focus();
+                    start.id = 'account-sign-out-others'; section.append(start);
+                }).catch(function () {
+                    status.textContent = 'Your recent sign-ins could not be loaded just now.';
+                    const retry = button('Try again', function () { retry.remove(); status.textContent = 'Checking your recent sign-ins…'; status.tabIndex = -1; status.focus(); load(); }, 'dashboard-text-button');
+                    retry.id = 'account-security-retry'; section.append(retry);
                 });
-                start.id = 'account-sign-out-others'; section.append(start);
-            }).catch(function () {
-                status.textContent = 'Your recent sign-ins could not be loaded just now.';
-            });
+            }
+            load();
         }
         // #608: the organisation's website, industry, region and size. The
         // server decides who may save (organisation admins); a stale form gets
@@ -836,7 +988,7 @@
                 const result = options.mountPicture(childRoot, { generation: generation,
                     displayName: model.context.displayName,
                     detailsGate: options.representativeDetails ? gated : undefined,
-                    contactControl: contactSend ? function () { return gated(() => contactControl(doc, 'results', contactSend)); } : undefined,
+                    contactControl: contactSend ? function (reportGate, subject, gapLabel) { return (reportGate || gated)(() => contactControl(doc, 'results', contactSend, subject, gapLabel)); } : undefined,
                     openCyber: cyber ? function (assessmentId, intent) {
                         if (!active() || !pictureChild || child !== pictureChild) return Promise.resolve(false);
                         // The first-use action opens the new-assessment step directly.
@@ -967,7 +1119,22 @@
                 cards.append(card);
             }
             const terms = element('p', '', 'NZ$99 + GST per organisation per month or NZ$990 + GST per year (two months free). One plan includes both the NIST CSF 2.0 and ISO 27001 readiness self-assessments. There is no per-framework charge. Both are included at no extra charge during the NZ$1,250 + GST 90-day engagement. We invoice manually, then our staff enable access. No payment card is needed.');
-            root.replaceChildren(heading, terms, cards);
+            const resume = element('div');
+            root.replaceChildren(resume, heading, terms, cards);
+            if (typeof options.mountCyber.readSavedDraft === 'function') {
+                const onPicker = () => active() && main.contains(resume);
+                options.mountCyber.readSavedDraft(onPicker).then(function (draft) {
+                    if (!onPicker() || !draft) return;
+                    const saved = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' })
+                        .format(new Date(draft.updatedAt));
+                    const card = panel('Your cyber check is in progress', draft.progress.answered + ' of ' + draft.progress.total +
+                        ' responses saved · Last saved ' + saved + ' NZ time');
+                    card.append(button('Continue saved assessment', function () {
+                        if (onPicker()) navigate('cyber-security', true, undefined, draft.assessmentId);
+                    }));
+                    resume.append(card);
+                }).catch(function () { /* The ordinary NCSC entry still offers the full list and its retry control. */ });
+            }
         }
         function openFramework(root, ref, assessmentId) {
             const back = button('Back to assessment choices', backToFrameworkPicker, 'dashboard-text-button');
@@ -1003,6 +1170,11 @@
                     return item.key === 'improvement_plan' && stateFor(item.key) === 'ready';
                 });
                 let mountedChild;
+                const overview = available.find(item => item.key === 'overview' && stateFor(item.key) === 'ready');
+                if (overview) presentation.openLiveOverview = function () {
+                    if (active() && mountedChild && child === mountedChild) return navigate(overview.route, true);
+                    return false;
+                };
                 if (improvementReady) {
                     presentation.openImprovement = function (sourceAssessment) {
                         if (!active() || child !== mountedChild) return Promise.resolve(false);
@@ -1322,5 +1494,5 @@
         } };
         mounted.set(root, controller); return controller;
     }
-    return Object.freeze({ mount: mount, showState: showState, validate: validate, contactControl: contactControl, detailsGate: detailsGate });
+    return Object.freeze({ mount: mount, showState: showState, validate: validate, contactControl: contactControl, detailsGate: detailsGate, reportDetails: reportDetails });
 }));

@@ -5,7 +5,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { createDashboardRequestDatabase } = require('./database/dashboardRequestDatabase');
 const { createTenantRequestContext, requireTenantRequestContext } = require('./appLifecycle/tenantRequestContext');
 const { createPostgresDashboardRepository, DashboardPersistenceError } = require('./appLifecycle/postgresDashboardRepository');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscPage, normaliseNcscSelector } = require('./ncscAssessmentService');
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscPage, normaliseNcscSelector } = require('./ncscAssessmentService');
 const { copy, fields, freeze, equal, scope, subject, digest } = require('./appLifecycle/dashboardRuntimeRecords');
 const { hostResourceForRoute } = require('./appLifecycle/dashboardRuntimeEvents');
 const { createPostgresEvidenceMetadataRepository } = require('./appLifecycle/postgresEvidenceMetadataRepository');
@@ -25,6 +25,7 @@ const { representativeDetails, RepresentativeDetailsError } = require('./custome
 const { organisationProfile, OrganisationProfileError } = require('./organisationProfile/organisationProfileService');
 const { shareLinks, ShareLinkError } = require('./shareLinks/shareLinksService');
 const { consultantAssignments, ConsultantAssignmentError } = require('./consultantAssignments/consultantAssignmentService');
+const { readActivity, ActivityLogError } = require('./activityLog/activityLogService');
 const denied = () => new DashboardPersistenceError('access_denied', 403);
 const unavailable = () => new DashboardPersistenceError('unavailable', 503);
 const ncscDenied = () => new NcscAssessmentError('ncsc_access_denied', 403);
@@ -41,6 +42,7 @@ function createDashboardResourceRuntime(options) {
     const organisationProfileEnabled = options.organisationProfileEnabled === true;
     const shareLinksEnabled = options.shareLinksEnabled === true;
     const consultantAssignmentsEnabled = options.consultantAssignmentsEnabled === true;
+    const activityLogEnabled = options.activityLogEnabled === true;
     const queueClock = options.clock;
     const requests = new WeakMap();
     // Correlation only. Authority and active SQL handles never enter this store.
@@ -210,9 +212,19 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ConsultantAssignmentError ? error : new ConsultantAssignmentError(); }
                 finally { if (pair) pair.finish(); }
             }
+            async function activity() {
+                let pair;
+                try {
+                    pair = binding.createOperation('activity.read', context);
+                    const result = await readActivity({ database: pair.database, context });
+                    pair.clock(); return result;
+                } catch (error) { throw error instanceof ActivityLogError ? error : new ActivityLogError(); }
+                finally { if (pair) pair.finish(); }
+            }
             return Object.freeze({
                 requestContext,
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
+                ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {
@@ -264,6 +276,16 @@ function createDashboardResourceRuntime(options) {
                     async executeNcscAssessment(contextInput, command) {
                         const selected = matchingContext(contextInput), input = normaliseNcscCommand(command);
                         return invoke('ncsc.execute', 'executeNcscAssessment', [selected, input]);
+                    },
+                    // #948: one write operation that seals the amended assessment.
+                    async amendNcscAssessment(contextInput, command) {
+                        const selected = matchingContext(contextInput), input = normaliseNcscAmend(command);
+                        return invoke('ncsc.execute', 'amendNcscAssessment', [selected, input]);
+                    },
+                    // #948: the current assessment and its chain of changes, as one read operation.
+                    async readNcscLive(contextInput, selector) {
+                        const selected = matchingContext(contextInput), input = normaliseNcscLiveSelector(selector);
+                        return invoke('ncsc.read', 'readNcscLive', [selected, input]);
                     }
                 })
             });

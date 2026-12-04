@@ -1062,7 +1062,7 @@ test('the board maps saved actions in ranked question order and opens only each 
     actions = rows.map((gap, index) => {
         const itemId = gap.dataset.gapItem;
         return { itemId, controlId: metadata.questions.find(question => question.id === itemId).controlId, kind: 'implementation',
-            owner: 'Synthetic owner ' + (index + 1), dueDate: '2026-11-2' + (index + 1),
+            status: ['completed', 'in_progress', 'open'][index], owner: 'Synthetic owner ' + (index + 1), dueDate: '2026-11-2' + (index + 1),
             editTarget: index === 2 ? null : { planId: 'saved-plan', planRevision: 3, actionId: 'action-' + index } };
     }).reverse();
     expect(readBoardPlan).not.toHaveBeenCalled();
@@ -1073,13 +1073,19 @@ test('the board maps saved actions in ranked question order and opens only each 
     rows.forEach((gap, index) => {
         expect(controls[index].textContent).toContain(gap.querySelector('h4').textContent);
         expect(controls[index].textContent).toContain('Synthetic owner ' + (index + 1));
-        expect(board.value).toContain((index + 1) + '. ' + gap.querySelector('h4').textContent + ' — Synthetic owner ' +
-            (index + 1) + ' · Due 2' + (index + 1) + ' Nov 2026');
+        expect(board.value).toContain(gap.querySelector('h4').textContent + ' — Owner: Synthetic owner ' +
+            (index + 1) + ' · Due: 2' + (index + 1) + ' Nov 2026');
         controls[index].querySelector('button')?.click();
     });
     expect(openAction.mock.calls).toEqual([[actions[2].editTarget, true], [actions[1].editTarget, true]]);
-    rows.forEach((_, i) => expect(handoff.querySelector('.board-paper-next').textContent).toContain('Synthetic owner ' + (i + 1)));
+    expect(handoff.querySelector('.board-paper').querySelectorAll('h3').map(heading => heading.textContent)).toEqual(['Completed (1)', 'In progress (1)', 'Open (1)']);
+    expect(board.value).toMatch(/Completed \(1\)\n[^\n]+Due: 21 Nov 2026/);
+    expect(handoff.querySelectorAll('.dashboard-facts')[1].querySelectorAll('dd').map(cell => cell.textContent)).toEqual(['Synthetic owner 2', '22 Nov 2026']);
     expect(base).not.toContain('Synthetic owner');
+    actions[0].owner = null; actions[0].dueDate = null;
+    openBoard(dom); await flush();
+    expect(board.value).toContain('Owner: Unassigned · Due: No due date');
+    expect(handoff.querySelectorAll('.dashboard-facts')[2].querySelectorAll('dd').map(cell => cell.textContent)).toEqual(['Unassigned', 'No due date']);
     // Duplicated question, wrong control and wrong kind cannot fill a different gap.
     actions = [{ ...actions[0], kind: 'evidence' }, { ...actions[1], controlId: 'other' }, actions[2], actions[2]];
     openBoard(dom); await flush();
@@ -1583,8 +1589,8 @@ test('scoring v2 (#399): top gaps rank by weight × gap factor, count "I don\'t 
     // v2 shows up to five by default (#399, 18 Nov); the accepted profile keeps three.
     assert.deepEqual(picture.topGaps(result, metadata).map(gap => gap.itemId), ['NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1',
         'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1']);
-    // Logging (I don't know, 1 × 0.85) misses the top five, so it is confirmed next.
-    assert.deepEqual(picture.confirmNext(result, metadata).map(gap => gap.itemId), ['NF-NCSC-MCSS-DU-01-Q1']);
+    // Every I don't know is confirmed next, in gap order, including email (top five) and logging (#877).
+    assert.deepEqual(picture.confirmNext(result, metadata).map(gap => gap.itemId), ['NF-NCSC-CC-EM-01-Q1', 'NF-NCSC-MCSS-DU-01-Q1']);
     const supplier = picture.topGaps(result, metadata, 4)[3];
     assert.deepEqual([supplier.title, supplier.next], ['Limit supplier access',
         'List who has access, turn on the extra login step, and add a breach-notice clause.']);
@@ -1695,12 +1701,16 @@ describe('next step under the top gaps', () => {
         const board = handoff.querySelectorAll('textarea')[1], labels = handoff.querySelectorAll('label');
         assert.ok(board); assert.equal(labels[1].htmlFor, board.id); assert.equal(board.readOnly, true);
         const { questionnaire, record, metadata } = summarySource();
-        assert.equal(withoutTopGaps(board.value), questionnaire.boardSummary(record, metadata).text);
+        // #655: the copy names the organisation and the assessment reference, like the paper.
+        assert.equal(withoutTopGaps(board.value), questionnaire.boardSummary(record, metadata, undefined, undefined, { organisationName: 'Synthetic organisation A' }).text);
+        assert.match(board.value, /^Cyber security position: summary for the board or insurer\nOrganisation: Synthetic organisation A\nAssessment reference: [^\n]{8}\n/);
         assert.match(board.value, /What needs attention first:\n1\. /);
-        assert.match(board.value, /^Cyber security position: summary for the board or insurer\nScope: Synthetic office and cloud scope\./);
+        assert.match(board.value, /^Cyber security position: summary for the board or insurer\nOrganisation: Synthetic organisation A\nAssessment reference: [^\n]{8}\nScope: Synthetic office and cloud scope\./);
         assert.match(board.value, /Not certification or independent assurance\./);
         assert.match(board.value, /Next steps agreed \(owner and date\): $/);
-        assert.doesNotMatch(board.value, /Synthetic organisation A|shared-preview-organisation|46\.4%/);
+        // #655: the board copy names its own organisation once, never another one, and still leaves the score to the paper.
+        assert.equal(board.value.split("Synthetic organisation A").length, 2);
+        assert.doesNotMatch(board.value, /shared-preview-organisation|46\.4%/);
         const report = handoff.querySelector('.board-paper');
         assert.match(report.textContent, /Synthetic organisation A/);
         assert.match(report.textContent, /Author and role are not available/);
@@ -1815,8 +1825,8 @@ test('Actions card shows overdue and next-14-day counts with up to three titles 
     const card = dom.root.querySelector('.picture-actions');
     assert.ok(card); assert.equal(dom.root.children[0], card);
     assert.equal(card.getAttribute('aria-labelledby'), card.querySelector('h3').id);
-    assert.equal(card.querySelector('h3').textContent, 'Actions');
-    assert.deepEqual(card.querySelectorAll('h4').map(node => node.textContent), ['Start with these gaps', 'Next open actions', 'Overdue (4)', 'Due in the next 14 days (2)']);
+    assert.equal(card.querySelector('h3').textContent, 'Next open actions');
+    assert.deepEqual(card.querySelectorAll('h4').map(node => node.textContent), ['Overdue (4)', 'Due in the next 14 days (2)']);
     const next = card.querySelector('.picture-actions-next');
     assert.deepEqual([...next.querySelectorAll('a')].map(node => node.textContent),
         ['<img src=x onerror=alert(1)>', 'Synthetic action o1', 'Synthetic action o2']);
@@ -1828,12 +1838,12 @@ test('Actions card shows overdue and next-14-day counts with up to three titles 
     assert.deepEqual(dom.targeted, [{ planId: 'plan-first', actionId: 'o3', planRevision: 4 }]);
     const [overdue, soon] = card.querySelectorAll('.picture-actions-list');
     assert.deepEqual(overdue.querySelectorAll('.picture-action-title').map(node => node.textContent),
-        ['Synthetic action o1', 'Synthetic action o2', '<img src=x onerror=alert(1)>']);
+        ['Synthetic action o4']);
     assert.equal(card.querySelector('img'), null);
     assert.deepEqual(soon.querySelectorAll('.picture-action-title').map(node => node.textContent), ['Synthetic action s1', 'Synthetic action s2']);
-    assert.match(overdue.textContent, /Due 1 Nov 2026 · Owner: Aroha \(office manager\)/);
+    assert.match(overdue.textContent, /Due 4 Nov 2026/);
     assert.match(soon.textContent, /Owner: <b>Kiri<\/b>/);
-    assert.doesNotMatch(card.textContent, /aaaaaaaa|bbbbbbbb|Synthetic action (o4|done|none|late)/);
+    assert.doesNotMatch(card.textContent, /aaaaaaaa|bbbbbbbb|Synthetic action (done|none|late)/);
     const link = card.querySelector('.picture-actions-plan');
     assert.equal(link.textContent, 'View the full plan'); assert.equal(link.href, '#improvement-plan');
     link.click(); assert.deepEqual(dom.opened, [undefined]);
@@ -1841,6 +1851,27 @@ test('Actions card shows overdue and next-14-day counts with up to three titles 
     click(dom, 'Refresh'); await flush();
     assert.equal(dom.root.querySelectorAll('.picture-actions').length, 1);
     dom.controller.destroy();
+});
+
+test('a newer submission warns before the action list and links to the plan without selecting a job', async () => {
+    const list = planList([planAction('assigned', 'open', '2026-12-20')]);
+    list.source = { assessmentId: 'assessment-earlier', scoreAsOf: '2020-01-01T00:00:00.000Z' };
+    const dom = actionsCard({ records: [mixed()], value: { more: false, lists: [list] } });
+    await flush();
+    const card = dom.root.querySelector('.picture-actions');
+    const notice = card.querySelector('.picture-actions-superseded');
+    assert.ok(notice.classList.contains('ncsc-warning'));
+    assert.match(notice.querySelector('[role="alert"]').textContent, /may be out of date/);
+    assert.ok(card.children.indexOf(notice) < card.children.indexOf(card.querySelector('.picture-actions-next')));
+    const link = notice.querySelector('a');
+    assert.equal(link.textContent, 'Open the Improvement Plan');
+    assert.equal(link.href, '#improvement-plan');
+    link.click();
+    assert.deepEqual(dom.opened, [undefined]);
+    assert.deepEqual(dom.targeted, []);
+    dom.controller.destroy();
+    link.click();
+    assert.equal(dom.opened.length, 1);
 });
 
 test('Actions card stays hidden until there is a submitted result', async () => {
@@ -1977,5 +2008,67 @@ test('an empty organisation hears that there are no saved assessments yet', asyn
     const status = dom.root.querySelector('.picture-status');
     assert.equal(status.textContent, 'No saved assessments yet.');
     assert.ok(status.classList.contains('picture-status-quiet'));
+    dom.controller.destroy();
+});
+
+// #878: actions from a plan whose assessment has a later submitted one say so,
+// while that earlier plan is the newest plan there is.
+test('Next open actions labels actions from a plan built on an earlier assessment', async () => {
+    const current = mixed();
+    const older = planList([planAction('old-mfa', 'open', '2026-12-20', { ownerLabel: 'Named owner' })]);
+    older.scope = { planId: 'plan-old' }; older.planRevision = 2;
+    older.source = { assessmentId: 'assessment-earlier', scoreAsOf: '2020-01-01T00:00:00.000Z' };
+    const dom = actionsCard({ records: [current], value: { more: false, lists: [older] } }); await flush();
+    const card = dom.root.querySelector('.picture-actions');
+    const rows = card.querySelector('.picture-actions-next').children;
+    const text = id => rows.find(row => row.textContent.includes('Synthetic action ' + id)).textContent;
+    assert.match(text('old-mfa'), /Owner: Named owner · From the earlier assessment submitted 1 Jan 2020/);
+    assert.match(card.querySelector('.picture-actions-superseded').textContent, /come from an earlier assessment and may be out of date/);
+    dom.controller.destroy();
+});
+
+// #903: once a plan exists from the newer assessment, the earlier plan's actions and the notice go.
+test('Next open actions drops an earlier plan\'s actions once a plan from the newer assessment exists', async () => {
+    const current = mixed();
+    const older = planList([planAction('old-mfa', 'open', '2026-12-20', { ownerLabel: 'Named owner' }),
+        planAction('old-overdue', 'open', '2020-01-02')]);
+    older.scope = { planId: 'plan-old' }; older.planRevision = 2;
+    older.source = { assessmentId: 'assessment-earlier', scoreAsOf: '2020-01-01T00:00:00.000Z' };
+    const fresh = planList([planAction('new-one', 'open', '2026-12-21', { ownerLabel: 'Site manager (synthetic)' })]);
+    fresh.scope = { planId: 'plan-new' }; fresh.planRevision = 0;
+    fresh.source = { assessmentId: current.assessmentId, scoreAsOf: current.updatedAt };
+    const dom = actionsCard({ records: [current], value: { more: false, lists: [older, fresh] } }); await flush();
+    const card = dom.root.querySelector('.picture-actions');
+    assert.doesNotMatch(card.textContent, /Synthetic action old-/);
+    assert.match(card.querySelector('.picture-actions-next').textContent, /Synthetic action new-one[\s\S]*Due 21 Dec 2026 · Owner: Site manager \(synthetic\)/);
+    assert.doesNotMatch(card.textContent, /earlier assessment/);
+    assert.equal(card.querySelector('.picture-actions-superseded'), null);
+    assert.match(card.textContent, /Overdue \(0\)/);
+    dom.controller.destroy();
+});
+
+// #903 (review): a newer plan with no actions still supersedes the earlier plan's actions.
+test('an empty plan from the newer assessment still hides the earlier plan\'s actions', async () => {
+    const current = mixed();
+    const older = planList([planAction('old-mfa', 'open', '2026-12-20'), planAction('old-overdue', 'open', '2020-01-02')]);
+    older.scope = { planId: 'plan-old' }; older.planRevision = 2;
+    older.source = { assessmentId: 'assessment-earlier', scoreAsOf: '2020-01-01T00:00:00.000Z' };
+    const fresh = planList([]);
+    fresh.scope = { planId: 'plan-new' }; fresh.planRevision = 0;
+    fresh.source = { assessmentId: current.assessmentId, scoreAsOf: current.updatedAt };
+    const summary = picture.actionSummary({ more: false, lists: [older, fresh] });
+    assert.equal(summary.next.length, 0);
+    assert.equal(summary.overdue.count, 0);
+});
+
+test('Next open actions adds no label when the plan is from the latest assessment', async () => {
+    const current = mixed();
+    const list = planList([planAction('only', 'open', '2026-12-20')]);
+    list.scope = { planId: 'plan-only' }; list.planRevision = 0;
+    list.source = { assessmentId: current.assessmentId, scoreAsOf: current.updatedAt };
+    const dom = actionsCard({ records: [current], value: { more: false, lists: [list] } }); await flush();
+    const card = dom.root.querySelector('.picture-actions');
+    assert.doesNotMatch(card.textContent, /earlier assessment/);
+    assert.equal(card.querySelector('.picture-actions-superseded'), null);
     dom.controller.destroy();
 });

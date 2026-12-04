@@ -26,7 +26,7 @@ test('every non-zero price says + GST', () => {
 
 test('managed security and the assisted plan carry their agreed terms', () => {
     for (const phrase of ['NZ$1,250 + GST for 90 days', 'Invoiced upfront', 'You can enquire at any time',
-        'An assisted baseline', 'Three improvements we work through with you', 'Two month-end reviews', 'give your board or insurer',
+        'We go through your NCSC gap analysis with you', 'We help you improve your score over the three months', 'Two month-end reviews', 'give your board or insurer',
         'feedback, a case study and a reference', 'From NZ$350 + GST a month', 'A quarterly review', 'Up to 1 hour of help a month',
         'If you choose the assisted plan, we credit your 90-day managed security fee to it', 'no automatic renewal', 'New Zealand business hours', 'reply to support requests within two business days',
         'does not include incident response', 'Managed IT is priced separately']) {
@@ -64,7 +64,9 @@ test('the calls to action and Managed IT link go to existing pages', () => {
 test('public pages describe the free dashboard and reply times the same way', () => {
     const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
     const pages = ['index.html', 'pricing.html', 'roadmap.html', 'terms.html', 'privacy.html', 'contact.html'];
-    for (const name of ['index.html', 'pricing.html', 'roadmap.html', 'terms.html']) expect([name, read(name).includes('Free dashboard; it doesn’t expire')]).toEqual([name, true]);
+    for (const name of ['pricing.html', 'roadmap.html', 'terms.html']) expect([name, read(name).includes('Free dashboard; it doesn’t expire')]).toEqual([name, true]);
+    // The homepage says the same thing without repeating "dashboard" (owner decision, 4 Dec 2026).
+    expect(read('index.html')).toContain('Free, with no expiry');
     for (const name of pages) {
         const page = read(name);
         // One plain description: no competing "complimentary", "starter period" or "trial" labels for the free dashboard.

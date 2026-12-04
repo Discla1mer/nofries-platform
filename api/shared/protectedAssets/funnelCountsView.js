@@ -9,6 +9,9 @@
     const LABELS = { visit: 'Home page visits', signup_started: 'Signups started', code_confirmed: 'Codes confirmed',
         first_answer: 'First answers', submitted: 'Assessments submitted', result_viewed: 'Results viewed', enquiry_sent: 'Enquiries sent' };
     const DAY = /^\d{4}-\d{2}-\d{2}$/;
+    // #784: 30-day totals per ad campaign label, present only while campaign counts are on.
+    const CAMPAIGN_EVENTS = ['visit', 'signup_started', 'first_answer', 'result_viewed', 'enquiry_sent'];
+    const CAMPAIGN = /^[a-z0-9._-]{1,40}\/[a-z0-9._-]{0,40}\/[a-z0-9._-]{0,40}$/;
     let sequence = 0;
     const node = (tag, text) => { const item = document.createElement(tag); if (text !== undefined) item.textContent = text; return item; };
     function clear() { result.replaceChildren(); result.hidden = true; }
@@ -36,6 +39,30 @@
         for (const row of body.days) {
             if (!row || !DAY.test(row.day) || !row.counts || EVENTS.some(event => !Number.isSafeInteger(row.counts[event]) || row.counts[event] < 0)) throw new Error();
         }
+        if (body.campaigns === undefined || body.campaigns === null) return;
+        if (!Array.isArray(body.campaigns) || body.campaigns.length > 50 || JSON.stringify(body.campaignEvents) !== JSON.stringify(CAMPAIGN_EVENTS)) throw new Error();
+        const seen = new Set();
+        for (const row of body.campaigns) {
+            if (!row || typeof row.campaign !== 'string' || !CAMPAIGN.test(row.campaign) || seen.has(row.campaign) || !row.counts ||
+                CAMPAIGN_EVENTS.some(event => !Number.isSafeInteger(row.counts[event]) || row.counts[event] < 0)) throw new Error();
+            seen.add(row.campaign);
+        }
+    }
+    function campaignTable(body) {
+        if (body.campaigns.length === 0) return node('p', 'No counted step carried an ad campaign label in this period.');
+        const table = node('table'), head = node('thead'), headRow = node('tr'), rows = node('tbody');
+        table.append(node('caption', 'Totals by ad campaign from ' + body.from + ' to ' + body.to + ', most counted first'));
+        const corner = node('th', 'Campaign (source / medium / name)'); corner.scope = 'col'; headRow.append(corner);
+        for (const event of CAMPAIGN_EVENTS) { const cell = node('th', LABELS[event]); cell.scope = 'col'; headRow.append(cell); }
+        head.append(headRow);
+        for (const row of body.campaigns) {
+            // textContent only: a label is never parsed as markup.
+            const line = node('tr'), name = node('th', row.campaign.split('/').join(' / ')); name.scope = 'row'; line.append(name);
+            for (const event of CAMPAIGN_EVENTS) line.append(node('td', String(row.counts[event])));
+            rows.append(line);
+        }
+        table.append(head, rows);
+        return table;
     }
     function render(body) {
         validate(body);
@@ -54,8 +81,9 @@
         for (const event of EVENTS) totalRow.append(node('td', String(totals[event])));
         foot.append(totalRow);
         table.append(head, rows, foot);
-        result.replaceChildren(table); result.hidden = false;
-        status.textContent = 'Funnel counts loaded for ' + body.from + ' to ' + body.to + '.';
+        result.replaceChildren(table, ...(Array.isArray(body.campaigns) ? [campaignTable(body)] : [])); result.hidden = false;
+        status.textContent = 'Funnel counts loaded for ' + body.from + ' to ' + body.to + '.' +
+            (body.campaigns === null ? ' Totals by ad campaign could not be loaded.' : '');
     }
     async function access() {
         const request = ++sequence;

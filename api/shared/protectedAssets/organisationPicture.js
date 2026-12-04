@@ -1,8 +1,13 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'));
-    else root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation) {
+    if (typeof module === 'object' && module.exports) {
+        module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'),
+            require('./liveCategoryPanel'), require('./ncscChanges'));
+    } else {
+        root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation,
+            root.NoFriesCategoryPanel, root.NoFriesNcscChanges);
+    }
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges) {
     'use strict';
     const mounted = new WeakMap();
     const PROFILE_FIELDS = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
@@ -65,12 +70,16 @@
     function actionSummary(input, metadata, profileMetadata) {
         const profiles = [metadata].concat(Array.isArray(profileMetadata) ? profileMetadata : []);
         if (!input || !Array.isArray(input.lists) || typeof input.more !== 'boolean') return null;
+        const currentOwner = typeof input.currentOwner === 'string' && input.currentOwner ? input.currentOwner : null;
         let today = null; const rows = [];
         for (const list of input.lists) {
             if (!list || typeof list.asOf !== 'string' || !calendarDay(list.asOf.slice(0, 10)) || !Array.isArray(list.actions)) return null;
             const day = nzCalendarDay(list.asOf) || list.asOf.slice(0, 10);
             const planId = list.scope && typeof list.scope.planId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(list.scope.planId) ? list.scope.planId : null;
             const planRevision = Number.isSafeInteger(list.planRevision) && list.planRevision >= 0 && list.planRevision <= 1024 ? list.planRevision : null;
+            // #878: the assessment this plan was built from, so Overview can say when a newer one exists.
+            const source = list.source && typeof list.source.assessmentId === 'string' && typeof list.source.scoreAsOf === 'string' &&
+                Number.isFinite(Date.parse(list.source.scoreAsOf)) ? { assessmentId: list.source.assessmentId, scoreAsOf: list.source.scoreAsOf } : null;
             if (today === null || day < today) today = day;
             for (const action of list.actions) {
                 if (!action || typeof action.actionId !== 'string' || typeof action.status !== 'string' ||
@@ -79,8 +88,20 @@
                     Object.hasOwn(action, 'ownerLabel') && typeof action.ownerLabel !== 'string') return null;
                 if (Object.hasOwn(action.completion || {}, 'nextReviewDate') &&
                     (action.status !== 'completed' || !calendarDay(action.completion.nextReviewDate))) return null;
-                rows.push({ ...action, planId, planRevision });
+                rows.push({ ...action, planId, planRevision, source });
             }
+        }
+        // #903: once a plan exists from a newer assessment, the actions of plans built on
+        // earlier assessments are superseded and are left out. While only an earlier plan
+        // exists, its actions stay, with the #878 notice and labels.
+        // Every listed plan counts, including one with no actions (a newer result with no gaps).
+        const newest = input.lists.reduce((latest, list) => {
+            const at = list.source && typeof list.source.scoreAsOf === 'string' ? Date.parse(list.source.scoreAsOf) : NaN;
+            return Number.isFinite(at) && at > latest ? at : latest;
+        }, -Infinity);
+        if (Number.isFinite(newest)) {
+            const kept = rows.filter(row => !row.source || Date.parse(row.source.scoreAsOf) === newest);
+            rows.length = 0; rows.push(...kept);
         }
         const horizon = today && new Date(Date.parse(today + 'T00:00:00.000Z') + DUE_SOON_DAYS * 86400000).toISOString().slice(0, 10);
         const byDue = (a, b) => a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : a.actionId < b.actionId ? -1 : a.actionId > b.actionId ? 1 : 0;
@@ -88,15 +109,19 @@
                 action.rationale.suggestedAction.slice(1) : action.rationale.suggestedAction)(profiles.length === 1
                 ? controlName(metadata, action.itemId) : sharedControlName(profiles, action.itemId)),
             dueDate: action.dueDate, status: action.status,
-            actionId: action.actionId, planId: action.planId, planRevision: action.planRevision,
-            // #690: a membership assignment ("Assign to me") has no label. The
-            // Overview has no verified member name, so say it is assigned.
+            actionId: action.actionId, planId: action.planId, planRevision: action.planRevision, ...(action.source ? { source: action.source } : {}),
+            // #690, #889: a membership assignment ("Assign to me") has no label. Name it
+            // as the Plan does: "You" for the signed-in member, once known.
             owner: Object.hasOwn(action, 'ownerLabel') && action.ownerLabel.trim() ? action.ownerLabel
-                : typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey ? 'a dashboard user' : null });
+                : typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey
+                    ? (currentOwner === null ? 'someone in your organisation' : action.ownerSubjectKey === currentOwner ? 'You' : 'someone else in your organisation')
+                    : null });
         const dueKey = action => action.dueDate || '9999-99-99';
         const byOpen = (a, b) => (a.status === 'in_progress' ? 0 : 1) - (b.status === 'in_progress' ? 0 : 1) ||
             (dueKey(a) < dueKey(b) ? -1 : dueKey(a) > dueKey(b) ? 1 : a.actionId < b.actionId ? -1 : a.actionId > b.actionId ? 1 : 0);
-        const next = rows.filter(action => action.status !== 'completed').sort(byOpen).slice(0, ACTION_LIMIT).map(item);
+        const next = rows.filter(action => action.status !== 'completed').sort(byOpen).slice(0, ACTION_LIMIT);
+        const dueGroup = entries => ({ count: entries.length,
+            items: entries.filter(entry => !next.includes(entry)).slice(0, ACTION_LIMIT).map(item) });
         const overdue = rows.filter(action => action.isOverdue).sort(byDue);
         const dueSoon = rows.filter(action => !action.isOverdue && action.status !== 'completed' && action.dueDate !== null &&
             action.dueDate >= today && action.dueDate <= horizon).sort(byDue);
@@ -108,9 +133,9 @@
             .map(action => ({ ...item(action), reviewDate: action.completion.nextReviewDate }));
         const reviewsDue = reviews.filter(action => action.reviewDate <= today);
         const reviewsSoon = reviews.filter(action => action.reviewDate > today && action.reviewDate <= horizon);
-        return { total: rows.length, more: input.more, next,
-            overdue: { count: overdue.length, items: overdue.slice(0, ACTION_LIMIT).map(item) },
-            dueSoon: { count: dueSoon.length, items: dueSoon.slice(0, ACTION_LIMIT).map(item) },
+        return { total: rows.length, more: input.more, next: next.map(item),
+            overdue: dueGroup(overdue),
+            dueSoon: dueGroup(dueSoon),
             reviews: { total: reviews.length, asOfDay: today,
                 due: { count: reviewsDue.length, items: reviewsDue.slice(0, ACTION_LIMIT) },
                 soon: { count: reviewsSoon.length, items: reviewsSoon.slice(0, ACTION_LIMIT) } } };
@@ -244,6 +269,7 @@
         let likelyAssessmentId = !initialAssessmentId && typeof options.likelyAssessmentId === 'string' &&
             /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(options.likelyAssessmentId) ? options.likelyAssessmentId : null;
         let loaded = false, retry = null, explanationController = null;
+        let manualSelection = Boolean(initialAssessmentId);
         let trend = null;
         let gapPlan = null;
         function live(token) { return !disposed && (token === undefined || token === epoch); }
@@ -349,6 +375,128 @@
                     : 'Each assessment keeps its own scope and date. Scores from different scopes are not combined.'));
             return provenance;
         }
+        const liveOverview = options.liveAssessmentAvailable === true;
+        // #948 L13: the category panel and Changes timeline sit in hosts that
+        // survive repaints, so an open panel keeps its unsaved choices.
+        const liveSession = Object.freeze({ liveAssessmentAvailable: liveOverview });
+        const panelHost = node('div', 'picture-live-panel'), changesHost = node('div', 'picture-live-changes');
+        // Related NIST outcomes after a confirmed change, offered by the host only with NIST access.
+        const relatedHost = node('div', 'picture-live-related');
+        const relatedOutcomes = typeof options.relatedOutcomes === 'function' ? options.relatedOutcomes : null;
+        let relatedFor = null;
+        let openPanel = null, panelTicket = null, changesFor = null, pendingDomain = null;
+        const liveClient = typeof client.amend === 'function' && typeof client.live === 'function';
+        function canOpen(draft) {
+            if (typeof options.openCategory === 'function') return true;
+            return draft ? typeof options.openCyber === 'function' : Boolean(categoryPanel && liveClient);
+        }
+        async function openCategory(selection, draft, opener, token) {
+            if (typeof options.openCategory === 'function') { options.openCategory(selection); return; }
+            if (draft) { options.openCyber(selection.assessmentId); return; }
+            if (openPanel && openPanel.isCurrent()) {
+                // Saving the open category may seal a newer assessment and reload
+                // Overview; the requested category then opens on that one.
+                pendingDomain = selection.domainId;
+                if (!await openPanel.requestClose()) { pendingDomain = null; return; }
+                if (!live(token)) return;
+                pendingDomain = null;
+            }
+            if (!live(token) || !currentGrid() || detail.assessmentId !== selection.assessmentId) return;
+            const source = detail, ticket = {};
+            panelTicket = ticket;
+            const grid = opener.closest('.picture-live-grid');
+            if (!grid) return;
+            grid.append(panelHost);
+            const controller = categoryPanel.mount(panelHost, { session: liveSession, metadata: selectedMetadata(), organisationId,
+                assessment: source, selection, client, opener,
+                isCurrent: () => live() && panelTicket === ticket && Boolean(detail) && detail.assessmentId === source.assessmentId,
+                ...(planGap ? { planGap } : {}),
+                ...(contactControl ? { contactControl, reportGate: options.reportDetails?.gate } : {}),
+                onClose(saved) {
+                    if (panelTicket === ticket) { panelTicket = null; openPanel = null; }
+                    // A changed answer seals a newer assessment: show the current one again.
+                    if (live() && saved && saved.assessmentId !== source.assessmentId) {
+                        // Each confirmed change gets its own slot; a slower earlier load
+                        // can only ever fill a slot that is no longer shown.
+                        const slot = node('div');
+                        relatedHost.replaceChildren(slot); relatedFor = saved.assessmentId;
+                        const stillShown = () => live() && relatedHost.contains(slot) && relatedFor === saved.assessmentId;
+                        if (relatedOutcomes) Promise.resolve().then(() => relatedOutcomes(slot, source, saved, stillShown)).catch(() => {});
+                        manualSelection = false; selected = ''; load(false);
+                    }
+                } });
+            if (panelTicket === ticket) openPanel = controller || null;
+            if (!controller && panelTicket === ticket) panelTicket = null;
+        }
+        // #948 L13: changing the shown assessment first saves an open category
+        // panel; if that save does not succeed, the panel and selection stay.
+        function afterPanel(action, keep) {
+            if (!openPanel || !openPanel.isCurrent()) { action(); return; }
+            openPanel.requestClose().then(closed => {
+                if (closed === true && live()) action(); else if (live() && keep) keep();
+            }, () => { if (live() && keep) keep(); });
+        }
+        function placeChanges() {
+            if (!liveOverview || !ncscChanges || !liveClient || !detail) return;
+            root.append(changesHost);
+            // The timeline closes itself if it was ever shown out of date; mount it again then.
+            if (changesFor === detail.assessmentId && changesHost.children.length > 0) return;
+            changesFor = detail.assessmentId;
+            const shown = detail.assessmentId;
+            const handle = ncscChanges.mount(changesHost, { session: liveSession, client, metadata: selectedMetadata(),
+                isCurrent: () => live() && Boolean(detail) && detail.assessmentId === shown && currentGrid() });
+            if (!handle) changesFor = null;
+        }
+
+        function currentGrid() {
+            return liveOverview && after === null && detail && detail.assessmentId === preferredAssessmentId(rows);
+        }
+
+        function categoryGrid(model, draft) {
+            const profile = selectedMetadata(), token = epoch;
+            const section = node('section', 'picture-live-grid');
+            section.setAttribute('aria-label', 'NCSC categories');
+            const lead = node('header');
+            lead.append(node('h3', '', draft ? 'Browser preview' : 'Reported implementation'));
+            const asPercent = tenths => tenths === null ? null : tenths / 10;
+            const low = draft ? asPercent(model.lowerPercentTenths) : percentNumber(model.lowerDisplay);
+            const high = draft ? asPercent(model.upperPercentTenths) : percentNumber(model.upperDisplay);
+            if (low !== null && high !== null && (draft || questionnaire.enoughAnswersToEstimate(model))) {
+                const value = low === high ? low + '%' : low + '–' + high + '%';
+                lead.append(draw(doc, gaugeSpec(low, high, value + ' reported in place')), node('strong', 'picture-large', value));
+            } else lead.append(node('p', '', 'Not enough answers to estimate yet.'));
+            lead.append(node('p', '', draft ? detail.responses.length + ' of ' + profile.questions.length +
+                ' answered. Based on these answers only.' : 'Latest submitted assessment · ' + displayDate(detail.updatedAt)));
+            section.append(lead);
+            const ranked = topGaps(model, profile, profile.questions.length);
+            for (const [index, domain] of profile.domains.entries()) {
+                const group = model.domains[index], card = node('article');
+                card.append(node('h4', '', domain.title));
+                const ids = new Set(group.controls.flatMap(control => control.questions.map(question => question.itemId)));
+                const gaps = ranked.filter(gap => ids.has(gap.itemId));
+                if (group.lowerPercentTenths !== null && group.upperPercentTenths !== null) {
+                    const low = group.lowerPercentTenths / 10, high = group.upperPercentTenths / 10;
+                    card.append(draw(doc, ringSpec(low, high, domain.title + ', ' + low + '% in place, up to ' + high + '%', low + '%')));
+                }
+                if (draft && !group.answered) card.append(node('p', '', 'No answers yet'));
+                else {
+                    card.append(node('p', 'picture-gap-count', gaps.length + (gaps.length === 1 ? ' open gap' : ' open gaps')));
+                    if (gaps.length) card.append(node('p', '', gaps[0].firstCheck));
+                }
+                const update = button('Update', () => {
+                    if (!update.disabled && live(token) && currentGrid() && root.contains(update)) {
+                        openCategory({ assessmentId: detail.assessmentId, revision: detail.revision, domainId: domain.id }, draft, update, token);
+                    }
+                });
+                update.setAttribute('aria-label', 'Update ' + domain.title);
+                update.dataset.domainId = domain.id;
+                update.classList.add('dashboard-button-secondary');
+                update.disabled = !canOpen(draft);
+                card.append(update); section.append(card);
+            }
+            if (!draft && openPanel && openPanel.isCurrent()) section.append(panelHost);
+            return section;
+        }
         function renderResume() {
             const draft = node('section', 'picture-empty picture-resume');
             const heading = node('div', 'picture-resume-heading');
@@ -370,19 +518,21 @@
             const previous = root.querySelector('.picture-actions'); if (previous) previous.remove();
             // Before any submitted result there is nothing to act on yet.
             if (!live() || denied || !actions || !actions.total && !rows.some(row => row.status === 'submitted')) return;
-            const card = node('section', 'picture-actions'), heading = node('h3', '', 'Actions');
+            const card = node('section', 'picture-actions'), heading = node('h3', '', actions.next.length ? 'Next open actions' : 'Actions');
             heading.id = id + '-actions'; card.setAttribute('aria-labelledby', heading.id); card.append(heading);
             const gaps = root.querySelector('.picture-ranked-gaps');
-            if (gaps && detail) {
-                const ranked = displayedGaps;
-                if (ranked.length) {
-                    card.append(node('h4', '', 'Start with these gaps'));
-                    const list = node('ol');
-                    ranked.forEach(gap => list.append(node('li', '', gap.title + ' — ' + gap.firstCheck)));
-                    card.append(list, node('p', '', 'Why the first gap matters: ' + ranked[0].why),
-                        node('p', '', 'First safe step: Ask the person responsible to check what is already in place before changing settings.'));
-                } else card.append(node('p', '', gaps.querySelector('p').textContent));
-            } else card.append(node('p', '', 'A first gap is only available for a submitted assessment with results.'));
+            if (!actions.next.length) {
+                if (gaps && detail) {
+                    const ranked = displayedGaps;
+                    if (ranked.length) {
+                        card.append(node('h4', '', 'Start with these gaps'));
+                        const list = node('ol');
+                        ranked.forEach(gap => list.append(node('li', '', gap.title + ' — ' + gap.firstCheck)));
+                        card.append(list, node('p', '', 'Why the first gap matters: ' + ranked[0].why),
+                            node('p', '', 'First safe step: Ask the person responsible to check what is already in place before changing settings.'));
+                    } else card.append(node('p', '', gaps.querySelector('p').textContent));
+                } else card.append(node('p', '', 'A first gap is only available for a submitted assessment with results.'));
+            }
             if (!actions.total) {
                 // #719: gaps listed just above are things to do, so "No actions yet" read as a
                 // contradiction. Say what is missing (a saved plan action) and how to add one.
@@ -406,9 +556,26 @@
                 card.append(empty); root.prepend(card); return;
             }
             if (actions.next && actions.next.length) {
-                card.append(node('h4', '', 'Next open actions'));
                 const list = node('ul', 'picture-actions-next');
                 const statusLabel = { in_progress: 'In progress', blocked: 'Blocked', open: 'Open' };
+                // #878: an action from a plan whose assessment has a later submitted one may be out of date.
+                const superseded = entry => !!entry.source && rows.some(row => row.status === 'submitted' &&
+                    row.assessmentId !== entry.source.assessmentId && Date.parse(row.updatedAt) > Date.parse(entry.source.scoreAsOf));
+                if (actions.next.some(superseded)) {
+                    const notice = node('div', 'ncsc-warning picture-actions-superseded');
+                    const warning = node('p', '', 'Some of these actions come from an earlier assessment and may be out of date.');
+                    // This warning arrives already populated with the asynchronous action card.
+                    warning.setAttribute('role', 'alert');
+                    const plan = node('a', '', 'Open the Improvement Plan');
+                    plan.href = '#improvement-plan';
+                    plan.addEventListener('click', event => {
+                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return;
+                        event.preventDefault();
+                        if (live() && !denied) openImprovement();
+                    });
+                    notice.append(warning, plan);
+                    card.append(notice);
+                }
                 actions.next.forEach(entry => {
                     const row = node('li', 'picture-action');
                     const link = node('a', 'picture-action-title', entry.title);
@@ -423,7 +590,8 @@
                     });
                     row.append(link, node('span', 'picture-action-meta dashboard-muted',
                         (statusLabel[entry.status] || 'Open') + (entry.dueDate ? ' · Due ' + displayDay(entry.dueDate) : ' · No due date') +
-                        (entry.owner ? ' · Owner: ' + entry.owner : '')));
+                        (entry.owner ? ' · Owner: ' + entry.owner : '') +
+                        (superseded(entry) ? ' · From the earlier assessment submitted ' + displayDate(entry.source.scoreAsOf) : '')));
                     list.append(row);
                 });
                 card.append(list);
@@ -453,6 +621,7 @@
         }
         function paint() {
             if (!live()) return;
+            options.reportDetails?.clearIfStale();
             clearExplanation(); displayedGaps = [];
             Array.from(root.children).forEach(child => { if (child !== liveStatus) child.remove(); });
             root.classList.add('organisation-picture');
@@ -518,8 +687,11 @@
                 picker.value = selected;
                 const chosen = Array.from(picker.querySelectorAll('option')).find(item => item.value === selected);
                 if (chosen) picker.title = chosen.title;
-                picker.addEventListener('change', () => { if (live() && !denied) read(picker.value, 'user'); });
-                const refresh = button('Refresh', () => load(false)); refresh.disabled = loading;
+                picker.addEventListener('change', () => {
+                    const chosenId = picker.value, previous = selected;
+                    if (live() && !denied) afterPanel(() => read(chosenId, 'user'), () => { picker.value = previous; });
+                });
+                const refresh = button('Refresh', () => afterPanel(() => load(false))); refresh.disabled = loading;
                 refresh.classList.add('dashboard-button-secondary');
                 toolbar.append(label, picker, refresh);
                 if (after !== null) { const more = button('Load more', () => load(true)); more.disabled = loading; more.classList.add('dashboard-button-secondary'); toolbar.append(more); }
@@ -535,10 +707,7 @@
                 const empty = node('section', 'picture-first-use');
                 const art = node('img', 'picture-illustration'); art.src = '/images/illustrations/overview-empty.webp'; art.alt = '';
                 empty.append(art, node('p', 'picture-first-use-eyebrow', 'Welcome to No Fries'),
-                    node('h2', '', startLabel),
-                    node('p', 'picture-first-use-intro', forClient
-                        ? 'No saved assessments yet. Answer questions about this organisation to see where it stands and what to fix first.'
-                        : 'No saved assessments yet. Answer questions about your business to see where you stand and what to fix first.'));
+                    node('h2', '', startLabel));
                 if (typeof options.openCyber === 'function') {
                     const token = epoch;
                     const action = button(startLabel, () => {
@@ -547,6 +716,9 @@
                     });
                     action.classList.add('picture-first-use-action'); empty.append(action);
                 }
+                empty.append(node('p', 'picture-first-use-intro', forClient
+                    ? 'No saved assessments yet. Answer questions about this organisation to see where it stands and what to fix first.'
+                    : 'No saved assessments yet. Answer questions about your business to see where you stand and what to fix first.'));
                 // #708: a short checklist with progress. Setting up the
                 // organisation is already done when this card shows; the
                 // remaining steps follow the first assessment.
@@ -578,6 +750,10 @@
                 displayDate(detail.updatedAt));
             root.append(facts);
             if (detail.status !== 'submitted') {
+                if (currentGrid() && detail.responses.length) {
+                    const preview = questionnaire.draftOverview(detail, selectedMetadata());
+                    if (preview) root.append(categoryGrid(preview, true));
+                }
                 root.append(sourceDetails()); return;
             }
             const scope = node('section', 'picture-scope scope-copy');
@@ -794,7 +970,11 @@
         function gapSection(result) {
             const section = questionnaire.rankedGapSection(node, result, selectedMetadata(), id + '-top-gaps',
                 gap => planGap && improvementSelection() ? gapPlanControls(gap) : [], displayedGaps, questionnaire.gapHelp(doc));
-            if (section.querySelector('ol') && typeof questionnaire.providerSummary === 'function' && typeof questionnaire.copySummary === 'function') section.append(summaryHandoff());
+            if (section.querySelector('ol') && typeof questionnaire.providerSummary === 'function' && typeof questionnaire.copySummary === 'function') {
+                const handoff = summaryHandoff();
+                if (options.reportDetails) section.append(options.reportDetails.prompt);
+                section.append(handoff);
+            }
             return section;
         }
         // Information needs are saved answers, not unanswered questions or a
@@ -873,6 +1053,13 @@
         function helpPanel() {
             const panel = node('section', 'picture-next-steps'), token = epoch;
             panel.append(node('h3', '', 'Get help'));
+            const handoff = root.querySelector('.picture-summary');
+            if (options.reportDetails && handoff) panel.append(button('Get your board summary', () => {
+                handoff.open = true;
+                const target = options.reportDetails.prompt.querySelector('input') || options.reportDetails.prompt.querySelector('button') ||
+                    handoff.querySelector('[id="' + id + '-board-summary"]') || handoff.querySelector('summary');
+                target.focus();
+            }));
             const offer = questionnaire.managedSecurityOffer(node, gated, doc.defaultView, () => live(token));
             // The shared offer also serves the questionnaire. Keep its gated actions intact.
             const contactNote = Array.from(offer.children).find(child => child.classList.contains('dashboard-muted') &&
@@ -882,7 +1069,7 @@
             panel.append(offer);
             // #409: present only when the host negotiated contact requests.
             if (contactControl) {
-                const contact = contactControl();
+                const contact = contactControl(options.reportDetails?.gate);
                 contact.querySelectorAll('.dashboard-button').forEach(action => action.classList.add('dashboard-button-secondary'));
                 panel.append(contact);
             }
@@ -893,7 +1080,8 @@
             handoff.append(node('summary', '', 'Copy or print a summary'));
             const label = node('label', '', 'Copy this summary into an email or document');
             const input = node('textarea', 'ncsc-textarea'); input.id = id + '-summary'; label.htmlFor = input.id;
-            input.readOnly = true; input.rows = 8; input.value = questionnaire.providerSummary(detail, selectedMetadata(), displayedGaps).text;
+            input.readOnly = true; input.rows = 8; input.value = questionnaire.providerSummary(detail, selectedMetadata(), displayedGaps,
+                typeof questionnaire.consultantViewer === 'function' && questionnaire.consultantViewer(doc)).text;
             // The field scrolls on screen, so paper gets the full text instead.
             const printed = node('pre', 'picture-summary-print', input.value); printed.setAttribute('aria-hidden', 'true');
             const status = node('p', 'dashboard-muted'); status.setAttribute('role', 'status');
@@ -902,13 +1090,13 @@
             // #441: the same answers, written for a board or insurer.
             if (typeof questionnaire.boardSummary === 'function') {
                 const token = epoch;
-                const boardExport = boardBlock => {
+                const boardExport = (boardBlock, details) => {
                     if (!live(token)) return boardBlock;
                     return questionnaire.boardSummaryBlock(node, button, win, detail, selectedMetadata(),
                         id + '-board-summary', status, boardBlock,
-                        (board, printed, copy, print) => boardPlanControls(handoff, boardBlock, board, printed, copy, print), displayedGaps, previousSubmission(), options.displayName, questionnaire.resultModel(detail, selectedMetadata(), organisationId));
+                        (board, printed, copy, print) => boardPlanControls(handoff, boardBlock, board, printed, copy, print), displayedGaps, previousSubmission(), options.displayName, questionnaire.resultModel(detail, selectedMetadata(), organisationId), details, options.liveAssessmentAvailable);
                 };
-                if (options.boardExportGate) handoff.append(options.boardExportGate(() => boardExport(node('div', 'picture-board-summary'))));
+                if (options.boardExportGate) handoff.append(options.boardExportGate(details => boardExport(node('div', 'picture-board-summary'), details)));
                 else if (typeof options.readBoardPlan === 'function' && typeof options.openAction === 'function') {
                     handoff.append(boardExport(node('div', 'picture-board-summary')));
                 } else boardExport(handoff);
@@ -943,7 +1131,7 @@
             previousRead = { key, promise };
             return promise;
         }
-        function boardPlanControls(handoff, boardBlock, board, setText, boardCopy, boardPrint) {
+        function boardPlanControls(handoff, boardBlock, board, setProgress, boardCopy, boardPrint) {
             if (typeof options.readBoardPlan !== 'function' || typeof options.openAction !== 'function') return;
             const source = improvementSelection(), token = epoch, binding = sourceBinding();
             if (!source) return;
@@ -959,24 +1147,29 @@
                 const read = ++attempt;
                 assignments.replaceChildren(); lock(true);
                 if (!handoff.open) return;
-                setText('');
+                setProgress([]);
                 note.textContent = 'Checking saved owners and due dates…';
                 try {
                     const actions = await options.readBoardPlan(source);
                     if (read !== attempt || !current()) return;
-                    const list = node('ol'), lines = [];
-                    displayedGaps.forEach((gap, index) => {
+                    const list = node('ol'), rows = [];
+                    const profile = selectedMetadata();
+                    const reportGaps = questionnaire.topGaps(questionnaire.resultModel(detail, profile, organisationId), profile, profile.questions.length);
+                    const statusLabels = { open: 'Open', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed' };
+                    reportGaps.forEach((gap, index) => {
                         const question = selectedMetadata().questions.find(row => row.id === gap.itemId);
                         const matches = (actions || []).filter(row => row.itemId === gap.itemId);
                         if (matches.length !== 1) return;
                         const action = matches[0], kind = gap.responseOptionId === 'unknown' ? 'assessment' : 'implementation';
                         if (action.controlId !== question.controlId || action.kind !== kind) return;
-                        const title = displayedGaps.some(other => other !== gap && other.title === gap.title) ? question.prompt : gap.title;
+                        const title = reportGaps.some(other => other !== gap && other.title === gap.title) ? question.prompt : gap.title;
                         const item = node('li'); item.value = index + 1;
                         item.append(node('strong', '', title));
-                        const saved = (action.owner || 'Unassigned') + ' · ' + (action.dueDate ? 'Due ' + displayDay(action.dueDate) : 'No due date');
+                        const saved = (action.owner || 'Unassigned') + ' · ' + (action.dueDate ? 'Due ' + displayDay(action.dueDate) : 'No due date')
+                            + (statusLabels[action.status] ? ' · ' + statusLabels[action.status] : '');
                         item.append(node('p', '', saved));
-                        if (action.owner && action.dueDate) lines.push((index + 1) + '. ' + title + ' — ' + saved);
+                        rows.push({ title, owner: action.owner || 'Unassigned', due: action.dueDate ? displayDay(action.dueDate) : 'No due date',
+                            status: statusLabels[action.status] || 'Status unavailable' });
                         if (action.editTarget) {
                             const edit = button('Set owner and due date', async () => {
                                 if (!currentSubmitted(token, binding, edit) || read !== attempt || edit.disabled) return;
@@ -993,7 +1186,7 @@
                         list.append(item);
                     });
                     if (list.children.length) {
-                        assignments.append(node('h4', '', 'Owners and due dates for your top gaps'), list);
+                        assignments.append(node('h4', '', 'Progress on this plan'), list);
                         note.textContent = list.querySelector('button') ? 'Save changes in Improvement Plan, then return to Overview to print.' : '';
                     } else {
                         note.textContent = 'There are no matching saved actions for these gaps.';
@@ -1004,11 +1197,11 @@
                             assignments.append(open);
                         }
                     }
-                    setText(lines.length ? '\n' + lines.join('\n') : '');
+                    setProgress(rows);
                 } catch (_) {
                     if (read !== attempt || !current()) return;
                     note.textContent = 'Couldn’t check saved owners and due dates. Close and reopen this summary to try again.';
-                    setText('\nSaved owners and due dates could not be checked.');
+                    setProgress([], 'Saved owners and due dates could not be checked.');
                 } finally { if (read === attempt && current()) lock(false); }
             }
             handoff.addEventListener('toggle', checkAssignments);
@@ -1027,8 +1220,25 @@
                 ...(model.notApplicable && v2Profile(selectedMetadata()) ? [node('p', '', questionnaire.notApplicableLeftOut(model.notApplicable))] : []));
         }
         function renderResult(result) {
+            const token = epoch, assessment = selected;
+            options.reportDetails?.begin(() => live(token) && !denied && selected === assessment);
             const profile = selectedMetadata(), v2 = v2Profile(profile);
             displayedGaps = topGaps(result, profile);
+            const showGrid = currentGrid();
+            if (showGrid) {
+                const grid = categoryGrid(result, false);
+                root.append(grid);
+                // Only beside the assessment those changes produced.
+                if (relatedOutcomes && relatedFor === detail.assessmentId) root.append(relatedHost);
+                placeChanges();
+                if (pendingDomain && !openPanel) {
+                    const domainId = pendingDomain, token = epoch;
+                    pendingDomain = null;
+                    const opener = Array.from(grid.querySelectorAll('button')).find(button => button.dataset.domainId === domainId);
+                    if (opener && !opener.disabled) Promise.resolve().then(() => live(token) && currentGrid() &&
+                        openCategory({ assessmentId: detail.assessmentId, revision: detail.revision, domainId }, false, opener, token));
+                }
+            }
             root.append(gapSection(result));
             const metrics = node('div', 'picture-metrics');
             function metric(label, value, copyText, primary) {
@@ -1066,7 +1276,8 @@
             domains.append(node('h3', '', 'Implementation by NCSC function'), node('p', 'dashboard-muted', 'Dark: in place. Light: to confirm.'));
             leadWithLowerBound(implementationMetric, result);
             const lowerPercent = percentNumber(result.lowerDisplay), upperPercent = percentNumber(result.upperDisplay);
-            if (lowerPercent !== null && upperPercent !== null && questionnaire.enoughAnswersToEstimate(result)) {
+            if (showGrid) implementationMetric.remove();
+            else if (lowerPercent !== null && upperPercent !== null && questionnaire.enoughAnswersToEstimate(result)) {
                 afterHeading(implementationMetric, draw(doc, gaugeSpec(lowerPercent, upperPercent,
                     lowerPercent + ' percent in place' + (upperPercent > lowerPercent ? ', up to ' + upperPercent + ' percent once answers are confirmed' : ''))));
             }
@@ -1079,7 +1290,7 @@
             answers.append(draw(doc, donutSpec([{ value: yes, tone: 'solid' }, { value: result.partial, tone: 'partial' }, { value: result.no, tone: 'no' }, { value: toConfirm, tone: 'unknown' }],
                 result.completed + ' of ' + result.total, 'Answers: ' + yes + ' yes, ' + result.partial + ' partial, ' + result.no + ' no, ' + toConfirm + ' to confirm')), legend);
             afterHeading(completionMetric, answers);
-            result.domains.forEach(domain => {
+            if (!showGrid) result.domains.forEach(domain => {
                 const row = node('div', 'picture-domain');
                 const label = node('strong', '', domain.title), value = node('span', '', domain.attainment);
                 row.append(label, value);
@@ -1099,7 +1310,8 @@
                 }
                 row.append(node('p', 'picture-domain-detail', domain.completed + ' of ' + domain.total + ' answers confirmed'));
                 domains.append(row);
-            }); root.append(domains);
+            });
+            if (!showGrid) root.append(domains);
             // #858: a consultant viewing a client sees no sales offer, so no help panel.
             if (displayedGaps.length && !questionnaire.consultantViewer(doc)) root.append(helpPanel());
             root.append(trendSection(result));
@@ -1234,12 +1446,22 @@
                         .then(value => value, () => null).finally(() => { requests.delete(request); }) };
             }
             try {
-                const response = firstPaint ? firstPaint.page : await call('list', { limit: 50, afterAssessmentId: append ? after : null }, token);
+                let response = firstPaint ? firstPaint.page : await call('list', { limit: 50, afterAssessmentId: append ? after : null }, token);
                 if (!response) return;
-                if (!Array.isArray(response.assessments) || response.assessments.some(row =>
-                    row.moduleId !== metadata.moduleId || !metadataFor(row.profileRef))) throw new Error('picture_response_invalid');
                 const combined = new Map((append ? rows : []).map(row => [row.assessmentId, row]));
-                response.assessments.forEach(row => combined.set(row.assessmentId, copy(row)));
+                // The list is ordered by ID. A draft is only the live source once every page is known.
+                const cursors = new Set();
+                for (;;) {
+                    if (!Array.isArray(response.assessments) || response.assessments.some(row =>
+                        row.moduleId !== metadata.moduleId || !metadataFor(row.profileRef))) throw new Error('picture_response_invalid');
+                    response.assessments.forEach(row => combined.set(row.assessmentId, copy(row)));
+                    const cursor = response.nextAfterAssessmentId;
+                    if (!liveOverview || cursor === null) break;
+                    if (!cursor || cursors.has(cursor) || cursors.size >= 99) throw new Error('picture_list_incomplete');
+                    cursors.add(cursor);
+                    response = await call('list', { limit: 100, afterAssessmentId: cursor }, token);
+                    if (!response) return;
+                }
                 rows = Array.from(combined.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.assessmentId.localeCompare(b.assessmentId));
                 if (firstPaint && firstPaint.detail) {
                     early = { assessmentId: firstPaint.detail.assessment.assessmentId,
@@ -1249,7 +1471,7 @@
                 allowance = response.submissionAllowance ? copy(response.submissionAllowance) : null;
                 // Keep a carried or manual selection across refresh. Otherwise prefer
                 // the latest submitted record on this page, then the latest unfinished one.
-                if (!selected) selected = preferredAssessmentId(rows);
+                if (!selected || liveOverview && !manualSelection) selected = preferredAssessmentId(rows);
             } catch (error) { if (live(token)) failure(error, () => load(append)); }
             finally { if (live(token)) { loading = false; render(); restoreFocus(savedFocus); } }
             const usable = !!early && live(token) && !message && early.assessmentId === selected;
@@ -1259,6 +1481,7 @@
         async function read(assessmentId, source, early) {
             if (!live() || denied || !rows.some(row => row.assessmentId === assessmentId) && assessmentId !== initialAssessmentId && assessmentId !== selected) return;
             // An early read for this same assessment is still in flight: keep it. Anything else is cancelled.
+            if (source === 'user') manualSelection = true;
             if (early) clearExplanation(); else abort();
             const token = ++epoch; const savedFocus = captureFocus(); selected = assessmentId; detail = null; message = ''; retry = null; loading = true; render();
             try {
@@ -1286,9 +1509,18 @@
         }
         const controller = { requestLeave(commit) {
             if (!live()) return Promise.resolve(false);
+            // #948 L13: an open category panel saves its pending answers first; if that
+            // save does not succeed, the panel stays open and Overview is not left.
+            if (openPanel && openPanel.isCurrent()) {
+                return openPanel.requestClose().then(closed => {
+                    if (closed !== true || !live()) return false;
+                    if (typeof commit === 'function') commit(); return true;
+                }, () => false);
+            }
             if (typeof commit === 'function') commit(); return Promise.resolve(true);
         }, destroy() {
-            if (disposed) return; disposed = true; epoch++; abort(); rows = []; detail = null; selected = ''; retry = null;
+            if (disposed) return; disposed = true; epoch++; options.reportDetails?.clearIfStale(); abort(); rows = []; detail = null; selected = ''; retry = null;
+            openPanel?.destroy(); openPanel = null; panelTicket = null;
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
         } };
         mounted.set(root, controller);

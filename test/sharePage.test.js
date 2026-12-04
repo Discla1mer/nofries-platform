@@ -38,6 +38,8 @@ test('a live link renders the escaped summary with the self-assessment wording a
     expect(result.body).toContain('Guide and Govern');
     expect(result.body).toContain(profile.controls[0].title);
     expect(result.body).toContain('Self-assessment by the organisation using No Fries; not a certification.');
+    // #875: a viewer can reach the privacy notice's section on these links.
+    expect(result.body).toContain('<p><a href="/privacy.html#share-links">Privacy notice</a></p>');
     expect(result.body).not.toMatch(/certified|compliant|NCSC-approved|<script/i);
     expect(result.headers['Cache-Control']).toBe('no-store');
     expect(result.headers['X-Robots-Tag']).toMatch(/noindex/);

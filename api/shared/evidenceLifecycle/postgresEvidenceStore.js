@@ -4,8 +4,8 @@
 // grants no membership, entitlement, object, upload or download authority.
 const crypto = require('node:crypto');
 const { createTenantAggregate, resolveOrganisation } = require('../appLifecycle/tenantDomain');
-const { EVIDENCE_LIMITS, normaliseEvidenceSelector, normaliseEvidenceCommand,
-    normaliseEvidenceState, createEvidence, applyEvidenceCommand,
+const { EVIDENCE_LIMITS, normaliseEvidenceSelector, normaliseAnyEvidenceCommand,
+    normaliseEvidenceState, applyAnyEvidenceCommand,
     evidenceCommandFingerprint } = require('./evidenceDomain');
 
 const TABLES = Object.freeze(['dashboard_tenants', 'dashboard_organisations',
@@ -57,7 +57,10 @@ function owned(row, scope) { return row.tenant_id === scope.tenantId &&
 function rows(result) { if (!result || !Array.isArray(result.rows)) fail(); return result.rows; }
 function event(command, state, digest) {
     const binding = parts => crypto.createHash('sha256').update(canonical(parts), 'utf8').digest('hex');
-    return { type: 'evidence.metadata-recorded', tenantId: state.tenantId,
+    // Verdicts are told apart in the audit trail by type and result.
+    const verdict = command.action === 'record-scan'
+        ? { type: 'evidence.scan-recorded', verdict: command.verdict } : { type: 'evidence.metadata-recorded' };
+    return { ...verdict, tenantId: state.tenantId,
         organisationId: state.organisationId, artefactId: state.artefactId,
         operationId: command.idempotencyKey, actorSubjectKey: command.actorSubjectKey,
         recordedAt: command.now, revision: state.revision, versionSha256: digest,
@@ -126,17 +129,17 @@ async function history(tx, scope, aggregate) {
             !owned(receipt, scope) || receipt.result_revision !== i ||
             receipt.version_sha256 !== row.payload_sha256 || keys.has(receipt.operation_id)) fail();
         let state, command;
-        try { state = normaliseEvidenceState(row.payload); command = normaliseEvidenceCommand(receipt.payload?.command); }
+        try { state = normaliseEvidenceState(row.payload); command = normaliseAnyEvidenceCommand(receipt.payload?.command); }
         catch { fail(); }
         if (!same(scopeOf(command), scope) || !same(scopeOf(state), scope) || state.revision !== i ||
             hash(state) !== row.payload_sha256 || command.idempotencyKey !== receipt.operation_id ||
             evidenceCommandFingerprint(command) !== receipt.intent_sha256 ||
-            command.action !== (i ? 'append-version' : 'create') ||
+            (i ? !['append-version', 'record-scan'].includes(command.action) : command.action !== 'create') ||
             command.expectedRevision !== (i ? i - 1 : null) ||
             !same(receipt.payload, { schemaVersion: 1, command,
                 event: event(command, state, row.payload_sha256) })) fail();
         let expected;
-        try { expected = i ? applyEvidenceCommand(states[i - 1], aggregate, command) : createEvidence(aggregate, command); }
+        try { expected = applyAnyEvidenceCommand(i ? states[i - 1] : null, aggregate, command); }
         catch { fail(); }
         if (!same(expected, state)) fail();
         keys.add(receipt.operation_id); states.push(state);
@@ -173,9 +176,9 @@ function createPostgresEvidenceStore({ database } = {}) {
                 return (await history(tx, scope, aggregate)).states.at(-1) || null;
             });
         },
-        async reconcile(input) { return reconcileNormalised(normaliseEvidenceCommand(input)); },
+        async reconcile(input) { return reconcileNormalised(normaliseAnyEvidenceCommand(input)); },
         async execute(input) {
-            const command = normaliseEvidenceCommand(input), scope = scopeOf(command);
+            const command = normaliseAnyEvidenceCommand(input), scope = scopeOf(command);
             try {
                 return await database.withTenantTransaction(scope.tenantId, async tx => {
                     const aggregate = await ownership(tx, scope), loaded = await history(tx, scope, aggregate);
@@ -183,7 +186,7 @@ function createPostgresEvidenceStore({ database } = {}) {
                     if (original) return original;
                     const previous = loaded.states.at(-1);
                     if ((command.action === 'create') !== !previous) fail('evidence_store_revision_conflict');
-                    const state = previous ? applyEvidenceCommand(previous, aggregate, command) : createEvidence(aggregate, command);
+                    const state = applyAnyEvidenceCommand(previous || null, aggregate, command);
                     const digest = hash(state);
                     await tx.query(`/* evidence:insert-version */ INSERT INTO nofries.dashboard_evidence_revisions
                         (tenant_id, organisation_id, artefact_id, revision, payload_sha256, parent_revision, parent_sha256, payload)

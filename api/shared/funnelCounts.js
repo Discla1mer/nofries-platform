@@ -11,6 +11,21 @@ const { requestBodySize } = require('./requestLimits');
 const FUNNEL_EVENTS = Object.freeze(['visit', 'signup_started', 'code_confirmed', 'first_answer',
     'submitted', 'result_viewed', 'enquiry_sent']);
 const MAX_REQUEST_BYTES = 64;
+// #784: with campaign counts on, a beacon may also carry the tab's
+// "source/medium/campaign" label (up to 122 characters).
+const MAX_CAMPAIGN_REQUEST_BYTES = 192;
+// Daily totals per campaign label (migration 0039). The label is the text the
+// enquiry form already accepts; a click identifier can never match it. Only
+// steps that can carry a label are counted this way.
+const CAMPAIGN_PATTERN = /^[a-z0-9._-]{1,40}\/[a-z0-9._-]{0,40}\/[a-z0-9._-]{0,40}$/;
+const CAMPAIGN_EVENTS = Object.freeze(['visit', 'signup_started', 'first_answer', 'result_viewed', 'enquiry_sent']);
+const CAMPAIGN_UPSERT_SQL = `INSERT INTO nofries.funnel_campaign_daily_counts (day, campaign, event, count) VALUES ($1, $2, $3, 1)
+    ON CONFLICT (day, campaign, event) DO UPDATE SET count = funnel_campaign_daily_counts.count + 1
+    WHERE funnel_campaign_daily_counts.count < 10000000`;
+/** The label exactly as stored, or null. Nothing is trimmed, lower-cased or repaired. */
+function campaignLabel(value) {
+    return typeof value === 'string' && CAMPAIGN_PATTERN.test(value) ? value : null;
+}
 const UPSERT_SQL = `INSERT INTO nofries.funnel_daily_counts (day, event, count) VALUES ($1, $2, 1)
     ON CONFLICT (day, event) DO UPDATE SET count = funnel_daily_counts.count + 1
     WHERE funnel_daily_counts.count < 10000000`;
@@ -89,6 +104,11 @@ function funnelCountsEnabled(env = process.env) {
     return Boolean(env) && env.NOFRIES_FUNNEL_COUNTS_ENABLED === 'true';
 }
 
+/** Campaign counts need the funnel flag and their own flag, each exactly `true`. */
+function funnelCampaignCountsEnabled(env = process.env) {
+    return funnelCountsEnabled(env) && env.NOFRIES_FUNNEL_CAMPAIGN_COUNTS_ENABLED === 'true';
+}
+
 function aucklandDay(now = new Date()) {
     return NZ_DAY.format(now);
 }
@@ -131,7 +151,8 @@ async function acquireClient(pool, timeoutMs, onAbandoned = null) {
 
 function createFunnelCountWriter({ pool, acquireTimeoutMs = ACQUIRE_TIMEOUT_MS }) {
     if (!pool || typeof pool.connect !== 'function') throw new Error('funnel_counts_pool_invalid');
-    return async function record(event, day) {
+    return async function record(event, day, campaign = null) {
+        const label = CAMPAIGN_EVENTS.includes(event) ? campaignLabel(campaign) : null;
         if (writesInFlight >= MAX_IN_FLIGHT) throw codedError('funnel_count_busy');
         writesInFlight += 1;
         // After an acquire timeout the slot stays held until the abandoned
@@ -148,6 +169,18 @@ function createFunnelCountWriter({ pool, acquireTimeoutMs = ACQUIRE_TIMEOUT_MS }
                     await client.query(STATEMENT_TIMEOUT_SQL);
                     await client.query(LOCK_TIMEOUT_SQL);
                     await client.query(UPSERT_SQL, [day, event]);
+                    if (label) {
+                        // The site-wide count above never depends on the campaign count:
+                        // a refused label (the daily label limit) or any other failure
+                        // here is undone alone and the total still commits.
+                        await client.query('SAVEPOINT campaign_count');
+                        try {
+                            await client.query(CAMPAIGN_UPSERT_SQL, [day, label, event]);
+                            await client.query('RELEASE SAVEPOINT campaign_count');
+                        } catch (_) {
+                            await client.query('ROLLBACK TO SAVEPOINT campaign_count');
+                        }
+                    }
                     await client.query('COMMIT');
                 } catch (error) {
                     try { await client.query('ROLLBACK'); } catch (_) { discard = true; }
@@ -181,7 +214,7 @@ const SERVER_COUNT_TIMEOUT_MS = 2000;
 
 function createServerFunnelCounter({ env = process.env, record = null, log = null, now = () => new Date(),
     timeoutMs = SERVER_COUNT_TIMEOUT_MS } = {}) {
-    return function countFunnelEvent(event, headers = null) {
+    return function countFunnelEvent(event, headers = null, campaign = null) {
         if (!funnelCountsEnabled(env) || typeof record !== 'function' || !SERVER_FUNNEL_EVENTS.includes(event) ||
             privacySignal(headers)) return;
         let timer = null;
@@ -189,7 +222,9 @@ function createServerFunnelCounter({ env = process.env, record = null, log = nul
             timer = setTimeout(() => reject(new Error('funnel_count_timeout')), timeoutMs);
             if (typeof timer.unref === 'function') timer.unref();
         });
-        Promise.race([Promise.resolve().then(() => record(event, aucklandDay(now()))), timeout])
+        // #784: only an enquiry carries a label the server can see, and only while campaign counts are on.
+        const label = funnelCampaignCountsEnabled(env) && event === 'enquiry_sent' ? campaignLabel(campaign) : null;
+        Promise.race([Promise.resolve().then(() => label ? record(event, aucklandDay(now()), label) : record(event, aucklandDay(now()))), timeout])
             .catch(error => {
                 // Skipped at the in-flight cap: expected under load, not a failure.
                 if (error && error.code === 'funnel_count_busy') return;
@@ -213,6 +248,15 @@ function isAssessmentSubmit(method, path, result) {
 const FUNNEL_VIEW_DAYS = 30;
 const READ_SQL = `SELECT to_char(day, 'YYYY-MM-DD') AS day, event, count FROM nofries.funnel_daily_counts
     WHERE day BETWEEN $1::date AND $2::date ORDER BY day, event`;
+
+// #784: 30-day totals for the 50 campaign labels with the most counted steps.
+// A label is either wholly in the result (all of its steps) or not in it.
+const CAMPAIGN_VIEW_LIMIT = 50;
+const CAMPAIGN_READ_SQL = `SELECT campaign, event, total AS count FROM (
+        SELECT campaign, event, total, dense_rank() OVER (ORDER BY campaign_total DESC, campaign) AS position FROM (
+            SELECT campaign, event, sum(count)::bigint AS total, sum(sum(count)) OVER (PARTITION BY campaign) AS campaign_total
+            FROM nofries.funnel_campaign_daily_counts WHERE day BETWEEN $1::date AND $2::date GROUP BY campaign, event) totals) ranked
+    WHERE position <= ${CAMPAIGN_VIEW_LIMIT} ORDER BY position, event`;
 
 function funnelWindow(now = new Date()) {
     const to = aucklandDay(now);
@@ -238,8 +282,27 @@ function projectFunnelView(rows, window) {
         days: window.days.map(day => ({ day, counts: byDay.get(day) })) };
 }
 
+// Rows arrive grouped by label, most counted first. Anything that is not a
+// stored label, a labelled step or a plausible total refuses the whole view.
+function projectCampaignView(rows) {
+    const byCampaign = new Map();
+    for (const row of Array.isArray(rows) ? rows : []) {
+        const campaign = campaignLabel(row && row.campaign), value = Number(row && row.count);
+        if (!campaign || !CAMPAIGN_EVENTS.includes(row.event) || !Number.isSafeInteger(value) || value < 0 || value > 10000000 * FUNNEL_VIEW_DAYS) {
+            throw new Error('funnel_counts_row_invalid');
+        }
+        if (!byCampaign.has(campaign)) byCampaign.set(campaign, Object.fromEntries(CAMPAIGN_EVENTS.map(event => [event, 0])));
+        byCampaign.get(campaign)[row.event] = value;
+    }
+    if (byCampaign.size > CAMPAIGN_VIEW_LIMIT) throw new Error('funnel_counts_row_invalid');
+    return [...byCampaign].map(([campaign, counts]) => ({ campaign, counts }));
+}
+
 // Read-only, under the runtime role, with the same short timeouts as writes.
-function createFunnelCountReader({ pool, now = () => new Date(), acquireTimeoutMs = ACQUIRE_TIMEOUT_MS }) {
+// With campaign counts on (#784) the view also carries `campaigns`: the totals
+// per label, or null when they could not be read. The daily totals never
+// depend on that second read.
+function createFunnelCountReader({ pool, now = () => new Date(), acquireTimeoutMs = ACQUIRE_TIMEOUT_MS, env = null }) {
     if (!pool || typeof pool.connect !== 'function') throw new Error('funnel_counts_pool_invalid');
     return async function readFunnelView() {
         const window = funnelWindow(now());
@@ -252,8 +315,23 @@ function createFunnelCountReader({ pool, now = () => new Date(), acquireTimeoutM
                 await client.query('SET LOCAL ROLE nofries_runtime');
                 await client.query("SET LOCAL statement_timeout = '1000ms'");
                 const result = await client.query(READ_SQL, [window.from, window.to]);
+                const view = projectFunnelView(result.rows, window);
+                if (funnelCampaignCountsEnabled(env)) {
+                    await client.query('SAVEPOINT campaign_read');
+                    try {
+                        const labelled = await client.query(CAMPAIGN_READ_SQL, [window.from, window.to]);
+                        const campaigns = projectCampaignView(labelled.rows);
+                        await client.query('RELEASE SAVEPOINT campaign_read');
+                        view.campaignEvents = [...CAMPAIGN_EVENTS];
+                        view.campaigns = campaigns;
+                    } catch (_) {
+                        await client.query('ROLLBACK TO SAVEPOINT campaign_read');
+                        view.campaignEvents = [...CAMPAIGN_EVENTS];
+                        view.campaigns = null;
+                    }
+                }
                 await client.query('COMMIT');
-                return projectFunnelView(result.rows, window);
+                return view;
             } catch (error) {
                 try { await client.query('ROLLBACK'); } catch (_) { discard = true; }
                 throw error;
@@ -273,7 +351,8 @@ async function handleFunnelCountRequest(req, { env = process.env, record = null,
     if (String(req && req.method || '').toUpperCase() !== 'POST') {
         return result(405, { error: 'Method not allowed', code: 'method_not_allowed' }, { Allow: 'POST' });
     }
-    if (requestBodySize(req) > MAX_REQUEST_BYTES) {
+    const campaigns = funnelCampaignCountsEnabled(env);
+    if (requestBodySize(req) > (campaigns ? MAX_CAMPAIGN_REQUEST_BYTES : MAX_REQUEST_BYTES)) {
         return result(413, { error: 'Request body is too large', code: 'request_too_large' });
     }
     try {
@@ -284,13 +363,15 @@ async function handleFunnelCountRequest(req, { env = process.env, record = null,
     if (!allowTelemetry(getClientKeyFromHeaders((req && req.headers) || {}, clientKey || 'unknown'))) {
         return result(429, { error: 'Too many requests', code: 'rate_limited' }, { 'Retry-After': '600' });
     }
-    const event = readEvent(req && req.body);
-    if (!event) return result(400, { error: 'Unknown event', code: 'invalid_event' });
+    const beacon = readBeacon(req && req.body, campaigns);
+    if (!beacon) return result(400, { error: 'Unknown event', code: 'invalid_event' });
+    const event = beacon.event;
     // Accepted but not counted for GPC / DNT, so the answer reveals nothing.
     if (privacySignal(req && req.headers)) return { status: 204, headers: apiSecurityHeaders(), body: null, isRaw: true };
     if (typeof record !== 'function') return result(503, { error: 'Funnel counts are unavailable', code: 'funnel_counts_unavailable' });
     try {
-        await record(event, aucklandDay(now()));
+        if (beacon.campaign) await record(event, aucklandDay(now()), beacon.campaign);
+        else await record(event, aucklandDay(now()));
     } catch (error) {
         // Fixed text only: no driver error, request detail or visitor data.
         // A skip at the in-flight cap is expected under load, not a failure.
@@ -300,7 +381,10 @@ async function handleFunnelCountRequest(req, { env = process.env, record = null,
     return { status: 204, headers: apiSecurityHeaders(), body: null, isRaw: true };
 }
 
-function readEvent(body) {
+// `{event}` always; `{event, campaign}` only while campaign counts are on. A
+// campaign that is not a valid label is dropped and the step is still counted,
+// so a bad label never loses a site-wide count.
+function readBeacon(body, campaigns = false) {
     let value = body;
     if (Buffer.isBuffer(value)) value = value.toString('utf8');
     if (typeof value === 'string') {
@@ -308,8 +392,10 @@ function readEvent(body) {
     }
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const keys = Object.keys(value);
-    if (keys.length !== 1 || keys[0] !== 'event') return null;
-    return typeof value.event === 'string' && BROWSER_FUNNEL_EVENTS.includes(value.event) ? value.event : null;
+    const withCampaign = campaigns && keys.length === 2 && keys.includes('campaign');
+    if (!keys.includes('event') || keys.length !== 1 && !withCampaign) return null;
+    if (typeof value.event !== 'string' || !BROWSER_FUNNEL_EVENTS.includes(value.event)) return null;
+    return { event: value.event, campaign: withCampaign ? campaignLabel(value.campaign) : null };
 }
 
 function result(status, body, extraHeaders = {}) {
@@ -317,6 +403,15 @@ function result(status, body, extraHeaders = {}) {
 }
 
 module.exports = {
+    CAMPAIGN_READ_SQL,
+    CAMPAIGN_VIEW_LIMIT,
+    projectCampaignView,
+    CAMPAIGN_EVENTS,
+    CAMPAIGN_PATTERN,
+    CAMPAIGN_UPSERT_SQL,
+    MAX_CAMPAIGN_REQUEST_BYTES,
+    campaignLabel,
+    funnelCampaignCountsEnabled,
     BROWSER_FUNNEL_EVENTS,
     RATE_MAX,
     GLOBAL_RATE_MAX,

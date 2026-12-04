@@ -77,7 +77,28 @@ test('the host serves the reviewed board reader with the same groups available t
     // The only #528 reader change exposes the existing projection to the separately admitted collection.
     // Without it, this is the reader combining #521 and #512's issued ISO outputs (the #521 reader alone was
     // 3e5611cb3f4a23494713b3f118cedc95f951912f4b879cdb072156325b379967), independent of the host registry.
-    expect(createHash('sha256').update(response.body.replace(
+    // #948 L13: the asset now starts with the live category grid and the related NIST outcomes, and the reader
+    // hands both over. Removing exactly those additions gives back the reviewed reader, so nothing else changed.
+    const read = name => require('node:fs').readFileSync(require.resolve('../api/shared/protectedAssets/' + name), 'utf8');
+    const prefix = read('paidCategoryGrid.js') + '\n' + read('paidRelatedOutcomes.js') + '\n';
+    expect(response.body.startsWith(prefix)).toBe(true);
+    const reader = response.body.slice(prefix.length)
+        .replace(`    // #948 L13: the packaged results asset carries the live category grid and the
+    // related NIST outcomes ahead of this renderer; they are handed over here and
+    // kept off the page's globals.
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./paidCategoryGrid'), require('./paidRelatedOutcomes'));
+    else {
+        root.NoFriesPaidResults = factory(root.NoFriesPaidCategoryGrid, root.NoFriesRelatedOutcomes);
+        delete root.NoFriesPaidCategoryGrid;
+        delete root.NoFriesRelatedOutcomes;
+    }
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (categoryGrid, relatedOutcomes) {`, `    if (typeof module === 'object' && module.exports) module.exports = factory();
+    else root.NoFriesPaidResults = factory();
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {`)
+        .replace(`,
+        categoryGrid: categoryGrid && typeof categoryGrid.mount === 'function' ? categoryGrid : null,
+        relatedOutcomes: relatedOutcomes && typeof relatedOutcomes.mount === 'function' ? relatedOutcomes : null });`, ' });');
+    expect(createHash('sha256').update(reader.replace(
         'mount, projectIsoOutput, groups: (record, publication) => project(record, publication).groups', 'mount, projectIsoOutput')).digest('hex'))
         .toBe('5b9e94df9265448df5fd138ce8d1bb36f870edb7e69467ad5bea5601132c2c89');
 });

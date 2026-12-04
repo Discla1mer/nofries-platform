@@ -16,7 +16,7 @@ function mount(port) {
     const buttonsNamed = text => walk(dom.root).filter(node => node.tagName === 'BUTTON' && node.textContent === text);
     return { dom, controller, byId, buttonsNamed };
 }
-const status = (values = {}) => ({ lastSignInAt: '2026-11-30T01:00:00.000Z', previousSignInAt: '2026-11-29T20:15:00.000Z', signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true, ...values });
+const status = (values = {}) => ({ lastSignInAt: '2026-11-30T01:00:00.000Z', previousSignInAt: '2026-11-29T20:15:00.000Z', signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true, signInHistoryAvailable: true, ...values });
 
 test('without the port, Security shows only the session limit', () => {
     const h = mount();
@@ -58,4 +58,18 @@ test('a first sign-in, an unavailable store and a failed request are all stated 
     await flush();
     expect(unread.byId('account-security-status').textContent).toBe('Your recent sign-ins could not be loaded just now.');
     unread.controller.destroy();
+    let attempts = 0;
+    const retried = mount({ read: async () => { attempts += 1; if (attempts === 1) throw new Error('down'); return status(); }, signOutOthers: async () => ({}) });
+    await flush();
+    retried.byId('account-security-retry').click(); await flush(); await flush();
+    expect(attempts).toBe(2);
+    expect(retried.byId('account-security-retry')).toBeNull();
+    expect(retried.byId('account-previous-signin').hidden).toBe(false);
+    retried.controller.destroy();
+    // A storage failure on the server is not "no sign-ins".
+    const blank = mount({ read: async () => status({ lastSignInAt: null, previousSignInAt: null, signOutOthersAvailable: false, signInHistoryAvailable: false }), signOutOthers: async () => ({}) });
+    await flush();
+    expect(blank.byId('account-previous-signin').textContent).toBe('Your recent sign-ins could not be loaded just now.');
+    expect(blank.byId('account-sign-out-others')).toBeNull();
+    blank.controller.destroy();
 });

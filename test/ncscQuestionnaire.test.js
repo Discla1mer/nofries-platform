@@ -3305,25 +3305,6 @@ describe('questionnaire native unload lifecycle and task hierarchy', () => {
         expect(unload.handlers.size).toBe(0); expect(unload.fire(stale).defaultPrevented).toBe(false);
     });
 
-    test('workshop material follows the task and retains disclosure, focus and download provenance on rerender', async () => {
-        const h = await backend(), ui = await createInUi(h);
-        try {
-            const content = ui.root.querySelector('.ncsc-content'), panel = ui.root.querySelector('.ncsc-workshop');
-            expect(ui.root.children.indexOf(panel)).toBeGreaterThan(ui.root.children.indexOf(content));
-            expect(panel.tagName).toBe('DETAILS'); expect(Boolean(panel.open)).toBe(false);
-            expect(panel.textContent).toContain('Version 2 · Prepared 20 October 2026 (NZDT).');
-            expect(panel.textContent).toContain('No endorsement is implied.');
-            expect(panel.textContent).toContain('© Crown copyright, GCSB');
-            expect(byId(ui, 'ncsc-workshop-pptx').getAttribute('download')).toBe('No_Fries_Questionnaire_Onsite_Companion_v2_NZISM.pptx');
-            expect(byId(ui, 'ncsc-workshop-pdf').getAttribute('href')).toBe('/assets/workshops/No_Fries_Questionnaire_Onsite_Companion_v2_NZISM.pdf');
-            panel.open = true; event(panel, 'toggle');
-            const title = byId(ui, 'ncsc-workshop-title'); title.focus();
-            choose(ui, 0, 'yes'); title.focus(); control(ui, 'Save progress').click();
-            await until(() => ui.root.textContent.includes('Your progress is saved.'));
-            expect(ui.root.querySelector('.ncsc-workshop').open).toBe(true);
-            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-workshop-title'));
-        } finally { ui.controller.destroy(); }
-    });
 
     test('Review and submit is a button with one primary action below the question, and opens without writing', async () => {
         const h = await backend(), ui = await createInUi(h);
@@ -3357,8 +3338,7 @@ describe('final submission review step', () => {
             choose(ui, 1, 'partial'); choose(ui, 3, 'not_applicable', ' ');
             const before = h.calls.length;
             control(ui, 'Review and submit').click();
-            const title = byId(ui, 'ncsc-review-title');
-            expect(ui.document.activeElement).toBe(title);
+            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-review-readiness'));
             expect(ui.root.querySelector('.ncsc-review').textContent).toContain('Synthetic office and cloud services.');
             expect(ui.root.querySelectorAll('.ncsc-review-item')).toHaveLength(questions.length);
             questions.forEach((question, index) => {
@@ -3780,6 +3760,12 @@ describe('reconciled persona journey', () => {
             expect(ui.root.querySelector('.ncsc-verdict').textContent).toBe('You have 14 gaps to fix and 0 answers to check.');
             expect(ui.root.textContent).toContain('Suggested follow-ups: 14.');
             const followUps = ui.root.querySelector('.ncsc-next-steps');
+            expect(followUps.tagName.toLowerCase()).toBe('details');
+            expect(followUps.getAttribute('open')).toBeNull();
+            expect(followUps.querySelector('summary').textContent).toBe('Suggested follow-ups');
+            const sections = Array.from(ui.root.querySelector('.ncsc-results').children);
+            expect(sections[1]).toBe(ui.root.querySelector('.ncsc-verdict'));
+            followUps.open = true;
             expect([...followUps.querySelectorAll('li')].filter(item => !item.hidden)).toHaveLength(3);
             const more = control(ui, 'View all 14 follow-ups'); more.focus(); more.click();
             // The button disappears, so focus moves to the first follow-up it revealed.
@@ -4003,11 +3989,11 @@ describe('campaign Results next steps', () => {
     const cases = [
         // #657: one offer block, straight after the top gaps (after the payment step for scam).
         ['insurance', ['ncsc-questionnaire-answers', 'ncsc-board-next-step picture-summary', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps']],
-        ['supplier', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'ncsc-questionnaire-answers', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary']],
+        ['supplier', ['ncsc-questionnaire-answers', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary']],
         ['board', ['ncsc-board-next-step picture-summary', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-questionnaire-answers']],
-        ['scam', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'ncsc-payment-next-step', 'picture-next-steps-help', 'picture-ranked-gaps', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
-        ['', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
-        ['unrecognised', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']]
+        ['scam', ['ncsc-payment-next-step', 'picture-next-steps-help', 'picture-ranked-gaps', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
+        ['', ['picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
+        ['unrecognised', ['picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']]
     ];
     const campaignDom = campaign => {
         const dom = interactiveDom();
@@ -4023,13 +4009,19 @@ describe('campaign Results next steps', () => {
         const before = clone([...h.versions.values()]), dom = campaignDom(campaign), ui = await resumeUi(h, { dom });
         try {
             const panel = ui.root.querySelector('.ncsc-results');
-            expect(panel.children.slice(1, 1 + order.length).map(node => node.className)).toEqual(order);
+            expect(panel.children.slice(1, 3 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', 'ncsc-followup-summary', ...order]);
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
             expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
-            // #698: where the summary is below the gaps, one control near the top focuses its heading.
-            const jump = panel.querySelector('.ncsc-summary-jump');
-            expect(Boolean(jump)).toBe(!['board', 'insurance'].includes(campaign));
-            if (jump) { jump.click(); expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-board-summary-heading')); }
+            const reports = panel.querySelector('[aria-label="Result reports"]');
+            const insurerFirst = campaign === 'supplier' || campaign === 'insurance';
+            expect(reports.children.map(node => node.textContent)).toEqual(insurerFirst
+                ? ['Insurer answers', 'Board summary'] : ['Board summary', 'Insurer answers']);
+            for (const [label, id] of [['Board summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']]) {
+                control(ui, label).click();
+                expect(ui.document.activeElement).toBe(byId(ui, id));
+            }
+            expect(panel.querySelector('.board-paper-preview').open).toBe(true);
+            expect(byId(ui, 'ncsc-board-summary').parentElement.hidden).toBe(true);
             expect(h.calls.every(call => call.init.method === 'GET')).toBe(true);
             expect([...h.versions.values()]).toEqual(before);
             expect(dom.window.sessionStorage.getItem).toHaveBeenCalledWith('nofries-enquiry-campaign');
@@ -4060,6 +4052,9 @@ describe('campaign Results next steps', () => {
             expect(panel.querySelector('.picture-next-steps-help')).toBeFalsy();
             expect(panel.querySelectorAll('a').some(a => /managed_security_90|mailto:hello@/.test(a.href))).toBe(false);
             expect(dom.window.fetch).not.toHaveBeenCalled();
+            // #661: no No Fries help line anywhere in the consultant's client report or its copied summary.
+            expect(panel.textContent).not.toMatch(/No Fries can|with No Fries|Talk to No Fries/);
+            expect(ui.root.querySelectorAll('textarea').map(area => area.value).join('\n')).not.toMatch(/No Fries can|with No Fries|Talk to No Fries/);
         } finally { ui.controller.destroy(); }
     });
     test('supplier Results links to the first existing evidence suggestion', async () => {
@@ -4364,6 +4359,7 @@ describe('anonymous funnel steps (#151 F4)', () => {
         } };
         const unavailable = await resumeUi(h, { client: broken, onFunnelStep });
         expect(unavailable.root.textContent).toContain('Results are unavailable for this submission');
+        expect(unavailable.root.querySelector('[aria-label="Result reports"]')).toBeNull();
         expect(steps).toEqual([]);
         unavailable.controller.destroy();
         const shown = await resumeUi(h, { onFunnelStep });
@@ -4383,5 +4379,36 @@ describe('anonymous funnel steps (#151 F4)', () => {
         expect(steps).toEqual([]);
         expect(byId(ui, `ncsc-answer-${metadata().questions[1].id}-yes`).checked).toBe(true);
         ui.controller.destroy();
+    });
+});
+
+describe('live first seal after the final persisted answer', () => {
+    test.each(['first', 'off', 'superseded', 'changed context', 'wrong draft', 'read unavailable'])('%s', async scenario => {
+        const h = await backend(), rows = allResponses('yes');
+        await h.execute(createCommand());
+        await h.execute(saveCommand('assessment-a', 0, 'earlier-answers', rows.slice(0, -1)));
+        let active = scenario !== 'off';
+        const openOverview = jest.fn();
+        const live = jest.fn(async () => {
+            if (scenario === 'changed context') active = false;
+            if (scenario === 'read unavailable') throw Error('unavailable');
+            return { current: scenario === 'superseded' ? {} : null, draft: {
+                assessmentId: scenario === 'wrong draft' ? 'another' : 'assessment-a', revision: 2 } };
+        });
+        const ui = await resumeUi(h, { client: { ...h.client, live }, firstSeal: { current: () => active, openOverview } });
+        try {
+            choose(ui, rows.length - 1, 'yes');
+            control(ui, 'Save progress').click();
+            await until(() => h.records.length >= 3);
+            if (scenario === 'first') {
+                await until(() => openOverview.mock.calls.length === 1, 'confirmed seal opens Overview');
+                expect(h.records).toHaveLength(4);
+            } else {
+                await until(() => control(ui, 'Review and submit'));
+                expect(h.records).toHaveLength(3);
+                expect(openOverview).not.toHaveBeenCalled();
+            }
+            expect(live).toHaveBeenCalledTimes(scenario === 'off' ? 0 : 1);
+        } finally { ui.controller.destroy(); }
     });
 });

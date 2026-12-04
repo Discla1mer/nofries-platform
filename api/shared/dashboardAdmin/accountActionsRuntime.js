@@ -39,8 +39,10 @@ function createAccountActionsRuntime(configuration, dashboard, authorise) {
         createRepository: (guard, allowed, context) => createAccountActionsRepository(pool, dashboard.clock, guard, allowed, context) };
     const membership = createMembershipAction(actionOptions);
     const framework = require('./frameworkActions').createFrameworkAction(actionOptions);
+    const consultant = require('./consultantAssignmentActions').createConsultantAssignmentAction(actionOptions);
     return Object.freeze({ execute(actor, input, invocation, action) {
         if (action === 'framework-access') return framework(actor, input, invocation);
+        if (action === 'consultant-assignment') return consultant(actor, input, invocation);
         if (!['suspend', 'restore', 'approve-suspend', 'approve-restore'].includes(action)) throw new Error('dashboard_admin_unavailable');
         return membership.execute(actor, input, invocation, action);
     } });

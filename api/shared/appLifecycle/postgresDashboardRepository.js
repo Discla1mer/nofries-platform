@@ -13,8 +13,14 @@ const outbox = require('../lifecycleEmail/outboxWriter');
 const { MODULE_ID: NCSC_MODULE } = require('../assessmentEngine/ncscAssessmentEvaluator');
 const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, listsNcscProfile, ncscProfileV2Enabled, readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
 const { currentFrameworkVersion } = require('../assessmentEngine/frameworkVersionAliases');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscPage, normaliseNcscSelector,
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscPage, normaliseNcscSelector,
     requireNcscContext } = require('../ncscAssessmentService');
+// #948: changes to answers an organisation can seal in any 24 hours, all modules together.
+const AMENDMENTS_PER_DAY = 200;
+// #948: changes returned per history page.
+const HISTORY_PAGE = 20;
+// #948: bytes of copied answers per internal save, well inside the 64 KiB request bound.
+const AMEND_SAVE_BYTES = 32 * 1024;
 
 const { DashboardPersistenceError, createBootstrapOperations, dataStorage, dataCodec } = require('./postgresDashboardBootstrap');
 const { LIMIT_PERMISSIONS, AI_PERMISSIONS, LIMIT_MODULES, fail, own, fields, detach,
@@ -361,7 +367,7 @@ function createPostgresDashboardRepository(options) {
     // Runs on the submit transaction, so a failed enqueue fails the submit. RLS
     // shows only the signed-in subject's starter scopes; a scope that is not an
     // activated starter account of this subject has no recipient and queues nothing.
-    async function enqueueSubmitEmails(tx, version) {
+    async function enqueueSubmitEmails(tx, version, amended = false) {
         const e = version.envelope;
         const found = await tx.query('SELECT account_id FROM nofries.dashboard_starter_scopes WHERE tenant_id = $1 AND organisation_id = $2 AND activation IS NOT NULL',
             [e.tenantId, e.organisationId]);
@@ -370,62 +376,69 @@ function createPostgresDashboardRepository(options) {
         const scope = { tenantId: e.tenantId, organisationId: e.organisationId, accountId: found.rows[0].account_id };
         const counts = e.submission.evaluation.countsCompletion, at = version.command.now;
         await outbox.cancelPending(tx, { ...scope, types: ['nudge_unfinished', 'reassess_reminder'] });
-        await outbox.enqueue(tx, { ...scope, type: 'result_summary', dedupeKey: version.revisionSha256, notBefore: at,
+        // #948: changing answers is not a new result; only the first seal sends the summary.
+        if (!amended) await outbox.enqueue(tx, { ...scope, type: 'result_summary', dedupeKey: version.revisionSha256, notBefore: at,
             params: { assessmentId: e.assessmentId, gapCount: counts.no + counts.partial } });
         // Keyed by revision, never by assessment: a cancelled row keeps its key.
         await outbox.enqueue(tx, { ...scope, type: 'reassess_reminder', dedupeKey: version.revisionSha256,
             notBefore: new Date(Date.parse(at) + 90 * 86400000).toISOString(), params: {} });
     }
-    async function executeNcscAssessment(contextInput, input) {
-        let context, command, intent;
-        try {
-            context = ncscReady(contextInput); command = normaliseNcscCommand(input);
-            intent = ncscStore.stableIntent(context, command);
-        } catch (error) { throw ncscError(error); }
-        const attempt = reconcile => database.withTenantTransaction(context.scope.tenantId, async tx => {
-            const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
+    // One NCSC write inside the caller's transaction. `options.createContext`
+    // pins a new assessment's profile (an amendment keeps its source's profile);
+    // `options.amended` marks the sealed step of an amendment (emails; no quota use).
+    async function writeNcsc(tx, context, command, intent, reconcile, options = {}) {
+        const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
+        ncscAccess(snapshot, context, 'assessment.write', now());
+        const scope = { ...context.scope, assessmentId: command.assessmentId };
+        const head = await ncscStore.readHead(tx, scope), receiptRow = await ncscStore.readReceipt(tx, scope, command.idempotencyKey);
+        const history = await ncscStore.readHistory(tx, scope, head,
+            receiptRow ? [receiptRow.result_revision, command.expectedRevision] : [], snapshot.tenantAggregate);
+        const at = now(), decision = ncscAccess(snapshot, context, 'assessment.write', at);
+        if (receiptRow) {
+            const original = ncscStore.validateReceipt(receiptRow, intent, command.idempotencyKey, history, snapshot.tenantAggregate,
+                { amended: options.amended === true });
+            if (original.quota !== null) validateQuotaEvidence(original, snapshot);
+            assertReceiptIncluded(snapshot, { resultRevisions: original.resultAuthority,
+                reserved: original.quota !== null, usage: original.quota?.after ?? null });
             ncscAccess(snapshot, context, 'assessment.write', now());
-            const scope = { ...context.scope, assessmentId: command.assessmentId };
-            const head = await ncscStore.readHead(tx, scope), receiptRow = await ncscStore.readReceipt(tx, scope, command.idempotencyKey);
-            const history = await ncscStore.readHistory(tx, scope, head,
-                receiptRow ? [receiptRow.result_revision, command.expectedRevision] : [], snapshot.tenantAggregate);
-            const at = now(), decision = ncscAccess(snapshot, context, 'assessment.write', at);
-            if (receiptRow) {
-                const original = ncscStore.validateReceipt(receiptRow, intent, command.idempotencyKey, history, snapshot.tenantAggregate);
-                validateQuotaEvidence(original, snapshot);
-                assertReceiptIncluded(snapshot, { resultRevisions: original.resultAuthority,
-                    reserved: original.quota !== null, usage: original.quota?.after ?? null });
-                ncscAccess(snapshot, context, 'assessment.write', now());
-                return freeze(original.result);
-            }
-            if (reconcile) ncscFail('ncsc_outcome_ambiguous', 503);
-            if (command.action === 'create' && head) ncscFail('ncsc_state_conflict', 409);
-            if (command.action !== 'create' && !head) ncscFail('ncsc_not_found', 404);
-            const version = ncscStore.makeVersion(intent, command.idempotencyKey,
-                head ? history.get(head.revision) : null, snapshot.tenantAggregate, at, createProfileContext(decision.frameworks));
-            // Every write needs the product to list the assessment's own profile.
-            if (!listsNcscProfile(decision.frameworks, storedProfileRef(version.envelope.state.profileRef))) ncscFail('ncsc_access_denied', 403);
-            await ncscStore.assertPersistableCandidate(tx, version);
-            const quota = command.action === 'submit' ? await selectQuota(snapshot, context, command, decision, version, at) : null;
-            // Policy I/O must not let elapsed identity, membership or product
-            // authority reach the first assessment write.
-            ncscAccess(snapshot, context, 'assessment.write', now());
-            const next = detach(snapshot);
-            if (quota) next.usage = next.usage.map(row => row.grantId === quota.after.grantId ? quota.after : row);
-            const event = ncsc.audit.createEvent(context, { action: 'assessment.write', module: NCSC_MODULE, result: 'succeeded' });
-            const receiptValue = ncscStore.makeReceipt(intent, command.idempotencyKey, version, revisionVector(snapshot), revisionVector(next), quota, event);
-            await ncscStore.appendVersion(tx, version);
-            await ncscStore.moveHead(tx, version);
-            if (quota) await dataStorage.updateUsage(tx, quota.after);
-            if (lifecycleEmail && command.action === 'submit') await enqueueSubmitEmails(tx, version);
-            await ncscStore.insertReceipt(tx, receiptValue);
-            const finalAt = now();
-            const finalDecision = ncscAccess(snapshot, context, 'assessment.write', finalAt);
-            if (quota && (finalDecision.product.grantId !== quota.policy.productGrantId ||
-                quota.productGrant.validFrom > finalAt ||
-                !(quota.policy.validFrom <= finalAt && finalAt < quota.policy.validUntil))) ncscFail('ncsc_access_denied', 403);
-            return freeze(receiptValue.result);
-        });
+            return freeze(original.result);
+        }
+        if (reconcile) ncscFail('ncsc_outcome_ambiguous', 503);
+        if (command.action === 'create' && head) ncscFail('ncsc_state_conflict', 409);
+        if (command.action !== 'create' && !head) ncscFail('ncsc_not_found', 404);
+        const version = ncscStore.makeVersion(intent, command.idempotencyKey,
+            head ? history.get(head.revision) : null, snapshot.tenantAggregate, at,
+            options.createContext || createProfileContext(decision.frameworks));
+        // Every write needs the product to list the assessment's own profile.
+        if (!listsNcscProfile(decision.frameworks, storedProfileRef(version.envelope.state.profileRef))) ncscFail('ncsc_access_denied', 403);
+        await ncscStore.assertPersistableCandidate(tx, version);
+        // The live assessment is edited in place: an amendment's sealed step
+        // records no assessment_runs use (only a first submission counts).
+        const quota = command.action === 'submit' && options.amended !== true
+            ? await selectQuota(snapshot, context, command, decision, version, at) : null;
+        // Policy I/O must not let elapsed identity, membership or product
+        // authority reach the first assessment write.
+        ncscAccess(snapshot, context, 'assessment.write', now());
+        const next = detach(snapshot);
+        if (quota) next.usage = next.usage.map(row => row.grantId === quota.after.grantId ? quota.after : row);
+        const event = ncsc.audit.createEvent(context, { action: 'assessment.write', module: NCSC_MODULE, result: 'succeeded' });
+        const receiptValue = ncscStore.makeReceipt(intent, command.idempotencyKey, version, revisionVector(snapshot), revisionVector(next), quota, event);
+        await ncscStore.appendVersion(tx, version);
+        await ncscStore.moveHead(tx, version);
+        if (quota) await dataStorage.updateUsage(tx, quota.after);
+        if (lifecycleEmail && command.action === 'submit') await enqueueSubmitEmails(tx, version, options.amended === true);
+        await ncscStore.insertReceipt(tx, receiptValue);
+        const finalAt = now();
+        const finalDecision = ncscAccess(snapshot, context, 'assessment.write', finalAt);
+        if (quota && (finalDecision.product.grantId !== quota.policy.productGrantId ||
+            quota.productGrant.validFrom > finalAt ||
+            !(quota.policy.validFrom <= finalAt && finalAt < quota.policy.validUntil))) ncscFail('ncsc_access_denied', 403);
+        return freeze(receiptValue.result);
+    }
+    // A commit whose outcome is unknown is retried once in reconcile mode, which
+    // only replays stored receipts and never writes again.
+    async function withNcscRecovery(tenantId, work) {
+        const attempt = reconcile => database.withTenantTransaction(tenantId, tx => work(tx, reconcile));
         try { return await attempt(false); }
         catch (error) {
             if (!['postgres_commit_failed', 'postgres_rollback_failed'].includes(error.code)) throw ncscError(error);
@@ -435,6 +448,200 @@ function createPostgresDashboardRepository(options) {
                 throw new NcscAssessmentError('ncsc_outcome_ambiguous', 503);
             }
         }
+    }
+    async function executeNcscAssessment(contextInput, input) {
+        let context, command, intent;
+        try {
+            context = ncscReady(contextInput); command = normaliseNcscCommand(input);
+            intent = ncscStore.stableIntent(context, command);
+        } catch (error) { throw ncscError(error); }
+        return withNcscRecovery(context.scope.tenantId, (tx, reconcile) => writeNcsc(tx, context, command, intent, reconcile));
+    }
+    // #948 live assessment. In one transaction: seal a new assessment with the
+    // superseded one's scope, profile and answers plus the changes (create, save
+    // and submit, each with its own receipt and its audit event but no quota use), then
+    // record the succession. A retry with the same key replays the receipts; a
+    // superseded source returns 409 so the caller re-reads the current one.
+    async function amendNcscAssessment(contextInput, input) {
+        let context, amend;
+        try { context = ncscReady(contextInput); amend = normaliseNcscAmend(input); }
+        catch (error) { throw ncscError(error); }
+        return withNcscRecovery(context.scope.tenantId, async (tx, reconcile) => {
+            const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
+            ncscAccess(snapshot, context, 'assessment.write', now());
+            await bindSuccessionScope(tx, context);
+            const sourceScope = { ...context.scope, assessmentId: amend.supersedesAssessmentId };
+            const head = await ncscStore.readHead(tx, sourceScope);
+            if (!head) ncscFail('ncsc_not_found', 404);
+            const source = (await ncscStore.readHistory(tx, sourceScope, head, [], snapshot.tenantAggregate)).get(head.revision);
+            const successor = await successorOf(tx, context.scope, NCSC_MODULE, amend.supersedesAssessmentId);
+            const replay = successor === amend.assessmentId;
+            if (successor !== null && !replay) ncscFail('ncsc_state_conflict', 409);
+            if (!replay) {
+                if (reconcile) ncscFail('ncsc_outcome_ambiguous', 503);
+                if (source.envelope.state.status !== 'submitted') ncscFail('ncsc_state_conflict', 409);
+                if (head.revision !== amend.expectedRevision) ncscFail('ncsc_revision_conflict', 409);
+                if (await recentAmendments(tx, context.scope) >= AMENDMENTS_PER_DAY) ncscFail('ncsc_quota_exceeded', 409);
+            }
+            const profileContext = readableNcscProfileContext(source.envelope.state.profileRef);
+            if (!profileContext) ncscFail();
+            const detail = ncscStore.projectNcscDetail(source);
+            const answers = new Map(detail.responses.map(row => [row.itemId,
+                { itemId: row.itemId, optionId: row.optionId, rationale: row.rationale && { text: row.rationale.text } }]));
+            let changed = false;
+            for (const change of amend.payload.responses) {
+                const before = answers.get(change.itemId);
+                if (!before) ncscFail('ncsc_input_invalid', 400);
+                if (before.optionId !== change.optionId || (before.rationale?.text ?? null) !== (change.rationale?.text ?? null)) changed = true;
+                answers.set(change.itemId, change);
+            }
+            if (!changed) ncscFail('ncsc_input_invalid', 400);
+            const responses = [...answers.values()].sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
+            // Copied answers can exceed one save request's size (they may have been
+            // saved in several requests), so they are saved in bounded, deterministic
+            // batches: the same source and change always give the same steps.
+            const batches = [];
+            let batch = [], bytes = 0;
+            for (const response of responses) {
+                const size = Buffer.byteLength(JSON.stringify(response), 'utf8');
+                if (batch.length && bytes + size > AMEND_SAVE_BYTES) { batches.push(batch); batch = []; bytes = 0; }
+                batch.push(response); bytes += size;
+            }
+            batches.push(batch);
+            const steps = [
+                { action: 'create', key: '.c', expectedRevision: null, payload: { scopePopulation: { description: detail.scopePopulation.description } } },
+                ...batches.map((part, index) => ({ action: 'save', key: '.s' + (index ? index + 1 : ''), expectedRevision: index, payload: { responses: part } })),
+                { action: 'submit', key: '.u', expectedRevision: batches.length, payload: {} }];
+            let result;
+            for (const step of steps) {
+                const command = normaliseNcscCommand({ assessmentId: amend.assessmentId, action: step.action,
+                    idempotencyKey: amend.idempotencyKey + step.key, expectedRevision: step.expectedRevision, payload: step.payload });
+                result = await writeNcsc(tx, context, command, ncscStore.stableIntent(context, command), reconcile,
+                    { createContext: profileContext, amended: true });
+            }
+            if (!replay) {
+                const inserted = await tx.query(`INSERT INTO nofries.dashboard_assessment_successions
+                    (tenant_id, organisation_id, module_id, assessment_id, supersedes_assessment_id, recorded_at, recorded_by)
+                    VALUES ($1, $2, $3, $4, $5, date_trunc('milliseconds', clock_timestamp()), $6)`, [context.scope.tenantId,
+                    context.scope.organisationId, NCSC_MODULE, amend.assessmentId, amend.supersedesAssessmentId, context.identity.subjectKey]);
+                if (inserted.rowCount !== 1) ncscFail();
+            }
+            ncscAccess(snapshot, context, 'assessment.write', now());
+            return freeze({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: amend.supersedesAssessmentId,
+                assessment: result.assessment });
+        });
+    }
+    // #948 live view. Reads are fully validated through the store like any other
+    // read; SQL only chooses which assessments to read.
+    async function readNcscLive(contextInput, input) {
+        try {
+            const context = ncscReady(contextInput), selector = normaliseNcscLiveSelector(input);
+            return await database.withTenantTransaction(context.scope.tenantId, async tx => {
+                const snapshot = await ncscLoad(tx, context.scope, 'SHARE');
+                ncscAccess(snapshot, context, 'assessment.read', now());
+                await bindSuccessionScope(tx, context);
+                const sealedBy = new Map();
+                const detailOf = async assessmentId => {
+                    const scope = { ...context.scope, assessmentId };
+                    const head = await ncscStore.readHead(tx, scope);
+                    if (!head) ncscFail();
+                    const version = (await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate)).get(head.revision);
+                    sealedBy.set(assessmentId, version.envelope.state.updatedBy);
+                    return ncscStore.projectNcscDetail(version);
+                };
+                const currentId = await liveHead(tx, context.scope, true);
+                let result;
+                if (selector.view === 'current') {
+                    const current = currentId === null ? null : await detailOf(currentId);
+                    const draftId = await liveHead(tx, context.scope, false, current ? current.updatedAt : null);
+                    let draft = null;
+                    if (draftId !== null) {
+                        const scope = { ...context.scope, assessmentId: draftId }, head = await ncscStore.readHead(tx, scope);
+                        draft = ncscStore.projectNcscSummary((await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate)).get(head.revision));
+                    }
+                    result = { schemaVersion: 1, current, draft };
+                } else {
+                    // The chain from the current assessment, or from `before` when it is a link of that chain.
+                    let id = currentId;
+                    if (selector.before !== null) {
+                        // Any link of this organisation's NCSC chains: the current head, or an
+                        // assessment that supersedes another. No distance limit, so every page
+                        // the previous one advertised stays reachable.
+                        if (selector.before !== currentId && (await predecessorOf(tx, context.scope, selector.before)) === null) ncscFail('ncsc_not_found', 404);
+                        id = selector.before;
+                    }
+                    const changes = [];
+                    let later = id === null ? null : await detailOf(id), more = false;
+                    while (later) {
+                        const earlierId = await predecessorOf(tx, context.scope, later.assessmentId);
+                        if (earlierId === null) break;
+                        if (changes.length === HISTORY_PAGE) { more = true; break; }
+                        const earlier = await detailOf(earlierId);
+                        changes.push(answerChange(earlier, later, sealedBy.get(later.assessmentId) === context.identity.subjectKey));
+                        later = earlier;
+                    }
+                    result = { schemaVersion: 1, changes, more };
+                }
+                ncscAccess(snapshot, context, 'assessment.read', now());
+                const event = ncsc.audit.createEvent(context, { action: 'assessment.read', module: NCSC_MODULE, result: 'succeeded' });
+                await ncsc.audit.writeEvent(event);
+                ncscAccess(snapshot, context, 'assessment.read', now());
+                return freeze(result);
+            });
+        } catch (error) { throw ncscError(error); }
+    }
+    // The newest head of this organisation that nothing supersedes: sealed, or
+    // (for the first pass) unsealed and newer than `after`.
+    async function liveHead(tx, scope, sealed, after = null) {
+        const found = await tx.query(`SELECT h.assessment_id FROM nofries.dashboard_ncsc_assessments h
+            JOIN nofries.dashboard_ncsc_assessment_revisions r ON r.tenant_id = h.tenant_id AND r.organisation_id = h.organisation_id
+                AND r.assessment_id = h.assessment_id AND r.revision = h.revision
+            WHERE h.tenant_id = $1 AND h.organisation_id = $2 AND (r.payload #>> '{state,status}' = 'submitted') = $3
+                AND ($4::text IS NULL OR r.payload #>> '{state,updatedAt}' > $4)
+                AND NOT EXISTS (SELECT 1 FROM nofries.dashboard_assessment_successions s WHERE s.tenant_id = h.tenant_id
+                    AND s.organisation_id = h.organisation_id AND s.module_id = $5 AND s.supersedes_assessment_id = h.assessment_id)
+            ORDER BY r.payload #>> '{state,updatedAt}' DESC, h.assessment_id COLLATE "C" DESC LIMIT 1`,
+        [scope.tenantId, scope.organisationId, sealed, after, NCSC_MODULE]);
+        return found.rows.length ? identifier(found.rows[0].assessment_id) : null;
+    }
+    async function predecessorOf(tx, scope, assessmentId) {
+        const found = await tx.query(`SELECT supersedes_assessment_id FROM nofries.dashboard_assessment_successions
+            WHERE tenant_id = $1 AND organisation_id = $2 AND module_id = $3 AND assessment_id = $4`,
+        [scope.tenantId, scope.organisationId, NCSC_MODULE, assessmentId]);
+        if (found.rows.length > 1) ncscFail();
+        return found.rows.length ? identifier(found.rows[0].supersedes_assessment_id) : null;
+    }
+    function answerChange(earlier, later, byYou) {
+        const before = new Map(earlier.responses.map(row => [row.itemId, row]));
+        const answers = later.responses.filter(row => {
+            const old = before.get(row.itemId);
+            return !old || old.optionId !== row.optionId || (old.rationale?.text ?? null) !== (row.rationale?.text ?? null);
+        }).map(row => ({ itemId: row.itemId, from: before.get(row.itemId)?.optionId ?? null, to: row.optionId }));
+        return { assessmentId: later.assessmentId, supersedesAssessmentId: earlier.assessmentId,
+            changedAt: later.submission.submittedAt, byYou, answers };
+    }
+    // 0041 binds succession rows to the selected organisation and signed-in
+    // subject. The dashboard request transaction already sets both; a bare
+    // tenant transaction gets them from this request's own context. An existing
+    // value is never replaced, so a mismatch fails closed under RLS.
+    async function bindSuccessionScope(tx, context) {
+        await tx.query(`SELECT set_config('nofries.organisation_id', COALESCE(NULLIF(current_setting('nofries.organisation_id', true), ''), $1), true),
+            set_config('nofries.subject_key', COALESCE(NULLIF(current_setting('nofries.subject_key', true), ''), $2), true)`,
+        [context.scope.organisationId, context.identity.subjectKey]);
+    }
+    async function successorOf(tx, scope, moduleId, assessmentId) {
+        const found = await tx.query(`SELECT assessment_id FROM nofries.dashboard_assessment_successions
+            WHERE tenant_id = $1 AND organisation_id = $2 AND module_id = $3 AND supersedes_assessment_id = $4`,
+        [scope.tenantId, scope.organisationId, moduleId, assessmentId]);
+        if (found.rows.length > 1) ncscFail();
+        return found.rows.length ? identifier(found.rows[0].assessment_id) : null;
+    }
+    // Database time, like the 0041 stamp it counts.
+    async function recentAmendments(tx, scope) {
+        const found = await tx.query(`SELECT count(*)::integer AS count FROM nofries.dashboard_assessment_successions
+            WHERE tenant_id = $1 AND organisation_id = $2 AND recorded_at > clock_timestamp() - interval '1 day'`,
+        [scope.tenantId, scope.organisationId]);
+        return integer(found.rows[0].count);
     }
 
     return Object.freeze({
@@ -452,7 +659,9 @@ function createPostgresDashboardRepository(options) {
         reserveInitialMembership(commandInput) { return run(normaliseCommand(commandInput, 'usage.reserve'), null, true); },
         listNcscAssessments(context, page) { return ncscRead(context, page, true); },
         readNcscAssessment(context, selector) { return ncscRead(context, selector, false); },
-        executeNcscAssessment
+        executeNcscAssessment,
+        amendNcscAssessment,
+        readNcscLive
     });
 }
 

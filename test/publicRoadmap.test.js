@@ -17,7 +17,8 @@ test('the published roadmap is exactly generated from the source of truth', () =
     expect(data.lastUpdated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(html).toContain(`<p>Last updated <time datetime="${data.lastUpdated}">${formatDate(data.lastUpdated)}</time>.</p>`);
     expect(html).toContain('<meta name="description" content="The No Fries product roadmap: what you can use today, what is being built and what is planned. Planned work has no confirmed dates.">');
-    for (const [lane, id] of Object.entries(LANE_IDS)) expect(html).toContain(`<h2 id="${id}" tabindex="-1">${lane}</h2>`);
+    expect(data.laneLabels).toEqual({ 'In progress': 'Now' });
+    for (const [lane, id] of Object.entries(LANE_IDS)) expect(html).toContain(`<h2 id="${id}" tabindex="-1">${data.laneLabels[lane] || lane}</h2>`);
 });
 
 test('every item has source PRs; only Done has release proof and a period', () => {
@@ -36,7 +37,18 @@ test('every item has source PRs; only Done has release proof and a period', () =
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7084596099',
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7122999986',
                 // Scoring v2 switched on in production with release 8377e3c.
-                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7204359198'
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7204359198',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7341027507',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7290859971',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7265865105',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7267320706',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7265408523',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7263736465',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7252254956',
+                // 3 December releases: privacy requests (a9700ef), own activity (fb615ca) and the assigned consultant (1b08c2e), each switched on per its receipt.
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7370664567',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7371380732',
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7372241359'
             ]).toContain(item.release);
             for (const pr of item.prs) expect(source).toMatch(new RegExp(`\\| \\[#${pr}\\]\\([^\\n]+\\| \\x60[a-f0-9]{40}\\x60 \\|`));
         } else {
@@ -75,7 +87,7 @@ test('paid work is Done without prices, copy limits and undated planned lanes ca
     expect(generated).not.toMatch(/readiness self-assessments are planned|Prices will be published|not available yet and their prices/i);
     for (const item of data.items.filter(i => i.lane !== 'Done')) {
         const article = html.match(new RegExp(`<article data-roadmap-item="${item.id}"[\\s\\S]*?</article>`))[0];
-        expect(article).toContain(`<p class="roadmap-status">${item.lane === 'In progress' ? 'In progress' : 'Planned'}</p>`);
+        expect(article).toContain(`<p class="roadmap-status">Planned</p>`);
         // Planned work carries no period, month or year.
         expect(article.replace(/<[^>]*>/g, ' ')).not.toMatch(/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b|\b20\d{2}\b|\bQ[1-4]\b/);
     }
@@ -116,7 +128,7 @@ test('942ea19 examples and the activated items are Done in Oct–Dec 2026', () =
         expect(data.items.find(item => item.id === id)).toMatchObject({ period: 'Oct–Dec 2026', lane: 'Done',
             release: 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7084596099' });
     }
-    expect(data.lastUpdated).toBe('2026-11-28');
+    expect(data.lastUpdated).toBe('2026-12-04');
     expect(data.items.filter(item => item.lane === 'Done' && item.period !== 'Oct–Dec 2026')).toEqual([]);
 });
 
