@@ -1169,6 +1169,11 @@
                     return item.key === 'improvement_plan' && stateFor(item.key) === 'ready';
                 });
                 let mountedChild;
+                const overview = available.find(item => item.key === 'overview' && stateFor(item.key) === 'ready');
+                if (overview) presentation.openLiveOverview = function () {
+                    if (active() && mountedChild && child === mountedChild) return navigate(overview.route, true);
+                    return false;
+                };
                 if (improvementReady) {
                     presentation.openImprovement = function (sourceAssessment) {
                         if (!active() || child !== mountedChild) return Promise.resolve(false);

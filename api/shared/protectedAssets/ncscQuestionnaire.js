@@ -1193,6 +1193,28 @@
         let dialog;
         let submitPrompt = false;
         let submitLocked = false;
+        let automaticSeal = null;
+        function firstSealCurrent() {
+            return options.firstSeal?.current() === true && typeof client.live === 'function';
+        }
+        async function firstSeal(detail, expected) {
+            const eligible = () => live(expected) && firstSealCurrent() && acknowledged === detail &&
+                selected === detail.assessmentId && !dirtyEntries().length && !pending && !busy &&
+                editable && currentChecked && !conflict && !leave && !submitPrompt && !reviewing;
+            if (submitLocked || !eligible()) return;
+            submitLocked = true;
+            try {
+                const latest = await client.live({ view: 'current' });
+                if (!eligible() || latest.current !== null || latest.draft?.assessmentId !== selected ||
+                    latest.draft.revision !== detail.revision || !validateDraft(true)) return;
+                const command = client.normaliseCommand({ assessmentId: selected, action: 'submit',
+                    idempotencyKey: newId(), expectedRevision: detail.revision, payload: {} });
+                automaticSeal = command;
+                await perform(command, [], false, false, true);
+            } catch {
+                // The existing Review and submit flow remains available.
+            } finally { submitLocked = false; }
+        }
         let questionRegion;
         let questionProgress, progressArc, functionSteps;
         let nextUnanswered;
@@ -3096,12 +3118,12 @@
                         : 'Saving is taking longer than usual. Trying again automatically.';
                     updateStatus();
                     await new Promise(function (resolve) { const timer = setTimeout(resolve, delays[attempt]); if (timer && typeof timer.unref === 'function') timer.unref(); });
-                    if (!live(expected) || pending !== operation) throw error;
+                    if (!live(expected) || pending !== operation || command === automaticSeal && !firstSealCurrent()) throw error;
                 }
             }
         }
         async function perform(command, captures, retry, keepalive, automatic) {
-            if (!live() || busy || pending && !retry) return false;
+            if (!live() || busy || pending && !retry || command === automaticSeal && !firstSealCurrent()) return false;
             const expected = epoch;
             if (!retry) pending = { command: command, captures: captures, uncertain: false, keepalive: keepalive === true };
             const operation = pending; busy = true; busyAction = operation && operation.command ? operation.command.action : null; statusText = '';
@@ -3112,6 +3134,7 @@
                 updateStatus();
                 if (operation.restoreSave && saveStatus && root.contains(saveStatus)) { saveStatus.tabIndex = -1; saveStatus.focus({ preventScroll: true }); }
             } else render();
+            let completedDraft = null;
             let failed = false;
             try {
                 const result = await sendWithAutomaticRetry(command, expected, operation, automatic === true && !retry);
@@ -3122,6 +3145,9 @@
                     applyCorrection(command.assessmentId);
                 } else if (!acknowledged || detail.revision >= acknowledged.revision) {
                     const old = acknowledged; acknowledged = detail;
+                    if (command.action === 'save' && firstSealCurrent() &&
+                        questions.some(q => !savedAnswer(q.id, old).optionId) &&
+                        questions.every(q => savedAnswer(q.id, detail).optionId)) completedDraft = detail;
                     questions.forEach(function (question) {
                         const draft = drafts.get(question.id); const captured = captures.find(function (item) { return item.value.itemId === question.id; });
                         if (captured && draft.generation === captured.generation || !captured && equal(draft.value, savedAnswer(question.id, old))) {
@@ -3177,6 +3203,13 @@
                         // Confirm the submission where the person is looking, not only in an off-screen heading.
                         const sealedNote = root.querySelector('[id="ncsc-sealed"]');
                         if (sealedNote) { sealedNote.tabIndex = -1; sealedNote.focus({ preventScroll: true }); if (typeof sealedNote.scrollIntoView === 'function') sealedNote.scrollIntoView({ block: 'start' }); }
+                    }
+                    if (completedDraft && !failed) void firstSeal(completedDraft, expected);
+                    if (command === automaticSeal && !failed && !pending && !conflict &&
+                        acknowledged?.assessmentId === command.assessmentId && acknowledged.status === 'submitted' &&
+                        firstSealCurrent()) {
+                        automaticSeal = null;
+                        options.firstSeal.openOverview();
                     }
                     if (focusFailure) { const feedback = status.hidden && saveStatus && root.contains(saveStatus) ? saveStatus : status; feedback.tabIndex = -1; feedback.focus({ preventScroll: true }); }
                 }
