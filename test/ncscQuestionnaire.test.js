@@ -3338,8 +3338,7 @@ describe('final submission review step', () => {
             choose(ui, 1, 'partial'); choose(ui, 3, 'not_applicable', ' ');
             const before = h.calls.length;
             control(ui, 'Review and submit').click();
-            const title = byId(ui, 'ncsc-review-title');
-            expect(ui.document.activeElement).toBe(title);
+            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-review-readiness'));
             expect(ui.root.querySelector('.ncsc-review').textContent).toContain('Synthetic office and cloud services.');
             expect(ui.root.querySelectorAll('.ncsc-review-item')).toHaveLength(questions.length);
             questions.forEach((question, index) => {

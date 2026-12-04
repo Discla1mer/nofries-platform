@@ -2118,7 +2118,7 @@
             [(questions.length - unanswered) + ' of ' + questions.length + ' answered', unanswered + ' unanswered',
                 unexplained + ' N/A ' + (unexplained === 1 ? 'answer needs' : 'answers need') + ' an explanation',
                 unsaved + (unsaved === 1 ? ' answer is' : ' answers are') + ' not saved yet'].forEach(function (text) { counts.append(node('li', '', text)); });
-            panel.append(counts, glossary());
+
             const blockers = [];
             if (unanswered) blockers.push('answer ' + unanswered + (unanswered === 1 ? ' question' : ' questions') + ' (Unknown is allowed)');
             if (unexplained) blockers.push('explain ' + unexplained + ' N/A ' + (unexplained === 1 ? 'answer' : 'answers'));
@@ -2128,7 +2128,7 @@
                 : 'Every question has an answer.' + (notApplicable ? ' ' + (notApplicable === 1 ? 'Your not applicable answer has an explanation.' : 'Each not applicable answer has an explanation.') : '') +
                     (toConfirm ? ' ' + toConfirm + (toConfirm === 1 ? ' answer is' : ' answers are') + ' still to confirm (' + confirmBreakdown(toConfirm - notApplicable, notApplicable) +
                         '). You can submit with ' + (toConfirm === 1 ? 'it' : 'them') + ', but ' + (toConfirm === 1 ? 'it does' : 'they do') + ' not count as in place.' : ''));
-            readiness.id = 'ncsc-review-readiness'; panel.append(readiness);
+            readiness.id = 'ncsc-review-readiness'; readiness.tabIndex = -1; panel.append(readiness);
             // Name each question that blocks submitting, with a jump to it (#669).
             const incomplete = rows.filter(function (row) { return !row.option || row.missingRationale; });
             if (incomplete.length) {
@@ -2141,6 +2141,7 @@
                 });
                 panel.append(jumps);
             }
+            panel.append(counts, glossary());
             renderReviewRange(panel, rows, unanswered);
             const scope = node('section', 'ncsc-review-scope'); scope.append(node('h4', '', 'Assessment scope'), scopeText(acknowledged.scopePopulation.description));
             panel.append(scope);
@@ -2246,7 +2247,7 @@
             if (!live() || !editable || !acknowledged || acknowledged.status === 'submitted' || leave) return;
             autosave(true);
             reviewing = true; returnToReview = null; errors = []; render();
-            focusTarget(content.querySelector('[id="ncsc-review-title"]'));
+            focusTarget(content.querySelector('.ncsc-review-blocked') || content.querySelector('[id="ncsc-review-title"]'));
         }
         function closeReview() {
             if (!live() || !reviewing) return;
@@ -2573,6 +2574,36 @@
             questionRegion.replaceChildren();
             const renderedEpoch = epoch;
             const question = questions[activeQuestion];
+            // Browse back to earlier blanks without treating later, unseen questions as skipped.
+            const skipped = questions.slice(0, activeQuestion).filter(item => !displayedAnswer(item).optionId);
+            const ring = progressArc.parentElement;
+            const progress = ring.parentElement;
+            const skippedMenu = editable && acknowledged.status !== 'submitted' && skipped.length ? node('details', 'ncsc-guidance') : null;
+            if (skippedMenu) {
+                const label = 'Skipped questions (' + skipped.length + ')';
+                const summary = node('summary', '', label);
+                summary.id = 'ncsc-skipped-questions';
+                skippedMenu.append(summary);
+                for (const item of skipped) {
+                    const index = questions.indexOf(item);
+                    skippedMenu.append(button('Question ' + (index + 1) + ': ' + plainQuestion(item), function () {
+                        if (!live() || !questionRegion.contains(skippedMenu)) return;
+                        activeQuestion = index; renderAssessmentQuestion();
+                    }, 'dashboard-text-button'));
+                }
+                const link = node('a');
+                link.href = '#ncsc-skipped-questions';
+                link.title = label;
+                link.setAttribute('aria-describedby', summary.id);
+                link.append(questionProgress);
+                link.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    if (!live() || !questionRegion.contains(skippedMenu)) return;
+                    skippedMenu.open = true;
+                    focusTarget(summary);
+                });
+                progress.replaceChildren(ring, link);
+            } else progress.replaceChildren(ring, questionProgress);
             const entry = acknowledged.status === 'submitted' ? { value: savedAnswer(question.id) } : drafts.get(question.id);
             const control = metadata.controls.find(function (item) { return item.id === question.controlId; });
             const domain = metadata.domains.find(function (item) { return control && item.id === control.domainId; });
@@ -2741,6 +2772,7 @@
             nextUnresolved = unresolved; more.append(unresolved);
             nav.append(navigationActions);
             (draftColumn || questionRegion).append(nav);
+            if (skippedMenu) (draftColumn || questionRegion).append(skippedMenu);
             updateQuestionNavigation();
             stopNavigationFit();
             const header = functionSteps.parentElement;
@@ -2899,6 +2931,12 @@
         function renderErrors(focus) {
             if (!live() || !errorBox) return;
             errorBox.replaceChildren(); errorBox.hidden = !errors.length;
+            if (reviewing) {
+                const readiness = content.querySelector('.ncsc-review-blocked');
+                const jumps = content.querySelector('.ncsc-review-jumps');
+                if (readiness) readiness.hidden = !!errors.length;
+                if (jumps) jumps.hidden = !!errors.length;
+            }
             if (errors.length) {
                 errorBox.setAttribute('role', 'alert'); errorBox.append(node('h3', '', 'Please check these answers'));
                 const list = node('ul'); errors.forEach(function (error) {
