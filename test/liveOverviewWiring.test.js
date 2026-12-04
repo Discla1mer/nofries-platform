@@ -255,6 +255,26 @@ describe('#948 extras: answer age, Still true and the score trend', () => {
         expect(plain.root.querySelector('.picture-stale')).toBeNull();
     });
 
+    test('a failed extras read is tried again on Refresh, which also picks up newer answer dates', async () => {
+        let ages = allAt(OLD), fail = true;
+        const view = await mount([submitted], { liveAssessmentAvailable: true });
+        const base = liveBy(() => ages, []);
+        view.client.live = jest.fn(async selector => { if (selector.view === 'current' && fail) throw { statusCode: 503 }; return base(selector); });
+        view.controller.destroy();
+        const fresh = picture.mount(view.root, { metadata, organisationId, client: view.client, liveAssessmentAvailable: true });
+        for (let i = 0; i < 4; i++) await settle();
+        expect(view.grid().querySelector('.picture-stale')).toBeNull();
+        fail = false;
+        view.root.querySelectorAll('button').find(button => button.textContent === 'Refresh').click();
+        for (let i = 0; i < 6; i++) await settle();
+        expect(view.grid().querySelectorAll('article')[0].querySelector('.picture-stale')).not.toBeNull();
+        ages = allAt(RECENT);
+        view.root.querySelectorAll('button').find(button => button.textContent === 'Refresh').click();
+        for (let i = 0; i < 6; i++) await settle();
+        expect(view.grid().querySelector('.picture-stale')).toBeNull();
+        fresh.destroy();
+    });
+
     test('Still true confirms the category, shows each answer date and clears the check', async () => {
         const first = domainItems(metadata.domains[0].id);
         let ages = allAt(OLD);

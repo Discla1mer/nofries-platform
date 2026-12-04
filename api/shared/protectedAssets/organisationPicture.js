@@ -397,12 +397,13 @@
         let openPanel = null, panelTicket = null, changesFor = null, pendingDomain = null;
         const liveClient = typeof client.amend === 'function' && typeof client.live === 'function';
         // #948 extras: when each current answer was last changed or confirmed, and the
-        // daily score trend, read once per shown assessment. Display only.
+        // daily score trend, read once per load of the shown assessment, so Refresh
+        // reads them again. Display only.
         const YEAR = 365 * 24 * 60 * 60 * 1000;
-        let extras = { forId: null, ages: null, points: null };
+        let extras = { forId: null, token: null, ages: null, points: null };
         function loadExtras(token) {
-            if (!liveOverview || !liveClient || !detail || !currentGrid() || extras.forId === detail.assessmentId) return;
-            const id = detail.assessmentId, mine = extras = { forId: id, ages: null, points: null };
+            if (!liveOverview || !liveClient || !detail || !currentGrid() || extras.forId === detail.assessmentId && extras.token === token) return;
+            const id = detail.assessmentId, mine = extras = { forId: id, token, ages: null, points: null };
             Promise.allSettled([client.live({ view: 'current' }), client.live({ view: 'trend' })]).then(([now, trend]) => {
                 if (!live(token) || extras !== mine) return;
                 if (now.status === 'fulfilled' && now.value?.current?.assessmentId === id) mine.ages = now.value.answeredAt;
@@ -450,7 +451,9 @@
                     const at = base.assessmentId === source.assessmentId ? ageOf(itemId) : null;
                     return at ? { dateLabel: displayDate(at) } : null;
                 },
-                ...(typeof client.confirm === 'function' ? { stillTrue: itemIds => stillTrue(source.assessmentId, itemIds) } : {}),
+                // The panel names the assessment it currently shows, which an autosave advances.
+                ...(typeof client.confirm === 'function' ? { stillTrue: (itemIds, baseId) =>
+                    stillTrue(typeof baseId === 'string' && baseId ? baseId : source.assessmentId, itemIds) } : {}),
                 onClose(saved) {
                     if (panelTicket === ticket) { panelTicket = null; openPanel = null; }
                     // A changed answer seals a newer assessment: show the current one again.

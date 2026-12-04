@@ -78,7 +78,8 @@
                 gaps = gapIds(questionnaire.resultModel(shown, metadata, organisationId));
             }
             if (state.edits.size) note = '';
-            status.textContent = state.status || note;
+            // A Still true note is newer than any save status; any edit clears it.
+            status.textContent = note || state.status;
             still.hidden = typeof options.stillTrue !== 'function';
             still.disabled = confirming || state.locked || state.edits.size > 0;
             discard.hidden = !state.quotaBlocked;
@@ -93,7 +94,7 @@
             if (confirming || state.locked || state.edits.size || typeof options.stillTrue !== 'function') return;
             confirming = true; note = 'Confirming…'; paint(edits.state());
             let confirmed = false;
-            try { confirmed = await options.stillTrue(questions.map(question => question.id)) === true; } catch (_) { confirmed = false; }
+            try { confirmed = await options.stillTrue(questions.map(question => question.id), state.base.assessmentId) === true; } catch (_) { confirmed = false; }
             confirming = false;
             if (!current()) return;
             note = confirmed ? 'Confirmed as still true.' : 'Could not confirm. Try again.';
