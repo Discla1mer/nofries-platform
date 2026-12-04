@@ -514,7 +514,7 @@
                 : notCovered ? 'Not covered by this check' : unknown ? 'Not confirmed' : v2 && option === 'not_applicable' ? 'Marked not applicable' : 'Not answered';
             const savedLabel = v2 && saved && metadata.responseOptions.find(item => item.id === saved);
             const basis = notCovered ? 'This check does not ask about this. Confirm it before answering.'
-                : deadline && savedLabel ? 'From your answer to "kept up to date": ' + savedLabel.label + '. This check did not ask for your insurer\'s deadline, so confirm it.'
+                : deadline && savedLabel ? 'From your answer to the patching question (critical updates within 2 days on anything internet-facing, 2 weeks elsewhere): ' + savedLabel.label + '. Check this meets the deadline on this form.'
                 : unknown ? 'Your saved answer: I don\'t know. Confirm this before answering.'
                 : !source ? 'This assessment does not ask for this detail.'
                 : option === 'partial' && !allowPartial ? 'The broader answer is Partial; it does not confirm this specific detail.'
