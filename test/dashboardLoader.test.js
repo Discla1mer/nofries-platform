@@ -1813,6 +1813,9 @@ describe('ready Cyber composition', () => {
         const comparison = () => root.querySelectorAll('a').filter(link => link.textContent === 'Compare assessment options');
         expect(comparison()).toHaveLength(count);
         if (count) {
+            const main = root.querySelector('main');
+            expect(main.children.indexOf(comparison()[0].parentElement)).toBeGreaterThan(
+                main.children.indexOf(root.querySelector('.dashboard-picture-workspace')));
             expect(comparison()[0].href).toBe('/dashboard#cyber-security');
             comparison()[0].click();
         } else {
@@ -4135,7 +4138,7 @@ describe('Overview Actions card', () => {
         const read = at(h, /^\/api\/dashboard\/improvement\/list\?planId=plan-a$/);
         expect(read).toBe(7); expect(h.requests[read].init.method).toBe('GET');
         await h.reply(read, 200, list);
-        expect(card(h).textContent).toMatch(/Overdue \(1\).*Synthetic overdue action.*Owner: Synthetic owner.*Due in the next 14 days \(1\).*Synthetic upcoming action/s);
+        expect(card(h).textContent).toMatch(/Next open actions.*Synthetic overdue action.*Owner: Synthetic owner.*Synthetic upcoming action.*Overdue \(1\).*Due in the next 14 days \(1\)/s);
         await h.reply(assessments, 200, empty, { text: async () => JSON.stringify(empty) });
         expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet');
         expect(card(h)).not.toBeNull();
