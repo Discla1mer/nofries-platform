@@ -2010,7 +2010,7 @@
                 const liveAssessment = cycle.session?.liveAssessmentAvailable === true;
                 const allowedPath = new RegExp('^/assessments(?:\\?afterAssessmentId=' + encodedId +
                     (liveAssessment ? '|\\?view=current|\\?view=history(?:&before=' + encodedId + ')?' : '') +
-                    '|/' + encodedId + '(?:/(?:save|submit' + (liveAssessment ? '|amend' : '') + '))?)?$');
+                    '|/' + encodedId + '(?:/(?:save|submit' + (liveAssessment ? '|amend|confirm' : '') + '))?)?$');
                 async function requestSelected(path, body) {
                     if (!live() || !allowedPath.test(path)) throw invalid();
                     const result = await request(cycle, prefix + path, body, snapshot.generation);
