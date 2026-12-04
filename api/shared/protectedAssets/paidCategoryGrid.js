@@ -35,6 +35,10 @@
         const grid = node('div', undefined, 'paid-category-grid'), panel = node('section');
         panel.hidden = true;
         let timer, saving = false, packet, blocked = false, review = false, message = "", openDomain = null;
+        // #948 extras: when each answer of the current assessment was last changed
+        // or confirmed, kept only for the assessment it was read with.
+        let ages = new Map(), agesFor = null, confirming = false;
+        const STALE_MS = 365 * 24 * 60 * 60 * 1000;
         const edits = new Map();
         const handle = { destroy() {
             clearTimeout(timer);
@@ -65,15 +69,38 @@
                 row.gap = row.option.implementationFactor !== 1 && (row.option.applicable || !iso);
             }
         }
+        function takeAges(view) {
+            const at = view?.answeredAt;
+            if (!view?.current || !at || typeof at !== 'object' || Array.isArray(at)) return;
+            agesFor = view.current.assessmentId;
+            ages = new Map(Object.entries(at).filter(([, value]) => typeof value === 'string' && Number.isFinite(Date.parse(value))));
+        }
+        const ageOf = itemId => agesFor === record.assessment.assessmentId ? ages.get(itemId) : undefined;
+        const stale = itemId => { const at = ageOf(itemId); return at !== undefined && Date.now() - Date.parse(at) > STALE_MS; };
+        const dayOf = at => new Date(at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Pacific/Auckland' });
+        // Ages are an extra, read only when the loader offers the live routes; a
+        // failed read leaves the grid as it was.
+        const extras = host?.liveAssessment === true && typeof host.request === 'function';
+        async function loadAges() {
+            if (!extras) return;
+            try {
+                const view = await host.request('/assessments?view=current');
+                if (!live()) return;
+                takeAges(view);
+            } catch { return; }
+            if (!live()) return;
+            drawGrid();
+            for (const refresh of refreshRows) refresh();
+        }
         let refreshRows = [];
         let needsRefresh = false;
         async function refreshCurrent(canReapply) {
             const sourceId = record.assessment.assessmentId;
             const prior = responses;
             try {
-                const { current } = await host.request('/assessments?view=current');
+                const view = await host.request('/assessments?view=current'), { current } = view;
                 if (!live()) return false;
-                accept(current);
+                accept(current); takeAges(view);
             } catch (error) {
                 if (!live()) return false;
                 if ([401, 403].includes(error?.status)) { handle.destroy(); return false; }
@@ -106,6 +133,8 @@
         }
         async function flush(domain, opener, close, explicit = false) {
             clearTimeout(timer);
+            if (confirming) return;
+            const startedOn = record.assessment.assessmentId;
             if (!live() || host?.editable !== true || saving || blocked || (needsRefresh || review || packet) && !explicit) return;
             if ([...edits.values()].some(row => !options.get(row.optionId).applicable && !row.rationale?.text.trim())) {
                 panel.querySelector('[role="status"]').textContent = 'Enter a reason for Not applicable.'; return;
@@ -168,6 +197,7 @@
             if (!live()) return;
             panel.removeAttribute('aria-busy');
             drawGrid(); opener = grid.querySelectorAll('button')[domains.indexOf(domain)];
+            if (record.assessment.assessmentId !== startedOn && agesFor !== record.assessment.assessmentId) loadAges();
             if (close && !edits.size && !review) { panel.replaceChildren(); panel.hidden = true; grid.hidden = false; opener.focus(); }
             else {
                 panel.querySelector('[role="status"]').textContent = message;
@@ -182,12 +212,40 @@
             const status = node('p', message); status.setAttribute('role', 'status'); panel.append(status);
             const retry = button('Retry save', () => flush(domain, opener, false, true));
             panel.append(retry);
-            refreshRows = [() => { retry.textContent = needsRefresh ? 'Retry' : 'Retry save'; retry.hidden = !((needsRefresh || packet || review) && edits.size && !blocked); }];
+            // #948 extras: confirm every answer in this category as still true.
+            const confirmable = () => !confirming && !saving && !packet && !blocked && !needsRefresh && !edits.size;
+            const stillTrue = button('Still true', async () => {
+                if (!extras || !confirmable()) return;
+                confirming = true; refreshRows[0]();
+                const assessmentId = record.assessment.assessmentId, itemIds = questions.get(domain.id).map(entry => entry.question.id);
+                let note = 'Could not confirm. Try again.';
+                try {
+                    const receipt = await host.request('/assessments/' + encodeURIComponent(assessmentId) + '/confirm', { schemaVersion: 1, itemIds });
+                    if (!live()) return;
+                    if (receipt?.schemaVersion === 1 && receipt.action === 'confirm' && receipt.assessmentId === assessmentId) note = 'Confirmed as still true.';
+                } catch (error) {
+                    if (!live()) return;
+                    if ([401, 403].includes(error?.status)) { handle.destroy(); return; }
+                    if (error?.status === 409) note = 'These answers have changed. Check them and try again.';
+                } finally { confirming = false; }
+                await loadAges();
+                if (!live() || !panel.contains(stillTrue)) return;
+                status.textContent = note; refreshRows[0]();
+            });
+            stillTrue.hidden = !extras || host.editable !== true;
+            panel.append(stillTrue);
+            refreshRows = [() => {
+                retry.textContent = needsRefresh ? 'Retry' : 'Retry save'; retry.hidden = !((needsRefresh || packet || review) && edits.size && !blocked);
+                stillTrue.disabled = !confirmable();
+            }];
             refreshRows[0]();
             for (const entry of questions.get(domain.id)) {
                 const { question, control, option, response, gap } = entry;
                 const row = node('details');
                 row.append(node('summary', control.id + ' · ' + control.title + ' — ' + option.label));
+                const changed = node('p', undefined, 'paid-last-changed');
+                const showChanged = () => { const at = ageOf(question.id); changed.textContent = at ? 'Last changed ' + dayOf(at) : ''; changed.hidden = !at; };
+                showChanged(); row.append(changed); refreshRows.push(showChanged);
                 if (host?.editable === true) {
                     const select = node('select'), reason = node('textarea');
                     reason.maxLength = 4000;
@@ -204,7 +262,7 @@
                         reason.hidden = options.get(select.value).applicable;
                         const desired = { itemId: question.id, optionId: select.value, rationale: reason.hidden ? null : { text: reason.value.trim() } };
                         if (same(desired, responses.get(question.id))) edits.delete(question.id); else edits.set(question.id, desired);
-                        status.textContent = edits.size ? 'Unsaved changes' : '';
+                        status.textContent = edits.size ? 'Unsaved changes' : ''; refreshRows[0]();
                         if (edits.size && nextPacket().payload.responses.length < edits.size) flush(domain, opener, false);
                         else if (edits.size) timer = setTimeout(() => flush(domain, opener, false), 3000);
                     }
@@ -255,6 +313,7 @@
                     card.append(meter);
                 }
                 card.append(node('p', gaps.length + (gaps.length === 1 ? ' open gap' : ' open gaps')));
+                if (rows.some(row => stale(row.question.id))) card.append(node('p', 'Check this still holds', 'paid-stale'));
                 if (gaps.length) {
                     // The saved results prioritise known gaps before uncertainty, in publication order for ties.
                     const rank = row => row.option.implementationFactor ?? 2;
@@ -266,6 +325,7 @@
             }
         }
         drawGrid();
+        loadAges();
         // #948 L13: leaving the results saves pending answers first. Leaving is
         // refused while a save runs or when pending answers could not be saved;
         // the panel keeps them and its message (Back to categories still discards

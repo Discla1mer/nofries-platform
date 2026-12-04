@@ -194,3 +194,79 @@ describe('paid answer edits', () => {
         if (mode === 'forbidden') expect(root.children).toHaveLength(0);
     });
 });
+
+describe('#948 extras: answer age and Still true', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+    function extras(request, editable = true) {
+        let id = 0;
+        const host = { editable, liveAssessment: true, live: jest.fn(() => true), newId: () => 'new-' + ++id, // Answers after mount returns, as a real request would.
+            request: jest.fn(async (...args) => { await Promise.resolve(); return request(...args); }) };
+        const ui = mount(false, { host });
+        const { publication, record } = ui.data;
+        const domain = [...publication.domains].sort((a, b) => a.order - b.order)[0];
+        const ids = publication.questions.filter(q => publication.controls.find(c => c.id === q.controlId).domainId === domain.id).map(q => q.id);
+        const view = old => ({ schemaVersion: 1, current: record.assessment, draft: null, answeredAt: Object.fromEntries(record.assessment.responses.map(row =>
+            [row.itemId, new Date(Date.now() - (old && row.itemId === ids[0] ? 400 : 10) * DAY).toISOString()])) });
+        return { ...ui, host, ids, view, record };
+    }
+    const cardText = ui => ui.root.querySelectorAll('article').map(card => card.textContent);
+
+    test('an answer older than 12 months marks its category, and the panel shows when each answer last changed', async () => {
+        let old = true;
+        const ui = extras(async () => ui.view(old));
+        await settle();
+        expect(ui.host.request).toHaveBeenCalledWith('/assessments?view=current');
+        const texts = cardText(ui);
+        expect(texts[0]).toContain('Check this still holds');
+        expect(texts.slice(1).some(text => text.includes('Check this still holds'))).toBe(false);
+        ui.root.querySelector('button').click();
+        const changed = ui.root.querySelectorAll('details').map(row => row.textContent);
+        expect(changed.every(text => /Last changed \d{1,2} \w+ \d{4}/.test(text))).toBe(true);
+        old = false; ui.handle.destroy();
+    });
+
+    test('Still true confirms every answer in the category, then reads the ages again', async () => {
+        let old = true;
+        const ui = extras(async (path, body) => {
+            if (path.endsWith('/confirm')) { old = false; return { schemaVersion: 1, action: 'confirm', assessmentId: ui.record.assessment.assessmentId, confirmedAt: new Date().toISOString(), itemIds: [...body.itemIds].sort() }; }
+            return ui.view(old);
+        });
+        await settle();
+        expect(cardText(ui)[0]).toContain('Check this still holds');
+        ui.root.querySelector('button').click();
+        const still = ui.root.querySelectorAll('button').find(b => b.textContent === 'Still true');
+        expect(still.hidden).toBe(false); expect(still.disabled).toBe(false);
+        still.click(); await settle();
+        expect(ui.host.request.mock.calls[1]).toEqual(['/assessments/' + encodeURIComponent(ui.record.assessment.assessmentId) + '/confirm', { schemaVersion: 1, itemIds: ui.ids }]);
+        expect(ui.host.request.mock.calls[2]).toEqual(['/assessments?view=current']);
+        expect(ui.root.querySelector('[role="status"]').textContent).toBe('Confirmed as still true.');
+        ui.root.querySelectorAll('button').find(b => b.textContent === 'Back to categories').click();
+        expect(cardText(ui)[0]).not.toContain('Check this still holds');
+    });
+
+    test('a refused confirmation says so, unsaved edits disable it, sign-out removes the grid, and no live routes means no extras', async () => {
+        const ui = extras(async path => { if (path.endsWith('/confirm')) throw { status: 503 }; return ui.view(true); });
+        await settle();
+        ui.root.querySelector('button').click();
+        const still = () => ui.root.querySelectorAll('button').find(b => b.textContent === 'Still true');
+        still().click(); await settle();
+        expect(ui.root.querySelector('[role="status"]').textContent).toBe('Could not confirm. Try again.');
+        expect(cardText(ui)[0]).toContain('Check this still holds');
+        const select = ui.root.querySelectorAll('select')[0];
+        select.value = select.value === 'yes' ? 'no' : 'yes';
+        jest.useFakeTimers();
+        try { for (const listener of select.events.change) listener(); expect(still().disabled).toBe(true); }
+        finally { ui.handle.destroy(); jest.useRealTimers(); }
+
+        const gone = extras(async path => { if (path.endsWith('/confirm')) throw { status: 401 }; return gone.view(true); });
+        await settle(); gone.root.querySelector('button').click();
+        gone.root.querySelectorAll('button').find(b => b.textContent === 'Still true').click(); await settle();
+        expect(gone.root.children).toHaveLength(0);
+
+        const plain = mount(false, { host: { editable: true, live: () => true, newId: () => 'x', request: jest.fn() } });
+        await settle(); plain.root.querySelector('button').click();
+        expect(plain.options.host.request).not.toHaveBeenCalled();
+        expect(plain.root.querySelectorAll('button').find(b => b.textContent === 'Still true').hidden).toBe(true);
+    });
+});
