@@ -217,8 +217,9 @@
             const stillTrue = button('Still true', async () => {
                 if (!extras || !confirmable()) return;
                 confirming = true; refreshRows[0]();
+                for (const reason of panel.querySelectorAll('textarea')) reason.readOnly = true;
                 const assessmentId = record.assessment.assessmentId, itemIds = questions.get(domain.id).map(entry => entry.question.id);
-                let note = 'Could not confirm. Try again.';
+                let note = 'Could not confirm. Try again.', conflict = false;
                 try {
                     const receipt = await host.request('/assessments/' + encodeURIComponent(assessmentId) + '/confirm', { schemaVersion: 1, itemIds });
                     if (!live()) return;
@@ -226,11 +227,18 @@
                 } catch (error) {
                     if (!live()) return;
                     if ([401, 403].includes(error?.status)) { handle.destroy(); return; }
-                    if (error?.status === 409) note = 'These answers have changed. Check them and try again.';
+                    if (error?.status === 409) { conflict = true; note = 'These answers have changed. Check them and try again.'; }
                 } finally { confirming = false; }
-                await loadAges();
+                // A conflict means another change sealed a newer assessment: show its answers.
+                if (conflict) {
+                    await refreshCurrent(false); if (!live()) return;
+                    if (needsRefresh) note = message;
+                    drawGrid();
+                }
+                else await loadAges();
                 if (!live() || !panel.contains(stillTrue)) return;
-                status.textContent = note; refreshRows[0]();
+                for (const refresh of refreshRows) refresh();
+                status.textContent = note;
             });
             stillTrue.hidden = !extras || host.editable !== true;
             panel.append(stillTrue);
@@ -256,7 +264,8 @@
                     reason.hidden = options.get(select.value).applicable;
                     function stage() {
                         if (!live() || !panel.contains(select)) return;
-                        if (saving) { select.value = (edits.get(question.id) || responses.get(question.id)).optionId; return; }
+                        // No edits while a save or a Still true confirmation runs.
+                        if (saving || confirming) { select.value = (edits.get(question.id) || responses.get(question.id)).optionId; return; }
                         if (needsRefresh || packet || blocked) { select.value = (edits.get(question.id) || responses.get(question.id)).optionId; return; }
                         review = false; clearTimeout(timer);
                         reason.hidden = options.get(select.value).applicable;

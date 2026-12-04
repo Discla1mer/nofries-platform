@@ -270,3 +270,46 @@ describe('#948 extras: answer age and Still true', () => {
         expect(plain.root.querySelectorAll('button').find(b => b.textContent === 'Still true').hidden).toBe(true);
     });
 });
+
+describe('#948 extras: Still true after a newer change', () => {
+    const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+    test('a conflict shows the newer answers and the next confirmation names the newer assessment; edits wait while confirming', async () => {
+        let release, head;
+        const host = { editable: true, liveAssessment: true, live: () => true, newId: () => 'x', request: jest.fn(async (path, body) => {
+            await Promise.resolve();
+            if (path === '/assessments?view=current') return { schemaVersion: 1, current: head, draft: null,
+                answeredAt: Object.fromEntries(head.responses.map(row => [row.itemId, new Date().toISOString()])) };
+            if (path.endsWith('/confirm')) {
+                if (decodeURIComponent(path.split('/')[2]) !== head.assessmentId) throw { status: 409, code: 'framework_state_conflict' };
+                await new Promise(resolve => { release = resolve; });
+                return { schemaVersion: 1, action: 'confirm', assessmentId: head.assessmentId, confirmedAt: new Date().toISOString(), itemIds: body.itemIds };
+            }
+            throw new Error('unexpected ' + path);
+        }) };
+        const ui = mount(false, { host }); head = ui.data.record.assessment;
+        await settle();
+        ui.root.querySelector('button').click();
+        // Another session changes the first answer of this category.
+        const first = ui.root.querySelectorAll('select')[0];
+        const changedTo = first.value === 'yes' ? 'no' : 'yes';
+        const itemId = ui.data.publication.questions.find(q => ui.root.querySelector('summary').textContent.startsWith(q.controlId + ' ')).id;
+        head = { ...head, assessmentId: 'successor',
+            responses: head.responses.map(row => row.itemId === itemId ? { ...row, optionId: changedTo, rationale: null } : row) };
+        const still = () => ui.root.querySelectorAll('button').find(b => b.textContent === 'Still true');
+        still().click(); await settle();
+        expect(ui.root.querySelector('[role="status"]').textContent).toBe('These answers have changed. Check them and try again.');
+        expect(ui.root.querySelectorAll('select')[0].value).toBe(changedTo);
+        expect(still().disabled).toBe(false);
+        still().click(); await settle();
+        expect(host.request.mock.calls.filter(call => call[0].endsWith('/confirm')).map(call => call[0]))
+            .toEqual(['/assessments/' + encodeURIComponent(ui.data.record.assessment.assessmentId) + '/confirm', '/assessments/successor/confirm']);
+        // While the confirmation runs, a change is not taken.
+        const select = ui.root.querySelectorAll('select')[1], before = select.value;
+        select.value = before === 'yes' ? 'no' : 'yes';
+        for (const listener of select.events.change) listener();
+        expect(select.value).toBe(before);
+        release(); await settle();
+        expect(ui.root.querySelector('[role="status"]').textContent).toBe('Confirmed as still true.');
+        ui.handle.destroy();
+    });
+});
