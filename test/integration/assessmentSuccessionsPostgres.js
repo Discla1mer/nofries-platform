@@ -39,11 +39,13 @@ module.exports = function registerAssessmentSuccessionTests() {
     const tenantA = crypto.randomUUID(), tenantB = crypto.randomUUID(), orgA = crypto.randomUUID(), orgB = crypto.randomUUID();
     let controlPool, ownerPool, runtimePool, databaseCreated = false, roleCreated = false;
     const capture = promise => promise.then(value => ({ value }), error => ({ error }));
-    async function asTenant(tenantId, work) {
+    const orgOf = tenantId => tenantId === tenantA ? orgA : orgB;
+    async function asTenant(tenantId, work, organisationId = orgOf(tenantId), subject = SUBJECT, isolation = 'READ COMMITTED') {
         const client = await runtimePool.connect();
         try {
-            await client.query('BEGIN');
-            await client.query("SELECT set_config('nofries.tenant_id', $1, true)", [tenantId]);
+            await client.query(`BEGIN ISOLATION LEVEL ${isolation}`);
+            await client.query("SELECT set_config('nofries.tenant_id', $1, true), set_config('nofries.organisation_id', $2, true), set_config('nofries.subject_key', $3, true)",
+                [tenantId, organisationId, subject]);
             const result = await capture(Promise.resolve().then(() => work(client)));
             await client.query(result.error ? 'ROLLBACK' : 'COMMIT');
             return result;
@@ -122,7 +124,8 @@ module.exports = function registerAssessmentSuccessionTests() {
         try {
             for (const client of [first, second]) {
                 await client.query('BEGIN');
-                await client.query("SELECT set_config('nofries.tenant_id', $1, true)", [tenantA]);
+                await client.query("SELECT set_config('nofries.tenant_id', $1, true), set_config('nofries.organisation_id', $2, true), set_config('nofries.subject_key', $3, true)",
+                    [tenantA, orgA, SUBJECT]);
             }
             await first.query(INSERT, [tenantA, orgA, MODULE, 'c2', 'c1', SUBJECT]);
             const racing = capture(second.query(INSERT, [tenantA, orgA, MODULE, 'c1', 'c2', SUBJECT]));
@@ -135,6 +138,23 @@ module.exports = function registerAssessmentSuccessionTests() {
         } finally { first.release(); second.release(); }
         const rows = (await asTenant(tenantA, c => c.query("SELECT assessment_id FROM nofries.dashboard_assessment_successions WHERE assessment_id IN ('c1','c2') ORDER BY 1"))).value.rows;
         expect(rows).toEqual([{ assessment_id: 'c2' }]);
+    });
+
+    test('the signed-in organisation and subject bind every read and write; REPEATABLE READ is refused', async () => {
+        const orgA2 = crypto.randomUUID();
+        await ownerPool.query('INSERT INTO nofries.dashboard_organisations (tenant_id,organisation_id,schema_version,revision,payload) VALUES ($1,$2,1,0,$3::jsonb)',
+            [tenantA, orgA2, JSON.stringify({ schemaVersion: 1, tenantId: tenantA, organisationId: orgA2, displayName: 'Synthetic organisation 2',
+                domains: [], recordStatus: 'active', revision: 0 })]);
+        // Signed in to org A: cannot write a link for org A2 in the same tenant, nor as another subject.
+        expect(String((await asTenant(tenantA, c => c.query(INSERT, [tenantA, orgA2, MODULE, 'o2', 'o1', SUBJECT]))).error)).toMatch(/row-level security/);
+        const other = '72000000-0000-4000-8000-000000000003:72000000-0000-4000-8000-000000000004';
+        expect(String((await asTenant(tenantA, c => c.query(INSERT, [tenantA, orgA, MODULE, 'o2', 'o1', other]))).error)).toMatch(/row-level security/);
+        expect(String((await asTenant(tenantA, c => c.query(INSERT, [tenantA, orgA, MODULE, 'o2', 'o1', 'not-a-subject']), orgA, 'not-a-subject')).error)).toMatch(/check constraint/);
+        // Org A2's own link is invisible from org A.
+        expect((await asTenant(tenantA, c => c.query(INSERT, [tenantA, orgA2, MODULE, 'p2', 'p1', SUBJECT]), orgA2)).error).toBeUndefined();
+        expect((await asTenant(tenantA, c => c.query("SELECT 1 FROM nofries.dashboard_assessment_successions WHERE assessment_id = 'p2'"))).value.rows).toEqual([]);
+        expect(String((await asTenant(tenantA, c => c.query(INSERT, [tenantA, orgA, MODULE, 'r2', 'r1', SUBJECT]), orgA, SUBJECT, 'REPEATABLE READ')).error))
+            .toMatch(/assessment_succession_isolation/);
     });
 
     test('rows are write-once and stamped now', async () => {

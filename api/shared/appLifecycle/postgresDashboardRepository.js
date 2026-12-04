@@ -465,6 +465,7 @@ function createPostgresDashboardRepository(options) {
         return withNcscRecovery(context.scope.tenantId, async (tx, reconcile) => {
             const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
             ncscAccess(snapshot, context, 'assessment.write', now());
+            await bindSuccessionScope(tx, context);
             const sourceScope = { ...context.scope, assessmentId: amend.supersedesAssessmentId };
             const head = await ncscStore.readHead(tx, sourceScope);
             if (!head) ncscFail('ncsc_not_found', 404);
@@ -534,6 +535,7 @@ function createPostgresDashboardRepository(options) {
             return await database.withTenantTransaction(context.scope.tenantId, async tx => {
                 const snapshot = await ncscLoad(tx, context.scope, 'SHARE');
                 ncscAccess(snapshot, context, 'assessment.read', now());
+                await bindSuccessionScope(tx, context);
                 const sealedBy = new Map();
                 const detailOf = async assessmentId => {
                     const scope = { ...context.scope, assessmentId };
@@ -613,6 +615,15 @@ function createPostgresDashboardRepository(options) {
         }).map(row => ({ itemId: row.itemId, from: before.get(row.itemId)?.optionId ?? null, to: row.optionId }));
         return { assessmentId: later.assessmentId, supersedesAssessmentId: earlier.assessmentId,
             changedAt: later.submission.submittedAt, byYou, answers };
+    }
+    // 0041 binds succession rows to the selected organisation and signed-in
+    // subject. The dashboard request transaction already sets both; a bare
+    // tenant transaction gets them from this request's own context. An existing
+    // value is never replaced, so a mismatch fails closed under RLS.
+    async function bindSuccessionScope(tx, context) {
+        await tx.query(`SELECT set_config('nofries.organisation_id', COALESCE(NULLIF(current_setting('nofries.organisation_id', true), ''), $1), true),
+            set_config('nofries.subject_key', COALESCE(NULLIF(current_setting('nofries.subject_key', true), ''), $2), true)`,
+        [context.scope.organisationId, context.identity.subjectKey]);
     }
     async function successorOf(tx, scope, moduleId, assessmentId) {
         const found = await tx.query(`SELECT assessment_id FROM nofries.dashboard_assessment_successions
