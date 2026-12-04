@@ -49,9 +49,9 @@ noindex. Scoring v2 (`NOFRIES_NCSC_PROFILE_V2`) was switched on in production on
 so "Updated NCSC questions" is Done. If that flag is ever turned off, move the
 item back and change the 16-question copy on the homepage and sample result.
 
-The service note follows #543’s published responsibility distinction: working
-through three improvements does not include hands-on implementation unless it is
-separately agreed in scope. #543 merged as `35ff8729975c46af6f3d614ddd704b34982e59fc`
+The service note follows #543’s published responsibility distinction: the 90-day
+service does not include hands-on implementation unless it is separately agreed
+in scope. #543 merged as `35ff8729975c46af6f3d614ddd704b34982e59fc`
 and is included in the current release. No agreement or signed-in service copy changes.
 
 Release receipts and source PRs below are review evidence only. The generator
@@ -67,6 +67,11 @@ by the description and the public feature-status registry.
 
 | Done source PR | Verified merge commit | Release inclusion |
 | --- | --- | --- |
+| [#910](https://github.com/Discla1mer/nofries-platform/pull/910) | `a9700ef9960f453622418499d7eee67cf338b88a` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7370664567): Ask for a copy or deletion of your information; released as `a9700ef`. |
+| [#909](https://github.com/Discla1mer/nofries-platform/pull/909) | `6dda31dd43cb736bfba9c857d981e6b591c8a997` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7370664567): migration 0040, applied in production before the release of `a9700ef`. |
+| [#911](https://github.com/Discla1mer/nofries-platform/pull/911) | `fb615caaa8c34360bf655d0ee066c45eeb9faeb1` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7371380732): See your own recent activity; released as `fb615ca`, then switched on. |
+| [#912](https://github.com/Discla1mer/nofries-platform/pull/912) | `1b08c2ef8fbfa15ab4b64eab69c55364b69c6883` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7372241359): A No Fries consultant for your company; released as `1b08c2e`, then switched on. |
+| [#868](https://github.com/Discla1mer/nofries-platform/pull/868) | `38139bb1c3cbf21b7a36d72902ca7a87a1753310` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7372241359): assigned consultant in Settings; released in `6227793`, switched on after `1b08c2e`. |
 | [#855](https://github.com/Discla1mer/nofries-platform/pull/855) | `9978317990dac6edba39eaf687086dff29a6740c` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7341027507): Draft insurer and supplier answers. |
 | [#837](https://github.com/Discla1mer/nofries-platform/pull/837) | `fd97f3b13bd83874dd443968260f3a1a83c69f90` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7290859971): Share a read-only result summary. |
 | [#827](https://github.com/Discla1mer/nofries-platform/pull/827) | `a30a492ac2ba12369339e1b5bd061871bece09a4` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7265865105): Correct submitted answers. |
@@ -104,18 +109,41 @@ is the proof for the paid, adviser status and sign-up items. The editorial
 changelog records the same customer distinction separately from
 release-engineering evidence.
 
+## 4 December 2026 review (#952)
+
+Checked every lane against public main `65a848e` and the release receipts on #151
+up to `0659938`.
+
+- **New Done items**, each released and switched on per its receipt: privacy
+  requests (#909, #910, `a9700ef`), own recent activity (#911, `fb615ca`,
+  activity log on) and the assigned consultant (#868, #912, `1b08c2e`, both
+  assignment settings on).
+- **Evidence and board reporting moves from Next to Now.** The scan-verdict
+  domain and store (#913, `cecde0d`) are released but dormant, and the storage
+  container and scanning are in place; the upload route is not built, so nothing
+  is available to customers and the copy still says so.
+- **Returning to an unfinished sign-up stays in Now.** #892 (`3014e23`) moved
+  "Finish setting up" onto the site's own pages; #653 is still open.
+- **Ask No Fries to contact you stays in Now.** No receipt records the
+  contact-request setting being switched on.
+- Next and Later are unchanged: the Essential Eight, AI and questionnaire
+  result views merged since 28 November are unwired, so they are not available.
+
 ## Published timeline data
 
 ```json
 {
   "title": "Where the No Fries dashboard is heading",
-  "lastUpdated": "2026-12-02",
+  "lastUpdated": "2026-12-04",
   "lead": "Four lines of work, from the free NCSC check to proving your controls. Select any stop for the detail.",
   "notice": "Planned work has no confirmed dates. Scope, order and availability may change, and planned work does not promise subscription inclusion.",
   "serviceNote": "Managed IT and 90-day managed security are separate services.",
   "laneLabels": {"In progress": "Now"},
   "lanes": {"Done": "Released and available for the accounts described.", "In progress": "Planned work being built or checked; not available yet.", "Next": "Planned work for the next planning window.", "Later": "Planned longer-term work; scope and order may change."},
   "items": [
+    {"id": "privacy-requests", "lane": "Done", "theme": "run", "short": "Privacy requests", "period": "Oct–Dec 2026", "title": "Ask for a copy or deletion of your information", "text": "In Settings, open Data and privacy to ask for a copy of your information or to have it deleted. We record the request and reply within 20 working days. Nothing is exported or deleted automatically.", "prs": [909, 910], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7370664567"},
+    {"id": "recent-activity", "lane": "Done", "theme": "run", "short": "Your activity", "period": "Oct–Dec 2026", "title": "See your own recent activity", "text": "Settings shows your own changes in this organisation over the last 90 days, such as assessments you started or submitted and changes to your plan, settings and contact details.", "prs": [911], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7371380732"},
+    {"id": "assigned-consultant", "lane": "Done", "theme": "fix", "short": "Your consultant", "period": "Oct–Dec 2026", "title": "A No Fries consultant for your company", "text": "No Fries can assign a consultant to work with your company. Their name shows in Settings, and an administrator there can remove them.", "prs": [868, 912], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7372241359"},
     {"id": "answer-packs", "lane": "Done", "theme": "prove", "short": "Answer pack", "period": "Oct–Dec 2026", "title": "Draft insurer and supplier answers", "text": "On Results, review draft answers based on your assessment. Follow the gaps before you copy or export the answers to a questionnaire.", "prs": [855], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7341027507"},
     {"id": "share-results", "lane": "Done", "theme": "prove", "short": "Share results", "period": "Oct–Dec 2026", "title": "Share a read-only result summary", "text": "Choose an expiry date for a link to your result summary. Anyone with the link can read that summary, not your dashboard. You can revoke the link in Settings.", "prs": [837], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7290859971"},
     {"id": "update-answers", "lane": "Done", "theme": "check", "short": "Correct answers", "period": "Oct–Dec 2026", "title": "Correct submitted answers", "text": "Choose Correct answers to start a new assessment with the same scope and answers filled in. The original stays read-only. Submitting the correction uses one submission.", "prs": [827], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7265865105"},
@@ -135,12 +163,12 @@ release-engineering evidence.
     {"id": "simpler-signin", "lane": "Done", "theme": "check", "short": "Simpler sign-up", "period": "Oct–Dec 2026", "title": "Simpler sign-up", "text": "Set up your organisation with its name and a confirmation that you are authorised to set it up. We ask for your name, role and business address after your first result, before you share a board or insurer summary or request a service.", "prs": [531, 539], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7084596099"},
     {"id": "consultant-dashboard", "lane": "Done", "theme": "run", "short": "Consultant fix", "period": "Oct–Dec 2026", "title": "Consultant dashboard after sign-in", "text": "Fixed an issue that could stop consultants opening their dashboard after signing in, while it was checking paid assessment status.", "prs": [567], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7122999986"},
     {"id": "dashboard-support-reference", "lane": "Done", "theme": "run", "short": "Support ref", "period": "Oct–Dec 2026", "title": "A reference for dashboard support", "text": "Some temporary problems loading your dashboard now show a support reference. If you see one, give it to No Fries when you ask for help.", "prs": [563], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7122999986"},
-    {"id": "signup-return", "lane": "In progress", "theme": "run", "short": "Finish sign-up", "title": "Returning to an unfinished sign-up", "text": "Planned guidance that brings an interrupted sign-up back to the same account. These changes are still being checked.", "prs": [424]},
+    {"id": "signup-return", "lane": "In progress", "theme": "run", "short": "Finish sign-up", "title": "Returning to an unfinished sign-up", "text": "Finishing an interrupted sign-up now happens on the site’s own pages. Planned guidance that brings every interrupted sign-up back to the same account is still being checked.", "prs": [424, 892]},
     {"id": "weighted-assessment", "lane": "Done", "theme": "check", "short": "16 questions", "period": "Oct–Dec 2026", "title": "Updated NCSC questions", "text": "New sign-ups and new client organisations get the 16-question assessment with weighted scoring. Results submitted on the earlier 14 questions keep their original scoring.", "prs": [440, 681], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7204359198"},
     {"id": "contact-request", "lane": "In progress", "theme": "fix", "short": "Ask us to call", "title": "Ask No Fries to contact you", "text": "A planned request button on results and Services that explains what staff will see before you choose it. Nothing is shared through this request unless you ask. This is separate from the existing link to the contact form.", "prs": [440, 454, 461]},
+    {"id": "evidence-reports", "lane": "In progress", "theme": "prove", "short": "Evidence", "title": "Evidence and board reporting", "text": "File storage and malware scanning for evidence are being built. Planned evidence references, owners, recurring reviews and downloadable assessment reports. Customer uploads and a report you can download yourself are not available yet. A reference or completed review does not independently verify a control.", "prs": [440, 478, 913]},
     {"id": "review-not-applicable", "lane": "Next", "theme": "check", "short": "Review N/A", "title": "Review of not applicable answers", "text": "A planned way to review and confirm answers marked not applicable. In the updated check these answers are left out of the score; the proposed review is separate.", "prs": [440, 480]},
-    {"id": "evidence-reports", "lane": "Next", "theme": "prove", "short": "Board reports", "title": "Evidence and board reporting", "text": "Planned evidence references, owners, recurring reviews and downloadable assessment reports. Customer uploads and a report you can download yourself are not available yet. A reference or completed review does not independently verify a control.", "prs": [440, 478]},
-    {"id": "client-requirements", "lane": "Next", "theme": "prove", "short": "Your requirements", "title": "Assess against your own requirements", "text": "Planned question review alongside the source requirements, with customer-specific results kept separate from NCSC results. Text import is being developed; PDF, DOCX and scanned-document imports are later options.", "prs": [3, 440]},
+        {"id": "client-requirements", "lane": "Next", "theme": "prove", "short": "Your requirements", "title": "Assess against your own requirements", "text": "Planned question review alongside the source requirements, with customer-specific results kept separate from NCSC results. Text import is being developed; PDF, DOCX and scanned-document imports are later options.", "prs": [3, 440]},
     {"id": "reminders", "lane": "Next", "theme": "fix", "short": "Reminders", "title": "Email reminders", "text": "Planned unfinished-assessment nudges, reassessment reminders and monthly status emails. Settings and unsubscribe links exist; reminders still need testing and activation.", "prs": [261, 440]},
     {"id": "assessment-types", "lane": "Later", "theme": "check", "short": "More frameworks", "title": "Separate assessment types", "text": "Planned CIS, Essential Eight and distinct ASD Essentials assessments, plus a view of how answers map to SMB1001. Each assessment would keep its own version, scope and results; a mapping is not certification.", "prs": [3, 440]},
     {"id": "connected-evidence", "lane": "Later", "theme": "prove", "short": "Live evidence", "title": "Connected evidence and continuous checks", "text": "Planned connections to supported systems, with scope, freshness and missing data visible. Potential sources include Microsoft 365, Datto RMM and managed detection and response. These are not active integrations or included services.", "prs": [3, 440]},

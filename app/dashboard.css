@@ -672,6 +672,17 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 
 .paid-results { min-width: 0; max-width: 65ch; overflow-wrap: anywhere; }
 .paid-results li { margin-block: .45rem; }
+.paid-category-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .8rem; }
+.paid-category-grid article { display: flex; flex-direction: column; align-items: start; gap: .45rem; padding: 1rem;
+    background: var(--dashboard-surface); border: 1px solid var(--dashboard-line); border-radius: 1rem; }
+.paid-category-grid :is(h4, p), .paid-category-view details p { margin: 0; }
+.paid-category-grid meter { width: 100%; }
+.paid-category-grid meter::-webkit-meter-optimum-value { background: var(--dashboard-blue); }
+.paid-category-grid meter::-moz-meter-bar { background: var(--dashboard-blue); }
+.paid-category-grid button { margin-top: auto; }
+.paid-category-view details { margin-block: .5rem; padding: .7rem; border: 1px solid var(--dashboard-line); border-radius: .6rem; }
+.paid-category-view summary { cursor: pointer; }
+@media (min-width: 64rem) { .paid-category-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .paid-readiness-groups { padding: 0; list-style: none; }
 .paid-readiness-groups li { display: grid; grid-template-columns: 1fr auto; gap: .15rem .65rem; padding-block: .4rem; border-top: 1px solid var(--dashboard-line); }
 .paid-readiness-groups small { grid-column: 1 / -1; color: var(--dashboard-muted); font-size: .9rem; }
@@ -733,6 +744,31 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .ncsc-content:has(.ncsc-focus-header) :is(.ncsc-question, button, summary, select, input, textarea, legend, a) { scroll-margin-block-start: 15rem; }
 }
 @media (max-height: 28rem) { .ncsc-focus-header { position: static; } }
+/* Keep the draft question in normal page flow. Only the progress line needs
+   space above the stem when moving to another question. */
+@media screen {
+    .ncsc-draft-question-page > .ncsc-focus-header { position: static; }
+    .ncsc-draft-question-page > .ncsc-focus-header + .ncsc-question { scroll-margin-block-start: 3.5rem; }
+    .ncsc-draft-question-page .ncsc-focus-progress { line-height: 1.25; }
+    .ncsc-draft-question-page .ncsc-focus-answers > .dashboard-eyebrow { margin: 0 0 .5rem; }
+    .ncsc-draft-question-page .ncsc-answer { margin-block-end: .5rem; }
+    .ncsc-draft-question-page .ncsc-answer legend { padding-block-end: .5rem; }
+    .ncsc-draft-question-page .ncsc-answer .ncsc-input-guidance { margin: 0 0 .75rem; }
+    .ncsc-draft-question-page .ncsc-answer-tiles .ncsc-option { min-height: 2.75rem; padding-block: .4rem; }
+}
+@media screen and (min-width: 40rem) {
+    /* Keep navigation in the answer column so opening guidance cannot displace it.
+       The column can grow for a rationale or enlarged text. */
+    .ncsc-draft-question-page .ncsc-focus-layout { grid-template-columns: minmax(0, 2fr) minmax(13rem, 1fr); }
+    .ncsc-question-column > .ncsc-focus-answers { min-height: min(58rem, calc(100svh - 7.75rem)); }
+    .ncsc-draft-question-page .ncsc-answer-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ncsc-draft-question-page .ncsc-question-navigation { margin: 0; padding-block-start: .5rem; }
+}
+@media screen and (min-width: 48.0625rem) {
+    /* The desktop document already supplies a scroll inset for the dashboard. */
+    .ncsc-draft-question-page > .ncsc-focus-header + .ncsc-question { scroll-margin-block-start: 2.75rem; }
+    .ncsc-question-column > .ncsc-focus-answers { min-height: min(58rem, calc(100svh - 11.75rem)); }
+}
 /* Chart kit (#604): gauge and answer mix on the Overview result cards. */
 .nf-chart { display: block; max-width: 100%; height: auto; }
 .nf-chart-gauge { width: min(100%, 16rem); margin: .25rem auto .5rem; }
@@ -854,3 +890,13 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .ncsc-talking-nzism p { margin: .35rem 0 0; }
 @media print { .ncsc-talking-nzism:not([open]) { display: none; } }
 .ncsc-actions .ncsc-save-status { margin: 0; color: var(--dashboard-muted, #5f574b); font-size: .9375rem; }
+
+@media screen and (max-width: 30rem) {
+    .nofries-dashboard .dashboard-overview-heading { margin-bottom: .5rem; padding-bottom: .5rem; }
+    .dashboard-overview-heading .dashboard-eyebrow,
+    .picture-first-use .picture-first-use-eyebrow { display: none; }
+    .picture-first-use .picture-illustration { float: right; width: 3rem; margin: 0 0 .5rem .5rem; }
+    .picture-first-use .picture-first-use-action { margin-top: .5rem; }
+    .picture-actions .picture-actions-next { padding-left: 0; list-style: none; }
+    .picture-actions .picture-actions-next .picture-action-title { display: flex; align-items: center; padding-block: 0; }
+}

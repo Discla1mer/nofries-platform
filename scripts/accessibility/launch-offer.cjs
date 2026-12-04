@@ -8,8 +8,11 @@ module.exports = async function checkLaunchOffer(browser, base) {
         const page = await context.newPage();
         await page.route('**/*', route => new URL(route.request().url()).origin === base &&
             route.request().method() === 'GET' ? route.continue() : route.abort());
+        // The homepage no longer links to the offer (#951); the pricing page still does.
         await page.goto(base + '/');
-        const link = page.getByRole('link', { name: 'Special Launch Offer' });
+        assert.equal(await page.getByRole('link', { name: 'Special Launch Offer' }).count(), 0);
+        await page.goto(base + '/pricing.html');
+        const link = page.getByRole('link', { name: 'See the offer' });
         await link.focus(); await page.keyboard.press('Enter');
         await page.waitForURL(base + '/offer');
         await page.getByRole('heading', { level: 1 }).waitFor();
@@ -26,6 +29,6 @@ module.exports = async function checkLaunchOffer(browser, base) {
         await page.keyboard.press('Enter');
         await page.waitForURL(base + '/contact.html');
         await page.getByRole('heading', {level: 1}).waitFor();
-        console.log('PASS: homepage footer to /offer at 375px; conditional offer pricing, skip link and contact keyboard path.');
+        console.log('PASS: pricing page to /offer at 375px; conditional offer pricing, skip link and contact keyboard path.');
     } finally { await context.close(); }
 };

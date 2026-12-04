@@ -3338,8 +3338,7 @@ describe('final submission review step', () => {
             choose(ui, 1, 'partial'); choose(ui, 3, 'not_applicable', ' ');
             const before = h.calls.length;
             control(ui, 'Review and submit').click();
-            const title = byId(ui, 'ncsc-review-title');
-            expect(ui.document.activeElement).toBe(title);
+            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-review-readiness'));
             expect(ui.root.querySelector('.ncsc-review').textContent).toContain('Synthetic office and cloud services.');
             expect(ui.root.querySelectorAll('.ncsc-review-item')).toHaveLength(questions.length);
             questions.forEach((question, index) => {
@@ -3990,11 +3989,11 @@ describe('campaign Results next steps', () => {
     const cases = [
         // #657: one offer block, straight after the top gaps (after the payment step for scam).
         ['insurance', ['ncsc-questionnaire-answers', 'ncsc-board-next-step picture-summary', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps']],
-        ['supplier', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'ncsc-questionnaire-answers', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary']],
+        ['supplier', ['ncsc-questionnaire-answers', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary']],
         ['board', ['ncsc-board-next-step picture-summary', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-questionnaire-answers']],
-        ['scam', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'ncsc-payment-next-step', 'picture-next-steps-help', 'picture-ranked-gaps', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
-        ['', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
-        ['unrecognised', ['dashboard-button dashboard-button-secondary ncsc-summary-jump', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']]
+        ['scam', ['ncsc-payment-next-step', 'picture-next-steps-help', 'picture-ranked-gaps', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
+        ['', ['picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
+        ['unrecognised', ['picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']]
     ];
     const campaignDom = campaign => {
         const dom = interactiveDom();
@@ -4010,13 +4009,19 @@ describe('campaign Results next steps', () => {
         const before = clone([...h.versions.values()]), dom = campaignDom(campaign), ui = await resumeUi(h, { dom });
         try {
             const panel = ui.root.querySelector('.ncsc-results');
-            expect(panel.children.slice(1, 1 + order.length).map(node => node.className)).toEqual(order);
+            expect(panel.children.slice(1, 3 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', 'ncsc-followup-summary', ...order]);
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
             expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
-            // #698: where the summary is below the gaps, one control near the top focuses its heading.
-            const jump = panel.querySelector('.ncsc-summary-jump');
-            expect(Boolean(jump)).toBe(!['board', 'insurance'].includes(campaign));
-            if (jump) { jump.click(); expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-board-summary-heading')); }
+            const reports = panel.querySelector('[aria-label="Result reports"]');
+            const insurerFirst = campaign === 'supplier' || campaign === 'insurance';
+            expect(reports.children.map(node => node.textContent)).toEqual(insurerFirst
+                ? ['Insurer answers', 'Board summary'] : ['Board summary', 'Insurer answers']);
+            for (const [label, id] of [['Board summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']]) {
+                control(ui, label).click();
+                expect(ui.document.activeElement).toBe(byId(ui, id));
+            }
+            expect(panel.querySelector('.board-paper-preview').open).toBe(true);
+            expect(byId(ui, 'ncsc-board-summary').parentElement.hidden).toBe(true);
             expect(h.calls.every(call => call.init.method === 'GET')).toBe(true);
             expect([...h.versions.values()]).toEqual(before);
             expect(dom.window.sessionStorage.getItem).toHaveBeenCalledWith('nofries-enquiry-campaign');
@@ -4354,6 +4359,7 @@ describe('anonymous funnel steps (#151 F4)', () => {
         } };
         const unavailable = await resumeUi(h, { client: broken, onFunnelStep });
         expect(unavailable.root.textContent).toContain('Results are unavailable for this submission');
+        expect(unavailable.root.querySelector('[aria-label="Result reports"]')).toBeNull();
         expect(steps).toEqual([]);
         unavailable.controller.destroy();
         const shown = await resumeUi(h, { onFunnelStep });

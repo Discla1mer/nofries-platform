@@ -158,7 +158,10 @@ test.each([['law-firms', 'law'], ['accountants', 'accountants']])('%s serves onl
     expect(read('sitemap.xml')).toContain('<loc>https://nofries.nz' + route + '</loc>');
     expect(html).toContain('data-sector="' + sector + '"');
     expect(html.match(/<li>/g)).toHaveLength(6);
-    expect(html).not.toMatch(/certified|compliant|audit|NCSC-approved|NZ\$/i);
+    expect(html).not.toMatch(/certified|compliant|audit|NCSC-approved/i);
+    // #876 (Claude's recommendation, which Joel said to proceed with on 3 Dec 2026): the one price a sector landing may
+    // state is the 90-day offer's, beside its link. No other amount.
+    expect(html.replace('Explore the 90-day managed security offer</a>: NZ$1,250 + GST once.</p>', '')).not.toMatch(/NZ\$|\$\s?\d/);
     const fixed = html.match(/data-campaign-headline="([^"]+)"/)[1];
     for (const value of [sector, 'unknown', sector === 'law' ? 'accountants' : 'law', sector + '&utm_campaign=other']) {
         const heading = { dataset: { campaignHeadline: fixed }, textContent: 'Default' };
