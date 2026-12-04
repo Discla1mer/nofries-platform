@@ -89,7 +89,7 @@ function signupSql() {
         } };
     } };
 }
-function customerProductionHarness({ pool = signupSql(), identity, instanceId = uid(4), restoreEpoch = uid(5), now = Date.parse('2026-09-19T00:00:00.000Z'), adminSubject = null, starter = false, organisationSetup = starter, customerSignup = true, customerClientId = null, external = false, configureExternal = null, applicationFactory = createProductionApplication } = {}) {
+function customerProductionHarness({ pool = signupSql(), identity, instanceId = uid(4), restoreEpoch = uid(5), now = Date.parse('2026-09-19T00:00:00.000Z'), adminSubject = null, starter = false, organisationSetup = starter, customerSignup = true, customerClientId = null, external = false, configureExternal = null, applicationFactory = createProductionApplication, consultantSignup = true } = {}) {
     identity ||= { identityTenantId: uid(1), oid: uid(3), audience: uid(2), policyId: 'customer-policy', policyRevision: 0 };
     const state = { now, oid: identity.oid, acrs: ['c1'], delivered: [], authRequests: [], policyEnabled: true, containers: new Map(), blobServiceUrls: [], blobContainerClients: [] };
     const getContainer = (name, account) => {
@@ -98,7 +98,10 @@ function customerProductionHarness({ pool = signupSql(), identity, instanceId = 
         if (!state.containers.has(key)) state.containers.set(key, container(`https://${account}.blob.core.windows.net/${name}`));
         return state.containers.get(key);
     };
+    // Many journeys here set up synthetic consultant accounts, so the harness
+    // reopens public consultant sign-up unless a test asks for the default.
     const env = { NODE_ENV: 'production', NOFRIES_REQUIRE_AUTH: 'true', NOFRIES_BROWSER_AUTH_MODE: 'entra_bff',
+        ...(consultantSignup ? { NOFRIES_SIGNUP_CONSULTANT_ENABLED: 'true' } : {}),
         NOFRIES_TRUSTED_AUTH_PROXY: 'false', NOFRIES_BROWSER_SESSION_STORE: 'azure',
         NOFRIES_BROWSER_AUTH_STORAGE_ACCOUNT: 'syntheticauth123', AZURE_STORAGE_ACCOUNT_NAME: 'syntheticdata123',
         NOFRIES_PUBLIC_URL: 'https://nofries.example.test', NOFRIES_ENTRA_CLIENT_SECRET: 'synthetic-secret',

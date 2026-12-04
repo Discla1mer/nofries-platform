@@ -159,7 +159,7 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             if (customerTransport) root.append(element('p', 'You will continue to Microsoft’s secure sign-in page. Have your inbox ready; you can return here and restart if sign-in does not finish.'));
             if (customerTransport && !chooseAccount && !signInRecovery && entryIntent !== 'login') root.append(handoffGuide());
             if (customerTransport && entryIntent === 'create') root.append(element('p',
-                'After signing in, choose Company to assess your own organisation, or Consultant to work with client organisations. You will review the applicable terms during setup.'));
+                'After signing in, add your business name. You will review the applicable terms during setup.'));
         } else if (state.status === 'setup_details' && customerTransport && typeof client.completeSetup === 'function') {
             heading.textContent = 'Set up your organisation';
             root.append(element('p', 'Signed in as ' + state.email));
@@ -167,12 +167,15 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             const controls = {}, validateText = [], counters = [];
             const typeLabel = element('label', 'Account type'), accountType = element('select');
             accountType.name = 'accountType';
-            for (const [value, title] of [['company', 'Company'], ['consultant', 'Consultant']]) {
+            // New sign-ups are business accounts only. A consultant account saved
+            // before that change keeps its own type (shown, not changeable).
+            const savedConsultant = state.reservation?.accountType === 'consultant';
+            for (const [value, title] of savedConsultant ? [['company', 'Company'], ['consultant', 'Consultant']] : [['company', 'Company']]) {
                 const option = element('option', title); option.value = value; accountType.append(option);
             }
-            typeLabel.append(accountType); form.append(typeLabel);
+            typeLabel.append(accountType); typeLabel.hidden = !savedConsultant; form.append(typeLabel);
             for (const [name, title, maximum, required, blankMessage, autocomplete] of [
-                ['organisationName', 'Company or consultancy name', 120, true, 'Enter your company or consultancy name.', 'organization'],
+                ['organisationName', 'Business name', 120, true, 'Enter your business name.', 'organization'],
                 ['name', 'Your name', 160, true, 'Enter your name.', 'name'], ['role', 'Your role', 120, true, 'Enter your role.', 'organization-title'],
                 ['address', 'Business address', 500, true, 'Enter your business address.', 'street-address'],
                 ['registrationId', 'NZBN (optional)', 160, false, 'Enter your NZBN, or leave this field empty.']

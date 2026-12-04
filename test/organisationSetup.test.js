@@ -480,6 +480,36 @@ test.each(['company', 'consultant'])('email-first %s selection also completes wi
     expect(h.sent).toHaveLength(1);
 });
 
+test('business-only sign-up refuses a new consultant choice and still accepts a company', async () => {
+    const starterSetup = { read: jest.fn(async () => 'details_required'), save: jest.fn(), findAccount: jest.fn(async () => null) };
+    const h = fixture(undefined, { starterSetup, consultantSignup: false });
+    const start = await h.call('request', { email: 'person@gmail.com' });
+    const cookie = start.headers['Set-Cookie'].split(';')[0];
+    expect((await h.call('verify', { code: h.sent[0].code }, cookie)).body.nextStep).toBe('choose_account');
+    const before = clone([...h.records]);
+    expect(await h.call('choose', { accountType: 'consultant', organisationName: 'New consultancy' }, cookie))
+        .toEqual({ status: 403, body: { code: 'account_type_unavailable' } });
+    expect(clone([...h.records])).toEqual(before);
+    const company = { accountType: 'company', organisationName: 'Example Business' };
+    expect((await h.call('choose', company, cookie)).body).toMatchObject({ nextStep: 'details_required', ...company });
+});
+
+test('a consultant choice saved before business-only sign-up can still be confirmed', async () => {
+    const starterSetup = { read: jest.fn(async () => 'details_required'), save: jest.fn(), findAccount: jest.fn(async () => null) };
+    const h = fixture(undefined, { starterSetup });
+    const start = await h.call('request', { email: 'person@gmail.com' });
+    const cookie = start.headers['Set-Cookie'].split(';')[0];
+    await h.call('verify', { code: h.sent[0].code }, cookie);
+    const saved = { accountType: 'consultant', organisationName: 'Saved consultancy' };
+    expect((await h.call('choose', saved, cookie)).status).toBe(200);
+    const closed = createOrganisationSetup({ store: h.store, sendEmail: h.sendEmail, origin: 'https://nofries.nz', starterSetup,
+        consultantSignup: false, now: () => h.clock.at });
+    const requestId = start.body.requestId;
+    const response = await closed.handle({ method: 'POST', path: '/api/organisation-setup/choose', body: saved, clientKey: 'test-network',
+        headers: { origin: 'https://nofries.nz', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', cookie, 'x-nofries-setup-request': requestId } });
+    expect(response).toMatchObject({ status: 200, body: saved });
+});
+
 test('verified returning mailbox finds the saved account without choosing or allocating another organisation', async () => {
     const existing = { accountType: 'consultant', organisationName: 'Saved workspace' };
     const starterSetup = { read: jest.fn(), save: jest.fn(), findAccount: jest.fn(async () => existing) };
