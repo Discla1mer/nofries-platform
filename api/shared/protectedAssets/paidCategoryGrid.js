@@ -7,15 +7,15 @@
     // For composition inside the selected paid renderer. It receives the scored-group
     // reader and publication that the authorised results view already uses.
     const mounts = new WeakMap();
-    function mount(container, { session, record, publication, results, isCurrent }) {
+    function mount(container, { session, record, publication, results, isCurrent, host }) {
         mounts.get(container)?.destroy();
-        if (session?.liveAssessmentAvailable !== true || isCurrent() !== true) return null;
-        const groups = results.groups(record, publication);
+        if (session?.liveAssessmentAvailable !== true || isCurrent() !== true || host && !host.live()) return null;
+        let groups = results.groups(record, publication);
         const iso = publication.framework.id === 'iso-iec-27001';
         const domains = [...publication.domains].sort((a, b) => a.order - b.order);
         const controls = new Map(publication.controls.map(control => [control.id, control]));
         const options = new Map(publication.responseOptions.map(option => [option.id, option]));
-        const responses = new Map(record.assessment.responses.map(row => [row.itemId, row]));
+        let responses = new Map(record.assessment.responses.map(row => [row.itemId, row]));
         const sources = new Map(publication.sources.map(source => [source.id, source.title]));
         const questions = new Map(domains.map(domain => [domain.id, []]));
         for (const question of publication.questions) {
@@ -34,12 +34,15 @@
         const surface = node('section', undefined, 'paid-category-view');
         const grid = node('div', undefined, 'paid-category-grid'), panel = node('section');
         panel.hidden = true;
+        let timer, saving = false, packet, blocked = false, review = false, message = "";
+        const edits = new Map();
         const handle = { destroy() {
+            clearTimeout(timer);
             if (mounts.get(container) === handle) { surface.remove(); mounts.delete(container); }
         } };
         function live() {
             if (mounts.get(container) === handle && container.contains(surface) &&
-                session.liveAssessmentAvailable === true && isCurrent() === true) return true;
+                session.liveAssessmentAvailable === true && isCurrent() === true && (!host || host.live())) return true;
             handle.destroy(); return false;
         }
         function button(label, action) {
@@ -50,13 +53,106 @@
         const heading = iso ? 'ISO readiness groups' : 'NIST functions';
         surface.setAttribute('aria-label', heading);
         surface.append(node('h3', heading), grid, panel);
+        const same = (a, b) => a?.optionId === b?.optionId && a?.rationale?.text === b?.rationale?.text;
+        function accept(assessment) {
+            const updated = { schemaVersion: 1, assessment };
+            groups = results.groups(updated, publication);
+            record = updated;
+            responses = new Map(assessment.responses.map(row => [row.itemId, row]));
+            for (const rows of questions.values()) for (const row of rows) {
+                row.response = responses.get(row.question.id);
+                row.option = options.get(row.response.optionId);
+                row.gap = row.option.implementationFactor !== 1 && (row.option.applicable || !iso);
+            }
+        }
+        async function flush(domain, opener, close, explicit = false) {
+            clearTimeout(timer);
+            if (!live() || host?.editable !== true || saving || blocked || (review || packet) && !explicit) return;
+            if ([...edits.values()].some(row => !options.get(row.optionId).applicable && !row.rationale?.text.trim())) {
+                message = 'Enter a reason for Not applicable.'; open(domain, opener); return;
+            }
+            saving = true;
+            for (const tag of ['select', 'textarea', 'button']) for (const control of panel.querySelectorAll(tag)) control.disabled = true;
+            panel.querySelector('[role="status"]').textContent = 'Saving changes…';
+            review = false;
+            try {
+                for (let attempt = 0; edits.size; attempt++) {
+                    if (!live()) return;
+                    const source = record.assessment;
+                    packet ||= { assessmentId: host.newId(), idempotencyKey: host.newId(), expectedRevision: source.revision,
+                        payload: { responses: [...edits.values()] } };
+                    let receipt;
+                    try { receipt = await host.request('/assessments/' + encodeURIComponent(source.assessmentId) + '/amend', packet); }
+                    catch (error) {
+                        if (!live()) return;
+                        if ([401, 403].includes(error.status)) { handle.destroy(); return; }
+                        if (error.code === 'framework_quota_exceeded' || error.status === 429) {
+                            blocked = true; message = 'Change limit reached.'; break;
+                        }
+                        if (error.status !== 409) {
+                            if (error.status >= 400 && error.status < 500) blocked = true;
+                            message = blocked ? 'Change refused.' : 'Save unconfirmed. Retry to check the result.'; break;
+                        }
+                        packet = null;
+                        const { current } = await host.request('/assessments?view=current');
+                        if (!live()) return;
+                        const prior = responses;
+                        accept(current);
+                        let overlap = false;
+                        for (const [id, desired] of edits) {
+                            if (same(responses.get(id), desired)) edits.delete(id);
+                            else if (!same(prior.get(id), responses.get(id))) { edits.delete(id); overlap = true; }
+                        }
+                        if (attempt || overlap || current.assessmentId === source.assessmentId || !['framework_conflict','framework_state_conflict','framework_revision_conflict'].includes(error.code)) {
+                            review = true; message = 'Review the current answers before saving again.'; break;
+                        }
+                        continue;
+                    }
+                    if (!live()) return;
+                    if (receipt?.schemaVersion !== 1 || receipt.action !== 'amend' || receipt.supersedesAssessmentId !== source.assessmentId ||
+                        receipt.assessment?.assessmentId !== packet.assessmentId || !source.responses.every(row =>
+                            same(receipt.assessment.responses.find(next => next.itemId === row.itemId), edits.get(row.itemId) || row))) {
+                        message = 'Save unconfirmed. Retry to check the result.'; break;
+                    }
+                    accept(receipt.assessment); edits.clear(); packet = null; message = 'Changes saved.';
+                }
+            } catch { if (live()) handle.destroy(); return; }
+            finally { saving = false; }
+            if (!live()) return;
+            drawGrid(); opener = grid.querySelectorAll('button')[domains.indexOf(domain)];
+            if (close && !edits.size && !review) { panel.replaceChildren(); panel.hidden = true; grid.hidden = false; opener.focus(); }
+            else open(domain, opener);
+        }
         function open(domain, opener) {
             const title = node('h4', domain.title); title.tabIndex = -1;
-            function back() { panel.replaceChildren(); panel.hidden = true; grid.hidden = false; opener.focus(); }
+            function back() { if (blocked) { edits.clear(); packet = null; } if (host?.editable === true && (edits.size || saving || packet)) { flush(domain, opener, true); return; } panel.replaceChildren(); panel.hidden = true; grid.hidden = false; opener.focus(); }
             panel.replaceChildren(title, button('Back to categories', back));
+            const status = node('p', message); status.setAttribute('role', 'status'); panel.append(status);
+            if ((packet || review) && edits.size && !blocked) panel.append(button('Retry save', () => flush(domain, opener, false, true)));
             for (const { question, control, option, response, gap } of questions.get(domain.id)) {
                 const row = node('details');
                 row.append(node('summary', control.id + ' · ' + control.title + ' — ' + option.label));
+                if (host?.editable === true) {
+                    const select = node('select'), reason = node('textarea');
+                    select.setAttribute('aria-label', control.title); reason.setAttribute('aria-label', 'Reason for Not applicable');
+                    for (const id of question.responseOptionIds) { const choice = node('option', options.get(id).label); choice.value = id; select.append(choice); }
+                    const current = edits.get(question.id) || response;
+                    select.value = current.optionId; reason.value = current.rationale?.text || '';
+                    reason.hidden = options.get(select.value).applicable;
+                    function stage() {
+                        if (!live() || saving || packet || blocked || !panel.contains(select)) return;
+                        review = false; clearTimeout(timer);
+                        reason.hidden = options.get(select.value).applicable;
+                        const desired = { itemId: question.id, optionId: select.value, rationale: reason.hidden ? null : { text: reason.value.trim() } };
+                        if (same(desired, response)) edits.delete(question.id); else edits.set(question.id, desired);
+                        status.textContent = edits.size ? 'Unsaved changes' : '';
+                        if (edits.size) timer = setTimeout(() => flush(domain, opener, false), 3000);
+                    }
+                    select.disabled = reason.disabled = Boolean(packet || blocked);
+                    select.addEventListener('change', stage); reason.addEventListener('input', stage); row.append(select, reason);
+                    const fixed = question.responseOptionIds.filter(id => options.get(id).applicable && options.get(id).implementationFactor === 1);
+                    if (gap && fixed.length === 1) row.append(button('Mark as fixed', () => { if (!select.disabled && !saving) { select.value = fixed[0]; stage(); } }));
+                }
                 if (response.rationale?.text) row.append(node('p', response.rationale.text));
                 if (gap) {
                     row.append(node('h5', 'Why it matters'), node('p', question.guidance.summary), node('h5', 'How to fix'));
@@ -71,27 +167,31 @@
             }
             grid.hidden = true; panel.hidden = false; title.focus();
         }
-        for (const [index, domain] of domains.entries()) {
-            const group = groups[index], rows = questions.get(domain.id), gaps = rows.filter(row => row.gap);
-            const card = node('article'), title = node('h4', domain.title);
-            card.append(title, node('strong', group.readiness));
-            // Use the lower end of the existing displayed readiness range. No range means no meter.
-            const range = /^(\d+(?:\.\d+)?)%(?:–\d+(?:\.\d+)?%)?$/.exec(group.readiness);
-            if (range) {
-                const meter = node('meter'); meter.min = 0; meter.max = 100; meter.value = Number(range[1]);
-                meter.setAttribute('aria-label', domain.title + ' readiness'); meter.setAttribute('aria-valuetext', group.readiness);
-                card.append(meter);
+        function drawGrid() {
+            grid.replaceChildren();
+            for (const [index, domain] of domains.entries()) {
+                const group = groups[index], rows = questions.get(domain.id), gaps = rows.filter(row => row.gap);
+                const card = node('article'), title = node('h4', domain.title);
+                card.append(title, node('strong', group.readiness));
+                // Use the lower end of the existing displayed readiness range. No range means no meter.
+                const range = /^(\d+(?:\.\d+)?)%(?:–\d+(?:\.\d+)?%)?$/.exec(group.readiness);
+                if (range) {
+                    const meter = node('meter'); meter.min = 0; meter.max = 100; meter.value = Number(range[1]);
+                    meter.setAttribute('aria-label', domain.title + ' readiness'); meter.setAttribute('aria-valuetext', group.readiness);
+                    card.append(meter);
+                }
+                card.append(node('p', gaps.length + (gaps.length === 1 ? ' open gap' : ' open gaps')));
+                if (gaps.length) {
+                    // The saved results prioritise known gaps before uncertainty, in publication order for ties.
+                    const rank = row => row.option.implementationFactor ?? 2;
+                    const first = gaps.reduce((best, row) => rank(row) < rank(best) ? row : best);
+                    card.append(node('p', first.control.title));
+                }
+                const view = button('View answers', () => open(domain, view));
+                view.setAttribute('aria-label', 'View answers for ' + domain.title); card.append(view); grid.append(card);
             }
-            card.append(node('p', gaps.length + (gaps.length === 1 ? ' open gap' : ' open gaps')));
-            if (gaps.length) {
-                // The saved results prioritise known gaps before uncertainty, in publication order for ties.
-                const rank = row => row.option.implementationFactor ?? 2;
-                const first = gaps.reduce((best, row) => rank(row) < rank(best) ? row : best);
-                card.append(node('p', first.control.title));
-            }
-            const view = button('View answers', () => open(domain, view));
-            view.setAttribute('aria-label', 'View answers for ' + domain.title); card.append(view); grid.append(card);
         }
+        drawGrid();
         mounts.set(container, handle); container.append(surface); return handle;
     }
     return Object.freeze({ mount });

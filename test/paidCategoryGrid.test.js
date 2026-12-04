@@ -52,3 +52,51 @@ test('the panel stays out of free assets and the three pinned paid renderers ret
         expect(packagedAsset({ ref, name, integrity: asset.integrity }).status).toBe(200);
     }
 });
+
+describe('paid answer edits', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+    function edit() {
+        let id = 0;
+        const host = { editable: true, live: jest.fn(() => true), newId: () => 'new-' + ++id, request: jest.fn() };
+        const ui = mount(false, { host });
+        ui.root.querySelector('button').click();
+        const select = ui.root.querySelectorAll('select')[1];
+        select.value = 'yes';
+        for (const listener of select.events.change) listener();
+        const source = ui.data.record.assessment;
+        const done = async (_path, packet) => ({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: decodeURIComponent(_path.split('/')[2]),
+            assessment: { ...source, assessmentId: packet.assessmentId, responses: source.responses.map(row =>
+                packet.payload.responses.find(newRow => newRow.itemId === row.itemId) || row) } });
+        return { ...ui, host, source, done };
+    }
+    test('idle save sends the nested payload and close flush reuses an uncertain packet', async () => {
+        const { root, host, source, done } = edit();
+        host.request.mockRejectedValueOnce({ status: 503 }).mockImplementation(done);
+        await jest.advanceTimersByTimeAsync(2999); expect(host.request).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(1);
+        expect(host.request.mock.calls[0]).toEqual(['/assessments/' + source.assessmentId + '/amend', {
+            assessmentId: 'new-1', idempotencyKey: 'new-2', expectedRevision: source.revision,
+            payload: { responses: [{ itemId: source.responses[1].itemId, optionId: 'yes', rationale: null }] }
+        }]);
+        root.querySelectorAll('button').find(b => b.textContent === 'Retry save').click();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(host.request.mock.calls[1]).toEqual(host.request.mock.calls[0]);
+        expect(root.textContent).toContain('Changes saved.');
+    });
+    test.each(['ambiguous', 'overlap', 'different', 'quota', 'forbidden'])('close flush handles %s without overwriting a newer answer', async mode => {
+        const { root, host, source, done } = edit();
+        const current = { ...source, assessmentId: 'successor', responses: source.responses.map((row, index) =>
+            index === (mode === 'overlap' ? 1 : 2) ? { ...row, optionId: 'no' } : row) };
+        host.request.mockRejectedValueOnce({ status: mode === 'forbidden' ? 403 : 409,
+            code: mode === 'quota' ? 'framework_quota_exceeded' : mode === 'ambiguous' ? undefined : 'framework_conflict' })
+            .mockResolvedValueOnce({ current }).mockImplementation(done);
+        root.querySelectorAll('button').find(b => b.textContent === 'Back to categories').click();
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(host.request.mock.calls.length).toBe(mode === 'different' ? 3 : ['quota','forbidden'].includes(mode) ? 1 : 2);
+        if (mode === 'ambiguous') expect(root.textContent).toContain('Retry save');
+        if (mode === 'overlap') expect(root.querySelectorAll('select')[1].value).toBe('no');
+        if (mode === 'different') expect(host.request.mock.calls[2][0]).toBe('/assessments/successor/amend');
+        if (mode === 'forbidden') expect(root.children).toHaveLength(0);
+    });
+});
