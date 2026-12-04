@@ -130,7 +130,7 @@ test('the privacy notice describes dashboard contact requests and their retentio
     expect(section).not.toBeNull();
     expect(section[1]).toContain('If you ask No Fries to contact you from your dashboard, we record the request (your organisation, your sign-in, the topic and the date). No Fries staff use your sign-in email address and a summary of your results to contact you about it. We don’t use it for marketing. We keep contact requests for 24 months.');
     expect(privacy).toContain('<li><a href="#contact-requests">Contact requests</a></li>');
-    expect(privacy).toContain('Last updated: 3 December 2026.');
+    expect(privacy).toContain('Last updated: 4 December 2026.');
     expect(privacy.indexOf('id="contact-requests"')).toBeLessThan(privacy.indexOf('id="staff-workspaces"'));
 });
 
