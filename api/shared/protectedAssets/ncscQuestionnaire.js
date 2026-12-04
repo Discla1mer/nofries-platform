@@ -56,7 +56,7 @@
             '3.4.10.C.01; 13.1.9.C.01 (CIDs 442, 3829)', 'An inventory does not establish secure procurement, classification, handling or disposal.'],
         'NF-NCSC-MCSS-PA-01-Q1': ['Attackers use newly published flaws within days. The 2-day and 2-week targets close that window.', 'partly',
             'Laptops update automatically, but the office file server and an old PC that runs the label printer are months behind.',
-            '12.4.4.C.02; 12.4.4.C.06 (CIDs 3449, 3453)', 'Check actual patch deadlines, coverage and mitigations against current NZISM obligations.'],
+            '12.4.4.C.01; 12.4.4.C.02 (CIDs 3448, 3449)', 'NZISM asks government agencies to apply critical patches within 2 days, for all systems. The 2-week target here is NCSC NZ guidance for other systems.'],
         'NF-NCSC-MCSS-MF-01-Q1': ['A stolen password on its own should not be enough to get into email, banking or admin tools.', 'partly',
             'Email and banking ask for a code, but our accounting software and the IT provider’s admin login do not.',
             '16.7.42.C.01–03 (CIDs 7563, 6953, 7564)', 'Check enforcement, secure recovery, exclusions and phishing-resistant MFA guidance.'],
