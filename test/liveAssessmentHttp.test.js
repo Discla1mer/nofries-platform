@@ -117,3 +117,14 @@ describe('live assessment amend route refusals', () => {
         expect(() => createNoFriesApp({ dashboard: { ...h.configuration, liveAssessmentEnabled: value } })).toThrow();
     });
 });
+
+describe('paid framework live routes (#948)', () => {
+    const { parsePaidRoute } = require('../api/shared/assessmentLifecycle/paidAssessments');
+    test('amend parses only when the live assessment is on', () => {
+        const path = 'frameworks/nf-nist-csf-2-0-core/2026-09-08.1/assessments/a1/amend';
+        expect(parsePaidRoute(path)).toBeNull();
+        expect(parsePaidRoute(path, false)).toBeNull();
+        expect(parsePaidRoute(path, true)).toEqual({ profileId: 'nf-nist-csf-2-0-core', version: '2026-09-08.1', assessmentId: 'a1', mutation: 'amend' });
+        expect(parsePaidRoute('frameworks/nf-nist-csf-2-0-core/2026-09-08.1/assessments/a1/submit', true).mutation).toBe('submit');
+    });
+});

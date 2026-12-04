@@ -7,7 +7,7 @@ const { customerProductionHarness } = require('../helpers/customerProductionHarn
 module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity, owner, atJsonResponse }) => {
     const nist = { id: 'nf-nist-csf-2-0-core', version: '2026-09-08.1', answer: 'yes', count: 106 };
     const iso = { id: 'nf-iso-27001-2022-readiness', version: '2026-11-19.1', answer: 'in_place', count: 116 };
-    async function setup({ id, version }) {
+    async function setup({ id, version }, liveAssessment = false) {
         const ref = { profileId: id, profileVersion: version };
         const base = '/api/dashboard/frameworks/' + id + '/' + version + '/assessments';
         const tenant = NCSC_SUBJECT.split(':')[0], principal = { ...identity(), identityTenantId: tenant,
@@ -15,7 +15,8 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity, owner, atJson
         const f = await resourceSetup({ productionIdentity: principal, exampleOptions: { profileRefs: [ref] }, initialTime: '2026-11-19T00:01:00.000Z' });
         const h = customerProductionHarness({ pool: f.restrictedPool, identity: principal, instanceId: f.instanceId,
             restoreEpoch: f.state.restoreEpoch, now: Date.parse(f.state.now),
-            applicationFactory: (env, deps) => createProductionApplication({ ...env, NOFRIES_PAID_FRAMEWORKS_ENABLED: 'true' }, deps) });
+            applicationFactory: (env, deps) => createProductionApplication({ ...env, NOFRIES_PAID_FRAMEWORKS_ENABLED: 'true',
+                ...(liveAssessment ? { NOFRIES_LIVE_ASSESSMENT_ENABLED: 'true' } : {}) }, deps) });
         const user = h.addUser({ ...f.scope, bindingId: f.publication.binding.bindingId });
         const login = await h.login(user);
         expect((await h.consent(login.cookie)).response.status).toBe(200);
@@ -82,6 +83,34 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity, owner, atJson
         expect((await facade.paid(route, undefined, null)).assessments).toEqual([]);
         const next = await f.bindResource({ generation: switched.record.generationToken, overrides: { paidFrameworksEnabled: true } });
         await expect(next.facade.paid({ ...route, assessmentId: 'example' }, undefined, null)).rejects.toMatchObject({ code: 'framework_not_found' });
+    });
+    test('#948 paid live assessment: amend seals a successor, the live view follows it, and flag off hides both', async () => {
+        const { base, get, post } = await setup(nist, true);
+        const publication = (await get(base).expect(200)).body.publication;
+        const [first, second] = publication.questions.map(q => q.id);
+        await post(base, { assessmentId: 'live-a', expectedRevision: null, idempotencyKey: 'start', payload: { scopePopulation: { description: 'Synthetic office' } } }).expect(200);
+        await post(base + '/live-a/save', { expectedRevision: 0, idempotencyKey: 'save', payload: {
+            responses: publication.questions.map(q => ({ itemId: q.id, optionId: 'yes', rationale: null })) } }).expect(200);
+        expect((await get(base + '?view=current').expect(200)).body).toMatchObject({ current: null, draft: { assessmentId: 'live-a', status: 'in-progress' } });
+        await post(base + '/live-a/submit', { expectedRevision: 1, idempotencyKey: 'submit', payload: {} }).expect(200);
+        const amend = { assessmentId: 'live-b', expectedRevision: 2, idempotencyKey: 'amend-1', payload: { responses: [{ itemId: first, optionId: 'no', rationale: null }] } };
+        const amended = (await post(base + '/live-a/amend', amend).expect(200)).body;
+        expect(amended).toMatchObject({ action: 'amend', supersedesAssessmentId: 'live-a', assessment: { assessmentId: 'live-b', status: 'submitted', revision: 2,
+            scopePopulation: { description: 'Synthetic office' } } });
+        expect(amended.assessment.responses.find(row => row.itemId === first).optionId).toBe('no');
+        expect(amended.assessment.responses.find(row => row.itemId === second).optionId).toBe('yes');
+        expect((await post(base + '/live-a/amend', amend).expect(200)).body).toEqual(amended);
+        await post(base + '/live-a/amend', { ...amend, assessmentId: 'live-fork', idempotencyKey: 'fork' }).expect(409);
+        await post(base + '/live-b/amend', { ...amend, assessmentId: 'live-c', idempotencyKey: 'same', payload: { responses: [{ itemId: first, optionId: 'no', rationale: null }] } }).expect(400);
+        expect((await get(base + '?view=current').expect(200)).body).toMatchObject({ current: { assessmentId: 'live-b' }, draft: null });
+        const history = (await get(base + '?view=history').expect(200)).body;
+        expect(history).toEqual({ schemaVersion: 1, more: false, changes: [{ assessmentId: 'live-b', supersedesAssessmentId: 'live-a',
+            changedAt: expect.any(String), byYou: true, answers: [{ itemId: first, from: 'yes', to: 'no' }] }] });
+        await get(base + '?view=history&before=unknown').expect(404);
+        await get(base + '?view=current&before=live-b').expect(400);
+        const off = await setup(nist);
+        await off.get(off.base + '?view=current').expect(400);
+        await off.post(off.base + '/live-a/amend', amend).expect(404);
     });
     test.each(['collection', 'detail', 'save', 'save replay'])('paid %s withholds the JSON body at session expiry', async mode => {
         const { f, h, base, get, post, expiresAt } = await setup(nist);
