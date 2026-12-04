@@ -576,7 +576,7 @@ function createDashboardRuntimeHandlers(configuration) {
         const workQueue = improvementEnabled && route === 'work-queue';
         // Default off: without the flag this path stays an unknown route (404), before any body is read.
         const contact = contactRequestsEnabled && route === 'contact-requests';
-        const paid = paidFrameworksEnabled && parsePaidRoute(route);
+        const paid = paidFrameworksEnabled && parsePaidRoute(route, liveAssessmentEnabled);
         // Default off: without the flag this path stays an unknown route (404) before any directory read.
         const paidStatusRoute = paidFrameworksEnabled && route === 'organisations/paid-framework-status';
         let paidCursor = null, paidStatus = null;
@@ -617,7 +617,17 @@ function createDashboardRuntimeHandlers(configuration) {
         let improvementSelector = null;
         let workQueueSelector = null;
         const ncscQuery = {};
-        if (paid && !paid.assessmentId && snapshot.method === 'GET' && query !== null) {
+        if (paid && !paid.assessmentId && snapshot.method === 'GET' && query !== null && liveAssessmentEnabled && query.startsWith('view=')) {
+            // #948 live view: ?view=current, or ?view=history with an optional before=<id>.
+            const match = /^view=(current|history)(?:&before=([^&=]+))?$/.exec(query);
+            if (!match || (match[2] !== undefined && match[1] !== 'history')) bad();
+            let before = null;
+            if (match[2] !== undefined) {
+                try { before = decodeURIComponent(match[2]); } catch { bad(); }
+                if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(before) || encodeURIComponent(before) !== match[2]) bad();
+            }
+            paid.live = { view: match[1], before };
+        } else if (paid && !paid.assessmentId && snapshot.method === 'GET' && query !== null) {
             const match = /^afterAssessmentId=([^&=]+)$/.exec(query);
             if (!match) bad();
             try { paidCursor = decodeURIComponent(match[1]); } catch { bad(); }

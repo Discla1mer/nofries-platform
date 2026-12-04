@@ -2002,7 +2002,11 @@
                     });
                 }
                 const encodedId = '[A-Za-z0-9](?:[A-Za-z0-9._-]|%3A){0,119}';
-                const allowedPath = new RegExp('^/assessments(?:\\?afterAssessmentId=' + encodedId + '|/' + encodedId + '(?:/(?:save|submit))?)?$');
+                // #948: the live view and amend exist only while the session offers the live assessment.
+                const liveAssessment = cycle.session?.liveAssessmentAvailable === true;
+                const allowedPath = new RegExp('^/assessments(?:\\?afterAssessmentId=' + encodedId +
+                    (liveAssessment ? '|\\?view=current|\\?view=history(?:&before=' + encodedId + ')?' : '') +
+                    '|/' + encodedId + '(?:/(?:save|submit' + (liveAssessment ? '|amend' : '') + '))?)?$');
                 async function requestSelected(path, body) {
                     if (!live() || !allowedPath.test(path)) throw invalid();
                     const result = await request(cycle, prefix + path, body, snapshot.generation);
