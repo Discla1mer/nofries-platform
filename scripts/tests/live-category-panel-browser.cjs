@@ -52,7 +52,7 @@ async function main() {
             const confirm = panel.locator('.dashboard-contact-confirm:visible');
             assert.ok((await confirm.innerText()).includes(metadata.controls.find(c => c.id === metadata.questions[0].controlId).title));
             await confirm.getByRole('button', { name: 'Cancel' }).press('Enter');
-            await panel.getByRole('button', { name: 'Add to plan' }).press('Enter');
+            await panel.getByRole('button', { name: 'Plan this' }).press('Enter');
             await panel.getByRole('button', { name: 'Mark as fixed' }).press('Space');
             assert.equal(await panel.getByRole('radio', { checked: true }).first().inputValue(), 'yes');
             await panel.getByRole('button', { name: 'Close' }).press('Enter');

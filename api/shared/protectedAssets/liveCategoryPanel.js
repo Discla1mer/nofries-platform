@@ -96,7 +96,7 @@
             guidance.append(fix);
             // Only the host can provide these authorised Overview entries.
             let contact, planning = false;
-            const add = button('Add to plan', async () => {
+            const add = button('Plan this', async () => {
                 const state = edits.state(), source = state.base;
                 if (planning || state.locked || state.edits.size) return;
                 const stillCurrent = () => current() && edits.state().base === source && !edits.state().edits.size;

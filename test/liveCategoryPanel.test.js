@@ -22,7 +22,7 @@ test('a bound selection shows the category and only authorised attribution and a
     const controller = panel.mount(root, input);
     expect(root.textContent).toContain('Why it matters');
     expect(root.textContent).toContain('How to fix');
-    expect(root.textContent).not.toMatch(/Last changed|Add to plan|We can fix this for you/);
+    expect(root.textContent).not.toMatch(/Last changed|Plan this|We can fix this for you/);
     expect(root.querySelectorAll('fieldset').every(fieldset => fieldset.disabled)).toBe(true);
     controller.destroy(); expect(root.children).toHaveLength(0);
 });
