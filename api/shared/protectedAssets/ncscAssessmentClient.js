@@ -331,12 +331,15 @@
         function validateResult(value, kind, selected) {
             if (kind === 'current') {
                 // #948: the newest sealed assessment nothing supersedes, and any newer draft.
-                record(value, ['schemaVersion', 'current', 'draft']);
+                // #948 extras: with when each current answer was last changed or confirmed.
+                record(value, ['schemaVersion', 'current', 'draft', 'answeredAt']);
                 if (value.current !== null) {
                     detail(value.current, identifier(value.current.assessmentId));
                     if (value.current.status !== 'submitted') invalid();
                     if (profiles.length > 1) profileByAssessment.set(value.current.assessmentId, profile(value.current.profileRef));
-                }
+                    const ages = record(value.answeredAt, value.current.responses.map(row => row.itemId));
+                    for (const at of Object.values(ages)) timestamp(at);
+                } else if (value.answeredAt !== null) invalid();
                 if (value.draft !== null) {
                     summary(value.draft, false);
                     if (value.draft.status === 'submitted' || (value.current !== null && value.draft.updatedAt <= value.current.updatedAt)) invalid();
@@ -357,6 +360,24 @@
                     }
                     previous = change;
                 }
+            } else if (kind === 'trend') {
+                // #948 extras: the latest result of each NZ day, oldest first, as score ranges.
+                record(value, ['schemaVersion', 'points']);
+                if (!Array.isArray(value.points) || value.points.length > 30) invalid();
+                let previous = null;
+                for (const point of value.points) {
+                    record(point, ['assessmentId', 'at', 'lower', 'upper']);
+                    identifier(point.assessmentId); timestamp(point.at);
+                    if (![point.lower, point.upper].every(number => typeof number === 'number' && Number.isFinite(number) && number >= 0 && number <= 100) ||
+                        point.lower > point.upper || (previous && previous.at >= point.at)) invalid();
+                    previous = point;
+                }
+            } else if (kind === 'confirm') {
+                // #948 extras: exactly the answers asked for, on the assessment asked for.
+                record(value, ['schemaVersion', 'action', 'assessmentId', 'confirmedAt', 'itemIds']);
+                timestamp(value.confirmedAt);
+                if (value.action !== 'confirm' || value.assessmentId !== selected.assessmentId || !Array.isArray(value.itemIds) ||
+                    value.itemIds.length !== selected.itemIds.length || value.itemIds.some((itemId, index) => itemId !== selected.itemIds[index])) invalid();
             } else if (kind === 'list') {
                 record(value, ['schemaVersion', 'assessments', 'nextAfterAssessmentId'], ['submissionAllowance']);
                 if (!Array.isArray(value.assessments) || value.assessments.length > selected.limit) invalid();
@@ -400,13 +421,13 @@
                 }
             }
             if (value.schemaVersion !== 1) invalid();
-            if (kind === 'current' || kind === 'history') return freeze(value);
+            if (['current', 'history', 'trend', 'confirm'].includes(kind)) return freeze(value);
             if (profiles.length > 1) (kind === 'list' ? value.assessments : [value.assessment])
                 .forEach(item => profileByAssessment.set(item.assessmentId, profile(item.profileRef)));
             return freeze(value);
         }
         async function request(url, kind, selected, signal, body, keepalive) {
-            const mutation = !['list', 'read', 'current', 'history'].includes(kind);
+            const mutation = !['list', 'read', 'current', 'history', 'trend'].includes(kind);
             const controller = new AbortController();
             let timer;
             let rejectLifetime;
@@ -432,7 +453,7 @@
             }
         }
         async function receive(url, kind, selected, signal, body, keepalive) {
-            const mutation = !['list', 'read', 'current', 'history'].includes(kind);
+            const mutation = !['list', 'read', 'current', 'history', 'trend'].includes(kind);
             let response, value;
             try {
                 response = await fetch(url, { method: mutation ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
@@ -496,7 +517,19 @@
             if (profileEntry) profileByAssessment.set(assessmentId, profileEntry);
             return result;
         }
-        return Object.freeze({ normaliseCommand, commandByteLength, amend,
+        // #948 extras: confirm answers of the current assessment as still true.
+        async function confirm(assessmentId, input, settings) {
+            identifier(assessmentId);
+            const config = record(settings === undefined ? {} : settings, [], ['signal']);
+            const row = record(input, ['itemIds']);
+            if (!Array.isArray(row.itemIds) || !row.itemIds.length || row.itemIds.length > 200) invalid();
+            const itemIds = row.itemIds.map(identifier);
+            if (new Set(itemIds).size !== itemIds.length) invalid();
+            const selected = freeze({ assessmentId, itemIds: freeze([...itemIds].sort()) });
+            const body = JSON.stringify({ schemaVersion: 1, itemIds: selected.itemIds });
+            return request(PREFIX + '/' + encodeURIComponent(assessmentId) + '/confirm', 'confirm', selected, config.signal, body, false);
+        }
+        return Object.freeze({ normaliseCommand, commandByteLength, amend, confirm,
             readOverviewBody(response) {
                 // Up to two assessment payloads and five bounded action lists.
                 return readJson(response, RESPONSE_BYTES * 7, 32768 * 7);
@@ -522,10 +555,10 @@
                 const config = record(settings === undefined ? {} : settings, [], ['signal']);
                 return request(PREFIX + '/' + encodeURIComponent(assessmentId), 'read', { assessmentId }, config.signal);
             },
-            // #948 live view: { view: 'current' } or { view: 'history', before? }.
+            // #948 live view: { view: 'current' }, { view: 'trend' } or { view: 'history', before? }.
             async live(input) {
                 const config = record(input, ['view'], ['before', 'signal']);
-                if (config.view === 'current' ? config.before !== undefined : config.view !== 'history') invalid();
+                if (['current', 'trend'].includes(config.view) ? config.before !== undefined : config.view !== 'history') invalid();
                 const before = config.before === undefined || config.before === null ? null : identifier(config.before);
                 const url = PREFIX + '?view=' + config.view + (before === null ? '' : '&before=' + encodeURIComponent(before));
                 return request(url, config.view, { view: config.view, before }, config.signal);
