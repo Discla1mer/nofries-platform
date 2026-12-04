@@ -65,14 +65,19 @@
                 row.gap = row.option.implementationFactor !== 1 && (row.option.applicable || !iso);
             }
         }
+        let refreshRows = [];
         async function flush(domain, opener, close, explicit = false) {
             clearTimeout(timer);
             if (!live() || host?.editable !== true || saving || blocked || (review || packet) && !explicit) return;
             if ([...edits.values()].some(row => !options.get(row.optionId).applicable && !row.rationale?.text.trim())) {
-                message = 'Enter a reason for Not applicable.'; open(domain, opener); return;
+                panel.querySelector('[role="status"]').textContent = 'Enter a reason for Not applicable.'; return;
+            }
+            if ([...edits.values()].some(row => row.rationale?.text.length > 4000)) {
+                panel.querySelector('[role="status"]').textContent = 'Shorten the reason to 4,000 characters or fewer.'; return;
             }
             saving = true;
-            for (const tag of ['select', 'textarea', 'button']) for (const control of panel.querySelectorAll(tag)) control.disabled = true;
+            panel.setAttribute('aria-busy', 'true');
+            for (const reason of panel.querySelectorAll('textarea')) reason.readOnly = true;
             panel.querySelector('[role="status"]').textContent = 'Saving changes…';
             review = false;
             try {
@@ -88,6 +93,9 @@
                         if ([401, 403].includes(error.status)) { handle.destroy(); return; }
                         if (error.code === 'framework_quota_exceeded' || error.status === 429) {
                             blocked = true; message = 'Change limit reached.'; break;
+                        }
+                        if (error.status === 400) {
+                            packet = null; review = true; message = 'Change refused. Correct the answer or reason and save again.'; break;
                         }
                         if (error.status !== 409) {
                             if (error.status >= 400 && error.status < 500) blocked = true;
@@ -119,47 +127,72 @@
             } catch { if (live()) handle.destroy(); return; }
             finally { saving = false; }
             if (!live()) return;
+            panel.removeAttribute('aria-busy');
             drawGrid(); opener = grid.querySelectorAll('button')[domains.indexOf(domain)];
             if (close && !edits.size && !review) { panel.replaceChildren(); panel.hidden = true; grid.hidden = false; opener.focus(); }
-            else open(domain, opener);
+            else {
+                panel.querySelector('[role="status"]').textContent = message;
+                for (const refresh of refreshRows) refresh();
+            }
         }
         function open(domain, opener) {
             const title = node('h4', domain.title); title.tabIndex = -1;
-            function back() { if (blocked) { edits.clear(); packet = null; } if (host?.editable === true && (edits.size || saving || packet)) { flush(domain, opener, true); return; } panel.replaceChildren(); panel.hidden = true; grid.hidden = false; opener.focus(); }
+            function back() { if (saving) return; opener = grid.querySelectorAll('button')[domains.indexOf(domain)]; if (blocked) { edits.clear(); packet = null; } if (host?.editable === true && (edits.size || saving || packet)) { flush(domain, opener, true); return; } panel.replaceChildren(); panel.hidden = true; grid.hidden = false; opener.focus(); }
             panel.replaceChildren(title, button('Back to categories', back));
             const status = node('p', message); status.setAttribute('role', 'status'); panel.append(status);
-            if ((packet || review) && edits.size && !blocked) panel.append(button('Retry save', () => flush(domain, opener, false, true)));
-            for (const { question, control, option, response, gap } of questions.get(domain.id)) {
+            const retry = button('Retry save', () => flush(domain, opener, false, true));
+            panel.append(retry);
+            refreshRows = [() => { retry.hidden = !((packet || review) && edits.size && !blocked); }];
+            refreshRows[0]();
+            for (const entry of questions.get(domain.id)) {
+                const { question, control, option, response, gap } = entry;
                 const row = node('details');
                 row.append(node('summary', control.id + ' · ' + control.title + ' — ' + option.label));
                 if (host?.editable === true) {
                     const select = node('select'), reason = node('textarea');
+                    reason.maxLength = 4000;
                     select.setAttribute('aria-label', control.title); reason.setAttribute('aria-label', 'Reason for Not applicable');
                     for (const id of question.responseOptionIds) { const choice = node('option', options.get(id).label); choice.value = id; select.append(choice); }
                     const current = edits.get(question.id) || response;
                     select.value = current.optionId; reason.value = current.rationale?.text || '';
                     reason.hidden = options.get(select.value).applicable;
                     function stage() {
-                        if (!live() || saving || packet || blocked || !panel.contains(select)) return;
+                        if (!live() || !panel.contains(select)) return;
+                        if (saving) { select.value = (edits.get(question.id) || responses.get(question.id)).optionId; return; }
+                        if (packet || blocked) return;
                         review = false; clearTimeout(timer);
                         reason.hidden = options.get(select.value).applicable;
                         const desired = { itemId: question.id, optionId: select.value, rationale: reason.hidden ? null : { text: reason.value.trim() } };
-                        if (same(desired, response)) edits.delete(question.id); else edits.set(question.id, desired);
+                        if (same(desired, responses.get(question.id))) edits.delete(question.id); else edits.set(question.id, desired);
                         status.textContent = edits.size ? 'Unsaved changes' : '';
                         if (edits.size) timer = setTimeout(() => flush(domain, opener, false), 3000);
                     }
                     select.disabled = reason.disabled = Boolean(packet || blocked);
                     select.addEventListener('change', stage); reason.addEventListener('input', stage); row.append(select, reason);
                     const fixed = question.responseOptionIds.filter(id => options.get(id).applicable && options.get(id).implementationFactor === 1);
-                    if (gap && fixed.length === 1) row.append(button('Mark as fixed', () => { if (!select.disabled && !saving) { select.value = fixed[0]; stage(); } }));
+                    if (fixed.length === 1) { const fix = button('Mark as fixed', () => { if (!select.disabled && !saving) { select.value = fixed[0]; stage(); } }); row.append(fix); fix.hidden = !gap; refreshRows.push(() => { fix.hidden = !entry.gap; }); }
                 }
-                if (response.rationale?.text) row.append(node('p', response.rationale.text));
-                if (gap) {
-                    row.append(node('h5', 'Why it matters'), node('p', question.guidance.summary), node('h5', 'How to fix'));
+                const rationale = node('p', response.rationale?.text || '');
+                rationale.hidden = !response.rationale?.text; row.append(rationale);
+                const guidance = node('div'); guidance.hidden = !gap;
+                {
+                    guidance.append(node('h5', 'Why it matters'), node('p', question.guidance.summary), node('h5', 'How to fix'));
                     const steps = node('ul');
                     for (const action of question.guidance.startingActions) steps.append(node('li', action));
-                    row.append(steps);
+                    guidance.append(steps); row.append(guidance);
                 }
+                refreshRows.push(() => {
+                    const saved = entry.response, draft = edits.get(question.id) || saved;
+                    row.querySelector('summary').textContent = control.id + ' · ' + control.title + ' — ' + entry.option.label;
+                    rationale.textContent = saved.rationale?.text || ''; rationale.hidden = !saved.rationale?.text;
+                    guidance.hidden = !entry.gap;
+                    const select = row.querySelector('select'), reason = row.querySelector('textarea');
+                    if (select) {
+                        reason.readOnly = false; select.value = draft.optionId; reason.hidden = options.get(draft.optionId).applicable;
+                        if (reason.value.trim() !== (draft.rationale?.text || '')) reason.value = draft.rationale?.text || '';
+                        select.disabled = reason.disabled = Boolean(packet || blocked);
+                    }
+                });
                 const names = question.sourceIds.map(id => sources.get(id)).filter(Boolean);
                 if (names.length) row.append(node('p', 'Source: ' + names.join(' · ')));
                 row.addEventListener('toggle', live);

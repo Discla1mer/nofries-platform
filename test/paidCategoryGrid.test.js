@@ -84,6 +84,37 @@ describe('paid answer edits', () => {
         expect(host.request.mock.calls[1]).toEqual(host.request.mock.calls[0]);
         expect(root.textContent).toContain('Changes saved.');
     });
+    test('idle acknowledgement keeps the expanded editor and its focused field mounted', async () => {
+        const { root, document, host, done } = edit();
+        const row = root.querySelectorAll('details')[1], select = row.querySelector('select');
+        row.open = true; select.focus(); host.request.mockImplementation(done);
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(root.querySelectorAll('details')[1]).toBe(row);
+        expect(row.open).toBe(true);
+        expect(document.activeElement).toBe(select);
+        expect(root.contains(select)).toBe(true);
+        expect(row.querySelector('summary').textContent).toMatch(/Yes$/);
+    });
+    test('overlong rationale stays local and a definitive 400 leaves the batch correctable', async () => {
+        const { root, host, done } = edit();
+        const row = root.querySelectorAll('details')[1], select = row.querySelector('select'), reason = row.querySelector('textarea');
+        expect(reason.maxLength).toBe(4000);
+        select.value = 'not_applicable';
+        for (const fn of select.events.change) fn();
+        reason.value = 'a'.repeat(4001);
+        for (const fn of reason.events.input) fn();
+        await jest.advanceTimersByTimeAsync(3000); expect(host.request).not.toHaveBeenCalled();
+        host.request.mockRejectedValueOnce({ status: 400 }).mockImplementation(done);
+        reason.value = 'b'.repeat(4000);
+        for (const fn of reason.events.input) fn();
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(reason.disabled).toBe(false); expect(reason.value).toHaveLength(4000);
+        reason.value = 'Corrected reason';
+        for (const fn of reason.events.input) fn();
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(host.request.mock.calls[1][1].payload.responses[0].rationale.text).toBe('Corrected reason');
+        expect(host.request.mock.calls[0][1].idempotencyKey).not.toBe(host.request.mock.calls[1][1].idempotencyKey);
+    });
     test.each(['ambiguous', 'overlap', 'different', 'quota', 'forbidden'])('close flush handles %s without overwriting a newer answer', async mode => {
         const { root, host, source, done } = edit();
         const current = { ...source, assessmentId: 'successor', responses: source.responses.map((row, index) =>
