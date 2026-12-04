@@ -568,6 +568,8 @@ describe('question talking points and a simpler footer', () => {
     test('every v2 question shows its own talking points with an example in one of its answers; NZISM starts closed', async () => {
         const ui = await open();
         const seen = [];
+        const nzismText = {};
+        const whyText = {};
         for (let index = 0; index < 16; index++) {
             const question = NCSC_V2_CONTEXT.profile.questions.find(item => item.prompt === ui.root.querySelector('legend').textContent);
             const section = card(ui);
@@ -579,11 +581,18 @@ describe('question talking points and a simpler footer', () => {
             expect(options).toContain(label);
             const nzism = section.querySelector('.ncsc-talking-nzism');
             if (['NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1'].includes(question.id)) expect(nzism).toBeNull();
-            else { expect(Boolean(nzism.open)).toBe(false); expect(nzism.textContent).toMatch(/\(CIDs [\d, ]+\)/); }
+            else { expect(Boolean(nzism.open)).toBe(false); expect(nzism.textContent).toMatch(/\(CIDs [\d, ]+\)/); nzismText[question.id] = nzism.textContent; }
+            whyText[question.id] = section.textContent;
             seen.push(question.id);
             if (index < 15) visible(ui, 'Next question')[0].click();
         }
         expect(new Set(seen).size).toBe(16);
+        // #915: the MFA method card cites the phishing-resistant MFA controls, not the same tuple as Question 5,
+        // and does not group number matching with phishing-resistant methods.
+        expect(nzismText['NF-NCSC-MCSS-MF-01-Q2']).toContain('CIDs 7566, 7567');
+        expect(nzismText['NF-NCSC-MCSS-MF-01-Q2']).not.toBe(nzismText['NF-NCSC-MCSS-MF-01-Q1']);
+        expect(whyText['NF-NCSC-MCSS-MF-01-Q2']).toContain('Only passkeys and security keys resist real-time phishing.');
+        expect(whyText['NF-NCSC-MCSS-MF-01-Q2']).not.toContain('Number matching, passkeys and security keys');
         expect(ui.root.textContent).not.toContain('Download workshop slides');
         expect(ui.root.querySelector('.ncsc-provenance').textContent).toContain('NZISM starting points are No Fries interpretations of NZISM v3.9');
         ui.controller.destroy();
