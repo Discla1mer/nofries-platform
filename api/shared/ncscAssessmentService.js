@@ -160,6 +160,23 @@ function normaliseAssessmentWrite(input, maximumResponses, questionOptions) {
     return freeze({ assessmentId, action: row.action, idempotencyKey, expectedRevision: row.expectedRevision, payload });
 }
 
+// #948 live assessment: change answers on a submitted assessment. The server
+// seals a new assessment (assessmentId) carrying the earlier one's scope and
+// answers with these changes, and records that it supersedes the earlier one.
+// expectedRevision is the superseded assessment's current revision. The key is
+// shorter than a write key because each of the three sealed steps derives its
+// own key from it.
+function normaliseNcscAmend(input) {
+    const row = record(detachInput(input), ['supersedesAssessmentId', 'assessmentId', 'idempotencyKey', 'expectedRevision', 'payload']);
+    const supersedesAssessmentId = identifier(row.supersedesAssessmentId);
+    const save = normaliseNcscCommand({ assessmentId: row.assessmentId, action: 'save', idempotencyKey: row.idempotencyKey,
+        expectedRevision: row.expectedRevision, payload: row.payload });
+    if (save.assessmentId === supersedesAssessmentId || save.idempotencyKey.length > 100 ||
+        save.payload.responses.some(response => response.optionId === null)) fail();
+    return freeze({ supersedesAssessmentId, assessmentId: save.assessmentId, idempotencyKey: save.idempotencyKey,
+        expectedRevision: save.expectedRevision, payload: save.payload });
+}
+
 function normaliseNcscPage(input) {
     const row = record(detachInput(input), ['limit', 'afterAssessmentId']);
     if (!Number.isSafeInteger(row.limit) || row.limit < 1 || row.limit > 100) fail();
@@ -233,6 +250,7 @@ function createNcscAssessmentService(adapters) {
     const resolve = requestContext.resolve.bind(requestContext);
     const list = repository.listNcscAssessments.bind(repository), read = repository.readNcscAssessment.bind(repository),
         execute = repository.executeNcscAssessment.bind(repository);
+    const amend = typeof repository.amendNcscAssessment === 'function' ? repository.amendNcscAssessment.bind(repository) : null;
     async function context(request) { return requireNcscContext(await resolve(request)); }
     return Object.freeze({
         async list(request, input) {
@@ -246,9 +264,14 @@ function createNcscAssessmentService(adapters) {
         async execute(request, input) {
             const command = normaliseNcscCommand(input);
             return execute(await context(request), command);
+        },
+        async amend(request, input) {
+            const command = normaliseNcscAmend(input);
+            if (!amend) fail('ncsc_not_found', 404);
+            return amend(await context(request), command);
         }
     });
 }
 
-module.exports = { normaliseAssessmentWrite, NcscAssessmentError, normaliseNcscCommand, normaliseNcscPage,
+module.exports = { normaliseAssessmentWrite, NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscPage,
     normaliseNcscSelector, requireNcscContext, projectNcscSummary, projectNcscDetail, createNcscAssessmentService };

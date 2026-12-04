@@ -301,3 +301,61 @@ test('NCSC HTTP/service source remains uninstalled in runtime entry points and f
     }
     inspect(path.join(root, 'api')); inspect(path.join(root, 'connector-functions'));
 });
+
+// #948 live assessment: the amend route exists only when the host enables it.
+describe('amend route (#948)', () => {
+    const amendBody = () => ({ assessmentId: 'assessment-2', idempotencyKey: 'amend-1', expectedRevision: 2,
+        payload: { responses: [{ itemId, optionId: 'no', rationale: null }] } });
+    function amendHarness(amendEnabled) {
+        const service = { list: jest.fn(), read: jest.fn(), execute: jest.fn(),
+            amend: jest.fn(async (_request, command) => ({ schemaVersion: 1, action: 'amend',
+                supersedesAssessmentId: command.supersedesAssessmentId, assessment: { assessmentId: command.assessmentId } })) };
+        const guardMutation = jest.fn(() => true);
+        return { service, guardMutation, handlers: createNcscAssessmentHandlers({ service, guardMutation,
+            ...(amendEnabled === undefined ? {} : { amendEnabled }) }) };
+    }
+
+    test('is a 404 unless enabled, and never reaches the service', async () => {
+        for (const setting of [undefined, false]) {
+            const h = amendHarness(setting);
+            expectError(await h.handlers.handleRequest({ method: 'POST', body: amendBody() }, 'assessment-1/amend'), 404, 'ncsc_not_found');
+            expect(h.service.amend).not.toHaveBeenCalled(); expect(h.guardMutation).not.toHaveBeenCalled();
+        }
+    });
+
+    test('when enabled, passes the route assessment as the superseded one after the mutation guard', async () => {
+        const h = amendHarness(true), request = { method: 'POST', body: amendBody() };
+        const result = await h.handlers.handleRequest(request, 'assessment-1/amend');
+        expect(result.status).toBe(200);
+        expect(result.body).toEqual({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: 'assessment-1', assessment: { assessmentId: 'assessment-2' } });
+        expect(h.guardMutation).toHaveBeenCalledWith(request);
+        expect(h.service.amend).toHaveBeenCalledWith(request, { supersedesAssessmentId: 'assessment-1', assessmentId: 'assessment-2',
+            idempotencyKey: 'amend-1', expectedRevision: 2, payload: { responses: [{ itemId, optionId: 'no', rationale: null }] } });
+        expect(h.service.execute).not.toHaveBeenCalled();
+    });
+
+    test('refuses a denied guard, GET, a cleared answer, the same assessment, a long key and extra fields', async () => {
+        const h = amendHarness(true);
+        h.guardMutation.mockReturnValueOnce(false);
+        expectError(await h.handlers.handleRequest({ method: 'POST', body: amendBody() }, 'assessment-1/amend'), 403, 'ncsc_access_denied');
+        const get = await h.handlers.handleRequest({ method: 'GET' }, 'assessment-1/amend');
+        expect(get.status).toBe(405); expect(get.headers.Allow).toBe('POST');
+        for (const change of [
+            body => { body.payload.responses[0].optionId = null; },
+            body => { body.assessmentId = 'assessment-1'; },
+            body => { body.idempotencyKey = 'k'.repeat(101); },
+            body => { body.extra = true; },
+            body => { body.payload.responses = []; }]) {
+            const body = amendBody(); change(body);
+            expectError(await h.handlers.handleRequest({ method: 'POST', body }, 'assessment-1/amend'), 400, 'ncsc_input_invalid');
+        }
+        expect(h.service.amend).not.toHaveBeenCalled();
+    });
+
+    test('an enabled host must supply a service that can amend', () => {
+        expect(() => createNcscAssessmentHandlers({ service: { list() {}, read() {}, execute() {} }, guardMutation: () => true, amendEnabled: true }))
+            .toThrow(NcscAssessmentError);
+        expect(() => createNcscAssessmentHandlers({ service: { list() {}, read() {}, execute() {} }, guardMutation: () => true, amendEnabled: 'yes' }))
+            .toThrow(NcscAssessmentError);
+    });
+});
