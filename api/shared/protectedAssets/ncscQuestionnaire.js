@@ -2276,15 +2276,10 @@
             if (toFix || toCheck) panel.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
             content.append(panel);
             const campaign = resultsCampaign(win);
-            // #698: the summary sits below the gaps unless the visit came from a board
-            // or insurance campaign, several screens
-            // down on a phone. One control near the top takes keyboard and screen
-            // reader users straight to its heading.
-            if (results && campaign !== 'board' && campaign !== 'insurance') {
-                panel.append(button('Go to the board or insurer summary', function () {
-                    focusTarget(panel.querySelector('[id="ncsc-board-summary-heading"]'));
-                }, 'dashboard-button dashboard-button-secondary ncsc-summary-jump'));
-            }
+            const reportJumps = node('div', 'dashboard-group-links');
+            reportJumps.setAttribute('role', 'group');
+            reportJumps.setAttribute('aria-label', 'Result reports');
+            if (results) panel.append(reportJumps);
             const boardExportGate = options.boardExportGate || (content => content());
             const gated = typeof options.detailsGate === 'function' ? options.detailsGate : content => content();
             // Keep the same gated anchor and keyboard focus while one shared probe settles.
@@ -2362,6 +2357,13 @@
                         if (loading) return; const expected = epoch; await refreshCurrent(false, expected); if (live(expected)) render();
                     }, 'dashboard-button dashboard-button-secondary'));
                 return;
+            }
+            // Link only to rendered report headings. The controls within each report keep their own gates.
+            const destinations = [['Board summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']];
+            if (questionnaireFirst) destinations.reverse();
+            for (const [label, id] of destinations) {
+                const heading = panel.querySelector('[id="' + id + '"]');
+                if (heading) reportJumps.append(button(label, () => focusTarget(heading), 'dashboard-text-button'));
             }
             panel.append(node('p', 'dashboard-muted', 'These results describe the saved submission and its declared scope. They are gap indicators, not an audit or certification.'));
             const metrics = node('div', 'ncsc-result-metrics'); panel.append(metrics);
