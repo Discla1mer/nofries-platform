@@ -17,6 +17,7 @@ const actions = detail.responses.filter(row => !['yes', 'unknown'].includes(row.
     owner: i < 4 ? 'Workshop lead' : null, dueDate: i < 4 ? '2026-12-15' : null
 }));
 const out = process.env.NOFRIES_BOARD_SCREENSHOTS;
+const liveAssessmentAvailable = process.env.NOFRIES_BOARD_LIVE === '1';
 const baseline = process.env.NOFRIES_BOARD_BASELINE === '1';
 
 async function run() {
@@ -43,16 +44,16 @@ async function run() {
             for (const file of ['ncscQuestionnaire', 'organisationPicture']) {
                 await page.addScriptTag({ path: path.join(root, 'api/shared/protectedAssets', file + '.js') });
             }
-            await page.evaluate(({ metadata, detail, actions, organisationId }) => {
+            await page.evaluate(({ metadata, detail, actions, organisationId, liveAssessmentAvailable }) => {
                 Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.copied = value; } } });
                 window.print = () => { window.printed = document.querySelector('.picture-print-only').outerHTML; };
                 NoFriesOrganisationPicture.mount(document.querySelector('main'), {
-                    metadata, organisationId, displayName: 'Fictional workshop',
+                    metadata, organisationId, liveAssessmentAvailable, displayName: 'Fictional workshop',
                     client: { list: async () => ({ assessments: [detail], nextAfterAssessmentId: null }),
                         read: async () => ({ assessment: detail }) },
                     readBoardPlan: async () => actions, openAction: async () => false
                 });
-            }, { metadata, detail, actions, organisationId: demo.ORGANISATION_ID });
+            }, { metadata, detail, actions, liveAssessmentAvailable, organisationId: demo.ORGANISATION_ID });
             await page.getByText('Copy or print a summary', { exact: true }).press('Enter');
             await page.getByText('Preview board report', { exact: true }).press('Enter');
             const paper = page.locator('.board-paper');
@@ -61,9 +62,17 @@ async function run() {
             await next.evaluate(node => window.scrollBy({ top: node.getBoundingClientRect().top - 32, behavior: 'instant' }));
             const y = (await next.boundingBox()).y;
             assert.ok(y >= -1 && y < 220, 'Next steps is visible at ' + y);
-            if (out) await page.screenshot({ path: path.join(out, 'board-' + width + '.png') });
+            if (out && liveAssessmentAvailable) await paper.locator('header').screenshot({ path: path.join(out, 'answers-as-at-' + width + '.png') });
+            if (out && !liveAssessmentAvailable) await page.screenshot({ path: path.join(out, 'board-' + width + '.png') });
             await page.getByRole('button', { name: 'Copy board summary' }).press('Enter');
             await page.getByRole('button', { name: 'Print board summary' }).press('Enter');
+            const time = paper.locator('time');
+            assert.equal(await time.getAttribute('datetime'), detail.submission.submittedAt);
+            const dateLabel = await time.innerText();
+            assert.ok(dateLabel.startsWith(liveAssessmentAvailable ? 'Answers as at ' : 'Assessment date: '));
+            assert.ok(await page.evaluate(label => window.printed.includes(label), dateLabel));
+            assert.ok(await page.evaluate(label => window.copied.includes(label),
+                liveAssessmentAvailable ? dateLabel : dateLabel.replace('Assessment date:', 'Assessed:')));
             if (baseline) {
                 assert.equal(await paper.locator('p.board-paper-next').count(), 1);
                 assert.match(await paper.locator('p.board-paper-next').innerText(), /12\./);
@@ -78,7 +87,7 @@ async function run() {
                 assert.match(await paper.getByRole('list', { name: 'Completed (1)', exact: true }).innerText(), /password/i);
             }
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-            if (out && width === 1280) {
+            if (out && !liveAssessmentAvailable && width === 1280) {
                 await page.evaluate(() => { document.body.innerHTML = window.printed; });
                 await page.pdf({ path: path.join(out, 'board-paper.pdf'), preferCSSPageSize: true, tagged: true });
             }
