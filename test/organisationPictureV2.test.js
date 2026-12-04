@@ -220,7 +220,14 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         // An "Assign to me" action has an owner subject but no label: it still shows an owner.
         const mine = { ...list, actions: [{ ...list.actions[0], ownerSubjectKey: 'tenant-1:subject-1' }, list.actions[1]] };
         const owners = picture.actionSummary({ more: false, lists: [mine] }, V1(), [V2()]).next.map(item => item.owner);
-        expect(owners).toEqual(['a dashboard user', null]);
+        expect(owners).toEqual(['someone in your organisation', null]);
+        // #889: once the signed-in member is known, their own assignment reads "You", like the Plan.
+        const named = mine.actions.concat([{ ...list.actions[2], ownerSubjectKey: 'tenant-1:subject-2' }]);
+        const known = picture.actionSummary({ more: false, lists: [{ ...mine, actions: named }], currentOwner: 'tenant-1:subject-1' }, V1(), [V2()]).next.map(item => item.owner);
+        expect(known).toEqual(['You', null, 'someone else in your organisation']);
+        // A named owner is unchanged.
+        const labelled = { ...list, actions: [{ ...list.actions[0], ownerSubjectKey: null, ownerLabel: 'Site Manager – Kelburn (synthetic)' }] };
+        expect(picture.actionSummary({ more: false, lists: [labelled], currentOwner: 'tenant-1:subject-1' }, V1(), [V2()]).next[0].owner).toBe('Site Manager – Kelburn (synthetic)');
         // One profile (flag off): the v1 name, exactly as before.
         expect(picture.actionSummary({ more: false, lists: [list] }, V1()).next[0].title).toBe('Sensitive-request verification check: agree a call-back check.');
         dom.controller.destroy();
