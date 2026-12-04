@@ -91,6 +91,19 @@
             review = true; message = 'Review the current answers before saving again.';
             return false;
         }
+        let envelope;
+        function nextPacket() {
+            envelope ||= { assessmentId: host.newId(), idempotencyKey: host.newId(), expectedRevision: record.assessment.revision };
+            const candidate = { ...envelope, payload: { responses: [] } };
+            const encoder = new TextEncoder();
+            let bytes = encoder.encode(JSON.stringify(candidate)).length;
+            for (const row of edits.values()) {
+                const extra = encoder.encode(JSON.stringify(row)).length + (candidate.payload.responses.length ? 1 : 0);
+                if (bytes + extra > 48 * 1024) break;
+                candidate.payload.responses.push(row); bytes += extra;
+            }
+            return candidate;
+        }
         async function flush(domain, opener, close, explicit = false) {
             clearTimeout(timer);
             if (!live() || host?.editable !== true || saving || blocked || (needsRefresh || review || packet) && !explicit) return;
@@ -110,8 +123,11 @@
                 else for (let attempt = 0; edits.size; attempt++) {
                     if (!live()) return;
                     const source = record.assessment;
-                    packet ||= { assessmentId: host.newId(), idempotencyKey: host.newId(), expectedRevision: source.revision,
-                        payload: { responses: [...edits.values()] } };
+                    packet ||= nextPacket();
+                    if (!packet.payload.responses.length) {
+                        message = 'Shorten the answer before saving.'; review = true; packet = null; break;
+                    }
+                    const sent = new Map(packet.payload.responses.map(row => [row.itemId, row]));
                     let receipt;
                     try { receipt = await host.request('/assessments/' + encodeURIComponent(source.assessmentId) + '/amend', packet); }
                     catch (error) {
@@ -120,14 +136,14 @@
                         if (error.code === 'framework_quota_exceeded' || error.status === 429) {
                             blocked = true; message = 'Change limit reached.'; break;
                         }
-                        if (error.status === 400) {
-                            packet = null; review = true; message = 'Change refused. Correct the answer or reason and save again.'; break;
+                        if (error.status === 400 || error.status === 413) {
+                            packet = null; envelope = null; review = true; message = 'Change refused. Correct the answer or reason and save again.'; break;
                         }
                         if (error.status !== 409) {
                             if (error.status >= 400 && error.status < 500) blocked = true;
                             message = blocked ? 'Change refused.' : 'Save unconfirmed. Retry to check the result.'; break;
                         }
-                        packet = null;
+                        packet = null; envelope = null;
                         const canReapply = attempt === 0 &&
                             ['framework_conflict','framework_state_conflict','framework_revision_conflict'].includes(error.code);
                         if (!await refreshCurrent(canReapply)) break;
@@ -136,10 +152,16 @@
                     if (!live()) return;
                     if (receipt?.schemaVersion !== 1 || receipt.action !== 'amend' || receipt.supersedesAssessmentId !== source.assessmentId ||
                         receipt.assessment?.assessmentId !== packet.assessmentId || !source.responses.every(row =>
-                            same(receipt.assessment.responses.find(next => next.itemId === row.itemId), edits.get(row.itemId) || row))) {
+                            same(receipt.assessment.responses.find(next => next.itemId === row.itemId), sent.get(row.itemId) || row))) {
                         message = 'Save unconfirmed. Retry to check the result.'; break;
                     }
-                    accept(receipt.assessment); edits.clear(); packet = null; message = 'Changes saved.';
+                    accept(receipt.assessment);
+                    for (const id of sent.keys()) edits.delete(id);
+                    packet = null; envelope = null; message = 'Changes saved.';
+                    if (edits.size && !close) {
+                        message = 'Unsaved changes';
+                        timer = setTimeout(() => flush(domain, opener, false), 3000); break;
+                    }
                 }
             } catch { if (live()) handle.destroy(); return; }
             finally { saving = false; }
@@ -182,7 +204,8 @@
                         const desired = { itemId: question.id, optionId: select.value, rationale: reason.hidden ? null : { text: reason.value.trim() } };
                         if (same(desired, responses.get(question.id))) edits.delete(question.id); else edits.set(question.id, desired);
                         status.textContent = edits.size ? 'Unsaved changes' : '';
-                        if (edits.size) timer = setTimeout(() => flush(domain, opener, false), 3000);
+                        if (edits.size && nextPacket().payload.responses.length < edits.size) flush(domain, opener, false);
+                        else if (edits.size) timer = setTimeout(() => flush(domain, opener, false), 3000);
                     }
                     select.disabled = reason.disabled = Boolean(packet || blocked);
                     select.addEventListener('change', stage); reason.addEventListener('input', stage); row.append(select, reason);

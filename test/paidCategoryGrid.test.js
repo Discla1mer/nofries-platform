@@ -95,7 +95,36 @@ describe('paid answer edits', () => {
         expect(root.contains(select)).toBe(true);
         expect(row.querySelector('summary').textContent).toMatch(/Yes$/);
     });
-    test('overlong rationale stays local and a definitive 400 leaves the batch correctable', async () => {
+    test.each(['a', '界', '"'])('17 full rationales stay within the serialized byte budget (%s)', async character => {
+        let sequence = 0, head;
+        const host = { editable: true, live: () => true, newId: () => 'new-' + ++sequence,
+            request: jest.fn(async (path, packet) => {
+                expect(path).toBe('/assessments/' + head.assessmentId + '/amend');
+                expect(packet.expectedRevision).toBe(head.revision);
+                expect(Buffer.byteLength(JSON.stringify(packet))).toBeLessThanOrEqual(48 * 1024);
+                const source = head.assessmentId;
+                head = { ...head, assessmentId: packet.assessmentId, revision: head.revision + 1, submission: { ...head.submission, revision: head.revision + 1 },
+                    responses: head.responses.map(row => packet.payload.responses.find(edit => edit.itemId === row.itemId) || row) };
+                return { schemaVersion: 1, supersedesAssessmentId: source, action: 'amend', assessment: head };
+            }) };
+        const ui = mount(true, { host }); head = ui.data.record.assessment;
+        ui.root.querySelectorAll('article')[7].querySelector('button').click();
+        const rows = ui.root.querySelectorAll('details').slice(0, 17);
+        expect(rows).toHaveLength(17);
+        for (const row of rows) {
+            const select = row.querySelector('select'), reason = row.querySelector('textarea');
+            select.value = 'not_applicable';
+            for (const fn of select.events.change) fn();
+            reason.value = character.repeat(4000);
+            for (const fn of reason.events.input) fn();
+            await jest.advanceTimersByTimeAsync(0);
+        }
+        expect(host.request).toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(head.responses.filter(row => row.rationale?.text === character.repeat(4000))).toHaveLength(17);
+        if (character === 'a') expect(host.request).toHaveBeenCalledTimes(2);
+    });
+    test.each([400, 413])('overlong rationale stays local and a definitive %i leaves the batch correctable', async status => {
         const { root, host, done } = edit();
         const row = root.querySelectorAll('details')[1], select = row.querySelector('select'), reason = row.querySelector('textarea');
         expect(reason.maxLength).toBe(4000);
@@ -104,7 +133,7 @@ describe('paid answer edits', () => {
         reason.value = 'a'.repeat(4001);
         for (const fn of reason.events.input) fn();
         await jest.advanceTimersByTimeAsync(3000); expect(host.request).not.toHaveBeenCalled();
-        host.request.mockRejectedValueOnce({ status: 400 }).mockImplementation(done);
+        host.request.mockRejectedValueOnce({ status }).mockImplementation(done);
         reason.value = 'b'.repeat(4000);
         for (const fn of reason.events.input) fn();
         await jest.advanceTimersByTimeAsync(3000);
