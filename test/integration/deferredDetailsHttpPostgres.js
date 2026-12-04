@@ -56,7 +56,9 @@ module.exports = function ({ ncscHttpSetup, httpJson, getOwnerPool, loginClean, 
             const count = async table => (await pool.query(`SELECT 1 FROM nofries.${table} WHERE tenant_id=$1`, tenant)).rowCount;
             expect(await count('dashboard_deferred_agreements')).toBe(1);
             expect(await count('dashboard_representative_details')).toBe(1);
-            expect((await read(h)).body).toEqual({ schemaVersion: 1, status: 'ready' });
+            // #655: a member sees who saved the details (name and role), never the address.
+            expect((await read(h)).body).toEqual({ schemaVersion: 1, status: 'ready', details: { name: DATA.name, role: DATA.role } });
+            expect(JSON.stringify((await read(h)).body)).not.toContain(DATA.address);
             const scoped = await pool.connect();
             try {
                 await scoped.query('BEGIN');
