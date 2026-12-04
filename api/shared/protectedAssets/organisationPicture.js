@@ -264,6 +264,7 @@
         let likelyAssessmentId = !initialAssessmentId && typeof options.likelyAssessmentId === 'string' &&
             /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(options.likelyAssessmentId) ? options.likelyAssessmentId : null;
         let loaded = false, retry = null, explanationController = null;
+        let manualSelection = Boolean(initialAssessmentId);
         let trend = null;
         let gapPlan = null;
         function live(token) { return !disposed && (token === undefined || token === epoch); }
@@ -368,6 +369,55 @@
                     ? 'More assessments are available. Showing one selected record; this list is not a complete organisation history.'
                     : 'Each assessment keeps its own scope and date. Scores from different scopes are not combined.'));
             return provenance;
+        }
+        const liveOverview = options.liveAssessmentAvailable === true;
+
+        function currentGrid() {
+            return liveOverview && after === null && detail && detail.assessmentId === preferredAssessmentId(rows);
+        }
+
+        function categoryGrid(model, draft) {
+            const profile = selectedMetadata(), token = epoch;
+            const section = node('section', 'picture-live-grid');
+            section.setAttribute('aria-label', 'NCSC categories');
+            const lead = node('header');
+            lead.append(node('h3', '', draft ? 'Browser preview' : 'Reported implementation'));
+            const asPercent = tenths => tenths === null ? null : tenths / 10;
+            const low = draft ? asPercent(model.lowerPercentTenths) : percentNumber(model.lowerDisplay);
+            const high = draft ? asPercent(model.upperPercentTenths) : percentNumber(model.upperDisplay);
+            if (low !== null && high !== null && (draft || questionnaire.enoughAnswersToEstimate(model))) {
+                const value = low === high ? low + '%' : low + '–' + high + '%';
+                lead.append(draw(doc, gaugeSpec(low, high, value + ' reported in place')), node('strong', 'picture-large', value));
+            } else lead.append(node('p', '', 'Not enough answers to estimate yet.'));
+            lead.append(node('p', '', draft ? detail.responses.length + ' of ' + profile.questions.length +
+                ' answered. Based on these answers only.' : 'Latest submitted assessment · ' + displayDate(detail.updatedAt)));
+            section.append(lead);
+            const ranked = topGaps(model, profile, profile.questions.length);
+            for (const [index, domain] of profile.domains.entries()) {
+                const group = model.domains[index], card = node('article');
+                card.append(node('h4', '', domain.title));
+                const ids = new Set(group.controls.flatMap(control => control.questions.map(question => question.itemId)));
+                const gaps = ranked.filter(gap => ids.has(gap.itemId));
+                if (group.lowerPercentTenths !== null && group.upperPercentTenths !== null) {
+                    const low = group.lowerPercentTenths / 10, high = group.upperPercentTenths / 10;
+                    card.append(draw(doc, ringSpec(low, high, domain.title + ', ' + low + '% in place, up to ' + high + '%', low + '%')));
+                }
+                if (draft && !group.answered) card.append(node('p', '', 'No answers yet'));
+                else {
+                    card.append(node('p', 'picture-gap-count', gaps.length + (gaps.length === 1 ? ' open gap' : ' open gaps')));
+                    if (gaps.length) card.append(node('p', '', gaps[0].firstCheck));
+                }
+                const update = button('Update', () => {
+                    if (!update.disabled && live(token) && currentGrid() && root.contains(update)) {
+                        options.openCategory({ assessmentId: detail.assessmentId, revision: detail.revision, domainId: domain.id });
+                    }
+                });
+                update.setAttribute('aria-label', 'Update ' + domain.title);
+                update.classList.add('dashboard-button-secondary');
+                update.disabled = typeof options.openCategory !== 'function';
+                card.append(update); section.append(card);
+            }
+            return section;
         }
         function renderResume() {
             const draft = node('section', 'picture-empty picture-resume');
@@ -619,6 +669,10 @@
                 displayDate(detail.updatedAt));
             root.append(facts);
             if (detail.status !== 'submitted') {
+                if (currentGrid() && detail.responses.length) {
+                    const preview = questionnaire.draftOverview(detail, selectedMetadata());
+                    if (preview) root.append(categoryGrid(preview, true));
+                }
                 root.append(sourceDetails()); return;
             }
             const scope = node('section', 'picture-scope scope-copy');
@@ -1089,6 +1143,8 @@
             options.reportDetails?.begin(() => live(token) && !denied && selected === assessment);
             const profile = selectedMetadata(), v2 = v2Profile(profile);
             displayedGaps = topGaps(result, profile);
+            const showGrid = currentGrid();
+            if (showGrid) root.append(categoryGrid(result, false));
             root.append(gapSection(result));
             const metrics = node('div', 'picture-metrics');
             function metric(label, value, copyText, primary) {
@@ -1126,7 +1182,8 @@
             domains.append(node('h3', '', 'Implementation by NCSC function'), node('p', 'dashboard-muted', 'Dark: in place. Light: to confirm.'));
             leadWithLowerBound(implementationMetric, result);
             const lowerPercent = percentNumber(result.lowerDisplay), upperPercent = percentNumber(result.upperDisplay);
-            if (lowerPercent !== null && upperPercent !== null && questionnaire.enoughAnswersToEstimate(result)) {
+            if (showGrid) implementationMetric.remove();
+            else if (lowerPercent !== null && upperPercent !== null && questionnaire.enoughAnswersToEstimate(result)) {
                 afterHeading(implementationMetric, draw(doc, gaugeSpec(lowerPercent, upperPercent,
                     lowerPercent + ' percent in place' + (upperPercent > lowerPercent ? ', up to ' + upperPercent + ' percent once answers are confirmed' : ''))));
             }
@@ -1139,7 +1196,7 @@
             answers.append(draw(doc, donutSpec([{ value: yes, tone: 'solid' }, { value: result.partial, tone: 'partial' }, { value: result.no, tone: 'no' }, { value: toConfirm, tone: 'unknown' }],
                 result.completed + ' of ' + result.total, 'Answers: ' + yes + ' yes, ' + result.partial + ' partial, ' + result.no + ' no, ' + toConfirm + ' to confirm')), legend);
             afterHeading(completionMetric, answers);
-            result.domains.forEach(domain => {
+            if (!showGrid) result.domains.forEach(domain => {
                 const row = node('div', 'picture-domain');
                 const label = node('strong', '', domain.title), value = node('span', '', domain.attainment);
                 row.append(label, value);
@@ -1159,7 +1216,8 @@
                 }
                 row.append(node('p', 'picture-domain-detail', domain.completed + ' of ' + domain.total + ' answers confirmed'));
                 domains.append(row);
-            }); root.append(domains);
+            });
+            if (!showGrid) root.append(domains);
             // #858: a consultant viewing a client sees no sales offer, so no help panel.
             if (displayedGaps.length && !questionnaire.consultantViewer(doc)) root.append(helpPanel());
             root.append(trendSection(result));
@@ -1294,12 +1352,22 @@
                         .then(value => value, () => null).finally(() => { requests.delete(request); }) };
             }
             try {
-                const response = firstPaint ? firstPaint.page : await call('list', { limit: 50, afterAssessmentId: append ? after : null }, token);
+                let response = firstPaint ? firstPaint.page : await call('list', { limit: 50, afterAssessmentId: append ? after : null }, token);
                 if (!response) return;
-                if (!Array.isArray(response.assessments) || response.assessments.some(row =>
-                    row.moduleId !== metadata.moduleId || !metadataFor(row.profileRef))) throw new Error('picture_response_invalid');
                 const combined = new Map((append ? rows : []).map(row => [row.assessmentId, row]));
-                response.assessments.forEach(row => combined.set(row.assessmentId, copy(row)));
+                // The list is ordered by ID. A draft is only the live source once every page is known.
+                const cursors = new Set();
+                for (;;) {
+                    if (!Array.isArray(response.assessments) || response.assessments.some(row =>
+                        row.moduleId !== metadata.moduleId || !metadataFor(row.profileRef))) throw new Error('picture_response_invalid');
+                    response.assessments.forEach(row => combined.set(row.assessmentId, copy(row)));
+                    const cursor = response.nextAfterAssessmentId;
+                    if (!liveOverview || cursor === null) break;
+                    if (!cursor || cursors.has(cursor) || cursors.size >= 99) throw new Error('picture_list_incomplete');
+                    cursors.add(cursor);
+                    response = await call('list', { limit: 100, afterAssessmentId: cursor }, token);
+                    if (!response) return;
+                }
                 rows = Array.from(combined.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.assessmentId.localeCompare(b.assessmentId));
                 if (firstPaint && firstPaint.detail) {
                     early = { assessmentId: firstPaint.detail.assessment.assessmentId,
@@ -1309,7 +1377,7 @@
                 allowance = response.submissionAllowance ? copy(response.submissionAllowance) : null;
                 // Keep a carried or manual selection across refresh. Otherwise prefer
                 // the latest submitted record on this page, then the latest unfinished one.
-                if (!selected) selected = preferredAssessmentId(rows);
+                if (!selected || liveOverview && !manualSelection) selected = preferredAssessmentId(rows);
             } catch (error) { if (live(token)) failure(error, () => load(append)); }
             finally { if (live(token)) { loading = false; render(); restoreFocus(savedFocus); } }
             const usable = !!early && live(token) && !message && early.assessmentId === selected;
@@ -1319,6 +1387,7 @@
         async function read(assessmentId, source, early) {
             if (!live() || denied || !rows.some(row => row.assessmentId === assessmentId) && assessmentId !== initialAssessmentId && assessmentId !== selected) return;
             // An early read for this same assessment is still in flight: keep it. Anything else is cancelled.
+            if (source === 'user') manualSelection = true;
             if (early) clearExplanation(); else abort();
             const token = ++epoch; const savedFocus = captureFocus(); selected = assessmentId; detail = null; message = ''; retry = null; loading = true; render();
             try {
