@@ -47,7 +47,10 @@ test('the Plan does not override the recorded login-method step with the profile
     const source = fs.readFileSync(path.join(__dirname, '..', 'js/dashboard-loader.js'), 'utf8');
     const start = source.indexOf('        const planFollowUps = function');
     const end = source.indexOf('        };', start) + '        };'.length;
-    const planFollowUps = vm.runInNewContext(source.slice(start, end) + '\nplanFollowUps;', {});
+    // planFollowUps reads the #900 patching targets declared just above it, so evaluate both.
+    const targets = source.match(/^\s*const PLAN_PATCHING_TARGETS = .*;$/m);
+    expect(targets).not.toBeNull();
+    const planFollowUps = vm.runInNewContext(targets[0] + '\n' + source.slice(start, end) + '\nplanFollowUps;', {});
     const plan = planFollowUps(v2());
     expect(plan).not.toHaveProperty(METHOD);
     expect(Object.keys(plan).length).toBe(v2().questions.length - 1);
