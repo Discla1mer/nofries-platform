@@ -173,7 +173,7 @@ describe('notifier', () => {
     test('every topic has a human label: "Results", the service display name, or the privacy request', () => {
         expect(TOPIC_LABELS).toEqual(Object.fromEntries([['results', 'Results'], ...registry.services.map(s => [s.key, s.label]),
             ['privacy_export', 'Privacy request: export (copy of personal information)'], ['privacy_deletion', 'Privacy request: deletion']]));
-        expect(contactRequestEmailText({ ...NOTICE, topic: 'tier1_support' })).toContain('Topic: Tier 1 support');
+        expect(contactRequestEmailText({ ...NOTICE, topic: 'tier1_support' })).toContain('Topic: Remote break-fix and support');
     });
     test.each([undefined, '', 'false', 'TRUE', ' true ', '1'])('flag %p sends nothing and reserves no budget', async flag => {
         const env = { ...ENV }; if (flag === undefined) delete env.NOFRIES_CONTACT_REQUEST_EMAIL_ENABLED; else env.NOFRIES_CONTACT_REQUEST_EMAIL_ENABLED = flag;
