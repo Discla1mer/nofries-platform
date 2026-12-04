@@ -45,8 +45,10 @@ test('a passkey or security key is not a gap and gets no method advice', () => {
 
 test('the Plan does not override the recorded login-method step with the profile sentence on v2', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'js/dashboard-loader.js'), 'utf8');
-    const start = source.indexOf('        const planFollowUps = function');
-    const end = source.indexOf('        };', start) + '        };'.length;
+    // From the targets constant (#900) to the end of planFollowUps, so the function runs with what it uses.
+    const start = source.indexOf('        const PLAN_PATCHING_TARGETS');
+    const end = source.indexOf('        };', source.indexOf('        const planFollowUps = function')) + '        };'.length;
+    expect(start).toBeGreaterThan(-1);
     const planFollowUps = vm.runInNewContext(source.slice(start, end) + '\nplanFollowUps;', {});
     const plan = planFollowUps(v2());
     expect(plan).not.toHaveProperty(METHOD);
