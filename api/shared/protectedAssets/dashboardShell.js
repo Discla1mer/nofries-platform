@@ -440,6 +440,7 @@
             if (child) { child.destroy(); child = null; }
             main.replaceChildren();
             const head = element('header', 'dashboard-page-heading');
+            if (current.key === 'overview') head.classList.add('dashboard-overview-heading');
             const title = element('h1', '', current.label); title.tabIndex = -1;
             head.append(element('p', 'dashboard-eyebrow', (clientName || 'Your organisation') + ' / ' + current.label), title);
             if (current === settingsRoute) {
@@ -463,8 +464,8 @@
             if (stateFor(current.key) === 'disabled') {
                 main.append(panel('This module is temporarily unavailable', 'Your subscription includes this module, but it has not been enabled. Other included modules remain available.'));
             } else if (current.key === 'overview') {
-                if (showFrameworkComparison) appendFrameworkComparison(main);
                 renderOverview();
+                if (showFrameworkComparison) appendFrameworkComparison(main);
             } else if (current.key === 'services') renderServices();
             else if (current.key === 'cyber_security' && stateFor(current.key) === 'ready' && typeof options.mountCyber === 'function') renderCyber(initialAssessmentId);
             else if (current.key === 'improvement_plan' && stateFor(current.key) === 'ready' && typeof options.mountImprovement === 'function') renderImprovement(sourceAssessment);

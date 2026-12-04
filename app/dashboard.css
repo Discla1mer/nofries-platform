@@ -854,3 +854,13 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .ncsc-talking-nzism p { margin: .35rem 0 0; }
 @media print { .ncsc-talking-nzism:not([open]) { display: none; } }
 .ncsc-actions .ncsc-save-status { margin: 0; color: var(--dashboard-muted, #5f574b); font-size: .9375rem; }
+
+@media screen and (max-width: 30rem) {
+    .nofries-dashboard .dashboard-overview-heading { margin-bottom: .5rem; padding-bottom: .5rem; }
+    .dashboard-overview-heading .dashboard-eyebrow,
+    .picture-first-use .picture-first-use-eyebrow { display: none; }
+    .picture-first-use .picture-illustration { float: right; width: 3rem; margin: 0 0 .5rem .5rem; }
+    .picture-first-use .picture-first-use-action { margin-top: .5rem; }
+    .picture-actions .picture-actions-next { padding-left: 0; list-style: none; }
+    .picture-actions .picture-actions-next .picture-action-title { display: flex; align-items: center; padding-block: 0; }
+}

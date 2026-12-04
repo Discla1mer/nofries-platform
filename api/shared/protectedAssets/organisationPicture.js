@@ -102,7 +102,9 @@
         const dueKey = action => action.dueDate || '9999-99-99';
         const byOpen = (a, b) => (a.status === 'in_progress' ? 0 : 1) - (b.status === 'in_progress' ? 0 : 1) ||
             (dueKey(a) < dueKey(b) ? -1 : dueKey(a) > dueKey(b) ? 1 : a.actionId < b.actionId ? -1 : a.actionId > b.actionId ? 1 : 0);
-        const next = rows.filter(action => action.status !== 'completed').sort(byOpen).slice(0, ACTION_LIMIT).map(item);
+        const next = rows.filter(action => action.status !== 'completed').sort(byOpen).slice(0, ACTION_LIMIT);
+        const dueGroup = entries => ({ count: entries.length,
+            items: entries.filter(entry => !next.includes(entry)).slice(0, ACTION_LIMIT).map(item) });
         const overdue = rows.filter(action => action.isOverdue).sort(byDue);
         const dueSoon = rows.filter(action => !action.isOverdue && action.status !== 'completed' && action.dueDate !== null &&
             action.dueDate >= today && action.dueDate <= horizon).sort(byDue);
@@ -114,9 +116,9 @@
             .map(action => ({ ...item(action), reviewDate: action.completion.nextReviewDate }));
         const reviewsDue = reviews.filter(action => action.reviewDate <= today);
         const reviewsSoon = reviews.filter(action => action.reviewDate > today && action.reviewDate <= horizon);
-        return { total: rows.length, more: input.more, next,
-            overdue: { count: overdue.length, items: overdue.slice(0, ACTION_LIMIT).map(item) },
-            dueSoon: { count: dueSoon.length, items: dueSoon.slice(0, ACTION_LIMIT).map(item) },
+        return { total: rows.length, more: input.more, next: next.map(item),
+            overdue: dueGroup(overdue),
+            dueSoon: dueGroup(dueSoon),
             reviews: { total: reviews.length, asOfDay: today,
                 due: { count: reviewsDue.length, items: reviewsDue.slice(0, ACTION_LIMIT) },
                 soon: { count: reviewsSoon.length, items: reviewsSoon.slice(0, ACTION_LIMIT) } } };
@@ -376,19 +378,21 @@
             const previous = root.querySelector('.picture-actions'); if (previous) previous.remove();
             // Before any submitted result there is nothing to act on yet.
             if (!live() || denied || !actions || !actions.total && !rows.some(row => row.status === 'submitted')) return;
-            const card = node('section', 'picture-actions'), heading = node('h3', '', 'Actions');
+            const card = node('section', 'picture-actions'), heading = node('h3', '', actions.next.length ? 'Next open actions' : 'Actions');
             heading.id = id + '-actions'; card.setAttribute('aria-labelledby', heading.id); card.append(heading);
             const gaps = root.querySelector('.picture-ranked-gaps');
-            if (gaps && detail) {
-                const ranked = displayedGaps;
-                if (ranked.length) {
-                    card.append(node('h4', '', 'Start with these gaps'));
-                    const list = node('ol');
-                    ranked.forEach(gap => list.append(node('li', '', gap.title + ' — ' + gap.firstCheck)));
-                    card.append(list, node('p', '', 'Why the first gap matters: ' + ranked[0].why),
-                        node('p', '', 'First safe step: Ask the person responsible to check what is already in place before changing settings.'));
-                } else card.append(node('p', '', gaps.querySelector('p').textContent));
-            } else card.append(node('p', '', 'A first gap is only available for a submitted assessment with results.'));
+            if (!actions.next.length) {
+                if (gaps && detail) {
+                    const ranked = displayedGaps;
+                    if (ranked.length) {
+                        card.append(node('h4', '', 'Start with these gaps'));
+                        const list = node('ol');
+                        ranked.forEach(gap => list.append(node('li', '', gap.title + ' — ' + gap.firstCheck)));
+                        card.append(list, node('p', '', 'Why the first gap matters: ' + ranked[0].why),
+                            node('p', '', 'First safe step: Ask the person responsible to check what is already in place before changing settings.'));
+                    } else card.append(node('p', '', gaps.querySelector('p').textContent));
+                } else card.append(node('p', '', 'A first gap is only available for a submitted assessment with results.'));
+            }
             if (!actions.total) {
                 // #719: gaps listed just above are things to do, so "No actions yet" read as a
                 // contradiction. Say what is missing (a saved plan action) and how to add one.
@@ -412,7 +416,6 @@
                 card.append(empty); root.prepend(card); return;
             }
             if (actions.next && actions.next.length) {
-                card.append(node('h4', '', 'Next open actions'));
                 const list = node('ul', 'picture-actions-next');
                 const statusLabel = { in_progress: 'In progress', blocked: 'Blocked', open: 'Open' };
                 // #878: an action from a plan whose assessment has a later submitted one may be out of date.
@@ -547,10 +550,7 @@
                 const empty = node('section', 'picture-first-use');
                 const art = node('img', 'picture-illustration'); art.src = '/images/illustrations/overview-empty.webp'; art.alt = '';
                 empty.append(art, node('p', 'picture-first-use-eyebrow', 'Welcome to No Fries'),
-                    node('h2', '', startLabel),
-                    node('p', 'picture-first-use-intro', forClient
-                        ? 'No saved assessments yet. Answer questions about this organisation to see where it stands and what to fix first.'
-                        : 'No saved assessments yet. Answer questions about your business to see where you stand and what to fix first.'));
+                    node('h2', '', startLabel));
                 if (typeof options.openCyber === 'function') {
                     const token = epoch;
                     const action = button(startLabel, () => {
@@ -559,6 +559,9 @@
                     });
                     action.classList.add('picture-first-use-action'); empty.append(action);
                 }
+                empty.append(node('p', 'picture-first-use-intro', forClient
+                    ? 'No saved assessments yet. Answer questions about this organisation to see where it stands and what to fix first.'
+                    : 'No saved assessments yet. Answer questions about your business to see where you stand and what to fix first.'));
                 // #708: a short checklist with progress. Setting up the
                 // organisation is already done when this card shows; the
                 // remaining steps follow the first assessment.

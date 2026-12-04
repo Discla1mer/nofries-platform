@@ -1821,8 +1821,8 @@ test('Actions card shows overdue and next-14-day counts with up to three titles 
     const card = dom.root.querySelector('.picture-actions');
     assert.ok(card); assert.equal(dom.root.children[0], card);
     assert.equal(card.getAttribute('aria-labelledby'), card.querySelector('h3').id);
-    assert.equal(card.querySelector('h3').textContent, 'Actions');
-    assert.deepEqual(card.querySelectorAll('h4').map(node => node.textContent), ['Start with these gaps', 'Next open actions', 'Overdue (4)', 'Due in the next 14 days (2)']);
+    assert.equal(card.querySelector('h3').textContent, 'Next open actions');
+    assert.deepEqual(card.querySelectorAll('h4').map(node => node.textContent), ['Overdue (4)', 'Due in the next 14 days (2)']);
     const next = card.querySelector('.picture-actions-next');
     assert.deepEqual([...next.querySelectorAll('a')].map(node => node.textContent),
         ['<img src=x onerror=alert(1)>', 'Synthetic action o1', 'Synthetic action o2']);
@@ -1834,12 +1834,12 @@ test('Actions card shows overdue and next-14-day counts with up to three titles 
     assert.deepEqual(dom.targeted, [{ planId: 'plan-first', actionId: 'o3', planRevision: 4 }]);
     const [overdue, soon] = card.querySelectorAll('.picture-actions-list');
     assert.deepEqual(overdue.querySelectorAll('.picture-action-title').map(node => node.textContent),
-        ['Synthetic action o1', 'Synthetic action o2', '<img src=x onerror=alert(1)>']);
+        ['Synthetic action o4']);
     assert.equal(card.querySelector('img'), null);
     assert.deepEqual(soon.querySelectorAll('.picture-action-title').map(node => node.textContent), ['Synthetic action s1', 'Synthetic action s2']);
-    assert.match(overdue.textContent, /Due 1 Nov 2026 · Owner: Aroha \(office manager\)/);
+    assert.match(overdue.textContent, /Due 4 Nov 2026/);
     assert.match(soon.textContent, /Owner: <b>Kiri<\/b>/);
-    assert.doesNotMatch(card.textContent, /aaaaaaaa|bbbbbbbb|Synthetic action (o4|done|none|late)/);
+    assert.doesNotMatch(card.textContent, /aaaaaaaa|bbbbbbbb|Synthetic action (done|none|late)/);
     const link = card.querySelector('.picture-actions-plan');
     assert.equal(link.textContent, 'View the full plan'); assert.equal(link.href, '#improvement-plan');
     link.click(); assert.deepEqual(dom.opened, [undefined]);
