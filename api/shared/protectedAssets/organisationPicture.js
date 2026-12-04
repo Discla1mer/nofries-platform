@@ -1,8 +1,13 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'));
-    else root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation) {
+    if (typeof module === 'object' && module.exports) {
+        module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'),
+            require('./liveCategoryPanel'), require('./ncscChanges'));
+    } else {
+        root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation,
+            root.NoFriesCategoryPanel, root.NoFriesNcscChanges);
+    }
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges) {
     'use strict';
     const mounted = new WeakMap();
     const PROFILE_FIELDS = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
@@ -371,6 +376,67 @@
             return provenance;
         }
         const liveOverview = options.liveAssessmentAvailable === true;
+        // #948 L13: the category panel and Changes timeline sit in hosts that
+        // survive repaints, so an open panel keeps its unsaved choices.
+        const liveSession = Object.freeze({ liveAssessmentAvailable: liveOverview });
+        const panelHost = node('div', 'picture-live-panel'), changesHost = node('div', 'picture-live-changes');
+        let openPanel = null, panelTicket = null, changesFor = null, pendingDomain = null;
+        const liveClient = typeof client.amend === 'function' && typeof client.live === 'function';
+        function canOpen(draft) {
+            if (typeof options.openCategory === 'function') return true;
+            return draft ? typeof options.openCyber === 'function' : Boolean(categoryPanel && liveClient);
+        }
+        async function openCategory(selection, draft, opener, token) {
+            if (typeof options.openCategory === 'function') { options.openCategory(selection); return; }
+            if (draft) { options.openCyber(selection.assessmentId); return; }
+            if (openPanel && openPanel.isCurrent()) {
+                // Saving the open category may seal a newer assessment and reload
+                // Overview; the requested category then opens on that one.
+                pendingDomain = selection.domainId;
+                if (!await openPanel.requestClose()) { pendingDomain = null; return; }
+                if (!live(token)) return;
+                pendingDomain = null;
+            }
+            if (!live(token) || !currentGrid() || detail.assessmentId !== selection.assessmentId) return;
+            const source = detail, ticket = {};
+            panelTicket = ticket;
+            const grid = opener.closest('.picture-live-grid');
+            if (!grid) return;
+            grid.append(panelHost);
+            const controller = categoryPanel.mount(panelHost, { session: liveSession, metadata: selectedMetadata(), organisationId,
+                assessment: source, selection, client, opener,
+                isCurrent: () => live() && panelTicket === ticket && Boolean(detail) && detail.assessmentId === source.assessmentId,
+                ...(planGap ? { planGap } : {}),
+                ...(contactControl ? { contactControl, reportGate: options.reportDetails?.gate } : {}),
+                onClose(saved) {
+                    if (panelTicket === ticket) { panelTicket = null; openPanel = null; }
+                    // A changed answer seals a newer assessment: show the current one again.
+                    if (live() && saved && saved.assessmentId !== source.assessmentId) {
+                        manualSelection = false; selected = ''; load(false);
+                    }
+                } });
+            if (panelTicket === ticket) openPanel = controller || null;
+            if (!controller && panelTicket === ticket) panelTicket = null;
+        }
+        // #948 L13: changing the shown assessment first saves an open category
+        // panel; if that save does not succeed, the panel and selection stay.
+        function afterPanel(action, keep) {
+            if (!openPanel || !openPanel.isCurrent()) { action(); return; }
+            openPanel.requestClose().then(closed => {
+                if (closed === true && live()) action(); else if (live() && keep) keep();
+            }, () => { if (live() && keep) keep(); });
+        }
+        function placeChanges() {
+            if (!liveOverview || !ncscChanges || !liveClient || !detail) return;
+            root.append(changesHost);
+            // The timeline closes itself if it was ever shown out of date; mount it again then.
+            if (changesFor === detail.assessmentId && changesHost.firstChild) return;
+            changesFor = detail.assessmentId;
+            const shown = detail.assessmentId;
+            const handle = ncscChanges.mount(changesHost, { session: liveSession, client, metadata: selectedMetadata(),
+                isCurrent: () => live() && Boolean(detail) && detail.assessmentId === shown && currentGrid() });
+            if (!handle) changesFor = null;
+        }
 
         function currentGrid() {
             return liveOverview && after === null && detail && detail.assessmentId === preferredAssessmentId(rows);
@@ -409,14 +475,16 @@
                 }
                 const update = button('Update', () => {
                     if (!update.disabled && live(token) && currentGrid() && root.contains(update)) {
-                        options.openCategory({ assessmentId: detail.assessmentId, revision: detail.revision, domainId: domain.id });
+                        openCategory({ assessmentId: detail.assessmentId, revision: detail.revision, domainId: domain.id }, draft, update, token);
                     }
                 });
                 update.setAttribute('aria-label', 'Update ' + domain.title);
+                update.dataset.domainId = domain.id;
                 update.classList.add('dashboard-button-secondary');
-                update.disabled = typeof options.openCategory !== 'function';
+                update.disabled = !canOpen(draft);
                 card.append(update); section.append(card);
             }
+            if (!draft && openPanel && openPanel.isCurrent()) section.append(panelHost);
             return section;
         }
         function renderResume() {
@@ -609,8 +677,11 @@
                 picker.value = selected;
                 const chosen = Array.from(picker.querySelectorAll('option')).find(item => item.value === selected);
                 if (chosen) picker.title = chosen.title;
-                picker.addEventListener('change', () => { if (live() && !denied) read(picker.value, 'user'); });
-                const refresh = button('Refresh', () => load(false)); refresh.disabled = loading;
+                picker.addEventListener('change', () => {
+                    const chosenId = picker.value, previous = selected;
+                    if (live() && !denied) afterPanel(() => read(chosenId, 'user'), () => { picker.value = previous; });
+                });
+                const refresh = button('Refresh', () => afterPanel(() => load(false))); refresh.disabled = loading;
                 refresh.classList.add('dashboard-button-secondary');
                 toolbar.append(label, picker, refresh);
                 if (after !== null) { const more = button('Load more', () => load(true)); more.disabled = loading; more.classList.add('dashboard-button-secondary'); toolbar.append(more); }
@@ -1144,7 +1215,17 @@
             const profile = selectedMetadata(), v2 = v2Profile(profile);
             displayedGaps = topGaps(result, profile);
             const showGrid = currentGrid();
-            if (showGrid) root.append(categoryGrid(result, false));
+            if (showGrid) {
+                const grid = categoryGrid(result, false);
+                root.append(grid); placeChanges();
+                if (pendingDomain && !openPanel) {
+                    const domainId = pendingDomain, token = epoch;
+                    pendingDomain = null;
+                    const opener = Array.from(grid.querySelectorAll('button')).find(button => button.dataset.domainId === domainId);
+                    if (opener && !opener.disabled) Promise.resolve().then(() => live(token) && currentGrid() &&
+                        openCategory({ assessmentId: detail.assessmentId, revision: detail.revision, domainId }, false, opener, token));
+                }
+            }
             root.append(gapSection(result));
             const metrics = node('div', 'picture-metrics');
             function metric(label, value, copyText, primary) {
@@ -1415,9 +1496,18 @@
         }
         const controller = { requestLeave(commit) {
             if (!live()) return Promise.resolve(false);
+            // #948 L13: an open category panel saves its pending answers first; if that
+            // save does not succeed, the panel stays open and Overview is not left.
+            if (openPanel && openPanel.isCurrent()) {
+                return openPanel.requestClose().then(closed => {
+                    if (closed !== true || !live()) return false;
+                    if (typeof commit === 'function') commit(); return true;
+                }, () => false);
+            }
             if (typeof commit === 'function') commit(); return Promise.resolve(true);
         }, destroy() {
             if (disposed) return; disposed = true; epoch++; options.reportDetails?.clearIfStale(); abort(); rows = []; detail = null; selected = ''; retry = null;
+            openPanel?.destroy(); openPanel = null; panelTicket = null;
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
         } };
         mounted.set(root, controller);

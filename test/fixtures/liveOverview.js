@@ -25,14 +25,19 @@ function liveOverviewFixture() {
         }
         return projectNcscDetail(version);
     }
-    const previousProfile = process.env.NOFRIES_NCSC_PROFILE_V2;
-    try {
-        process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
-        return { metadata, organisationId: tenant.scope.organisationId, draft: record('draft', responses.slice(0, 1), false),
-            submitted: record('submitted', responses, true) };
-    } finally {
-        if (previousProfile === undefined) delete process.env.NOFRIES_NCSC_PROFILE_V2;
-        else process.env.NOFRIES_NCSC_PROFILE_V2 = previousProfile;
+    function withProfile(build) {
+        const previousProfile = process.env.NOFRIES_NCSC_PROFILE_V2;
+        try {
+            process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
+            return build();
+        } finally {
+            if (previousProfile === undefined) delete process.env.NOFRIES_NCSC_PROFILE_V2;
+            else process.env.NOFRIES_NCSC_PROFILE_V2 = previousProfile;
+        }
     }
+    return withProfile(() => ({ metadata, organisationId: tenant.scope.organisationId, responses,
+        draft: record('draft', responses.slice(0, 1), false), submitted: record('submitted', responses, true),
+        // A further sealed record with the given answers, for live-update tests.
+        sealed: (id, rows) => withProfile(() => record(id, rows, true)) }));
 }
 module.exports = { liveOverviewFixture };

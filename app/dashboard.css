@@ -935,3 +935,9 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .picture-live-grid h4 { font-size: var(--dashboard-font-section); }
 .picture-live-grid .dashboard-button { justify-self: start; }
 .picture-live-grid button:disabled { color: var(--dashboard-muted); border-style: dashed; cursor: default; }
+.picture-live-grid > .picture-live-panel {
+    grid-column: 1 / -1; min-width: 0; border: 1px solid var(--dashboard-line); border-radius: var(--result-card-radius, 1rem);
+}
+.picture-live-grid .ncsc-live-panel h3 { margin: 0 0 .75rem; }
+.picture-live-grid .ncsc-live-panel h4 { margin: .7rem 0 .2rem; }
+.picture-live-grid .ncsc-live-panel p { margin: .2rem 0 .6rem; }
