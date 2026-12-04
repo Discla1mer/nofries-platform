@@ -566,7 +566,7 @@ function createPostgresDashboardRepository(options) {
                 } else if (selector.view === 'trend') {
                     const current = currentId === null ? null : await detailOf(currentId);
                     const points = [];
-                    for (const id of current ? await trendIds(tx, context.scope, current.updatedAt) : []) {
+                    for (const id of current ? await trendIds(tx, context.scope, current.updatedAt, current.profileRef) : []) {
                         const point = trendPoint(id === currentId ? current : await detailOf(id), current.profileRef);
                         if (point) points.push(point);
                     }
@@ -695,9 +695,11 @@ function createPostgresDashboardRepository(options) {
         }));
     }
     // The latest sealed NCSC assessment of each of the last TREND_POINTS NZ days
-    // with one, within the year before the current one, newest first. Profiles
-    // are checked when read.
-    async function trendIds(tx, scope, until) {
+    // with one, within the year before the current one, newest first. Only the
+    // current profile is selected, before the day pick and the limit, so another
+    // profile's result never hides a day or uses up a point; trendPoint checks
+    // the profile again on the validated read.
+    async function trendIds(tx, scope, until, profileRef) {
         const found = await tx.query(`SELECT assessment_id FROM (
                 SELECT DISTINCT ON (day) h.assessment_id, at, day FROM (
                     SELECT h.assessment_id, (r.payload #>> '{state,updatedAt}')::timestamptz AS at,
@@ -705,10 +707,11 @@ function createPostgresDashboardRepository(options) {
                     FROM nofries.dashboard_ncsc_assessments h
                     JOIN nofries.dashboard_ncsc_assessment_revisions r ON r.tenant_id = h.tenant_id AND r.organisation_id = h.organisation_id
                         AND r.assessment_id = h.assessment_id AND r.revision = h.revision
-                    WHERE h.tenant_id = $1 AND h.organisation_id = $2 AND r.payload #>> '{state,status}' = 'submitted') h
+                    WHERE h.tenant_id = $1 AND h.organisation_id = $2 AND r.payload #>> '{state,status}' = 'submitted'
+                        AND r.payload #>> '{state,profileRef,profileId}' = $5 AND r.payload #>> '{state,profileRef,profileVersion}' = $6) h
                 WHERE at > $4::timestamptz - interval '365 days' AND at <= $4::timestamptz
                 ORDER BY day DESC, at DESC, h.assessment_id COLLATE "C" DESC) d
-            ORDER BY day DESC LIMIT $3`, [scope.tenantId, scope.organisationId, TREND_POINTS, until]);
+            ORDER BY day DESC LIMIT $3`, [scope.tenantId, scope.organisationId, TREND_POINTS, until, profileRef.profileId, profileRef.profileVersion]);
         return found.rows.map(row => identifier(row.assessment_id));
     }
     function trendPoint(detail, profileRef) {

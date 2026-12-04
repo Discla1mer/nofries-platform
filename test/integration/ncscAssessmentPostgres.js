@@ -615,6 +615,38 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             expect(trend.points[1].upper).toBeLessThan(trend.points[0].upper);
         });
 
+        test('#948 extras: another profile\'s later result on the same day does not hide that day from the trend', async () => {
+            const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../../api/shared/assessmentEngine/ncscProfileSet');
+            const flag = process.env.NOFRIES_NCSC_PROFILE_V2;
+            process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
+            clock.set('2026-11-29T09:00:00.000Z');
+            try {
+                const example = await seed({ capacity: 5, profileRefs: [ACCEPTED_NCSC_CONTEXT.profileRef, NCSC_V2_CONTEXT.profileRef] });
+                const echo = makeRepository(database, { ...adapters, resolveSubmissionQuota: selection => ({
+                    ...adapters.resolveSubmissionQuota(selection), profileRef: clone(selection.profileRef) }) });
+                // Each first version is stored on its profile directly, as a create would.
+                async function submitOn(profileContext, assessmentId, responses) {
+                    const command = createCommand(assessmentId, 'create-' + assessmentId);
+                    const created = ncscStore.makeVersion(ncscStore.stableIntent(example.context, command), command.idempotencyKey, null,
+                        example.state.tenantAggregate, clock.now(), profileContext);
+                    await database.withTenantTransaction(example.scope.tenantId, async tx => {
+                        await ncscStore.appendVersion(tx, created); await ncscStore.moveHead(tx, created);
+                    });
+                    await echo.executeNcscAssessment(example.context, saveCommand(assessmentId, 0, 'save-' + assessmentId, responses));
+                    return echo.executeNcscAssessment(example.context, submitCommand(assessmentId, 1, 'submit-' + assessmentId));
+                }
+                await submitOn(ACCEPTED_NCSC_CONTEXT, 'assessment-a', allResponses());
+                clock.advance(60 * 60 * 1000);
+                await submitOn(NCSC_V2_CONTEXT, 'assessment-v2', NCSC_V2_CONTEXT.questionIds.map(itemId => ({ itemId, optionId: 'unknown', rationale: null })));
+                clock.advance(2 * 24 * 60 * 60 * 1000);
+                await echo.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'trend-profile', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+                const trend = await echo.readNcscLive(example.context, { view: 'trend' });
+                expect(trend.points.map(point => point.assessmentId)).toEqual(['assessment-a', 'assessment-a2']);
+            } finally {
+                if (flag === undefined) delete process.env.NOFRIES_NCSC_PROFILE_V2; else process.env.NOFRIES_NCSC_PROFILE_V2 = flag;
+            }
+        });
+
         test('lists closed summaries with deterministic bounded keyset pages', async () => {
             const example = await seed();
             for (const id of ['assessment-b', 'assessment-A', 'assessment-a']) await repository.executeNcscAssessment(example.context, createCommand(id));
