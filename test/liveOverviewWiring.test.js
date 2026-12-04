@@ -132,3 +132,23 @@ test('leaving Overview saves the open panel first, and stays when the save fails
     expect(commit).toHaveBeenCalledTimes(1);
     expect(view.client.amend).toHaveBeenCalledTimes(2);
 });
+
+test('refreshing or choosing another assessment saves the open panel first', async () => {
+    const view = await mount([submitted], { liveAssessmentAvailable: true });
+    const refresh = () => view.root.querySelectorAll('button').find(button => button.textContent === 'Refresh');
+    expect(refresh()).toBeTruthy();
+    const question = metadata.questions.find(row => metadata.controls.find(control => control.id === row.controlId).domainId === metadata.domains[0].id);
+    const before = responses.find(row => row.itemId === question.id).optionId;
+    const next = question.responseOptionIds.find(option => option !== before && option !== 'not_applicable');
+    view.grid().querySelector('button').click(); await settle();
+    const panel = view.grid().querySelector('.ncsc-live-panel');
+    const input = panel.querySelectorAll('input').find(row => row.name.endsWith('-' + question.id) && row.value === next);
+    input.checked = true;
+    for (const listener of input.events.change) listener();
+    view.client.amend.mockRejectedValueOnce(Object.assign(new Error('unavailable'), { status: 503 }));
+    const lists = view.client.list.mock.calls.length;
+    refresh().click(); await settle(); await settle();
+    expect(view.client.amend).toHaveBeenCalledTimes(1);
+    expect(view.client.list.mock.calls.length).toBe(lists);
+    expect(view.grid().querySelector('.ncsc-live-panel')).not.toBeNull();
+});

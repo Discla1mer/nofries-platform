@@ -411,6 +411,14 @@
             if (panelTicket === ticket) openPanel = controller || null;
             if (!controller && panelTicket === ticket) panelTicket = null;
         }
+        // #948 L13: changing the shown assessment first saves an open category
+        // panel; if that save does not succeed, the panel and selection stay.
+        function afterPanel(action, keep) {
+            if (!openPanel || !openPanel.isCurrent()) { action(); return; }
+            openPanel.requestClose().then(closed => {
+                if (closed === true && live()) action(); else if (live() && keep) keep();
+            }, () => { if (live() && keep) keep(); });
+        }
         function placeChanges() {
             if (!liveOverview || !ncscChanges || !liveClient || !detail) return;
             root.append(changesHost);
@@ -661,8 +669,11 @@
                 picker.value = selected;
                 const chosen = Array.from(picker.querySelectorAll('option')).find(item => item.value === selected);
                 if (chosen) picker.title = chosen.title;
-                picker.addEventListener('change', () => { if (live() && !denied) read(picker.value, 'user'); });
-                const refresh = button('Refresh', () => load(false)); refresh.disabled = loading;
+                picker.addEventListener('change', () => {
+                    const chosenId = picker.value, previous = selected;
+                    if (live() && !denied) afterPanel(() => read(chosenId, 'user'), () => { picker.value = previous; });
+                });
+                const refresh = button('Refresh', () => afterPanel(() => load(false))); refresh.disabled = loading;
                 refresh.classList.add('dashboard-button-secondary');
                 toolbar.append(label, picker, refresh);
                 if (after !== null) { const more = button('Load more', () => load(true)); more.disabled = loading; more.classList.add('dashboard-button-secondary'); toolbar.append(more); }
