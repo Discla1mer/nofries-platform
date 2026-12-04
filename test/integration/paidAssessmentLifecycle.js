@@ -102,7 +102,17 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity, owner, atJson
         expect((await post(base + '/live-a/amend', amend).expect(200)).body).toEqual(amended);
         await post(base + '/live-a/amend', { ...amend, assessmentId: 'live-fork', idempotencyKey: 'fork' }).expect(409);
         await post(base + '/live-b/amend', { ...amend, assessmentId: 'live-c', idempotencyKey: 'same', payload: { responses: [{ itemId: first, optionId: 'no', rationale: null }] } }).expect(400);
-        expect((await get(base + '?view=current').expect(200)).body).toMatchObject({ current: { assessmentId: 'live-b' }, draft: null });
+        const liveNow = (await get(base + '?view=current').expect(200)).body;
+        expect(liveNow).toMatchObject({ current: { assessmentId: 'live-b' }, draft: null });
+        // NIST carries the NCSC question links for suggestions, or null without the v2 question crosswalk.
+        expect(Object.hasOwn(liveNow, 'ncscLinks')).toBe(true);
+        if (liveNow.ncscLinks !== null) {
+            expect(liveNow.ncscLinks.links.length).toBeGreaterThan(0);
+            for (const row of liveNow.ncscLinks.links) {
+                expect(publication.questions.some(q => q.id === row.itemId)).toBe(true);
+                expect(row.relationship).not.toBe('no_match');
+            }
+        }
         const history = (await get(base + '?view=history').expect(200)).body;
         expect(history).toEqual({ schemaVersion: 1, more: false, changes: [{ assessmentId: 'live-b', supersedesAssessmentId: 'live-a',
             changedAt: expect.any(String), byYou: true, answers: [{ itemId: first, from: 'yes', to: 'no' }] }] });

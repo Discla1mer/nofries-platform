@@ -206,6 +206,24 @@ async function liveHead(tx, keys, profileRef, sealed, after = null) {
         ORDER BY updated_at DESC, assessment_id COLLATE "C" DESC LIMIT 1`, [...keys, sealed, after, profileRef.profileId]);
     return rows.length ? rows[0].assessment_id : null;
 }
+// #948 L8: for NIST, which NCSC questions relate to which outcomes, so the
+// dashboard can suggest (never make) matching changes. Only the v2 question
+// crosswalk has question-level endpoints; without it nothing is suggested.
+function ncscLinks(profileRef) {
+    if (profileRef.profileId !== 'nf-nist-csf-2-0-core') return {};
+    let crosswalk;
+    try {
+        const { NCSC_V2_CONTEXT, readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
+        if (!readableNcscProfileContext(NCSC_V2_CONTEXT.profileRef)) return { ncscLinks: null };
+        crosswalk = require('../assessmentEngine/nistNcscCrosswalkSet').nistNcscCrosswalkForProfile(NCSC_V2_CONTEXT.profileRef);
+    } catch { return { ncscLinks: null }; }
+    if (crosswalk.toProfileRef.profileId !== profileRef.profileId || crosswalk.toProfileRef.profileVersion !== profileRef.profileVersion) {
+        return { ncscLinks: null };
+    }
+    return { ncscLinks: { ncscProfileRef: crosswalk.fromProfileRef, links: crosswalk.records
+        .filter(row => row.relationship !== 'no_match' && row.target && typeof row.target.questionId === 'string').map(row => ({
+        ncscItemId: row.source.questionId, itemId: row.target.questionId, relationship: row.relationship })) } };
+}
 async function liveView(tx, context, keys, profileRef, registry, live) {
     const read = id => latestRecord(tx, keys, { ...context.scope, assessmentId: id }, profileRef, registry);
     const currentId = await liveHead(tx, keys, profileRef, true);
@@ -215,7 +233,7 @@ async function liveView(tx, context, keys, profileRef, registry, live) {
         const draft = draftId && await read(draftId);
         return { schemaVersion: 1, current: current ? project(current).assessment : null,
             draft: draft ? { assessmentId: draft.state.assessmentId, status: draft.state.status, revision: draft.state.revision,
-                updatedAt: draft.state.updatedAt } : null };
+                updatedAt: draft.state.updatedAt } : null, ...ncscLinks(profileRef) };
     }
     let id = currentId;
     if (live.before !== null) {
