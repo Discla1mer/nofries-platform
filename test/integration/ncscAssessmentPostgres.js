@@ -113,6 +113,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             if (ownerPool) {
                 try {
                     if (recoveryCreated) await ownerPool.query(`DROP DATABASE ${quoteIdentifier(recoveryName)}`);
+                    await ownerPool.query('DELETE FROM nofries.dashboard_answer_events WHERE tenant_id=ANY($1::text[])', [createdTenants]);
                     await ownerPool.query('DELETE FROM nofries.dashboard_assessment_successions WHERE tenant_id=ANY($1::text[])', [createdTenants]);
                     for (const table of [...TABLES].reverse()) {
                         await ownerPool.query(`DELETE FROM nofries.${table} WHERE tenant_id=ANY($1::text[])`, [createdTenants]);
