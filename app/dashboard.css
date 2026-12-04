@@ -74,6 +74,19 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .dashboard-text-button { color: var(--dashboard-blue); background: transparent; border-color: transparent; padding-left: 0; }
 /* Shared primary-button tokens from style.css (F1-R08), with the same values as fallbacks. */
 .nofries-dashboard .dashboard-button, .ncsc-questionnaire .dashboard-button { font-family: var(--button-font, Inter, ui-sans-serif, system-ui, sans-serif); font-size: var(--button-size, 1rem); font-weight: var(--button-weight, 600) !important; }
+/* NCSC category panel */
+.ncsc-live-panel { padding: 1rem; color: var(--dashboard-ink); background: var(--dashboard-surface); }
+.ncsc-live-panel h3 { font-size: var(--dashboard-font-display); margin: 0 0 .75rem; }
+.ncsc-live-panel details { padding: .9rem 0; border-top: 1px solid var(--dashboard-line); }
+.ncsc-live-panel summary, .ncsc-live-panel label { cursor: pointer; }
+.ncsc-live-panel summary, .ncsc-live-panel legend { font-weight: var(--dashboard-weight-emphasis); }
+.ncsc-live-panel fieldset { min-width: 0; padding: .5rem 0; margin: .75rem 0; border: 0; }
+.ncsc-live-panel label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
+.ncsc-live-panel input { accent-color: var(--dashboard-blue); }
+.ncsc-live-panel h4 { margin: .7rem 0 .2rem; }
+.ncsc-live-panel p { margin: .2rem 0 .6rem; }
+.ncsc-live-panel .dashboard-button { margin: .2rem .4rem .2rem 0; }
+.ncsc-live-panel textarea { max-width: 100%; }
 .dashboard-button:not(.dashboard-button-secondary) { border-color: var(--button-fill, #dbb157); background: var(--button-fill, #dbb157); color: var(--button-ink, #151816); }
 .dashboard-button:not(.dashboard-button-secondary):hover { background: var(--button-fill-hover, #e4be6e); border-color: var(--button-fill-hover, #e4be6e); }
 .nofries-dashboard .dashboard-button:focus-visible, .ncsc-questionnaire .dashboard-button:focus-visible { outline: var(--button-focus-ring, 3px solid #17140f); outline-offset: var(--button-focus-offset, 4px); }

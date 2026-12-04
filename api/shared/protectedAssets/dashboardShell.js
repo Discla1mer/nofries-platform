@@ -22,7 +22,7 @@
     const CONTACT_OUTCOMES = { requested: 'Request sent. We’ll be in touch by email.',
         already_requested: 'Someone in your organisation has already asked about this today. We’ll be in touch.' };
     let contactSequence = 0;
-    function contactControl(doc, topic, send, subject) {
+    function contactControl(doc, topic, send, subject, gapLabel) {
         const make = function (tag, className, text) {
             const node = doc.createElement(tag); node.className = className;
             if (text) node.textContent = text;
@@ -31,8 +31,8 @@
         };
         const id = 'dashboard-contact-' + (++contactSequence);
         const control = make('div', 'dashboard-contact');
-        const ask = make('button', 'dashboard-button dashboard-button-secondary', 'Ask No Fries to contact me');
-        if (subject) ask.setAttribute('aria-label', 'Ask No Fries to contact me about ' + subject);
+        const ask = make('button', 'dashboard-button dashboard-button-secondary', gapLabel || 'Ask No Fries to contact me');
+        if (subject) ask.setAttribute('aria-label', ask.textContent + ' about ' + subject);
         const confirm = make('div', 'dashboard-contact-confirm'); confirm.id = id; confirm.hidden = true;
         ask.setAttribute('aria-controls', id); ask.setAttribute('aria-expanded', 'false');
         const consent = make('p', '', CONTACT_CONSENT); consent.id = id + '-consent';
@@ -40,6 +40,7 @@
         sendButton.setAttribute('aria-describedby', consent.id);
         const cancel = make('button', 'dashboard-button dashboard-button-secondary', 'Cancel');
         const actions = make('div', 'dashboard-contact-actions'); actions.append(sendButton, cancel);
+        if (gapLabel && subject) confirm.append(make('strong', '', subject));
         confirm.append(consent, actions);
         const status = make('p', 'dashboard-contact-status'); status.id = id + '-status';
         status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.tabIndex = -1;
@@ -981,7 +982,7 @@
                 const result = options.mountPicture(childRoot, { generation: generation,
                     displayName: model.context.displayName,
                     detailsGate: options.representativeDetails ? gated : undefined,
-                    contactControl: contactSend ? function (reportGate) { return (reportGate || gated)(() => contactControl(doc, 'results', contactSend)); } : undefined,
+                    contactControl: contactSend ? function (reportGate, subject, gapLabel) { return (reportGate || gated)(() => contactControl(doc, 'results', contactSend, subject, gapLabel)); } : undefined,
                     openCyber: cyber ? function (assessmentId, intent) {
                         if (!active() || !pictureChild || child !== pictureChild) return Promise.resolve(false);
                         // The first-use action opens the new-assessment step directly.
