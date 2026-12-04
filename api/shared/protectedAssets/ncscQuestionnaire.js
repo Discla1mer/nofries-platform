@@ -311,7 +311,7 @@
             entries.forEach(function (entry) {
                 const question = entry.question, optionId = entry.group;
                 const control = metadata.controls.find(function (item) { return item.id === question.controlId; });
-                const action = optionId === 'unknown' ? 'Not sure? No Fries can check what is in place with you.' : optionId === 'not_applicable' ? 'Not sure this applies? No Fries can confirm it with you.' : question.smallBusiness && question.smallBusiness.checks.join(' ') || question.guidance && question.guidance.startingActions && question.guidance.startingActions[0] || 'Talk to No Fries about the next improvement.';
+                const action = optionId === 'unknown' ? 'Not sure? No Fries can check what is in place with you.' : optionId === 'not_applicable' ? 'Not sure this applies? No Fries can confirm it with you.' : methodQuestionStep(metadata, question.id, optionOf(question.id)) || question.smallBusiness && question.smallBusiness.checks.join(' ') || question.guidance && question.guidance.startingActions && question.guidance.startingActions[0] || 'Talk to No Fries about the next improvement.';
                 const ownerStart = ['no', 'partial'].includes(optionId) && /^NF-NCSC-MCSS-(RM|SA|AI|RP)-01-Q1$|^NF-NCSC-CC-SV-01-Q1$/.test(question.id);
                 const targets = optionId === 'not_applicable' ? '' : patchingTargets(metadata, question.id);
                 items.push({ title: (control ? control.title : question.prompt) + ' — ' + labels.get(optionOf(question.id)), action: action + (targets ? ' ' + targets : ''),
@@ -374,6 +374,16 @@
         if (['mfa_text_code', 'mfa_mixed'].includes(optionId)) return 'Move those accounts off text or email codes to an app with number matching, a passkey or a security key.';
         if (optionId === 'mfa_push') return 'Replace tap-only approvals with number matching, a passkey or a security key.';
         return '';
+    }
+    // #899: the login-method question's own next step follows the method chosen, so
+    // nobody who uses an app is told to move off text or email codes. Key is full credit.
+    function methodStep(optionId) {
+        if (optionId === 'mfa_none') return 'Turn on an extra login step for those accounts, using an app, passkey or security key rather than text or email codes.';
+        if (['mfa_authenticator', 'mfa_number_matching'].includes(optionId)) return 'Where the service allows it, move those accounts to a passkey or security key, starting with email and admin logins.';
+        return methodAdvice(optionId);
+    }
+    function methodQuestionStep(metadata, questionId, optionId) {
+        return isV2(metadata) && questionId === MFA_METHOD ? methodStep(optionId) : '';
     }
     // #872: NCSC NZ patching targets, shown wherever v2 asks someone to act on patching.
     const PATCHING = 'NF-NCSC-MCSS-PA-01-Q1';
@@ -673,11 +683,12 @@
             const method = rows.get(MFA_METHOD)?.responseOptionId;
             const label = question.id === MFA_COVERAGE && methodLabel(metadata, method);
             const advice = label && methodAdvice(method) || patchingTargets(metadata, question.id);
+            const ownStep = methodQuestionStep(metadata, question.id, row.responseOptionId);
             return { itemId: question.id, ...(label ? { methodLabel: label } : {}), title: questionTitle(metadata, question, title.split(' — ').pop()), answer: row.answer,
                 responseOptionId: row.responseOptionId,
-                firstCheck: (firstText((plain.checks || [])[0], (guidance.startingActions || [])[0]) || GAP_NEXT) + (advice ? ' ' + advice : ''),
+                firstCheck: (ownStep || firstText((plain.checks || [])[0], (guidance.startingActions || [])[0]) || GAP_NEXT) + (advice ? ' ' + advice : ''),
                 why: gapWhy(metadata, question),
-                next: firstText(plain.meaning, (guidance.startingActions || [])[0]) || GAP_NEXT };
+                next: ownStep || firstText(plain.meaning, (guidance.startingActions || [])[0]) || GAP_NEXT };
         });
     }
     // The accepted profile shows three gaps; v2 shows up to five.

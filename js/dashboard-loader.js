@@ -1984,6 +1984,9 @@
                     followUps[question.id] = followUp;
                 }
             });
+            // #899: the login-method step depends on the method chosen, which the stored plan
+            // action already records, so the profile's one sentence is not shown for it.
+            if (metadata.profileRef && metadata.profileRef.profileVersion === '2026-11-28.1') delete followUps['NF-NCSC-MCSS-MF-01-Q2'];
             return followUps;
         };
         if (!Array.isArray(value.profileMetadata)) {
