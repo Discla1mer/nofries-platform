@@ -45,7 +45,8 @@ CREATE INDEX dashboard_assessment_successions_recent
     ON nofries.dashboard_assessment_successions (tenant_id, organisation_id, recorded_at);
 
 -- Insert-only, stamped with the current time. The new assessment must not
--- already be superseded by anything, so a row can never close a cycle.
+-- already be superseded by anything, so a row can never close a cycle; a
+-- per-chain advisory lock makes that check hold under concurrent inserts.
 CREATE FUNCTION nofries.guard_assessment_succession() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, nofries AS $guard$
 BEGIN
@@ -56,6 +57,11 @@ BEGIN
         AND NEW.recorded_at <= clock_timestamp()) IS TRUE THEN
         RAISE EXCEPTION 'assessment_succession_invalid';
     END IF;
+    -- Serialise links within one chain scope, so two concurrent inserts cannot
+    -- each miss the other's opposing row and close a cycle together. Under READ
+    -- COMMITTED the check below then sees the committed winner.
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+        'nofries:assessment-succession:' || NEW.tenant_id || '/' || NEW.organisation_id || '/' || NEW.module_id, 0));
     IF EXISTS (SELECT 1 FROM nofries.dashboard_assessment_successions s
         WHERE s.tenant_id = NEW.tenant_id AND s.organisation_id = NEW.organisation_id
             AND s.module_id = NEW.module_id AND s.supersedes_assessment_id = NEW.assessment_id) THEN
