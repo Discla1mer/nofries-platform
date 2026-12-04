@@ -885,6 +885,60 @@
         return Number(scaled / whole + (scaled % whole * 2n >= whole ? 1n : 0n));
     }
     function percentDisplay(tenths) { return (tenths / 10).toFixed(1) + '%'; }
+    // Preview of the draft only. The accepted profile weights every
+    // question 1; the submitted score always comes from the server.
+    function projectRange(metadata, rows) {
+        if (isV2(metadata)) {
+            // Scoring v2 (#399): the pinned weights and credits, in hundredths.
+            let low = 0, high = 0, total = 0;
+            rows.forEach(function (row) {
+                // #632: a Not applicable answer is left out of the projection, as the server leaves it out of the score.
+                if (row.value.optionId === 'not_applicable') return;
+                const weight = V2_WEIGHT[row.question.id], credit = Object.hasOwn(V2_CREDIT, row.value.optionId) ? V2_CREDIT[row.value.optionId] : null;
+                total += weight * 100; low += weight * (credit || 0); high += credit === null ? weight * 100 : weight * credit;
+            });
+            // Every scored answer Not applicable cannot happen (the method question has no
+            // Not applicable answer), but never divide by zero.
+            return total ? { lower: percentTenths(low, total), upper: percentTenths(high, total) } : null;
+        }
+        let lower = 0, upper = 0;
+        rows.forEach(function (row) {
+            const credit = creditUnits(row.value.optionId === 'not_applicable' ? 'unknown' : row.value.optionId, 1);
+            lower += credit.lower; upper += credit.upper;
+        });
+        return { lower: percentTenths(lower, rows.length * 2), upper: percentTenths(upper, rows.length * 2) };
+    }
+
+    // A draft projection covers only the answers entered for this profile.
+    // Empty groups have no range. Submission values always use resultModel.
+    function draftOverview(assessment, metadata) {
+        if (!['created', 'in-progress'].includes(assessment.status) ||
+            !profileMatches(assessment.profileRef, metadata.profileRef) || !Array.isArray(assessment.responses)) return null;
+        const questions = new Map(metadata.questions.map(question => [question.id, question]));
+        const answers = new Map();
+        for (const value of assessment.responses) {
+            const question = questions.get(value.itemId);
+            if (!question || answers.has(question.id) || !question.responseOptionIds.includes(value.optionId)) return null;
+            answers.set(question.id, { question, value });
+        }
+        function range(rows) {
+            const projected = rows.length && projectRange(metadata, rows);
+            return { lowerPercentTenths: projected ? projected.lower : null,
+                upperPercentTenths: projected ? projected.upper : null };
+        }
+        const all = Array.from(answers.values());
+        const domains = metadata.domains.map(domain => {
+            const controls = metadata.controls.filter(control => control.domainId === domain.id);
+            const ids = new Set(controls.map(control => control.id));
+            const rows = all.filter(row => ids.has(row.question.controlId));
+            return { ...range(rows), answered: rows.length, controls: controls.map(control => ({
+                questions: rows.filter(row => row.question.controlId === control.id).map(({ question, value }) => ({
+                    itemId: question.id, responseOptionId: value.optionId, weight: isV2(metadata) ? V2_WEIGHT[question.id] : 1
+                }))
+            })) };
+        });
+        return { ...range(all), domains };
+    }
     // Presentation only: never calculate or repair a server score in the browser.
     // A malformed result does not invalidate an acknowledged write or its answers.
     function resultModel(assessment, metadata, organisationId) {
@@ -2162,29 +2216,6 @@
             panel.append(consequence, controls);
             content.append(panel);
         }
-        // Preview of the draft only. The accepted profile weights every
-        // question 1; the submitted score always comes from the server.
-        function projectRange(rows) {
-            if (isV2(metadata)) {
-                // Scoring v2 (#399): the pinned weights and credits, in hundredths.
-                let low = 0, high = 0, total = 0;
-                rows.forEach(function (row) {
-                    // #632: a Not applicable answer is left out of the projection, as the server leaves it out of the score.
-                    if (row.value.optionId === 'not_applicable') return;
-                    const weight = V2_WEIGHT[row.question.id], credit = Object.hasOwn(V2_CREDIT, row.value.optionId) ? V2_CREDIT[row.value.optionId] : null;
-                    total += weight * 100; low += weight * (credit || 0); high += credit === null ? weight * 100 : weight * credit;
-                });
-                // Every scored answer Not applicable cannot happen (the method question has no
-                // Not applicable answer), but never divide by zero.
-                return total ? { lower: percentTenths(low, total), upper: percentTenths(high, total) } : null;
-            }
-            let lower = 0, upper = 0;
-            rows.forEach(function (row) {
-                const credit = creditUnits(row.value.optionId === 'not_applicable' ? 'unknown' : row.value.optionId, 1);
-                lower += credit.lower; upper += credit.upper;
-            });
-            return { lower: percentTenths(lower, rows.length * 2), upper: percentTenths(upper, rows.length * 2) };
-        }
         function renderReviewRange(panel, rows, unanswered) {
             const pendingRows = rows.filter(function (row) { return row.value.optionId === 'not_applicable'; });
             const section = node('section', 'ncsc-review-range'); section.id = 'ncsc-review-range';
@@ -2197,7 +2228,7 @@
                 section.append(node('p', '', 'Answer ' + unanswered + ' more ' +
                     (unanswered === 1 ? 'question' : 'questions') + ' to see your projected range.'));
             } else {
-                const range = projectRange(rows) || { lower: null, upper: null };
+                const range = projectRange(metadata, rows) || { lower: null, upper: null };
                 const shown = range.lower === null ? 'not scored' : range.lower === range.upper ? percentDisplay(range.lower) : percentDisplay(range.lower) + '–' + percentDisplay(range.upper);
                 const value = node('p', '', 'With your current answers, reported implementation would be ' + shown + '.'); value.id = 'ncsc-review-range-value';
                 section.append(value);
@@ -3260,5 +3291,5 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut });
+    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut });
 }));

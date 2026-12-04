@@ -2133,6 +2133,12 @@
             mountCyber.mountPicture = function (root, presentation) {
                 if (!current(cycle)) throw invalid();
                 return picture.mount(root, { metadata: value.metadata, ...profileMetadata, client: client, organisationId: organisationId,
+                    liveAssessmentAvailable: cycle.session?.liveAssessmentAvailable === true,
+                    ...(typeof presentation.openCategory === 'function' ? { openCategory: function (selection) {
+                        if (current(cycle) && !cycle.authorityPending && cycle.session?.liveAssessmentAvailable === true) {
+                            presentation.openCategory(selection);
+                        }
+                    } } : {}),
                     displayName: presentation.displayName,
                     ...(typeof presentation.contactControl === 'function' ? { contactControl: presentation.contactControl } : {}),
                     ...(!pictureSelection ? { readFirstPaint: async function () {
