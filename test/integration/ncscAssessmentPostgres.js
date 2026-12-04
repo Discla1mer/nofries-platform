@@ -529,8 +529,8 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 [{ itemId: FIRST, optionId: null, rationale: null }])))).error.code).toBe('ncsc_input_invalid');
             await ownerPool.query(`INSERT INTO nofries.dashboard_assessment_successions
                 (tenant_id, organisation_id, module_id, assessment_id, supersedes_assessment_id, recorded_at, recorded_by)
-                SELECT $1, $2, 'synthetic-module', 'limit-' || n, 'limit-source-' || n, date_trunc('milliseconds', clock_timestamp()), 'synthetic'
-                FROM generate_series(1, 200) AS n`, [example.scope.tenantId, example.scope.organisationId]);
+                SELECT $1, $2, 'synthetic-module', 'limit-' || n, 'limit-source-' || n, date_trunc('milliseconds', clock_timestamp()), $3
+                FROM generate_series(1, 200) AS n`, [example.scope.tenantId, example.scope.organisationId, SUBJECT]);
             expect((await capture(repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'x-6', 2, 'amend-l', change)))).error.code).toBe('ncsc_quota_exceeded');
             expect((await usageOf(example.scope)).counters.assessment_runs).toBe(1);
             expect((await assessmentRows(example.scope)).dashboard_ncsc_assessment_revisions).toHaveLength(5);

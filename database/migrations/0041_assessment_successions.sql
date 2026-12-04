@@ -6,13 +6,16 @@
 -- A row is written once, in the same transaction that seals the new
 -- assessment, and never changed. Each assessment supersedes at most one other
 -- and is superseded by at most one, so a chain cannot fork.
--- Runtime reads and inserts inside the selected tenant, like the 0004 NCSC
--- tables. Staff reset and delete remove the rows (account wipe role, 0025).
--- Forward-only. Rollback, while no released code reads or writes the table:
--- DROP TABLE nofries.dashboard_assessment_successions (policies, trigger and
--- grants go with it), DROP FUNCTION nofries.guard_assessment_succession(), and
--- remove the ledger entry. Sealed assessments are unaffected; they become
--- separate entries in the assessment list again.
+-- Runtime reads and inserts inside the selected tenant and organisation, as
+-- the signed-in subject, like the 0037 share links. Staff reset and delete
+-- remove the rows (account wipe role, 0025).
+-- The app's account wipe lists this table, so the migration is applied before
+-- that code is released. Forward-only. Rollback, while no released code writes
+-- the table: first release code without it in the wipe table list, then DROP
+-- TABLE nofries.dashboard_assessment_successions (policies, trigger and grants go
+-- with it), DROP FUNCTION nofries.guard_assessment_succession(), and remove the
+-- ledger entry. Sealed assessments are unaffected; they become separate entries
+-- in the assessment list again.
 DO $precheck$
 BEGIN
     IF to_regclass('nofries.dashboard_assessment_successions') IS NOT NULL THEN
@@ -33,7 +36,7 @@ CREATE TABLE nofries.dashboard_assessment_successions (
     assessment_id text NOT NULL CHECK (assessment_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$'),
     supersedes_assessment_id text NOT NULL CHECK (supersedes_assessment_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$'),
     recorded_at timestamptz(3) NOT NULL CHECK (isfinite(recorded_at)),
-    recorded_by text NOT NULL CHECK (length(recorded_by) BETWEEN 1 AND 180),
+    recorded_by text NOT NULL CHECK (recorded_by ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
     PRIMARY KEY (tenant_id, organisation_id, module_id, assessment_id),
     UNIQUE (tenant_id, organisation_id, module_id, supersedes_assessment_id),
     CHECK (assessment_id <> supersedes_assessment_id),
@@ -52,6 +55,11 @@ LANGUAGE plpgsql SET search_path = pg_catalog, nofries AS $guard$
 BEGIN
     IF TG_OP <> 'INSERT' THEN
         RAISE EXCEPTION 'assessment_succession_invalid';
+    END IF;
+    -- The cycle check below needs each statement's fresh snapshot (READ
+    -- COMMITTED). SERIALIZABLE is also safe; REPEATABLE READ is refused.
+    IF pg_catalog.current_setting('transaction_isolation') = 'repeatable read' THEN
+        RAISE EXCEPTION 'assessment_succession_isolation';
     END IF;
     IF NOT (NEW.recorded_at >= date_trunc('milliseconds', transaction_timestamp())
         AND NEW.recorded_at <= clock_timestamp()) IS TRUE THEN
@@ -75,12 +83,15 @@ CREATE TRIGGER guard_assessment_succession BEFORE INSERT OR UPDATE ON nofries.da
 
 ALTER TABLE nofries.dashboard_assessment_successions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE nofries.dashboard_assessment_successions FORCE ROW LEVEL SECURITY;
-CREATE POLICY dashboard_assessment_successions_tenant_read ON nofries.dashboard_assessment_successions
+CREATE POLICY dashboard_assessment_successions_organisation_read ON nofries.dashboard_assessment_successions
     FOR SELECT TO nofries_runtime
-    USING (tenant_id = NULLIF(current_setting('nofries.tenant_id', true), ''));
-CREATE POLICY dashboard_assessment_successions_tenant_insert ON nofries.dashboard_assessment_successions
+    USING (tenant_id = NULLIF(current_setting('nofries.tenant_id', true), '')
+        AND organisation_id = NULLIF(current_setting('nofries.organisation_id', true), ''));
+CREATE POLICY dashboard_assessment_successions_organisation_insert ON nofries.dashboard_assessment_successions
     FOR INSERT TO nofries_runtime
-    WITH CHECK (tenant_id = NULLIF(current_setting('nofries.tenant_id', true), ''));
+    WITH CHECK (tenant_id = NULLIF(current_setting('nofries.tenant_id', true), '')
+        AND organisation_id = NULLIF(current_setting('nofries.organisation_id', true), '')
+        AND recorded_by = NULLIF(current_setting('nofries.subject_key', true), ''));
 CREATE POLICY dashboard_assessment_successions_account_wipe ON nofries.dashboard_assessment_successions
     FOR ALL TO nofries_account_wipe
     USING (tenant_id = NULLIF(current_setting('nofries.wipe_tenant_id', true), '')) WITH CHECK (false);
