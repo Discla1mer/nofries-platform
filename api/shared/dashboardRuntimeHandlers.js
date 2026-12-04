@@ -686,10 +686,14 @@ function createDashboardRuntimeHandlers(configuration) {
             if (!query) bad();
             for (const pair of query.split('&')) {
                 const pieces = pair.split('=');
-                if (pieces.length !== 2 || !['limit', 'afterAssessmentId'].includes(pieces[0]) || own(ncscQuery, pieces[0])) bad();
+                if (pieces.length !== 2 || !['limit', 'afterAssessmentId', ...(liveAssessmentEnabled ? ['view', 'before'] : [])].includes(pieces[0]) || own(ncscQuery, pieces[0])) bad();
                 const [key, value] = pieces;
                 if (key === 'limit') {
                     if (!/^(?:[1-9][0-9]?|100)$/.test(value)) bad();
+                    ncscQuery[key] = value;
+                } else if (key === 'view') {
+                    // #948 live view: ?view=current, or ?view=history with an optional before=<id>.
+                    if (!['current', 'history'].includes(value)) bad();
                     ncscQuery[key] = value;
                 } else {
                     let id;
@@ -698,6 +702,8 @@ function createDashboardRuntimeHandlers(configuration) {
                     ncscQuery[key] = id;
                 }
             }
+            if (own(ncscQuery, 'view') ? own(ncscQuery, 'limit') || own(ncscQuery, 'afterAssessmentId') ||
+                own(ncscQuery, 'before') && ncscQuery.view !== 'history' : own(ncscQuery, 'before')) bad();
         } else if (route === 'evidence') {
             // One canonical encoded opaque identifier; no alternate keys, form
             // aliases or repeated decoding. It never becomes a path or log field.

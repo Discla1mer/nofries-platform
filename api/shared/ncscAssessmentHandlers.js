@@ -3,7 +3,7 @@
 const { types } = require('node:util');
 const { apiSecurityHeaders } = require('./securityHeaders');
 const { TenantRequestContextError } = require('./appLifecycle/tenantRequestContext');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscPage,
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscPage,
     normaliseNcscSelector } = require('./ncscAssessmentService');
 
 const PUBLIC_ERRORS = Object.freeze({
@@ -86,6 +86,7 @@ function createNcscAssessmentHandlers(adapters) {
         (amendEnabled && typeof service.amend !== 'function')) invalid();
     const list = service.list.bind(service), read = service.read.bind(service), execute = service.execute.bind(service);
     const amend = amendEnabled ? service.amend.bind(service) : null;
+    const live = amendEnabled && typeof service.live === 'function' ? service.live.bind(service) : null;
     return Object.freeze({
         async handleRequest(request, relativeRoute) {
             const selected = routeSelection(relativeRoute, amendEnabled);
@@ -112,6 +113,11 @@ function createNcscAssessmentHandlers(adapters) {
                 const query = suppliedQuery === undefined ? {} : suppliedQuery;
                 const body = requestField(request, 'body');
                 if (body !== undefined) invalid();
+                // #948: ?view=current or ?view=history[&before=<id>] while the live assessment is on.
+                if (selected.kind === 'collection' && live && query && typeof query === 'object' && Object.hasOwn(query, 'view')) {
+                    const values = record(query, ['view'], ['before']);
+                    return response(200, await live(request, normaliseNcscLiveSelector(values)));
+                }
                 if (selected.kind === 'collection') return response(200, await list(request, page(query)));
                 record(query, []);
                 return response(200, await read(request, normaliseNcscSelector({ assessmentId: selected.assessmentId })));

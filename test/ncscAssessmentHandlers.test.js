@@ -359,3 +359,49 @@ describe('amend route (#948)', () => {
             .toThrow(NcscAssessmentError);
     });
 });
+
+describe('live view reads (#948)', () => {
+    function liveHarness(amendEnabled) {
+        const service = { list: jest.fn(async () => ({ schemaVersion: 1, assessments: [], nextAfterAssessmentId: null })),
+            read: jest.fn(), execute: jest.fn(), amend: jest.fn(),
+            live: jest.fn(async (_request, selector) => ({ schemaVersion: 1, view: selector.view })) };
+        return { service, handlers: createNcscAssessmentHandlers({ service, guardMutation: () => true, ...(amendEnabled ? { amendEnabled } : {}) }) };
+    }
+    test('current and history pass canonical selectors only when enabled', async () => {
+        const h = liveHarness(true), request = { method: 'GET', query: { view: 'current' } };
+        expect((await h.handlers.handleRequest(request, '')).status).toBe(200);
+        expect(h.service.live).toHaveBeenLastCalledWith(request, { view: 'current', before: null });
+        const history = { method: 'GET', query: { view: 'history', before: 'assessment-2' } };
+        await h.handlers.handleRequest(history, '');
+        expect(h.service.live).toHaveBeenLastCalledWith(history, { view: 'history', before: 'assessment-2' });
+        expect(h.service.list).not.toHaveBeenCalled();
+    });
+    test('refuses a before on current, an unknown view and extra keys; off, a view query is refused like any unknown key', async () => {
+        const h = liveHarness(true);
+        for (const query of [{ view: 'current', before: 'a' }, { view: 'everything' }, { view: 'history', limit: '5' }]) {
+            expectError(await h.handlers.handleRequest({ method: 'GET', query }, ''), 400, 'ncsc_input_invalid');
+        }
+        expect(h.service.live).not.toHaveBeenCalled();
+        const off = liveHarness(false);
+        expectError(await off.handlers.handleRequest({ method: 'GET', query: { view: 'current' } }, ''), 400, 'ncsc_input_invalid');
+        expect(off.service.live).not.toHaveBeenCalled();
+    });
+});
+
+test('#948 live view: the real handler and service compose, so canonical selectors survive every normalisation pass', async () => {
+    const { createNcscAssessmentService, normaliseNcscLiveSelector } = require('../api/shared/ncscAssessmentService');
+    const { createContext, createClock } = require('./fixtures/ncscAssessmentFixture');
+    expect(normaliseNcscLiveSelector(normaliseNcscLiveSelector({ view: 'current' }))).toEqual({ view: 'current', before: null });
+    expect(normaliseNcscLiveSelector(normaliseNcscLiveSelector({ view: 'history', before: 'a2' }))).toEqual({ view: 'history', before: 'a2' });
+    const readNcscLive = jest.fn(async (_context, selector) => ({ schemaVersion: 1, selector }));
+    const requestContext = { resolve: () => createContext({ tenantId: 'tenant-a', organisationId: 'organisation-a' }, createClock()) };
+    const service = createNcscAssessmentService({ repository: { listNcscAssessments() {}, readNcscAssessment() {}, executeNcscAssessment() {},
+        amendNcscAssessment() {}, readNcscLive }, requestContext });
+    const handlers = createNcscAssessmentHandlers({ service, guardMutation: () => true, amendEnabled: true });
+    for (const [query, selector] of [[{ view: 'current' }, { view: 'current', before: null }], [{ view: 'history' }, { view: 'history', before: null }],
+        [{ view: 'history', before: 'a2' }, { view: 'history', before: 'a2' }]]) {
+        const result = await handlers.handleRequest({ method: 'GET', query }, '');
+        expect(result.status).toBe(200);
+        expect(result.body.selector).toEqual(selector);
+    }
+});

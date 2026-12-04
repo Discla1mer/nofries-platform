@@ -162,7 +162,7 @@ describe('dashboard resource facade and original request context', () => {
         expect(Object.keys(facade.requestContext).sort()).toEqual(['authenticate', 'resolve', 'resolveScope']);
         expect(Object.keys(facade.admission)).toEqual(['readAdmissionSnapshot']);
         expect(Object.keys(facade.evidence)).toEqual(['readEvidenceMetadata']);
-        expect(Object.keys(facade.ncsc).sort()).toEqual(['amendNcscAssessment', 'executeNcscAssessment', 'listNcscAssessments', 'readNcscAssessment']);
+        expect(Object.keys(facade.ncsc).sort()).toEqual(['amendNcscAssessment', 'executeNcscAssessment', 'listNcscAssessments', 'readNcscAssessment', 'readNcscLive']);
         for (const value of [h.runtime, facade, facade.requestContext, facade.admission, facade.ncsc, facade.evidence, context, context.identity, context.scope]) {
             expect(Object.isFrozen(value)).toBe(true);
         }

@@ -13,10 +13,12 @@ const outbox = require('../lifecycleEmail/outboxWriter');
 const { MODULE_ID: NCSC_MODULE } = require('../assessmentEngine/ncscAssessmentEvaluator');
 const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, listsNcscProfile, ncscProfileV2Enabled, readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
 const { currentFrameworkVersion } = require('../assessmentEngine/frameworkVersionAliases');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscPage, normaliseNcscSelector,
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscPage, normaliseNcscSelector,
     requireNcscContext } = require('../ncscAssessmentService');
 // #948: changes to answers an organisation can seal in any 24 hours, all modules together.
 const AMENDMENTS_PER_DAY = 200;
+// #948: changes returned per history page.
+const HISTORY_PAGE = 20;
 // #948: bytes of copied answers per internal save, well inside the 64 KiB request bound.
 const AMEND_SAVE_BYTES = 32 * 1024;
 
@@ -525,6 +527,95 @@ function createPostgresDashboardRepository(options) {
                 assessment: result.assessment });
         });
     }
+    // #948 live view. Reads are fully validated through the store like any other
+    // read; SQL only chooses which assessments to read.
+    async function readNcscLive(contextInput, input) {
+        try {
+            const context = ncscReady(contextInput), selector = normaliseNcscLiveSelector(input);
+            return await database.withTenantTransaction(context.scope.tenantId, async tx => {
+                const snapshot = await ncscLoad(tx, context.scope, 'SHARE');
+                ncscAccess(snapshot, context, 'assessment.read', now());
+                await bindSuccessionScope(tx, context);
+                const sealedBy = new Map();
+                const detailOf = async assessmentId => {
+                    const scope = { ...context.scope, assessmentId };
+                    const head = await ncscStore.readHead(tx, scope);
+                    if (!head) ncscFail();
+                    const version = (await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate)).get(head.revision);
+                    sealedBy.set(assessmentId, version.envelope.state.updatedBy);
+                    return ncscStore.projectNcscDetail(version);
+                };
+                const currentId = await liveHead(tx, context.scope, true);
+                let result;
+                if (selector.view === 'current') {
+                    const current = currentId === null ? null : await detailOf(currentId);
+                    const draftId = await liveHead(tx, context.scope, false, current ? current.updatedAt : null);
+                    let draft = null;
+                    if (draftId !== null) {
+                        const scope = { ...context.scope, assessmentId: draftId }, head = await ncscStore.readHead(tx, scope);
+                        draft = ncscStore.projectNcscSummary((await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate)).get(head.revision));
+                    }
+                    result = { schemaVersion: 1, current, draft };
+                } else {
+                    // The chain from the current assessment, or from `before` when it is a link of that chain.
+                    let id = currentId;
+                    if (selector.before !== null) {
+                        // Any link of this organisation's NCSC chains: the current head, or an
+                        // assessment that supersedes another. No distance limit, so every page
+                        // the previous one advertised stays reachable.
+                        if (selector.before !== currentId && (await predecessorOf(tx, context.scope, selector.before)) === null) ncscFail('ncsc_not_found', 404);
+                        id = selector.before;
+                    }
+                    const changes = [];
+                    let later = id === null ? null : await detailOf(id), more = false;
+                    while (later) {
+                        const earlierId = await predecessorOf(tx, context.scope, later.assessmentId);
+                        if (earlierId === null) break;
+                        if (changes.length === HISTORY_PAGE) { more = true; break; }
+                        const earlier = await detailOf(earlierId);
+                        changes.push(answerChange(earlier, later, sealedBy.get(later.assessmentId) === context.identity.subjectKey));
+                        later = earlier;
+                    }
+                    result = { schemaVersion: 1, changes, more };
+                }
+                ncscAccess(snapshot, context, 'assessment.read', now());
+                const event = ncsc.audit.createEvent(context, { action: 'assessment.read', module: NCSC_MODULE, result: 'succeeded' });
+                await ncsc.audit.writeEvent(event);
+                ncscAccess(snapshot, context, 'assessment.read', now());
+                return freeze(result);
+            });
+        } catch (error) { throw ncscError(error); }
+    }
+    // The newest head of this organisation that nothing supersedes: sealed, or
+    // (for the first pass) unsealed and newer than `after`.
+    async function liveHead(tx, scope, sealed, after = null) {
+        const found = await tx.query(`SELECT h.assessment_id FROM nofries.dashboard_ncsc_assessments h
+            JOIN nofries.dashboard_ncsc_assessment_revisions r ON r.tenant_id = h.tenant_id AND r.organisation_id = h.organisation_id
+                AND r.assessment_id = h.assessment_id AND r.revision = h.revision
+            WHERE h.tenant_id = $1 AND h.organisation_id = $2 AND (r.payload #>> '{state,status}' = 'submitted') = $3
+                AND ($4::text IS NULL OR r.payload #>> '{state,updatedAt}' > $4)
+                AND NOT EXISTS (SELECT 1 FROM nofries.dashboard_assessment_successions s WHERE s.tenant_id = h.tenant_id
+                    AND s.organisation_id = h.organisation_id AND s.module_id = $5 AND s.supersedes_assessment_id = h.assessment_id)
+            ORDER BY r.payload #>> '{state,updatedAt}' DESC, h.assessment_id COLLATE "C" DESC LIMIT 1`,
+        [scope.tenantId, scope.organisationId, sealed, after, NCSC_MODULE]);
+        return found.rows.length ? identifier(found.rows[0].assessment_id) : null;
+    }
+    async function predecessorOf(tx, scope, assessmentId) {
+        const found = await tx.query(`SELECT supersedes_assessment_id FROM nofries.dashboard_assessment_successions
+            WHERE tenant_id = $1 AND organisation_id = $2 AND module_id = $3 AND assessment_id = $4`,
+        [scope.tenantId, scope.organisationId, NCSC_MODULE, assessmentId]);
+        if (found.rows.length > 1) ncscFail();
+        return found.rows.length ? identifier(found.rows[0].supersedes_assessment_id) : null;
+    }
+    function answerChange(earlier, later, byYou) {
+        const before = new Map(earlier.responses.map(row => [row.itemId, row]));
+        const answers = later.responses.filter(row => {
+            const old = before.get(row.itemId);
+            return !old || old.optionId !== row.optionId || (old.rationale?.text ?? null) !== (row.rationale?.text ?? null);
+        }).map(row => ({ itemId: row.itemId, from: before.get(row.itemId)?.optionId ?? null, to: row.optionId }));
+        return { assessmentId: later.assessmentId, supersedesAssessmentId: earlier.assessmentId,
+            changedAt: later.submission.submittedAt, byYou, answers };
+    }
     // 0041 binds succession rows to the selected organisation and signed-in
     // subject. The dashboard request transaction already sets both; a bare
     // tenant transaction gets them from this request's own context. An existing
@@ -565,7 +656,8 @@ function createPostgresDashboardRepository(options) {
         listNcscAssessments(context, page) { return ncscRead(context, page, true); },
         readNcscAssessment(context, selector) { return ncscRead(context, selector, false); },
         executeNcscAssessment,
-        amendNcscAssessment
+        amendNcscAssessment,
+        readNcscLive
     });
 }
 

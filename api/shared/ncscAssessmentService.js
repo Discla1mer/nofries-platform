@@ -177,6 +177,22 @@ function normaliseNcscAmend(input) {
         expectedRevision: save.expectedRevision, payload: save.payload });
 }
 
+// #948: the live view. `current` is the newest sealed assessment that nothing
+// supersedes, with any newer unsealed draft; `history` walks its chain of
+// changes, newest first, optionally from an earlier link (`before`).
+function normaliseNcscLiveSelector(input) {
+    const row = detachInput(input);
+    if (!row || typeof row !== 'object' || Array.isArray(row)) fail();
+    const keys = Object.keys(row);
+    // Idempotent: the canonical { view: 'current', before: null } normalises to itself.
+    if (row.view === 'current') {
+        if (keys.some(key => !['view', 'before'].includes(key)) || (Object.hasOwn(row, 'before') && row.before !== null)) fail();
+        return freeze({ view: 'current', before: null });
+    }
+    if (row.view !== 'history' || keys.some(key => !['view', 'before'].includes(key))) fail();
+    return freeze({ view: 'history', before: row.before === undefined || row.before === null ? null : identifier(row.before) });
+}
+
 function normaliseNcscPage(input) {
     const row = record(detachInput(input), ['limit', 'afterAssessmentId']);
     if (!Number.isSafeInteger(row.limit) || row.limit < 1 || row.limit > 100) fail();
@@ -251,6 +267,7 @@ function createNcscAssessmentService(adapters) {
     const list = repository.listNcscAssessments.bind(repository), read = repository.readNcscAssessment.bind(repository),
         execute = repository.executeNcscAssessment.bind(repository);
     const amend = typeof repository.amendNcscAssessment === 'function' ? repository.amendNcscAssessment.bind(repository) : null;
+    const live = typeof repository.readNcscLive === 'function' ? repository.readNcscLive.bind(repository) : null;
     async function context(request) { return requireNcscContext(await resolve(request)); }
     return Object.freeze({
         async list(request, input) {
@@ -269,9 +286,14 @@ function createNcscAssessmentService(adapters) {
             const command = normaliseNcscAmend(input);
             if (!amend) fail('ncsc_not_found', 404);
             return amend(await context(request), command);
+        },
+        async live(request, input) {
+            const selector = normaliseNcscLiveSelector(input);
+            if (!live) fail('ncsc_not_found', 404);
+            return live(await context(request), selector);
         }
     });
 }
 
-module.exports = { normaliseAssessmentWrite, NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscPage,
+module.exports = { normaliseAssessmentWrite, NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscPage,
     normaliseNcscSelector, requireNcscContext, projectNcscSummary, projectNcscDetail, createNcscAssessmentService };
