@@ -207,7 +207,7 @@
         function open(domain, opener) {
             openDomain = domain;
             const title = node('h4', domain.title); title.tabIndex = -1;
-            function back() { if (saving) return; opener = grid.querySelectorAll('button')[domains.indexOf(domain)]; if (blocked) { edits.clear(); packet = null; } if (host?.editable === true && (edits.size || saving || packet)) { flush(domain, opener, true); return; } panel.replaceChildren(); panel.hidden = true; grid.hidden = false; opener.focus(); }
+            function back() { /* the panel stays until a save or a Still true confirmation finishes */ if (saving || confirming) return; opener = grid.querySelectorAll('button')[domains.indexOf(domain)]; if (blocked) { edits.clear(); packet = null; } if (host?.editable === true && (edits.size || saving || packet)) { flush(domain, opener, true); return; } panel.replaceChildren(); panel.hidden = true; grid.hidden = false; opener.focus(); }
             panel.replaceChildren(title, button('Back to categories', back));
             const status = node('p', message); status.setAttribute('role', 'status'); panel.append(status);
             const retry = button('Retry save', () => flush(domain, opener, false, true));

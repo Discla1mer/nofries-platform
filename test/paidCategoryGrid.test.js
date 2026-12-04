@@ -303,6 +303,9 @@ describe('#948 extras: Still true after a newer change', () => {
         still().click(); await settle();
         expect(host.request.mock.calls.filter(call => call[0].endsWith('/confirm')).map(call => call[0]))
             .toEqual(['/assessments/' + encodeURIComponent(ui.data.record.assessment.assessmentId) + '/confirm', '/assessments/successor/confirm']);
+        // While the confirmation runs, the panel cannot be swapped for another category.
+        ui.root.querySelectorAll('button').find(b => b.textContent === 'Back to categories').click();
+        expect(ui.root.querySelectorAll('details').length).toBeGreaterThan(0);
         // While the confirmation runs, a change is not taken.
         const select = ui.root.querySelectorAll('select')[1], before = select.value;
         select.value = before === 'yes' ? 'no' : 'yes';
