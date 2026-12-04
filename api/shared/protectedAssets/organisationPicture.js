@@ -955,7 +955,7 @@
             previousRead = { key, promise };
             return promise;
         }
-        function boardPlanControls(handoff, boardBlock, board, setText, boardCopy, boardPrint) {
+        function boardPlanControls(handoff, boardBlock, board, setProgress, boardCopy, boardPrint) {
             if (typeof options.readBoardPlan !== 'function' || typeof options.openAction !== 'function') return;
             const source = improvementSelection(), token = epoch, binding = sourceBinding();
             if (!source) return;
@@ -971,12 +971,12 @@
                 const read = ++attempt;
                 assignments.replaceChildren(); lock(true);
                 if (!handoff.open) return;
-                setText('');
+                setProgress([]);
                 note.textContent = 'Checking saved owners and due dates…';
                 try {
                     const actions = await options.readBoardPlan(source);
                     if (read !== attempt || !current()) return;
-                    const list = node('ol'), lines = [];
+                    const list = node('ol'), rows = [];
                     const profile = selectedMetadata();
                     const reportGaps = questionnaire.topGaps(questionnaire.resultModel(detail, profile, organisationId), profile, profile.questions.length);
                     const statusLabels = { open: 'Open', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed' };
@@ -992,7 +992,8 @@
                         const saved = (action.owner || 'Unassigned') + ' · ' + (action.dueDate ? 'Due ' + displayDay(action.dueDate) : 'No due date')
                             + (statusLabels[action.status] ? ' · ' + statusLabels[action.status] : '');
                         item.append(node('p', '', saved));
-                        lines.push((index + 1) + '. ' + title + ' — ' + saved);
+                        rows.push({ title, owner: action.owner || 'Unassigned', due: action.dueDate ? displayDay(action.dueDate) : 'No due date',
+                            status: statusLabels[action.status] || 'Status unavailable' });
                         if (action.editTarget) {
                             const edit = button('Set owner and due date', async () => {
                                 if (!currentSubmitted(token, binding, edit) || read !== attempt || edit.disabled) return;
@@ -1020,11 +1021,11 @@
                             assignments.append(open);
                         }
                     }
-                    setText(lines.length ? '\nProgress on this plan (submitted answers unchanged):\n' + lines.join('\n') : '');
+                    setProgress(rows);
                 } catch (_) {
                     if (read !== attempt || !current()) return;
                     note.textContent = 'Couldn’t check saved owners and due dates. Close and reopen this summary to try again.';
-                    setText('\nSaved owners and due dates could not be checked.');
+                    setProgress([], 'Saved owners and due dates could not be checked.');
                 } finally { if (read === attempt && current()) lock(false); }
             }
             handoff.addEventListener('toggle', checkAssignments);

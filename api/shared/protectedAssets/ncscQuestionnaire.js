@@ -572,10 +572,10 @@
         const paper = node('article', 'board-paper picture-board-print');
         preview.append(node('summary', '', 'Preview board report'), paper);
         let earlier = earlierSubmission(detail, previous && typeof previous.then !== 'function' ? previous : null);
-        let extra = '';
+        let progress = [], progressMessage = '';
         function render() {
             const model = boardSummary(detail, metadata, gaps, earlier);
-            board.value = model.text + extra;
+            board.value = model.text;
             const header = node('header');
             header.append(node('p', 'eyebrow', 'No Fries'), node('h1', '', 'Cyber security summary for the board'));
             if (organisationName) header.append(node('strong', '', organisationName));
@@ -596,10 +596,31 @@
             paper.append(node('h2', '', 'Reported answers'));
             const groups = node('dl');
             model.answerGroups.forEach(group => groups.append(node('dt', '', group.label), node('dd', '', group.titles.join('; '))));
-            paper.append(groups, node('h2', '', 'Next steps'),
-                node('p', 'board-paper-next', extra.trim() || (ranked.children.length
+            paper.append(groups, node('h2', '', 'Next steps'));
+            if (progress.length) {
+                board.value += '\nProgress on this plan (submitted answers unchanged):';
+                for (const status of ['Completed', 'In progress', 'Blocked', 'Open', 'Status unavailable']) {
+                    const rows = progress.filter(row => row.status === status);
+                    if (!rows.length) continue;
+                    const heading = status + ' (' + rows.length + ')';
+                    const list = node('ul');
+                    list.setAttribute('aria-label', heading);
+                    board.value += '\n' + heading;
+                    for (const row of rows) {
+                        const item = node('li'), fields = node('dl', 'dashboard-facts');
+                        fields.append(node('dt', '', 'Owner'), node('dd', '', row.owner),
+                            node('dt', '', 'Due'), node('dd', '', row.due));
+                        item.append(node('strong', '', row.title), fields); list.append(item);
+                        board.value += '\n' + row.title + ' — Owner: ' + row.owner + ' · Due: ' + row.due;
+                    }
+                    paper.append(node('h3', '', heading), list);
+                }
+            } else {
+                if (progressMessage) board.value += '\n' + progressMessage;
+                paper.append(node('p', 'board-paper-next', progressMessage || (ranked.children.length
                     ? 'Agree who will take the first gap and by when. Record the owner and due date in the Improvement Plan.'
                     : 'Agree when to repeat the check and review any answers still to confirm.')));
+            }
             const footer = node('footer');
             footer.append(node('p', '', 'Source: self-assessment using the No Fries questionnaire adapted from New Zealand NCSC guidance. Not certification or independent assurance.'),
                 node('p', '', 'Assessment reference: ' + detail.assessmentId.slice(0, 8) + '. Author and role are not available in this report.'));
@@ -616,7 +637,7 @@
             preview.open = true;
             try { printOnly(win, paper); } finally { preview.open = wasOpen; }
         }) : null;
-        if (addPlanControls) addPlanControls(board, value => { extra = value; render(); }, boardCopy, boardPrint);
+        if (addPlanControls) addPlanControls(board, (rows, message = '') => { progress = rows; progressMessage = message; render(); }, boardCopy, boardPrint);
         boardBlock.append(boardCopy);
         if (boardPrint) { boardPrint.classList.add('dashboard-button-secondary'); boardBlock.append(boardPrint); }
         return boardBlock;

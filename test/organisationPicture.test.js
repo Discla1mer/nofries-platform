@@ -1073,19 +1073,19 @@ test('the board maps saved actions in ranked question order and opens only each 
     rows.forEach((gap, index) => {
         expect(controls[index].textContent).toContain(gap.querySelector('h4').textContent);
         expect(controls[index].textContent).toContain('Synthetic owner ' + (index + 1));
-        expect(board.value).toContain((index + 1) + '. ' + gap.querySelector('h4').textContent + ' — Synthetic owner ' +
-            (index + 1) + ' · Due 2' + (index + 1) + ' Nov 2026');
+        expect(board.value).toContain(gap.querySelector('h4').textContent + ' — Owner: Synthetic owner ' +
+            (index + 1) + ' · Due: 2' + (index + 1) + ' Nov 2026');
         controls[index].querySelector('button')?.click();
     });
     expect(openAction.mock.calls).toEqual([[actions[2].editTarget, true], [actions[1].editTarget, true]]);
-    rows.forEach((_, i) => expect(handoff.querySelector('.board-paper-next').textContent).toContain('Synthetic owner ' + (i + 1)));
-    expect(board.value).toContain('Due 21 Nov 2026 · Completed');
-    expect(handoff.querySelector('.board-paper-next').textContent).toContain('Due 22 Nov 2026 · In progress');
+    expect(handoff.querySelector('.board-paper').querySelectorAll('h3').map(heading => heading.textContent)).toEqual(['Completed (1)', 'In progress (1)', 'Open (1)']);
+    expect(board.value).toMatch(/Completed \(1\)\n[^\n]+Due: 21 Nov 2026/);
+    expect(handoff.querySelectorAll('.dashboard-facts')[1].querySelectorAll('dd').map(cell => cell.textContent)).toEqual(['Synthetic owner 2', '22 Nov 2026']);
     expect(base).not.toContain('Synthetic owner');
     actions[0].owner = null; actions[0].dueDate = null;
     openBoard(dom); await flush();
-    expect(board.value).toContain('Unassigned · No due date · Open');
-    expect(handoff.querySelector('.board-paper-next').textContent).toContain('Unassigned · No due date · Open');
+    expect(board.value).toContain('Owner: Unassigned · Due: No due date');
+    expect(handoff.querySelectorAll('.dashboard-facts')[2].querySelectorAll('dd').map(cell => cell.textContent)).toEqual(['Unassigned', 'No due date']);
     // Duplicated question, wrong control and wrong kind cannot fill a different gap.
     actions = [{ ...actions[0], kind: 'evidence' }, { ...actions[1], controlId: 'other' }, actions[2], actions[2]];
     openBoard(dom); await flush();
