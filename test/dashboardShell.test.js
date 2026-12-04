@@ -328,6 +328,28 @@ test('the Services tab leads with the 90-day managed security offer as a plain c
     assert.equal(offer.querySelectorAll('form').length, 0);
 });
 
+test('Services offers MDR, patching, backups and remote break-fix as one-step requests', async () => {
+    const keys = ['endpoint_security', 'managed_endpoint', 'work_file_backup', 'tier1_support'];
+    const plain = mount(view(), { initialRoute: 'services' });
+    const help = plain.root.querySelector('.dashboard-help-panel');
+    assert.ok(help);
+    assert.match(help.textContent, /No Fries can run it for you/);
+    assert.deepEqual(Array.from(help.querySelectorAll('a')).map(link => link.href), keys.map(key => '/contact.html?service=' + key));
+    keys.forEach(key => assert.ok(registry.services.some(item => item.key === key)));
+    plain.controller.destroy();
+
+    const sent = [];
+    const dom = mount(view(), { initialRoute: 'services', contactRequest: async topic => { sent.push(topic); return 'requested'; } });
+    const panelNode = dom.root.querySelector('.dashboard-help-panel');
+    const ask = Array.from(panelNode.querySelectorAll('button')).find(item => item.textContent === 'Request patching');
+    assert.equal(ask.getAttribute('aria-label'), 'Request Patching and updates');
+    ask.click();
+    Array.from(ask.parentElement.querySelectorAll('button')).find(item => item.textContent === 'Send request').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(sent, ['managed_endpoint']);
+    assert.match(panelNode.textContent, /Request sent/);
+});
+
 // #657 (owner decision, 28 Nov 2026): the offer links open public pages only,
 // so they show before name, role and address are saved. Actions that share
 // details stay behind the details gate.

@@ -22,6 +22,18 @@
     const CONTACT_OUTCOMES = { requested: 'Request sent. We’ll be in touch by email.',
         already_requested: 'Someone in your organisation has already asked about this today. We’ll be in touch.' };
     let contactSequence = 0;
+    // The everyday services offered at the top of Services (managed IT page,
+    // "Just the help you need"). Keys must be dashboard service keys.
+    const QUICK_REQUESTS = Object.freeze([
+        Object.freeze({ key: 'endpoint_security', short: 'MDR', title: 'Managed detection and response (MDR)',
+            copy: 'Endpoint security on your computers, with alerts reviewed and acted on by No Fries.' }),
+        Object.freeze({ key: 'managed_endpoint', short: 'patching', title: 'Patching and updates',
+            copy: 'Windows, macOS and common apps kept up to date, with a monthly record of what was patched.' }),
+        Object.freeze({ key: 'work_file_backup', short: 'backups', title: 'Backups',
+            copy: 'Backups of work files and Microsoft 365, with restores when you need them.' }),
+        Object.freeze({ key: 'tier1_support', short: 'remote help', title: 'Remote break-fix',
+            copy: 'Something stopped working? A No Fries technician connects remotely and fixes it.' })
+    ]);
     function contactControl(doc, topic, send, subject, gapLabel) {
         const make = function (tag, className, text) {
             const node = doc.createElement(tag); node.className = className;
@@ -1290,6 +1302,36 @@
             main.append(element('p', 'dashboard-intro', 'What is included, what needs setup and what can be scoped separately?'));
             const subscription = panel('Your plan: ' + planNames[model.subscription], 'Your dashboard subscription does not automatically include monitoring, support or advisory services.');
             subscription.classList.add('dashboard-subscription-panel'); main.append(subscription);
+            // Four everyday services a client can ask No Fries to run, each one click
+            // from here. The topics are existing service keys, so a request uses the
+            // same consent and daily limit as every other Services request.
+            const help = panel('No Fries can run it for you', 'Pick only what you need. No big IT contract: No Fries uses its own tools to manage the gaps you choose, remotely, and confirms the price before anything starts.');
+            help.classList.add('dashboard-help-panel');
+            const helpList = element('ul', 'dashboard-help-list');
+            QUICK_REQUESTS.forEach(function (row) {
+                const item = element('li', 'dashboard-help-item');
+                item.append(element('h3', '', row.title), element('p', 'dashboard-muted', row.copy));
+                if (contactSend) {
+                    item.append(gated(function () {
+                        const control = contactControl(doc, row.key, contactSend, row.title, 'Request ' + row.short);
+                        const ask = control.querySelector('button');
+                        if (ask) ask.setAttribute('aria-label', 'Request ' + row.title);
+                        return control;
+                    }));
+                } else {
+                    item.append(gated(function () {
+                        const ask = element('a', 'dashboard-button dashboard-button-secondary', 'Request ' + row.short);
+                        ask.href = '/contact.html?service=' + encodeURIComponent(row.key);
+                        ask.setAttribute('aria-label', 'Request ' + row.title);
+                        return ask;
+                    }));
+                }
+                helpList.append(item);
+            });
+            help.append(helpList, element('p', 'dashboard-muted', contactSend
+                ? 'Each request asks No Fries to contact you by email. Nothing is installed or charged until you agree the scope and price.'
+                : 'Opens the contact form with this service named. Nothing is sent until you send the form.'));
+            main.append(help);
             // The standing offer links to its public pricing and terms.
             const offer = panel('90-day managed security · NZ$1,250 + GST', 'No Fries works through the gaps in your assessment with you.');
             offer.classList.add('dashboard-offer-panel');
