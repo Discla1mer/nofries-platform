@@ -185,7 +185,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
             const input = board.querySelector('textarea');
             await until(() => input.value.includes('Owner of ' + id));
             expect(input.value.toLowerCase()).toContain(title.toLowerCase());
-            expect(input.value).toContain('Due 26 Nov 2026');
+            expect(input.value).toContain('Due: 26 Nov 2026');
             expect(input.value).not.toContain('Owner of ' + (id === 'assessment-v2' ? 'assessment-v1' : 'assessment-v2'));
             const press = label => board.querySelectorAll('button').find(control => control.textContent === label).click();
             press('Copy board summary');

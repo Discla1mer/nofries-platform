@@ -465,11 +465,13 @@ test('board commitments distinguish two questions on one control and a ranked un
     const board = dom.root.querySelector('.picture-summary'); board.open = true;
     for (const callback of board.events.toggle) callback();
     await until(() => board.querySelector('.picture-board-actions').querySelectorAll('li').length === 3);
-    const paper = board.querySelector('.picture-board-print').textContent;
-    // #696: each question on a two-question control has its own title, so the commitment uses it.
-    ['Data Recovery: backups', 'Data Recovery: restore tests'].forEach((title, i) => expect(paper).toContain(title + ' — Synthetic owner ' + (i + 1)));
-    expect(paper).toContain('Multi-factor Authentication: coverage — Synthetic owner 0');
-    expect(paper).toContain('Synthetic owner 0');
+    const items = board.querySelector('.picture-board-print').querySelectorAll('li').filter(item => item.querySelector('dl'));
+    expect(items).toHaveLength(3);
+    // Each question on a shared control keeps its own action and owner.
+    ['Multi-factor Authentication: coverage', 'Data Recovery: backups', 'Data Recovery: restore tests'].forEach((title, i) => {
+        const item = items.find(row => row.querySelector('strong').textContent === title);
+        expect(item.querySelector('dd').textContent).toBe('Synthetic owner ' + i);
+    });
     expect(readBoardPlan.mock.calls[0][0].outputSha256).toBe(assessment.submission.evaluation.outputSha256);
     controller.destroy();
 });
