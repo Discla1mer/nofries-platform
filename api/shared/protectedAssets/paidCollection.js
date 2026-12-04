@@ -157,7 +157,17 @@
                 const results = async sealed => {
                     const factory = await host.renderer('results');
                     if (!host.live()) return;
-                    mounted = factory.mount(display, { record: sealed, publication, isCurrent: host.live });
+                    const shown = factory.mount(display, { record: sealed, publication, isCurrent: host.live });
+                    // #948 L13: the live category grid sits above the results, only for a live session.
+                    let grid = null;
+                    if (host.liveAssessment === true && factory.categoryGrid) {
+                        const slot = element('div', 'paid-live-categories');
+                        display.prepend(slot);
+                        grid = factory.categoryGrid.mount(slot, { session: { liveAssessmentAvailable: true }, record: sealed,
+                            publication, results: factory, isCurrent: host.live, host });
+                        if (!grid) slot.remove();
+                    }
+                    mounted = grid ? { destroy() { grid.destroy(); shown.destroy(); } } : shown;
                     focusRecord();
                 };
                 if (!host.editable && !record.assessment.submission) { unavailable(); return; }

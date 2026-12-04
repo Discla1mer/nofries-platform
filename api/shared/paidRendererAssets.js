@@ -30,6 +30,8 @@ function packagedAsset(asset) {
     let bytes;
     try {
         bytes = fs.readFileSync(path.join(directory, files[asset.name]));
+        // #948 L13: the results asset carries the live category grid first.
+        if (reviewed.withLiveGrid) bytes = Buffer.concat([fs.readFileSync(path.join(directory, 'paidCategoryGrid.js')), Buffer.from('\n'), bytes]);
         if (reviewed.withIsoTerms) bytes = Buffer.concat([bytes, fs.readFileSync(path.join(directory, 'isoQuestionnaireGlossary.js'))]);
     } catch (error) {
         if (error.code === 'ENOENT') return null;

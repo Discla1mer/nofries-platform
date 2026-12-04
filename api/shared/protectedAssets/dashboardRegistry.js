@@ -44,15 +44,16 @@
     ]);
     // Public SRI pins for the fixed, separately admitted package files.
     const rendererIntegrity = Object.freeze({
-        collection: 'sha256-4iLaelW+2xCFyCw72BCgqsvKP43Sp3r1on6sSARgIS8=',
+        collection: 'sha256-xUzBX+sg67xb5IpBBVK75ERGFRA8taGM8b3cpH076HQ=',
         questionnaire: 'sha256-1e+kBgIHqZ2ax8vSuP/ZMttXuWLh3ftNaHMvTmGu3S4=',
-        results: 'sha256-WGvpeAntN0ySg4UrW7pt7qhzTS8BqdmzjWaTR7oRjG8='
+        results: 'sha256-U04akbyCVEePMXEllk1ivnYQeMcIr52KzMEIJmJ+AqQ='
     });
     function rendererAsset(ref, name) {
         if (!ref || !Object.hasOwn(rendererIntegrity, name) || !paidFrameworks.some(row => sameFramework(row, ref))) return null;
         const withIsoTerms = name === 'questionnaire' && ref.profileId === isoProfileId;
         const integrity = withIsoTerms ? 'sha256-S/h9JEL/Ud85YBGvyBy7iLDYH+Z+kLdNt9oS1XC5yQU=' : rendererIntegrity[name];
-        return { integrity, withIsoTerms };
+        // #948 L13: the results asset is the live category grid followed by the results renderer.
+        return { integrity, withIsoTerms, withLiveGrid: name === 'results' };
     }
     function rendererSelection(generation, ref, name, nonce) {
         const asset = rendererAsset(ref, name);
