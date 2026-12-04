@@ -102,7 +102,7 @@ function normaliseLive(input) {
     return { view: 'history', before: input.before };
 }
 // #948: changes per organisation per 24 hours (all frameworks with NCSC), and the history page size.
-const AMENDMENTS_PER_DAY = 200, HISTORY_PAGE = 20, HISTORY_LIMIT = 1000;
+const AMENDMENTS_PER_DAY = 200, HISTORY_PAGE = 20;
 
 function paidAccess(authority, context, write, ref, at) {
     try {
@@ -237,12 +237,10 @@ async function liveView(tx, context, keys, profileRef, registry, live) {
     }
     let id = currentId;
     if (live.before !== null) {
-        let step = 0, found = false;
-        for (let cursor = currentId; cursor && step <= HISTORY_LIMIT; step += 1) {
-            if (cursor === live.before) { found = true; break; }
-            cursor = await linked(tx, context.scope, profileRef, cursor, 'previous');
-        }
-        if (!found) fail('not_found');
+        // Any link of this framework's chains in the organisation: the current head,
+        // or an assessment that supersedes another. No distance limit, so every page
+        // the previous one advertised stays reachable.
+        if (live.before !== currentId && !(await linked(tx, context.scope, profileRef, live.before, 'previous'))) fail('not_found');
         id = live.before;
     }
     const changes = [];

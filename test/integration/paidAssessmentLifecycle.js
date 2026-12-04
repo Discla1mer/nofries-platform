@@ -116,6 +116,7 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity, owner, atJson
         const history = (await get(base + '?view=history').expect(200)).body;
         expect(history).toEqual({ schemaVersion: 1, more: false, changes: [{ assessmentId: 'live-b', supersedesAssessmentId: 'live-a',
             changedAt: expect.any(String), byYou: true, answers: [{ itemId: first, from: 'yes', to: 'no' }] }] });
+        expect((await get(base + '?view=history&before=live-b').expect(200)).body.changes.map(row => row.assessmentId)).toEqual(['live-b']);
         await get(base + '?view=history&before=unknown').expect(404);
         await get(base + '?view=current&before=live-b').expect(400);
         const off = await setup(nist);
