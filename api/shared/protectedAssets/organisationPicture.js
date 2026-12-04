@@ -380,7 +380,7 @@
         // survive repaints, so an open panel keeps its unsaved choices.
         const liveSession = Object.freeze({ liveAssessmentAvailable: liveOverview });
         const panelHost = node('div', 'picture-live-panel'), changesHost = node('div', 'picture-live-changes');
-        let openPanel = null, panelTicket = null, changesFor = null;
+        let openPanel = null, panelTicket = null, changesFor = null, pendingDomain = null;
         const liveClient = typeof client.amend === 'function' && typeof client.live === 'function';
         function canOpen(draft) {
             if (typeof options.openCategory === 'function') return true;
@@ -389,7 +389,14 @@
         async function openCategory(selection, draft, opener, token) {
             if (typeof options.openCategory === 'function') { options.openCategory(selection); return; }
             if (draft) { options.openCyber(selection.assessmentId); return; }
-            if (openPanel && openPanel.isCurrent() && !await openPanel.requestClose()) return;
+            if (openPanel && openPanel.isCurrent()) {
+                // Saving the open category may seal a newer assessment and reload
+                // Overview; the requested category then opens on that one.
+                pendingDomain = selection.domainId;
+                if (!await openPanel.requestClose()) { pendingDomain = null; return; }
+                if (!live(token)) return;
+                pendingDomain = null;
+            }
             if (!live(token) || !currentGrid() || detail.assessmentId !== selection.assessmentId) return;
             const source = detail, ticket = {};
             panelTicket = ticket;
@@ -472,6 +479,7 @@
                     }
                 });
                 update.setAttribute('aria-label', 'Update ' + domain.title);
+                update.dataset.domainId = domain.id;
                 update.classList.add('dashboard-button-secondary');
                 update.disabled = !canOpen(draft);
                 card.append(update); section.append(card);
@@ -1207,7 +1215,17 @@
             const profile = selectedMetadata(), v2 = v2Profile(profile);
             displayedGaps = topGaps(result, profile);
             const showGrid = currentGrid();
-            if (showGrid) { root.append(categoryGrid(result, false)); placeChanges(); }
+            if (showGrid) {
+                const grid = categoryGrid(result, false);
+                root.append(grid); placeChanges();
+                if (pendingDomain && !openPanel) {
+                    const domainId = pendingDomain, token = epoch;
+                    pendingDomain = null;
+                    const opener = Array.from(grid.querySelectorAll('button')).find(button => button.dataset.domainId === domainId);
+                    if (opener && !opener.disabled) Promise.resolve().then(() => live(token) && currentGrid() &&
+                        openCategory({ assessmentId: detail.assessmentId, revision: detail.revision, domainId }, false, opener, token));
+                }
+            }
             root.append(gapSection(result));
             const metrics = node('div', 'picture-metrics');
             function metric(label, value, copyText, primary) {

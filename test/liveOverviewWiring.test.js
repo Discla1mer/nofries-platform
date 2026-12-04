@@ -152,3 +152,27 @@ test('refreshing or choosing another assessment saves the open panel first', asy
     expect(view.client.list.mock.calls.length).toBe(lists);
     expect(view.grid().querySelector('.ncsc-live-panel')).not.toBeNull();
 });
+
+test('choosing another category after a change opens it on the newer assessment', async () => {
+    const view = await mount([submitted], { liveAssessmentAvailable: true });
+    const question = metadata.questions.find(row => metadata.controls.find(control => control.id === row.controlId).domainId === metadata.domains[0].id);
+    const before = responses.find(row => row.itemId === question.id).optionId;
+    const next = question.responseOptionIds.find(option => option !== before && option !== 'not_applicable');
+    const amended = sealed('amended', responses.map(row => row.itemId === question.id ? { ...row, optionId: next } : row));
+    view.client.amend.mockImplementation(async (id, packet) => {
+        view.setList([submitted, amended]);
+        return { schemaVersion: 1, action: 'amend', supersedesAssessmentId: id, assessment: { ...amended, assessmentId: packet.assessmentId } };
+    });
+    view.grid().querySelector('button').click(); await settle();
+    const panel = view.grid().querySelector('.ncsc-live-panel');
+    const input = panel.querySelectorAll('input').find(row => row.name.endsWith('-' + question.id) && row.value === next);
+    input.checked = true;
+    for (const listener of input.events.change) listener();
+    view.grid().querySelectorAll('button').find(button => button.dataset.domainId === metadata.domains[1].id).click();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(view.client.amend).toHaveBeenCalledTimes(1);
+    expect(view.client.read).toHaveBeenLastCalledWith('amended', expect.anything());
+    const opened = view.grid().querySelector('.ncsc-live-panel');
+    expect(opened).not.toBeNull();
+    expect(opened.querySelector('h3').textContent).toBe(metadata.domains[1].title);
+});
