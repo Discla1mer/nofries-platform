@@ -244,6 +244,48 @@
         if (!Object.hasOwn(V2_CREDIT, optionId)) return optionId;
         return V2_CREDIT[optionId] === 100 ? 'yes' : V2_CREDIT[optionId] === 0 ? 'no' : 'partial';
     }
+    function completedPlanAnswer(assessment, metadata, organisationId, source, action) {
+        if (!assessment || !metadata || !source || action?.status !== 'completed' ||
+            action.rationale?.kind !== 'implementation' || !resultModel(assessment, metadata, organisationId) ||
+            assessment.assessmentId !== source.assessmentId || 'rev-' + assessment.revision !== source.assessmentRevision ||
+            assessment.submission.submittedAt !== source.scoreAsOf ||
+            assessment.submission.evaluation.outputSha256 !== source.evaluationOutputSha256) return null;
+        const question = metadata.questions.find(row => row.id === action.itemId && row.controlId === action.controlId);
+        const saved = assessment.responses.find(row => row.itemId === action.itemId);
+        if (!question || !saved || answerGroup(saved.optionId) === 'yes') return null;
+        const full = metadata.responseOptions.filter(option => option.applicable && question.responseOptionIds.includes(option.id) &&
+            (isV2(metadata) ? answerGroup(option.id) === 'yes' : option.id === 'yes'));
+        return full.length === 1 ? { question: question.smallBusiness?.question || question.prompt,
+            label: full[0].label, response: { itemId: question.id, optionId: full[0].id, rationale: null } } : null;
+    }
+    async function completedAnswerOffer(client, profiles, organisationId, source, action, currentSelection, newId) {
+        async function read() {
+            if (!currentSelection()) return null;
+            const { current } = await client.live({ view: 'current' });
+            if (!currentSelection() || !current) return null;
+            for (const metadata of profiles) {
+                const match = completedPlanAnswer(current, metadata, organisationId, source, action);
+                if (match) return { current, match, metadata };
+            }
+            return null;
+        }
+        const verified = await read();
+        if (!verified) return null;
+        let used = false;
+        return { question: verified.match.question, label: verified.match.label, async apply() {
+            if (used) return false;
+            used = true;
+            const fresh = await read();
+            if (!fresh || !currentSelection() || fresh.match.response.optionId !== verified.match.response.optionId) return false;
+            const assessmentId = newId();
+            const receipt = await client.amend(source.assessmentId, { assessmentId, idempotencyKey: newId(),
+                expectedRevision: fresh.current.revision, responses: [fresh.match.response] });
+            return currentSelection() && receipt?.schemaVersion === 1 && receipt.action === 'amend' &&
+                receipt.supersedesAssessmentId === source.assessmentId && receipt.assessment?.assessmentId === assessmentId &&
+                !!resultModel(receipt.assessment, fresh.metadata, organisationId) && receipt.assessment.responses.some(row =>
+                    row.itemId === action.itemId && row.optionId === fresh.match.response.optionId);
+        } };
+    }
     function isV2(metadata) { return !!metadata && profileMatches(metadata.profileRef, V2_PROFILE_REF); }
     // UX log A-019: when fewer than about half the questions are answered Yes,
     // Partial or No, the range is too wide to tell anyone anything, so it is
@@ -3275,5 +3317,5 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut });
+    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut });
 }));

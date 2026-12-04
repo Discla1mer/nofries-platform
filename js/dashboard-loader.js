@@ -2100,6 +2100,17 @@
                 return wordingByAssessment.get(assessmentId);
             };
         }
+        if (cycle.session?.liveAssessmentAvailable === true && value.presentationMode === 'editable' &&
+            typeof client.live === 'function' && typeof client.amend === 'function') {
+            mountCyber.completedAnswer = async function (source, action, selected) {
+                const currentSelection = () => current(cycle) && !cycle.authorityPending && !cycle.revalidating &&
+                    !cycle.quietRefreshFailed && !unresolved && cycle.session?.liveAssessmentAvailable === true &&
+                    cycle.session.generation === snapshot.generation && cycle.session.selectedBindingId === snapshot.selectedBindingId &&
+                    Date.parse(cycle.session.expiresAt) > Date.now() && selected();
+                return questionnaire.completedAnswerOffer(client, [value.metadata, ...(value.profileMetadata || [])],
+                    organisationId, source, action, currentSelection, secureId);
+            };
+        }
         // The Improvement Plan's empty state offers the latest submitted
         // assessment. This reads the same validated, bounded list as Overview.
         mountCyber.latestSubmitted = async function () {
@@ -2488,6 +2499,7 @@
                 sourceAssessment: presentation && presentation.sourceAssessment,
                 ...(cyber && cyber.controlTitles ? { controlTitles: cyber.controlTitles } : {}),
                 ...(cyber && cyber.itemFollowUps ? { itemFollowUps: cyber.itemFollowUps } : {}),
+                ...(cyber?.completedAnswer ? { completedAnswer: cyber.completedAnswer } : {}),
                 ...(cyber && typeof cyber.planWording === 'function' ? { planWording: cyber.planWording } : {}),
                 ...(cyber && typeof cyber.latestSubmitted === 'function' ? { latestSource: cyber.latestSubmitted } : {}),
                 newId: secureId,
