@@ -146,3 +146,12 @@ test('the privacy notice states New Zealand storage and the Australian sign-in i
     expect(home).toContain('Your answers are stored in New Zealand. Your sign-in email is handled by Microsoft in Australia.');
     expect(home).not.toMatch(/all (?:your |customer )?data is stored/i);
 });
+
+test('the privacy notice names one provider for the No Fries signup code (#916)', () => {
+    const privacy = read('privacy.html');
+    const glance = privacy.match(/<li><strong>Where it is stored:<\/strong>[\s\S]*?<\/li>/)[0];
+    expect(glance).not.toMatch(/Entra[^.]*sends your verification code/);
+    expect(glance).toContain('Resend emails No Fries signup codes');
+    expect(privacy).toContain('When enabled, Resend delivers the requested code.');
+    expect(privacy).toContain('When enabled, Resend delivers signup codes and service emails.');
+});
