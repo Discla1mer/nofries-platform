@@ -575,6 +575,7 @@ describe('question talking points and a simpler footer', () => {
         const ui = await open();
         const seen = [];
         const nzismText = {};
+        const whyText = {};
         for (let index = 0; index < 16; index++) {
             const question = NCSC_V2_CONTEXT.profile.questions.find(item => item.prompt === ui.root.querySelector('legend').textContent);
             const section = card(ui);
@@ -587,10 +588,17 @@ describe('question talking points and a simpler footer', () => {
             const nzism = section.querySelector('.ncsc-talking-nzism');
             if (['NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1'].includes(question.id)) expect(nzism).toBeNull();
             else { expect(Boolean(nzism.open)).toBe(false); expect(nzism.textContent).toMatch(/\(CIDs [\d, ]+\)/); nzismText[question.id] = nzism.textContent; }
+            whyText[question.id] = section.textContent;
             seen.push(question.id);
             if (index < 15) visible(ui, 'Next question')[0].click();
         }
         expect(new Set(seen).size).toBe(16);
+        // #915: the MFA method card cites the phishing-resistant MFA controls, not the same tuple as Question 5,
+        // and does not group number matching with phishing-resistant methods.
+        expect(nzismText['NF-NCSC-MCSS-MF-01-Q2']).toContain('CIDs 7566, 7567');
+        expect(nzismText['NF-NCSC-MCSS-MF-01-Q2']).not.toBe(nzismText['NF-NCSC-MCSS-MF-01-Q1']);
+        expect(whyText['NF-NCSC-MCSS-MF-01-Q2']).toContain('Only passkeys and security keys resist real-time phishing.');
+        expect(whyText['NF-NCSC-MCSS-MF-01-Q2']).not.toContain('Number matching, passkeys and security keys');
         // #914: the patching card cites the NZISM 2-day critical-patch control and says NZISM sets its own deadline.
         expect(nzismText['NF-NCSC-MCSS-PA-01-Q1']).toContain('12.4.4.C.01');
         expect(nzismText['NF-NCSC-MCSS-PA-01-Q1']).toContain('CIDs 3448');
