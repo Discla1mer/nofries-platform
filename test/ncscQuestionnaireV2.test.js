@@ -226,7 +226,8 @@ describe('v2 results in the questionnaire', () => {
         }
         // #702: patch speed answers from "kept up to date" and says the deadline still needs confirming;
         // v2 has no EDR question, so EDR says so rather than reading as a blank.
-        if (!['unknown', 'not_applicable'].includes(saved)) expect(byId['patch-speed'].basis).toContain("did not ask for your insurer's deadline");
+        if (!['unknown', 'not_applicable'].includes(saved)) expect(byId['patch-speed'].basis).toContain('Check this meets the deadline on this form.');
+        expect(byId['patch-speed'].basis).not.toContain('did not ask');
         expect(byId['patch-speed'].question).toContain('deadline');
         expect(byId.endpoint.answer).toBe('Not covered by this check');
         expect(byId.endpoint.basis).toBe('This check does not ask about this. Confirm it before answering.');
