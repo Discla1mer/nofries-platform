@@ -111,7 +111,9 @@ function suggestion(rule, version, option, coverage, method) {
         : ['not_confirmed', 'We marked the broader check as not in place. It does not tell us which parts are missing.'];
     if (['partial', 'partly', 'ad_hoc'].includes(option)) return rule.exact.includes(version)
         ? ['partly', option === 'ad_hoc' ? 'Only sometimes. We have not checked this consistently.' : 'Only partly. We need to confirm what is still missing.']
-        : ['not_confirmed', 'The broader check is only partly in place. We need to confirm this specific detail.'];
+        : ['not_confirmed', option === 'ad_hoc'
+            ? 'Only sometimes. We have not checked this consistently, and need to confirm this specific detail.'
+            : 'The broader check is only partly in place. We need to confirm this specific detail.'];
     return ['not_confirmed', 'We have not confirmed this detail.'];
 }
 
