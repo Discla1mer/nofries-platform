@@ -9,15 +9,14 @@
     const sameRef = (a, b) => refKeys.every(key => typeof a?.[key] === 'string' && a[key] === b?.[key]);
 
     // The paid host is scoped to the selected organisation and NIST entitlement.
-    // source and receipt come from the confirmed NCSC amendment in that selection.
-    async function mount(container, { host, session, organisationId, source, receipt, publication, results }) {
+    // source is the NCSC assessment a category panel opened on; next is the newer
+    // sealed assessment its confirmed changes produced (#948 L13: one panel visit
+    // may save more than one amendment, so the pair is compared, not one receipt).
+    async function mount(container, { host, session, organisationId, source, next, publication, results }) {
         mounts.get(container)?.destroy();
-        const next = receipt?.assessment;
         const current = () => session?.liveAssessmentAvailable === true && host.live() === true;
-        if (!current() || publication?.profile?.id !== 'nf-nist-csf-2-0-core' ||
-            !organisationId || receipt?.action !== 'amend' || receipt.schemaVersion !== 1 ||
-            !source?.assessmentId || receipt.supersedesAssessmentId !== source.assessmentId ||
-            !next?.assessmentId || next.assessmentId === source.assessmentId ||
+        if (!current() || publication?.profile?.id !== 'nf-nist-csf-2-0-core' || !organisationId ||
+            !source?.assessmentId || !next?.assessmentId || next.assessmentId === source.assessmentId ||
             !sameRef(source.profileRef, next.profileRef) || ![source, next].every(assessment =>
                 assessment.status === 'submitted' && assessment.submission?.evaluation?.provenance?.organisationId === organisationId)) return null;
         const prior = new Map(source.responses.map(answer => [answer.itemId, answer]));

@@ -380,6 +380,10 @@
         // survive repaints, so an open panel keeps its unsaved choices.
         const liveSession = Object.freeze({ liveAssessmentAvailable: liveOverview });
         const panelHost = node('div', 'picture-live-panel'), changesHost = node('div', 'picture-live-changes');
+        // Related NIST outcomes after a confirmed change, offered by the host only with NIST access.
+        const relatedHost = node('div', 'picture-live-related');
+        const relatedOutcomes = typeof options.relatedOutcomes === 'function' ? options.relatedOutcomes : null;
+        let relatedFor = null;
         let openPanel = null, panelTicket = null, changesFor = null, pendingDomain = null;
         const liveClient = typeof client.amend === 'function' && typeof client.live === 'function';
         function canOpen(draft) {
@@ -412,6 +416,8 @@
                     if (panelTicket === ticket) { panelTicket = null; openPanel = null; }
                     // A changed answer seals a newer assessment: show the current one again.
                     if (live() && saved && saved.assessmentId !== source.assessmentId) {
+                        relatedHost.replaceChildren(); relatedFor = saved.assessmentId;
+                        if (relatedOutcomes) Promise.resolve().then(() => relatedOutcomes(relatedHost, source, saved)).catch(() => {});
                         manualSelection = false; selected = ''; load(false);
                     }
                 } });
@@ -1217,7 +1223,10 @@
             const showGrid = currentGrid();
             if (showGrid) {
                 const grid = categoryGrid(result, false);
-                root.append(grid); placeChanges();
+                root.append(grid);
+                // Only beside the assessment those changes produced.
+                if (relatedOutcomes && relatedFor === detail.assessmentId) root.append(relatedHost);
+                placeChanges();
                 if (pendingDomain && !openPanel) {
                     const domainId = pendingDomain, token = epoch;
                     pendingDomain = null;

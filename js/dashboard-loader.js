@@ -2175,11 +2175,39 @@
         };
         const picture = window.NoFriesOrganisationPicture;
         let pictureSelection = null;
+        // The NIST framework this organisation is entitled to, if any.
+        const nistReference = function () {
+            const registry = window.NoFriesDashboardRegistry;
+            if (!registry || !Array.isArray(value.paidFrameworks)) return null;
+            return registry.paidFrameworks.find(function (row) {
+                return row.profileId === 'nf-nist-csf-2-0-core' && value.paidFrameworks.some(function (grant) { return registry.sameFramework(row, grant); });
+            }) || null;
+        };
         if (picture && typeof picture.mount === 'function') {
             mountCyber.mountPicture = function (root, presentation) {
                 if (!current(cycle)) throw invalid();
                 return picture.mount(root, { metadata: value.metadata, ...profileMetadata, client: client, organisationId: organisationId,
                     liveAssessmentAvailable: cycle.session?.liveAssessmentAvailable === true,
+                    // #948 L13: after a confirmed NCSC change, offer the related NIST outcomes
+                    // through the organisation's own NIST host. Any failure shows nothing.
+                    ...(cycle.session?.liveAssessmentAvailable === true && typeof mountCyber.paidHost === 'function' && nistReference() ? {
+                        relatedOutcomes: function (container, source, next) {
+                            const ref = nistReference();
+                            if (!ref || !current(cycle) || cycle.authorityPending) return Promise.resolve(null);
+                            // The slot may be off the page while Overview reloads the newer assessment.
+                            const host = mountCyber.paidHost(ref, function () {
+                                return current(cycle) && !cycle.authorityPending && cycle.session?.liveAssessmentAvailable === true;
+                            });
+                            return (async function () {
+                                const factory = await host.renderer('results');
+                                if (!host.live() || !factory.relatedOutcomes) return null;
+                                const page = await host.request('/assessments');
+                                if (!host.live() || !page || page.schemaVersion !== 1 || !page.publication) return null;
+                                return factory.relatedOutcomes.mount(container, { host: host, session: { liveAssessmentAvailable: true },
+                                    organisationId: organisationId, source: source, next: next, publication: page.publication, results: factory });
+                            }()).catch(function () { return null; }).finally(function () { host.destroy(); });
+                        }
+                    } : {}),
                     ...(typeof presentation.openCategory === 'function' ? { openCategory: function (selection) {
                         if (current(cycle) && !cycle.authorityPending && cycle.session?.liveAssessmentAvailable === true) {
                             presentation.openCategory(selection);

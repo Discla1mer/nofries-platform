@@ -226,9 +226,9 @@ test('the pinned renderer integrity matches every packaged paid renderer file', 
     const { rendererIntegrity } = require('../api/shared/protectedAssets/dashboardRegistry');
     for (const [name, file] of [['collection', 'paidCollection.js'], ['questionnaire', 'paidQuestionnaire.js'], ['results', 'paidResults.js']]) {
         let bytes = fs.readFileSync(path.join(__dirname, '../api/shared/protectedAssets', file));
-        // #948 L13: the results pin covers the live category grid, a newline, then the results renderer.
+        // #948 L13: the results pin covers the live category grid, the related NIST outcomes, then the results renderer.
         if (name === 'results') bytes = Buffer.concat([fs.readFileSync(path.join(__dirname, '../api/shared/protectedAssets/paidCategoryGrid.js')),
-            Buffer.from('\n'), bytes]);
+            Buffer.from('\n'), fs.readFileSync(path.join(__dirname, '../api/shared/protectedAssets/paidRelatedOutcomes.js')), Buffer.from('\n'), bytes]);
         expect('sha256-' + createHash('sha256').update(bytes).digest('base64')).toBe(rendererIntegrity[name]);
     }
     // The ISO questionnaire pin covers the shared questionnaire followed by the ISO glossary.
