@@ -1975,11 +1975,16 @@
         // Each question's concrete follow-up, worded as on the results page, so a
         // plan gap names the actual work (F1-R10). Plan actions are per question,
         // so this is keyed by question id, not control. Display only.
+        // #900: the Plan's patching step names the same NCSC NZ targets as Results (#872). Kept word
+        // for word with PATCHING_TARGETS in the questionnaire; test/patchingTargets.test.js holds them equal.
+        const PLAN_PATCHING_TARGETS = 'Install critical fixes within 2 days for anything reachable from the internet or already being attacked, and within 2 weeks for everything else.';
         const planFollowUps = function (metadata) {
             const followUps = Object.create(null);
+            const v2 = !!(metadata.profileRef && metadata.profileRef.profileVersion === '2026-11-28.1');
             metadata.questions.forEach(function (question) {
-                const followUp = question.smallBusiness && question.smallBusiness.checks.join(' ') ||
+                const step = question.smallBusiness && question.smallBusiness.checks.join(' ') ||
                     question.guidance && question.guidance.startingActions && question.guidance.startingActions[0];
+                const followUp = v2 && question.id === 'NF-NCSC-MCSS-PA-01-Q1' && typeof step === 'string' ? step + ' ' + PLAN_PATCHING_TARGETS : step;
                 if (typeof followUp === 'string' && followUp.trim() && followUp.length <= 1000) {
                     followUps[question.id] = followUp;
                 }
