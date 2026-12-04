@@ -37,7 +37,7 @@ async function run() {
                 settings.session.liveAssessmentAvailable = true;
                 await NoFriesRelatedOutcomes.mount(root, settings);
                 if (JSON.stringify(calls) !== JSON.stringify([['/assessments?view=current']])) throw Error('Unexpected request');
-            }, { publication, history, source, receipt });
+            }, { publication, history, source, next: receipt.assessment });
             await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
             const heading = page.getByRole('heading', { name: 'Related NIST outcomes' });
             assert.ok(await heading.evaluate(el => document.activeElement === el));

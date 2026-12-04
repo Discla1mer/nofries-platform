@@ -380,6 +380,10 @@
         // survive repaints, so an open panel keeps its unsaved choices.
         const liveSession = Object.freeze({ liveAssessmentAvailable: liveOverview });
         const panelHost = node('div', 'picture-live-panel'), changesHost = node('div', 'picture-live-changes');
+        // Related NIST outcomes after a confirmed change, offered by the host only with NIST access.
+        const relatedHost = node('div', 'picture-live-related');
+        const relatedOutcomes = typeof options.relatedOutcomes === 'function' ? options.relatedOutcomes : null;
+        let relatedFor = null;
         let openPanel = null, panelTicket = null, changesFor = null, pendingDomain = null;
         const liveClient = typeof client.amend === 'function' && typeof client.live === 'function';
         function canOpen(draft) {
@@ -412,6 +416,12 @@
                     if (panelTicket === ticket) { panelTicket = null; openPanel = null; }
                     // A changed answer seals a newer assessment: show the current one again.
                     if (live() && saved && saved.assessmentId !== source.assessmentId) {
+                        // Each confirmed change gets its own slot; a slower earlier load
+                        // can only ever fill a slot that is no longer shown.
+                        const slot = node('div');
+                        relatedHost.replaceChildren(slot); relatedFor = saved.assessmentId;
+                        const stillShown = () => live() && relatedHost.contains(slot) && relatedFor === saved.assessmentId;
+                        if (relatedOutcomes) Promise.resolve().then(() => relatedOutcomes(slot, source, saved, stillShown)).catch(() => {});
                         manualSelection = false; selected = ''; load(false);
                     }
                 } });
@@ -430,7 +440,7 @@
             if (!liveOverview || !ncscChanges || !liveClient || !detail) return;
             root.append(changesHost);
             // The timeline closes itself if it was ever shown out of date; mount it again then.
-            if (changesFor === detail.assessmentId && changesHost.firstChild) return;
+            if (changesFor === detail.assessmentId && changesHost.children.length > 0) return;
             changesFor = detail.assessmentId;
             const shown = detail.assessmentId;
             const handle = ncscChanges.mount(changesHost, { session: liveSession, client, metadata: selectedMetadata(),
@@ -1217,7 +1227,10 @@
             const showGrid = currentGrid();
             if (showGrid) {
                 const grid = categoryGrid(result, false);
-                root.append(grid); placeChanges();
+                root.append(grid);
+                // Only beside the assessment those changes produced.
+                if (relatedOutcomes && relatedFor === detail.assessmentId) root.append(relatedHost);
+                placeChanges();
                 if (pendingDomain && !openPanel) {
                     const domainId = pendingDomain, token = epoch;
                     pendingDomain = null;

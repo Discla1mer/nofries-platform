@@ -46,13 +46,13 @@
     const rendererIntegrity = Object.freeze({
         collection: 'sha256-oIIJ6MtDQJfCKhJnxl6rnQKa0qpLwa4lcVmjx6XShEk=',
         questionnaire: 'sha256-1e+kBgIHqZ2ax8vSuP/ZMttXuWLh3ftNaHMvTmGu3S4=',
-        results: 'sha256-Ouir99lytNL41zXyju5ZRLn2hkmWoI/oSYkyMr7piGc='
+        results: 'sha256-6L/9lsn7eE/fwzpPezNflW5I7EryHglmo83k4hcx76E='
     });
     function rendererAsset(ref, name) {
         if (!ref || !Object.hasOwn(rendererIntegrity, name) || !paidFrameworks.some(row => sameFramework(row, ref))) return null;
         const withIsoTerms = name === 'questionnaire' && ref.profileId === isoProfileId;
         const integrity = withIsoTerms ? 'sha256-S/h9JEL/Ud85YBGvyBy7iLDYH+Z+kLdNt9oS1XC5yQU=' : rendererIntegrity[name];
-        // #948 L13: the results asset is the live category grid followed by the results renderer.
+        // #948 L13: the results asset is the live category grid, the related NIST outcomes, then the results renderer.
         return { integrity, withIsoTerms, withLiveGrid: name === 'results' };
     }
     function rendererSelection(generation, ref, name, nonce) {

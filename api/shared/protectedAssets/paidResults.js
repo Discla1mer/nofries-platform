@@ -1,13 +1,15 @@
 (function (root, factory) {
     'use strict';
-    // #948 L13: the packaged results asset carries the live category grid ahead
-    // of this renderer; it is handed over here and kept off the page's globals.
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./paidCategoryGrid'));
+    // #948 L13: the packaged results asset carries the live category grid and the
+    // related NIST outcomes ahead of this renderer; they are handed over here and
+    // kept off the page's globals.
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./paidCategoryGrid'), require('./paidRelatedOutcomes'));
     else {
-        root.NoFriesPaidResults = factory(root.NoFriesPaidCategoryGrid);
+        root.NoFriesPaidResults = factory(root.NoFriesPaidCategoryGrid, root.NoFriesRelatedOutcomes);
         delete root.NoFriesPaidCategoryGrid;
+        delete root.NoFriesRelatedOutcomes;
     }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (categoryGrid) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (categoryGrid, relatedOutcomes) {
     'use strict';
     const mounts = new WeakMap();
     const sha256 = /^[a-f0-9]{64}$/;
@@ -303,5 +305,6 @@
         return handle;
     }
     return Object.freeze({ mount, projectIsoOutput, groups: (record, publication) => project(record, publication).groups,
-        categoryGrid: categoryGrid && typeof categoryGrid.mount === 'function' ? categoryGrid : null });
+        categoryGrid: categoryGrid && typeof categoryGrid.mount === 'function' ? categoryGrid : null,
+        relatedOutcomes: relatedOutcomes && typeof relatedOutcomes.mount === 'function' ? relatedOutcomes : null });
 }));

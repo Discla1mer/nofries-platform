@@ -176,3 +176,43 @@ test('choosing another category after a change opens it on the newer assessment'
     expect(opened).not.toBeNull();
     expect(opened.querySelector('h3').textContent).toBe(metadata.domains[1].title);
 });
+
+test('a saved change offers related NIST outcomes beside the newer assessment only', async () => {
+    const relatedOutcomes = jest.fn(async container => { container.append(container.ownerDocument.createElement('section')); });
+    const view = await mount([submitted], { liveAssessmentAvailable: true, relatedOutcomes });
+    expect(view.root.querySelector('.picture-live-related')).toBeNull();
+    const question = metadata.questions.find(row => metadata.controls.find(control => control.id === row.controlId).domainId === metadata.domains[0].id);
+    const before = responses.find(row => row.itemId === question.id).optionId;
+    const next = question.responseOptionIds.find(option => option !== before && option !== 'not_applicable');
+    const amended = sealed('amended', responses.map(row => row.itemId === question.id ? { ...row, optionId: next } : row));
+    view.client.amend.mockImplementation(async (id, packet) => {
+        view.setList([submitted, amended]);
+        return { schemaVersion: 1, action: 'amend', supersedesAssessmentId: id, assessment: { ...amended, assessmentId: packet.assessmentId } };
+    });
+    view.grid().querySelector('button').click(); await settle();
+    const panel = view.grid().querySelector('.ncsc-live-panel');
+    const input = panel.querySelectorAll('input').find(row => row.name.endsWith('-' + question.id) && row.value === next);
+    input.checked = true;
+    for (const listener of input.events.change) listener();
+    panel.querySelectorAll('button').find(button => button.textContent === 'Close').click();
+    await settle(); await settle(); await settle();
+    expect(relatedOutcomes).toHaveBeenCalledTimes(1);
+    const [container, source, later, stillShown] = relatedOutcomes.mock.calls[0];
+    expect([source.assessmentId, later.assessmentId]).toEqual(['submitted', 'amended']);
+    const children = view.root.children;
+    const grid = children.findIndex(child => child.classList.contains('picture-live-grid'));
+    expect(children[grid + 1].children[0]).toBe(container);
+    expect(container.children).toHaveLength(1);
+    expect(stillShown()).toBe(true);
+    view.controller.destroy();
+    expect(stillShown()).toBe(false);
+});
+
+test('closing without a change offers no related outcomes', async () => {
+    const relatedOutcomes = jest.fn();
+    const { grid } = await mount([submitted], { liveAssessmentAvailable: true, relatedOutcomes });
+    grid().querySelector('button').click(); await settle();
+    grid().querySelector('.ncsc-live-panel').querySelectorAll('button').find(button => button.textContent === 'Close').click();
+    await settle();
+    expect(relatedOutcomes).not.toHaveBeenCalled();
+});

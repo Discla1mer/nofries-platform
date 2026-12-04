@@ -11,13 +11,12 @@ function setup() {
         submission: { evaluation: { provenance: { organisationId: 'fictional' } } },
         responses: [{ itemId: 'changed', optionId: 'no' }, { itemId: 'unchanged', optionId: 'yes' }] };
     const assessment = { ...source, assessmentId: 'after', responses: [{ itemId: 'changed', optionId: 'yes' }, source.responses[1]] };
-    const receipt = { schemaVersion: 1, action: 'amend', supersedesAssessmentId: 'before', assessment };
     const [first, second, third] = publication.questions;
     const link = (ncscItemId, itemId, relationship = 'related') => ({ ncscItemId, itemId, relationship });
     const page = { schemaVersion: 1, current: record.assessment, ncscLinks: { ncscProfileRef: source.profileRef,
         links: [link('changed', first.id), link('changed', first.id), link('unchanged', second.id), link('changed', third.id, 'no_match')] } };
     const host = { live: jest.fn(() => true), request: jest.fn().mockResolvedValue(page) };
-    return { root, document, page, host, first, options: { organisationId: 'fictional', publication, source, receipt, host,
+    return { root, document, page, host, first, options: { organisationId: 'fictional', publication, source, next: assessment, host,
         session: { liveAssessmentAvailable: true }, results } };
 }
 
@@ -38,7 +37,7 @@ test.each(['flag', 'entitlement', 'organisation', 'source'])('%s mismatch makes 
     if (reason === 'flag') options.session.liveAssessmentAvailable = 'true';
     if (reason === 'entitlement') host.live.mockReturnValue(false);
     if (reason === 'organisation') options.organisationId = 'other';
-    if (reason === 'source') options.receipt.supersedesAssessmentId = 'older';
+    if (reason === 'source') options.next = { ...options.next, assessmentId: options.source.assessmentId };
     expect(await mount(root, options)).toBeNull();
     expect(root.children).toHaveLength(0);
     expect(host.request).not.toHaveBeenCalled();
