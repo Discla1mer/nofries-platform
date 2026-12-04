@@ -1937,6 +1937,23 @@
                     return presentation.openImprovement(sourceAssessment);
                 } } : {}) });
         };
+        if (value.paidFrameworks && value.presentationMode === 'editable') {
+            mountCyber.readSavedDraft = async function (onPicker) {
+                const live = () => current(cycle) && !cycle.authorityPending && Date.parse(cycle.session?.expiresAt) > Date.now() && onPicker();
+                const query = Object.assign(Object.create(null), { limit: 50 });
+                // The list is in ID order. Offer a saved draft from the first page
+                // containing one, without asking for its answers until Continue.
+                while (live()) {
+                    const page = await client.list(query);
+                    if (!live()) return null;
+                    const draft = page.assessments.filter(row => row.status === 'in-progress' && row.progress.answered > 0)
+                        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+                    if (draft || page.nextAfterAssessmentId === null) return draft || null;
+                    query.afterAssessmentId = page.nextAfterAssessmentId;
+                }
+                return null;
+            };
+        }
         if (value.paidFrameworks) {
             mountCyber.paidFrameworks = value.paidFrameworks;
             mountCyber.paidHost = function (ref, selected) {
