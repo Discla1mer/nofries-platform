@@ -2339,7 +2339,9 @@
                 const result = await call({ action: 'create', expiresInDays: expiresInDays });
                 const value = result.value;
                 if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
-                    return { status: 'created', url: window.location.origin + '/api/share/' + value.token, links: value.links };
+                    const shareId = value.created?.shareId;
+                    if (!value.links.some(link => link.shareId === shareId && link.status === 'live')) throw invalid();
+                    return { status: 'created', shareId, url: window.location.origin + '/api/share/' + value.token, links: value.links };
                 }
                 const code = value && value.code;
                 if (result.status === 403) return { status: 'denied' };
@@ -2349,7 +2351,7 @@
             },
             async revoke(shareId) {
                 const result = await call({ action: 'revoke', shareId: shareId });
-                if (result.status === 200 && fields(result.value, ['revoked', 'links']) && listed(result.value)) return { status: 'revoked', links: result.value.links };
+                if (result.status === 200 && fields(result.value, ['revoked', 'links']) && result.value.revoked === shareId && listed(result.value)) return { status: 'revoked', links: result.value.links };
                 if (result.status === 403) return { status: 'denied' };
                 if (result.status === 404) return { status: 'gone' };
                 throw invalid();

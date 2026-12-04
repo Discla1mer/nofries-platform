@@ -639,13 +639,60 @@
         // can open it until it expires or is revoked.
         function renderShareLinks(section, port) {
             const status = element('p', 'dashboard-muted', 'Loading your share links…');
-            status.setAttribute('role', 'status'); status.id = 'share-links-status';
+            status.setAttribute('role', 'status'); status.id = 'share-links-status'; status.tabIndex = -1;
             const note = element('p', 'dashboard-muted', 'A reader who knows the NCSC framework can tell which controls are not listed. This is a self-assessment, not a certification.');
             const list = element('ul', 'dashboard-share-links'); list.id = 'share-links-list';
             const created = element('div', 'dashboard-share-created'); created.hidden = true;
             const formSlot = element('div', '');
             section.append(note, formSlot, created, list, status);
             const nzDate = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+            let createdId = null, pending = false;
+            function setPending(value) {
+                pending = value;
+                for (const control of [...formSlot.querySelectorAll('button'), ...list.querySelectorAll('button')]) control.disabled = value;
+            }
+            function clearCreated(shareId) {
+                if (createdId !== shareId) return;
+                created.replaceChildren(); created.hidden = true; createdId = null;
+            }
+            function revokeControl(link) {
+                const actions = element('span', '');
+                const label = 'the link created ' + nzDate(link.createdAt);
+                const start = button('Revoke', function () {
+                    if (pending) return;
+                    actions.replaceChildren(confirm, cancel); cancel.focus();
+                }, 'dashboard-text-button');
+                start.setAttribute('aria-label', 'Revoke ' + label);
+                function restore() {
+                    confirm.disabled = false; cancel.disabled = false;
+                    actions.replaceChildren(start); start.focus();
+                }
+                const cancel = button('Cancel', restore, 'dashboard-text-button');
+                const confirm = button('Confirm revoke', async function () {
+                    if (pending || disposed || !main.contains(actions)) return;
+                    setPending(true); status.textContent = 'Revoking…';
+                    try {
+                        const result = await port.revoke(link.shareId);
+                        if (disposed || !main.contains(actions)) return;
+                        if (result.status === 'denied') {
+                            restore(); status.textContent = 'Only an organisation admin can revoke links.'; return;
+                        }
+                        if (result.status === 'revoked') {
+                            clearCreated(link.shareId); showLinks(result.links);
+                            status.textContent = 'Link revoked. It no longer opens.';
+                        } else if (result.status === 'gone') {
+                            clearCreated(link.shareId); actions.replaceChildren(); status.textContent = 'That link was already revoked.';
+                            const value = await port.read().catch(() => null);
+                            if (value && !disposed && main.contains(section)) showLinks(value.links);
+                        } else throw new Error('unconfirmed_revoke');
+                        if (!disposed && main.contains(section)) status.focus();
+                    } catch (_) {
+                        if (!disposed && main.contains(actions)) { restore(); status.textContent = "The link wasn't revoked. Try again."; }
+                    } finally { setPending(false); }
+                }, 'dashboard-text-button');
+                confirm.setAttribute('aria-label', 'Confirm revoke of ' + label);
+                actions.append(start); return actions;
+            }
             function showLinks(links) {
                 list.replaceChildren();
                 links.forEach(function (link) {
@@ -653,24 +700,12 @@
                     const views = link.viewCount === 1 ? '1 view' : link.viewCount + ' views';
                     const state = link.status === 'live' ? 'Expires ' + nzDate(link.expiresAt) : link.status === 'revoked' ? 'Revoked ' + nzDate(link.revokedAt) : 'Expired ' + nzDate(link.expiresAt);
                     item.append(element('span', '', 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + views + '.'));
-                    if (link.status === 'live') {
-                        const revoke = button('Revoke', function () {
-                            revoke.disabled = true; status.textContent = 'Revoking…';
-                            port.revoke(link.shareId).then(function (result) {
-                                if (disposed) return;
-                                if (result.status === 'revoked') { showLinks(result.links); status.textContent = 'Link revoked. It no longer opens.'; }
-                                else if (result.status === 'denied') { revoke.disabled = false; status.textContent = 'Only an organisation admin can revoke links.'; }
-                                else { status.textContent = 'That link was already revoked.'; port.read().then(function (value) { if (!disposed) showLinks(value.links); }, function () {}); }
-                            }, function () { if (!disposed) { revoke.disabled = false; status.textContent = 'The link wasn\'t revoked. Try again.'; } });
-                        }, 'dashboard-text-button');
-                        revoke.setAttribute('aria-label', 'Revoke the link created ' + nzDate(link.createdAt));
-                        item.append(revoke);
-                    }
+                    if (link.status === 'live') item.append(revokeControl(link));
                     list.append(item);
                 });
             }
-            function showCreated(url) {
-                created.replaceChildren();
+            function showCreated(url, shareId) {
+                createdId = shareId; created.replaceChildren();
                 const label = element('label', '', 'Your new link (shown once; copy it now)'); label.htmlFor = 'share-link-url';
                 const input = element('input'); input.id = label.htmlFor; input.type = 'text'; input.readOnly = true; input.value = url;
                 const copy = button('Copy link', function () {
@@ -700,15 +735,15 @@
                 form.append(wrap, create);
                 form.addEventListener('submit', function (event) {
                     event.preventDefault();
-                    if (create.disabled) return;
-                    create.disabled = true; status.textContent = 'Creating a link…';
+                    if (pending || create.disabled) return;
+                    setPending(true); status.textContent = 'Creating a link…';
                     port.create(Number(expiry.value)).then(function (result) {
                         if (disposed) return;
-                        if (result.status === 'created') { showLinks(result.links); showCreated(result.url); status.textContent = 'Link created. Anyone with it can view the summary until it expires or you revoke it.'; }
+                        if (result.status === 'created') { showLinks(result.links); showCreated(result.url, result.shareId); status.textContent = 'Link created. Anyone with it can view the summary until it expires or you revoke it.'; }
                         else if (result.status === 'denied') status.textContent = 'Only an organisation admin can create share links.';
                         else if (result.status === 'no_results') status.textContent = 'Submit an assessment first. The summary is built from your latest submitted result.';
                         else status.textContent = 'You have 20 live links. Revoke one before creating another.';
-                    }, function () { if (!disposed) status.textContent = 'The link wasn\'t created. Try again.'; }).finally(function () { create.disabled = false; });
+                    }, function () { if (!disposed) status.textContent = 'The link wasn\'t created. Try again.'; }).finally(function () { setPending(false); });
                 });
                 formSlot.append(form);
                 status.textContent = '';

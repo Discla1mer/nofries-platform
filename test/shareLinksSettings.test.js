@@ -42,7 +42,7 @@ test('an admin creates a link with the chosen expiry, sees it once and can revok
     const calls = [];
     const port = {
         read: async () => listing(),
-        create: async days => { calls.push(['create', days]); return { status: 'created', url: 'https://nofries.nz/api/share/' + 'A'.repeat(43), links: [link()] }; },
+        create: async days => { calls.push(['create', days]); return { status: 'created', shareId: ID, url: 'https://nofries.nz/api/share/' + 'A'.repeat(43), links: [link()] }; },
         revoke: async id => { calls.push(['revoke', id]); return { status: 'revoked', links: [link({ status: 'revoked', revokedAt: '2026-11-30T10:00:00.000Z' })] }; }
     };
     const h = mount(port); await flush();
@@ -55,7 +55,13 @@ test('an admin creates a link with the chosen expiry, sees it once and can revok
     expect(h.byId('share-link-url').value).toBe('https://nofries.nz/api/share/' + 'A'.repeat(43));
     expect(h.byId('share-links-list').textContent).toContain('1 view');
     h.click('Revoke'); await flush();
+    expect(calls).toHaveLength(1);
+    h.click('Cancel'); expect(calls).toHaveLength(1);
+    expect(h.byId('share-link-url')).not.toBeNull();
+    h.click('Revoke'); h.click('Confirm revoke'); await flush();
     expect(calls[1]).toEqual(['revoke', ID]);
+    expect(h.byId('share-link-url')).toBeNull();
+    expect(h.buttons().some(node => node.textContent === 'Copy link')).toBe(false);
     expect(h.byId('share-links-status').textContent).toBe('Link revoked. It no longer opens.');
     expect(h.byId('share-links-list').textContent).toContain('Revoked');
     expect(h.buttons().some(node => node.textContent === 'Revoke')).toBe(false);
@@ -77,5 +83,28 @@ test.each([
 test('a failed load says so', async () => {
     const h = mount({ read: async () => { throw new Error('x'); } }); await flush();
     expect(h.byId('share-links-status').textContent).toBe('Your share links could not be loaded. Refresh to try again.');
+    h.controller.destroy();
+});
+
+test.each(['denied', 'error', 'other link'])('%s preserves the one-time URL and Copy action', async outcome => {
+    const other = '77777777-7777-4777-8777-777777777777';
+    const links = [link({ shareId: other }), link()];
+    const url = 'https://example.invalid/api/share/' + 'A'.repeat(43);
+    const h = mount({ read: async () => listing(),
+        create: async () => ({ status: 'created', shareId: ID, url, links }),
+        revoke: async id => {
+            if (outcome === 'error') throw new Error('fixture');
+            if (outcome === 'denied') return { status: 'denied' };
+            expect(id).toBe(other);
+            return { status: 'revoked', links: [link({ shareId: other, status: 'revoked' }), link()] };
+        }
+    });
+    await flush(); h.submit(); await flush();
+    const rows = h.byId('share-links-list').children;
+    rows[outcome === 'other link' ? 0 : 1].querySelector('button').click();
+    h.click('Confirm revoke'); await flush();
+    expect(h.byId('share-link-url').value).toBe(url);
+    expect(h.buttons().find(node => node.textContent === 'Copy link')).toBeTruthy();
+    expect(h.buttons().filter(node => node.textContent === 'Revoke')).toHaveLength(outcome === 'other link' ? 1 : 2);
     h.controller.destroy();
 });
