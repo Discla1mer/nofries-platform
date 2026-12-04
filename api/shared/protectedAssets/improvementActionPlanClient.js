@@ -269,8 +269,12 @@
         // #878: the selected plan's assessment may have a later submitted one.
         // Checked after the plan shows, so it never slows the plan down.
         const readNewest = typeof options.latestSource === 'function' ? options.latestSource : null;
+        // Keep the live region mounted while the newer-assessment check is pending.
+        const newerStatus = doc.createElement('div');
+        newerStatus.setAttribute('role', 'status');
         const newerNotice = doc.createElement('section'); newerNotice.className = 'dashboard-panel improvement-plan-newer';
         newerNotice.setAttribute('aria-label', 'Newer assessment available'); newerNotice.hidden = true;
+        newerStatus.append(newerNotice);
         let newerCheck = 0;
         function hideNewer() { newerCheck++; newerNotice.hidden = true; newerNotice.replaceChildren(); }
         async function checkNewer(planId, planSource) {
@@ -894,7 +898,7 @@
         let resolveReady;
         const ready = new Promise(resolve => { resolveReady = resolve; });
         controller = Object.freeze({ ready, destroy, requestLeave, refresh, select, openTarget, generate, execute, retry });
-        mounted.set(root, controller); root.replaceChildren(toolbar, status, newerNotice, editorPanel, jobs, content); render();
+        mounted.set(root, controller); root.replaceChildren(toolbar, status, newerStatus, editorPanel, jobs, content); render();
         readPage(null, false).then(resolveReady, function () { resolveReady(false); });
         return controller;
     }
