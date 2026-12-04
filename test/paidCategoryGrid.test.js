@@ -312,4 +312,29 @@ describe('#948 extras: Still true after a newer change', () => {
         expect(ui.root.querySelector('[role="status"]').textContent).toBe('Confirmed as still true.');
         ui.handle.destroy();
     });
+    test('a conflict whose refresh fails offers Retry, which recovers Still true', async () => {
+        let failRead = false, head;
+        const host = { editable: true, liveAssessment: true, live: () => true, newId: () => 'x', request: jest.fn(async path => {
+            await Promise.resolve();
+            if (path === '/assessments?view=current') {
+                if (failRead) throw { status: 503 };
+                return { schemaVersion: 1, current: head, draft: null, answeredAt: Object.fromEntries(head.responses.map(row => [row.itemId, new Date().toISOString()])) };
+            }
+            throw { status: 409, code: 'framework_state_conflict' };
+        }) };
+        const ui = mount(false, { host }); head = ui.data.record.assessment;
+        await settle();
+        ui.root.querySelector('button').click();
+        const find = name => ui.root.querySelectorAll('button').find(b => b.textContent === name);
+        failRead = true;
+        find('Still true').click(); await settle();
+        expect(ui.root.querySelector('[role="status"]').textContent).toBe('Could not check the latest answers');
+        expect(find('Still true').disabled).toBe(true);
+        expect(find('Retry').hidden).toBe(false);
+        failRead = false;
+        find('Retry').click(); await settle();
+        expect(find('Still true').disabled).toBe(false);
+        expect(find('Retry save').hidden).toBe(true);
+        ui.handle.destroy();
+    });
 });

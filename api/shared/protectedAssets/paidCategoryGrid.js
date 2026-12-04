@@ -243,7 +243,8 @@
             stillTrue.hidden = !extras || host.editable !== true;
             panel.append(stillTrue);
             refreshRows = [() => {
-                retry.textContent = needsRefresh ? 'Retry' : 'Retry save'; retry.hidden = !((needsRefresh || packet || review) && edits.size && !blocked);
+                // A failed refresh can be retried even with no edits (after a Still true conflict).
+                retry.textContent = needsRefresh ? 'Retry' : 'Retry save'; retry.hidden = blocked || !(needsRefresh || (packet || review) && edits.size);
                 stillTrue.disabled = !confirmable();
             }];
             refreshRows[0]();
