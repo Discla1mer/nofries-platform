@@ -65,6 +65,7 @@
     function actionSummary(input, metadata, profileMetadata) {
         const profiles = [metadata].concat(Array.isArray(profileMetadata) ? profileMetadata : []);
         if (!input || !Array.isArray(input.lists) || typeof input.more !== 'boolean') return null;
+        const currentOwner = typeof input.currentOwner === 'string' && input.currentOwner ? input.currentOwner : null;
         let today = null; const rows = [];
         for (const list of input.lists) {
             if (!list || typeof list.asOf !== 'string' || !calendarDay(list.asOf.slice(0, 10)) || !Array.isArray(list.actions)) return null;
@@ -92,10 +93,12 @@
                 ? controlName(metadata, action.itemId) : sharedControlName(profiles, action.itemId)),
             dueDate: action.dueDate, status: action.status,
             actionId: action.actionId, planId: action.planId, planRevision: action.planRevision, ...(action.source ? { source: action.source } : {}),
-            // #690: a membership assignment ("Assign to me") has no label. The
-            // Overview has no verified member name, so say it is assigned.
+            // #690, #889: a membership assignment ("Assign to me") has no label. Name it
+            // as the Plan does: "You" for the signed-in member, once known.
             owner: Object.hasOwn(action, 'ownerLabel') && action.ownerLabel.trim() ? action.ownerLabel
-                : typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey ? 'a dashboard user' : null });
+                : typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey
+                    ? (currentOwner === null ? 'someone in your organisation' : action.ownerSubjectKey === currentOwner ? 'You' : 'someone else in your organisation')
+                    : null });
         const dueKey = action => action.dueDate || '9999-99-99';
         const byOpen = (a, b) => (a.status === 'in_progress' ? 0 : 1) - (b.status === 'in_progress' ? 0 : 1) ||
             (dueKey(a) < dueKey(b) ? -1 : dueKey(a) > dueKey(b) ? 1 : a.actionId < b.actionId ? -1 : a.actionId > b.actionId ? 1 : 0);

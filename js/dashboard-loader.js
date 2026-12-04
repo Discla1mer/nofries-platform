@@ -2150,6 +2150,7 @@
     }
     // Overview's Actions card. Reads only the existing plan index and list
     // routes; any failure leaves the card absent and the rest of Overview intact.
+    const OWNER_SUBJECT = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
     async function improvementActions(cycle, snapshot) {
         const read = async function (path) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
@@ -2176,7 +2177,22 @@
             });
         }));
         if (current(cycle) && !cycle.authorityPending) saveActionPlansHint(snapshot.selectedBindingId, page.plans.map(function (plan) { return plan.planId; }));
-        const result = { lists: lists, more: page.nextAfterPlanId !== null };
+        // #889: when an action was assigned to a member ("Assign to me"), ask the plan's
+        // editor who the signed-in member is, as the Plan does, so Overview can say "You".
+        // Any failure leaves the owner unresolved; it never blocks the Actions card.
+        let currentOwner = null;
+        const assignedList = lists.find(function (list) {
+            return list && list.scope && typeof list.scope.planId === 'string' && Array.isArray(list.actions) &&
+                list.actions.some(function (action) { return action && typeof action.ownerSubjectKey === 'string' && action.ownerSubjectKey; });
+        });
+        if (assignedList) {
+            try {
+                const editor = await read('/api/dashboard/improvement/editor?planId=' + encodeURIComponent(assignedList.scope.planId));
+                const choices = editor && Array.isArray(editor.ownerChoices) ? editor.ownerChoices : [];
+                if (choices.length === 1 && choices[0] && typeof choices[0].subjectKey === 'string' && OWNER_SUBJECT.test(choices[0].subjectKey)) currentOwner = choices[0].subjectKey;
+            } catch (error) { if (!current(cycle) || cycle.authorityPending) throw error; }
+        }
+        const result = { lists: lists, more: page.nextAfterPlanId !== null, ...(currentOwner ? { currentOwner: currentOwner } : {}) };
         // Advance "Information as at" only when the Actions card will accept
         // every list it was given; an invalid list leaves the time unchanged.
         const picture = window.NoFriesOrganisationPicture;
