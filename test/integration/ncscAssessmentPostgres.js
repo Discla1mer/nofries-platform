@@ -492,6 +492,30 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             expect((await usageOf(example.scope)).counters.assessment_runs).toBe(3);
         });
 
+        test('#948 amend copies answers larger than one save request in bounded saves', async () => {
+            const example = await seed({ capacity: 5 });
+            await repository.executeNcscAssessment(example.context, createCommand('large'));
+            const ids = [...acceptedProfile.questions].map(q => q.id).sort();
+            const long = { text: 'é'.repeat(4000) };
+            let revision = 0;
+            // Nine 8 KB rationales across three saves: valid when saved, too large for one save request.
+            for (const part of [ids.slice(0, 3), ids.slice(3, 6), ids.slice(6, 9), ids.slice(9)]) {
+                await repository.executeNcscAssessment(example.context, saveCommand('large', revision, `save-large-${revision}`,
+                    part.map(itemId => ids.indexOf(itemId) < 9 ? { itemId, optionId: 'not_applicable', rationale: long } : { itemId, optionId: 'yes', rationale: null })));
+                revision += 1;
+            }
+            await repository.executeNcscAssessment(example.context, submitCommand('large', revision, 'submit-large'));
+            const last = ids[ids.length - 1];
+            const result = await repository.amendNcscAssessment(example.context, amendCommand('large', 'large-2', revision + 1, 'amend-large',
+                [{ itemId: last, optionId: 'no', rationale: null }]));
+            expect(result.assessment.status).toBe('submitted');
+            expect(result.assessment.revision).toBeGreaterThan(2);
+            expect(result.assessment.responses.filter(row => row.rationale?.text === long.text)).toHaveLength(9);
+            expect(result.assessment.responses.find(row => row.itemId === last).optionId).toBe('no');
+            expect(await repository.amendNcscAssessment(example.context, amendCommand('large', 'large-2', revision + 1, 'amend-large',
+                [{ itemId: last, optionId: 'no', rationale: null }]))).toEqual(result);
+        });
+
         test('#948 amend refuses an unsealed source, a stale revision, an unknown question, an unchanged answer and the daily limit', async () => {
             const example = await seed({ capacity: 5 }); await ready(example, 'draft');
             const change = [{ itemId: FIRST, optionId: 'no', rationale: null }];
