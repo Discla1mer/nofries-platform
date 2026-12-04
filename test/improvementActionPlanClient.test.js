@@ -1387,7 +1387,10 @@ describe('#878 a newer submitted assessment', () => {
         expect(section.textContent).toContain('This plan is from the assessment submitted 7 Sept 2026, 10:00 pm. A newer assessment was submitted 8 Sept 2026, 10:00 pm');
         expect(section.textContent).toContain('A gap you have since fixed can still show here as open.');
         const children = h.root.children;
-        expect(children.indexOf(section)).toBeLessThan(children.indexOf(h.root.querySelector('.improvement-plan-content')));
+        const region = section.parentElement;
+        expect(region.getAttribute('role')).toBe('status');
+        expect(children).toContain(region);
+        expect(children.indexOf(region)).toBeLessThan(children.indexOf(h.root.querySelector('.improvement-plan-content')));
         emit(button(h, 'Create improvement plan from newer assessment'), 'click'); await settle(); await settle();
         expect(writes).toEqual([expect.objectContaining({ type: 'generate', planId: 'overview-plan-' + 'c'.repeat(64),
             payload: { assessmentId: 'assessment-correction', assessmentRevision: 1, assessmentRevisionSha256: 'c'.repeat(64) } })]);

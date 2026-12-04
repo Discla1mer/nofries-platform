@@ -129,7 +129,8 @@ async function publicHeader(page, route, width) {
     if (!await header.count()) return null;
     const brand = header.locator('.brand');
     const brandName = await brand.getAttribute('aria-label');
-    const hiddenBrand = route === '/' && width <= 700;
+    // The signed-out homepage shows its lockup top left in place of the small brand, at every width.
+    const hiddenBrand = route === '/';
     assert.equal(await brand.isVisible(), !hiddenBrand, route + ': header brand visibility');
     assert.equal((await header.ariaSnapshot()).includes(brandName), !hiddenBrand, route + ': accessible header brand');
     const login = header.getByRole('link', { name: 'Log in', exact: true });
@@ -137,11 +138,11 @@ async function publicHeader(page, route, width) {
     assert.equal(await login.getAttribute('href'), '/login?intent=login');
     await login.click({ trial: true });
     if (route === '/') {
-        assert.ok(await page.locator('.homepage-lockup').isVisible(), 'Homepage hero branding is visible');
+        assert.ok(await header.locator('.homepage-lockup').isVisible(), 'Homepage lockup is visible in the header');
         assert.ok(await page.locator('.lockup-mark').evaluate(el => el.complete && el.naturalWidth > 0), 'Hero image loaded');
         await page.locator('#dashboardSkipLink').focus();
         await page.keyboard.press('Tab');
-        // On phones the brand is hidden here, so the first header stop is the first page link (#670).
+        // The small brand is hidden here, so the first header stop is the first page link (#670).
         const firstLink = hiddenBrand ? header.locator('nav[aria-label="Main navigation"] > a').first() : brand;
         if (hiddenBrand) for (const name of ['Home', 'Pricing', 'Managed IT', 'Roadmap', 'Contact']) {
             const link = header.getByRole('link', { name, exact: true }), box = await link.boundingBox();
@@ -287,14 +288,15 @@ async function adLinks(page, base, route) {
             for (const promoted of [false, true]) {
                 await page.route(base + '/api/enquiry', route => route.fulfill({ json: { available: promoted, promote: promoted } }));
                 await page.goto(base);
-                const href = promoted ? '/contact.html' : 'mailto:hello@nofries.nz';
+                // "Talk to No Fries" is a plain link to the enquiry form whatever the availability read says.
+                const href = '/contact.html';
                 const contact = page.getByRole('link', { name: 'Talk to No Fries', exact: true });
                 await page.waitForFunction(target => document.querySelector('#homepageEnquiry a').getAttribute('href') === target, href);
                 await page.locator('#dashboardSkipLink').focus();
                 for (let i = 0; i < 18 && !await contact.evaluate(el => el === document.activeElement); i++) await page.keyboard.press('Tab');
                 assert.ok(await contact.evaluate(el => el === document.activeElement), '375px homepage contact is keyboard reachable');
                 assert.equal(await contact.getAttribute('href'), href);
-                if (promoted) assert.equal((await page.request.get(base + href)).status(), 200);
+                assert.equal((await page.request.get(base + href)).status(), 200);
                 await page.unroute(base + '/api/enquiry');
             }
         } finally { await contactContext.close(); }
