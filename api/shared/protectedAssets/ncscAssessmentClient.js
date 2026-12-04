@@ -329,7 +329,35 @@
                 provenance.assessmentRevision !== 'rev-' + value.revision || provenance.scoreAsOf !== submission.submittedAt) invalid();
         }
         function validateResult(value, kind, selected) {
-            if (kind === 'list') {
+            if (kind === 'current') {
+                // #948: the newest sealed assessment nothing supersedes, and any newer draft.
+                record(value, ['schemaVersion', 'current', 'draft']);
+                if (value.current !== null) {
+                    detail(value.current, identifier(value.current.assessmentId));
+                    if (value.current.status !== 'submitted') invalid();
+                    if (profiles.length > 1) profileByAssessment.set(value.current.assessmentId, profile(value.current.profileRef));
+                }
+                if (value.draft !== null) {
+                    summary(value.draft, false);
+                    if (value.draft.status === 'submitted' || (value.current !== null && value.draft.updatedAt <= value.current.updatedAt)) invalid();
+                }
+            } else if (kind === 'history') {
+                // #948: one entry per change, newest first, each naming the answers that moved.
+                record(value, ['schemaVersion', 'changes', 'more']);
+                if (!Array.isArray(value.changes) || value.changes.length > 20 || typeof value.more !== 'boolean') invalid();
+                let previous = null;
+                for (const change of value.changes) {
+                    record(change, ['assessmentId', 'supersedesAssessmentId', 'changedAt', 'byYou', 'answers']);
+                    identifier(change.assessmentId); identifier(change.supersedesAssessmentId); timestamp(change.changedAt);
+                    if (typeof change.byYou !== 'boolean' || !Array.isArray(change.answers) || change.answers.length > mostQuestions ||
+                        (previous && (previous.supersedesAssessmentId !== change.assessmentId || previous.changedAt < change.changedAt))) invalid();
+                    for (const row of change.answers) {
+                        record(row, ['itemId', 'from', 'to']); identifier(row.itemId); identifier(row.to);
+                        if (row.from !== null) identifier(row.from);
+                    }
+                    previous = change;
+                }
+            } else if (kind === 'list') {
                 record(value, ['schemaVersion', 'assessments', 'nextAfterAssessmentId'], ['submissionAllowance']);
                 if (!Array.isArray(value.assessments) || value.assessments.length > selected.limit) invalid();
                 if (value.submissionAllowance !== undefined && value.submissionAllowance !== null) {
@@ -346,6 +374,17 @@
                 }
                 if (value.nextAfterAssessmentId !== null && (!value.assessments.length ||
                     identifier(value.nextAfterAssessmentId) !== previous)) invalid();
+            } else if (kind === 'amend') {
+                // #948: a sealed successor carrying every earlier answer with the changes applied.
+                record(value, ['schemaVersion', 'action', 'supersedesAssessmentId', 'assessment']);
+                detail(value.assessment, selected.assessmentId);
+                if (value.action !== 'amend' || value.supersedesAssessmentId !== selected.supersedesAssessmentId ||
+                    value.assessment.status !== 'submitted' || value.assessment.revision < 2) invalid();
+                for (const patch of selected.payload.responses) {
+                    const saved = value.assessment.responses.find(row => row.itemId === patch.itemId);
+                    if (!saved || saved.optionId !== patch.optionId ||
+                        (patch.rationale === null ? saved.rationale !== null : saved.rationale?.text !== patch.rationale.text)) invalid();
+                }
             } else {
                 record(value, kind === 'read' ? ['schemaVersion', 'assessment'] : ['schemaVersion', 'action', 'assessment']);
                 detail(value.assessment, selected.assessmentId);
@@ -361,12 +400,13 @@
                 }
             }
             if (value.schemaVersion !== 1) invalid();
+            if (kind === 'current' || kind === 'history') return freeze(value);
             if (profiles.length > 1) (kind === 'list' ? value.assessments : [value.assessment])
                 .forEach(item => profileByAssessment.set(item.assessmentId, profile(item.profileRef)));
             return freeze(value);
         }
         async function request(url, kind, selected, signal, body, keepalive) {
-            const mutation = !['list', 'read'].includes(kind);
+            const mutation = !['list', 'read', 'current', 'history'].includes(kind);
             const controller = new AbortController();
             let timer;
             let rejectLifetime;
@@ -392,7 +432,7 @@
             }
         }
         async function receive(url, kind, selected, signal, body, keepalive) {
-            const mutation = !['list', 'read'].includes(kind);
+            const mutation = !['list', 'read', 'current', 'history'].includes(kind);
             let response, value;
             try {
                 response = await fetch(url, { method: mutation ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
@@ -434,7 +474,29 @@
                 expectedRevision: command.expectedRevision, payload: command.payload });
             return request(url, kind, command, config.signal, body, config.keepalive === true);
         }
-        return Object.freeze({ normaliseCommand, commandByteLength,
+        // #948 live assessment: change answers on a sealed assessment. The server
+        // seals `assessmentId` as its successor. Answers are checked against the
+        // superseded assessment's own profile; none may be cleared.
+        async function amend(supersedesAssessmentId, input, settings) {
+            identifier(supersedesAssessmentId);
+            const config = record(settings === undefined ? {} : settings, [], ['signal']);
+            const row = record(copyJson(input, COMMAND_BYTES, 4096, 16).value, ['assessmentId', 'idempotencyKey', 'expectedRevision', 'responses']);
+            const assessmentId = identifier(row.assessmentId), idempotencyKey = identifier(row.idempotencyKey);
+            if (assessmentId === supersedesAssessmentId || idempotencyKey.length > 100) invalid();
+            integer(row.expectedRevision, Number.MAX_SAFE_INTEGER);
+            const profileEntry = assessmentProfile(supersedesAssessmentId);
+            if (!Array.isArray(row.responses) || !row.responses.length || row.responses.length > mostQuestions) invalid();
+            const responses = row.responses.map(item => answer(item, false, profileEntry));
+            if (new Set(responses.map(item => item.itemId)).size !== responses.length) invalid();
+            responses.sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
+            const selected = freeze({ supersedesAssessmentId, assessmentId, idempotencyKey,
+                expectedRevision: row.expectedRevision, payload: { responses } });
+            const body = JSON.stringify({ assessmentId, idempotencyKey, expectedRevision: row.expectedRevision, payload: { responses } });
+            const result = await request(PREFIX + '/' + encodeURIComponent(supersedesAssessmentId) + '/amend', 'amend', selected, config.signal, body, false);
+            if (profileEntry) profileByAssessment.set(assessmentId, profileEntry);
+            return result;
+        }
+        return Object.freeze({ normaliseCommand, commandByteLength, amend,
             readOverviewBody(response) {
                 // Up to two assessment payloads and five bounded action lists.
                 return readJson(response, RESPONSE_BYTES * 7, 32768 * 7);
@@ -459,6 +521,14 @@
                 identifier(assessmentId);
                 const config = record(settings === undefined ? {} : settings, [], ['signal']);
                 return request(PREFIX + '/' + encodeURIComponent(assessmentId), 'read', { assessmentId }, config.signal);
+            },
+            // #948 live view: { view: 'current' } or { view: 'history', before? }.
+            async live(input) {
+                const config = record(input, ['view'], ['before', 'signal']);
+                if (config.view === 'current' ? config.before !== undefined : config.view !== 'history') invalid();
+                const before = config.before === undefined || config.before === null ? null : identifier(config.before);
+                const url = PREFIX + '?view=' + config.view + (before === null ? '' : '&before=' + encodeURIComponent(before));
+                return request(url, config.view, { view: config.view, before }, config.signal);
             },
             create: (command, settings) => mutate('create', command, settings),
             save: (command, settings) => mutate('save', command, settings),

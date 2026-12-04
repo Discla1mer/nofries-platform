@@ -11,6 +11,8 @@ const { applyMembershipCommand } = require('../../api/shared/appLifecycle/member
 const { hashNcscRecord } = require('../../api/shared/assessmentLifecycle/ncscAssessmentSubmission');
 const ncscStore = require('../../api/shared/assessmentLifecycle/postgresNcscAssessmentStore');
 const { trackPoolClientEnds } = require('../helpers/postgresPoolLifecycle');
+const { acceptedProfile } = require('../../api/shared/assessmentLifecycle/ncscAssessmentSubmission');
+const acceptedProfileQuestion = index => [...acceptedProfile.questions].sort((a, b) => a.id < b.id ? -1 : 1)[index].id;
 const { ncscFixture, createClock, createContext, createNcscAdapters, initialiseNcsc,
     allResponses, createCommand, saveCommand, submitCommand, NOW, SUBJECT, clone } = require('../fixtures/ncscAssessmentFixture');
 
@@ -111,6 +113,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             if (ownerPool) {
                 try {
                     if (recoveryCreated) await ownerPool.query(`DROP DATABASE ${quoteIdentifier(recoveryName)}`);
+                    await ownerPool.query('DELETE FROM nofries.dashboard_assessment_successions WHERE tenant_id=ANY($1::text[])', [createdTenants]);
                     for (const table of [...TABLES].reverse()) {
                         await ownerPool.query(`DELETE FROM nofries.${table} WHERE tenant_id=ANY($1::text[])`, [createdTenants]);
                     }
@@ -429,6 +432,139 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             expect(await restarted.readNcscAssessment(example.context, { assessmentId: 'assessment-a' })).toEqual({ schemaVersion: 1, assessment: submitted.assessment });
             expect(await assessmentRows(example.scope)).toEqual(records);
             expect(adapters.events).toHaveLength(1);
+        });
+
+        // #948 live assessment: amend seals a successor in one transaction.
+        const FIRST = acceptedProfileQuestion(0), SECOND = acceptedProfileQuestion(1);
+        function amendCommand(supersedesAssessmentId, assessmentId, expectedRevision, idempotencyKey, responses) {
+            return { supersedesAssessmentId, assessmentId, idempotencyKey, expectedRevision, payload: { responses } };
+        }
+        async function submitted(example, assessmentId = 'assessment-a') {
+            await ready(example, assessmentId);
+            return repository.executeNcscAssessment(example.context, submitCommand(assessmentId, 1, `submit-${assessmentId}`));
+        }
+        async function successions(scope) {
+            return (await ownerPool.query('SELECT assessment_id, supersedes_assessment_id, recorded_by FROM nofries.dashboard_assessment_successions WHERE tenant_id=$1 ORDER BY recorded_at, assessment_id',
+                [scope.tenantId])).rows;
+        }
+
+        test('#948 amend seals a successor with the earlier scope and answers plus the change, charges one run and links it', async () => {
+            const example = await seed({ capacity: 5 }); await submitted(example);
+            const change = [{ itemId: FIRST, optionId: 'no', rationale: null }];
+            const result = await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'amend-1', change));
+            expect(result).toMatchObject({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: 'assessment-a',
+                assessment: { assessmentId: 'assessment-a2', status: 'submitted', revision: 2,
+                    scopePopulation: { description: 'Synthetic office and cloud services.' } } });
+            const answers = new Map(result.assessment.responses.map(row => [row.itemId, row.optionId]));
+            expect(answers.get(FIRST)).toBe('no'); expect(answers.get(SECOND)).toBe('yes');
+            expect(answers.size).toBe(allResponses().length);
+            expect(result.assessment.submission.evaluation).toBeTruthy();
+            expect(await successions(example.scope)).toEqual([{ assessment_id: 'assessment-a2', supersedes_assessment_id: 'assessment-a', recorded_by: SUBJECT }]);
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(2);
+            const rows = await assessmentRows(example.scope);
+            expect(rows.dashboard_ncsc_assessment_receipts).toHaveLength(6);
+            // The earlier assessment is unchanged and still readable.
+            expect((await repository.readNcscAssessment(example.context, { assessmentId: 'assessment-a' })).assessment.responses
+                .find(row => row.itemId === FIRST).optionId).toBe('yes');
+            // The chain grows from its head only.
+            const next = await repository.amendNcscAssessment(example.context, amendCommand('assessment-a2', 'assessment-a3', 2, 'amend-2',
+                [{ itemId: SECOND, optionId: 'partial', rationale: null }]));
+            expect(next.assessment.responses.find(row => row.itemId === FIRST).optionId).toBe('no');
+            expect(next.assessment.responses.find(row => row.itemId === SECOND).optionId).toBe('partial');
+            const stale = await capture(repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-fork', 2, 'amend-fork', change)));
+            expect(stale.error.code).toBe('ncsc_state_conflict');
+            expect((await successions(example.scope)).map(row => row.assessment_id)).toEqual(['assessment-a2', 'assessment-a3']);
+        });
+
+        test('#948 an amend retry with the same key replays without another charge, receipt or link; concurrent amends cannot fork', async () => {
+            const example = await seed({ capacity: 5 }); await submitted(example);
+            const change = [{ itemId: FIRST, optionId: 'partial', rationale: null }];
+            const first = await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-r', 2, 'amend-r', change));
+            const again = await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-r', 2, 'amend-r', change));
+            expect(again).toEqual(first);
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(2);
+            expect(await successions(example.scope)).toHaveLength(1);
+            const racers = await Promise.all(['left', 'right'].map(side => capture(repository.amendNcscAssessment(example.context,
+                amendCommand('assessment-r', `assessment-${side}`, 2, `amend-${side}`, [{ itemId: SECOND, optionId: 'no', rationale: null }])))));
+            expect(racers.filter(row => row.ok)).toHaveLength(1);
+            expect(['ncsc_state_conflict', 'ncsc_revision_conflict']).toContain(racers.find(row => !row.ok).error.code);
+            expect(await successions(example.scope)).toHaveLength(2);
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(3);
+        });
+
+        test('#948 amend copies answers larger than one save request in bounded saves', async () => {
+            const example = await seed({ capacity: 5 });
+            await repository.executeNcscAssessment(example.context, createCommand('large'));
+            const ids = [...acceptedProfile.questions].map(q => q.id).sort();
+            const long = { text: 'é'.repeat(4000) };
+            let revision = 0;
+            // Nine 8 KB rationales across three saves: valid when saved, too large for one save request.
+            for (const part of [ids.slice(0, 3), ids.slice(3, 6), ids.slice(6, 9), ids.slice(9)]) {
+                await repository.executeNcscAssessment(example.context, saveCommand('large', revision, `save-large-${revision}`,
+                    part.map(itemId => ids.indexOf(itemId) < 9 ? { itemId, optionId: 'not_applicable', rationale: long } : { itemId, optionId: 'yes', rationale: null })));
+                revision += 1;
+            }
+            await repository.executeNcscAssessment(example.context, submitCommand('large', revision, 'submit-large'));
+            const last = ids[ids.length - 1];
+            const result = await repository.amendNcscAssessment(example.context, amendCommand('large', 'large-2', revision + 1, 'amend-large',
+                [{ itemId: last, optionId: 'no', rationale: null }]));
+            expect(result.assessment.status).toBe('submitted');
+            expect(result.assessment.revision).toBeGreaterThan(2);
+            expect(result.assessment.responses.filter(row => row.rationale?.text === long.text)).toHaveLength(9);
+            expect(result.assessment.responses.find(row => row.itemId === last).optionId).toBe('no');
+            expect(await repository.amendNcscAssessment(example.context, amendCommand('large', 'large-2', revision + 1, 'amend-large',
+                [{ itemId: last, optionId: 'no', rationale: null }]))).toEqual(result);
+        });
+
+        test('#948 amend refuses an unsealed source, a stale revision, an unknown question, an unchanged answer and the daily limit', async () => {
+            const example = await seed({ capacity: 5 }); await ready(example, 'draft');
+            const change = [{ itemId: FIRST, optionId: 'no', rationale: null }];
+            expect((await capture(repository.amendNcscAssessment(example.context, amendCommand('draft', 'draft-2', 1, 'amend-d', change)))).error.code).toBe('ncsc_state_conflict');
+            await submitted(example);
+            expect((await capture(repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'x-2', 1, 'amend-x', change)))).error.code).toBe('ncsc_revision_conflict');
+            expect((await capture(repository.amendNcscAssessment(example.context, amendCommand('missing', 'x-3', 2, 'amend-m', change)))).error.code).toBe('ncsc_not_found');
+            expect((await capture(repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'x-4', 2, 'amend-u',
+                [{ itemId: FIRST, optionId: 'yes', rationale: null }])))).error.code).toBe('ncsc_input_invalid');
+            expect((await capture(repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'x-5', 2, 'amend-n',
+                [{ itemId: FIRST, optionId: null, rationale: null }])))).error.code).toBe('ncsc_input_invalid');
+            await ownerPool.query(`INSERT INTO nofries.dashboard_assessment_successions
+                (tenant_id, organisation_id, module_id, assessment_id, supersedes_assessment_id, recorded_at, recorded_by)
+                SELECT $1, $2, 'synthetic-module', 'limit-' || n, 'limit-source-' || n, date_trunc('milliseconds', clock_timestamp()), $3
+                FROM generate_series(1, 200) AS n`, [example.scope.tenantId, example.scope.organisationId, SUBJECT]);
+            expect((await capture(repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'x-6', 2, 'amend-l', change)))).error.code).toBe('ncsc_quota_exceeded');
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(1);
+            expect((await assessmentRows(example.scope)).dashboard_ncsc_assessment_revisions).toHaveLength(5);
+        });
+
+        test('#948 the live view returns the head of the chain, a newer draft, and the changes newest first', async () => {
+            const example = await seed({ capacity: 5 });
+            expect(await repository.readNcscLive(example.context, { view: 'current' })).toEqual({ schemaVersion: 1, current: null, draft: null });
+            await submitted(example);
+            const first = await repository.readNcscLive(example.context, { view: 'current' });
+            expect(first.current.assessmentId).toBe('assessment-a'); expect(first.draft).toBeNull();
+            expect(await repository.readNcscLive(example.context, { view: 'history' })).toEqual({ schemaVersion: 1, changes: [], more: false });
+            clock.advance(1000);
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'live-1', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            clock.advance(1000);
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a2', 'assessment-a3', 2, 'live-2', [{ itemId: SECOND, optionId: 'partial', rationale: null }]));
+            const current = await repository.readNcscLive(example.context, { view: 'current' });
+            expect(current.current.assessmentId).toBe('assessment-a3');
+            const history = await repository.readNcscLive(example.context, { view: 'history' });
+            expect(history.more).toBe(false);
+            expect(history.changes).toEqual([
+                { assessmentId: 'assessment-a3', supersedesAssessmentId: 'assessment-a2', changedAt: expect.any(String), byYou: true,
+                    answers: [{ itemId: SECOND, from: 'yes', to: 'partial' }] },
+                { assessmentId: 'assessment-a2', supersedesAssessmentId: 'assessment-a', changedAt: expect.any(String), byYou: true,
+                    answers: [{ itemId: FIRST, from: 'yes', to: 'no' }] }]);
+            expect(history.changes[0].changedAt > history.changes[1].changedAt).toBe(true);
+            expect((await repository.readNcscLive(example.context, { view: 'history', before: 'assessment-a2' })).changes.map(row => row.assessmentId)).toEqual(['assessment-a2']);
+            expect((await capture(repository.readNcscLive(example.context, { view: 'history', before: 'not-in-chain' }))).error.code).toBe('ncsc_not_found');
+            // A newer unsealed draft is offered beside the sealed current one.
+            clock.advance(1000);
+            await repository.executeNcscAssessment(example.context, createCommand('draft-b', 'create-draft-b'));
+            const withDraft = await repository.readNcscLive(example.context, { view: 'current' });
+            expect(withDraft.current.assessmentId).toBe('assessment-a3'); expect(withDraft.draft.assessmentId).toBe('draft-b');
+            expect(withDraft.draft.status).toBe('created');
         });
 
         test('lists closed summaries with deterministic bounded keyset pages', async () => {
@@ -913,7 +1049,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 const counts = submitted.assessment.submission.evaluation.countsCompletion, gapCount = counts.no + counts.partial;
                 expect(gapCount).toBeGreaterThan(0);
                 const expected = [
-                    { ...s.scope, email_type: 'reassess_reminder', dedupe_key: head, template_version: 'reassess-reminder-v1',
+                    { ...s.scope, email_type: 'reassess_reminder', dedupe_key: head, template_version: 'reassess-reminder-v2',
                         params: {}, status: 'pending', not_before: '2026-12-06T09:00:00.000Z' },
                     { ...s.scope, email_type: 'result_summary', dedupe_key: head, template_version: 'result-summary-v2',
                         params: { assessmentId: 'email-a', gapCount }, status: 'pending', not_before: NOW }]

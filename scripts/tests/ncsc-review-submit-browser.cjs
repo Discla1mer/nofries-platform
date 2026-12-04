@@ -112,7 +112,7 @@ async function layout(page, name, width) {
             await openQuestion(page, 3);
             await press(page, page.locator('.ncsc-answer input[value="yes"]'), 'Space');
             await press(page, button(page, 'Review and submit'));
-            assert.equal(await focusedId(page), 'ncsc-review-title', 'Opening review moves focus to its heading');
+            assert.equal(await focusedId(page), 'ncsc-review-readiness', 'Opening an incomplete review focuses the linked question summary');
             const review = page.locator('.ncsc-review');
             assert.match(await review.textContent(), /Synthetic population A: office and cloud services\./);
             assert.match(await review.textContent(), /N\/A explanation: Synthetic pending N\/A claim/);

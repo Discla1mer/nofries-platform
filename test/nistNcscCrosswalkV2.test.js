@@ -270,11 +270,18 @@ describe('flag off: output unchanged', () => {
         expect(paidSource.match(/require\(\s*['"][^'"]*nistNcscCrosswalk[^'"]*['"]\s*\)/g))
             .toEqual(["require('./nistNcscCrosswalk')"]);
         // Every other reference in the serving tree stays in the crosswalk internals.
+        // #948 L8: the NIST live view lists NCSC question links for suggestions. It is
+        // reachable only with the live assessment and paid frameworks on, and it reads
+        // the crosswalk only through the selector, which fails closed while v2 is off.
+        const liveView = 'api/shared/assessmentLifecycle/paidAssessments.js';
         expect(served.filter(([, source]) => /nistNcscCrosswalk/.test(source)).map(([file]) => file).sort()).toEqual([
             'api/shared/assessmentEngine/nistNcscCrosswalkSet.js',
             'api/shared/assessmentEngine/nistNcscCrosswalkV2.js',
-            paidHelper
-        ]);
+            paidHelper,
+            liveView
+        ].sort());
+        expect(served.find(([file]) => file === liveView)[1].match(/['"][^'"]*nistNcscCrosswalk[^'"]*['"]/g))
+            .toEqual(["'../assessmentEngine/nistNcscCrosswalkSet'"]);
         // Track all direct consumers, including the isolated v1 paid projection and its tests.
         const importsFactory = source => /\bcreateNistNcscCrosswalk(V2)?\b/.test(source)
             || /(require\s*\(|import\s*\(|\bfrom)\s*['"`][^'"`]*nistNcscCrosswalk(V2)?(\.js)?['"`]/.test(source);
