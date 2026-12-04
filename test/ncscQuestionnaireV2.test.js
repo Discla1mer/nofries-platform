@@ -267,7 +267,10 @@ describe('v2 results in the questionnaire', () => {
         const board = questionnaire.boardSummary(assessment, V2()).text;
         const section = heading => board.split('\n\n').find(part => part.startsWith(heading + ':')) || '';
         expect(section('In place')).toContain(title('NF-NCSC-MCSS-RM-01'));
-        expect(section('Partly in place')).toContain(title('NF-NCSC-MCSS-SA-01'));
+        // #887: Sometimes (ad_hoc) has its own group, so it is not read as Partly in place.
+        expect(section('Done sometimes, not written down or checked')).toContain(title('NF-NCSC-MCSS-SA-01'));
+        expect(section('Partly in place')).not.toContain(title('NF-NCSC-MCSS-SA-01'));
+        expect(section('Partly in place')).toContain(title('NF-NCSC-MCSS-MF-01'));
         expect(section('Not in place yet')).toContain('Limit supplier access');
         expect(section('Not yet confirmed')).toContain('Protect your business email');
         expect(section('Marked not applicable (to be confirmed)')).toContain('Protect and separate your network');
