@@ -227,7 +227,8 @@
                 } catch (error) {
                     if (!live()) return;
                     if ([401, 403].includes(error?.status)) { handle.destroy(); return; }
-                    if (error?.status === 409) { conflict = true; note = 'These answers have changed. Check them and try again.'; }
+                    if (error?.code === 'framework_quota_exceeded' || error?.status === 429) note = 'Daily confirmation limit reached. Try again tomorrow.';
+                    else if (error?.status === 409) { conflict = true; note = 'These answers have changed. Check them and try again.'; }
                 } finally { confirming = false; }
                 // A conflict means another change sealed a newer assessment: show its answers.
                 if (conflict) {
