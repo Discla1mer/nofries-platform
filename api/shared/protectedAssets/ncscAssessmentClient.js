@@ -351,7 +351,7 @@
                 record(value, ['schemaVersion', 'action', 'supersedesAssessmentId', 'assessment']);
                 detail(value.assessment, selected.assessmentId);
                 if (value.action !== 'amend' || value.supersedesAssessmentId !== selected.supersedesAssessmentId ||
-                    value.assessment.status !== 'submitted' || value.assessment.revision !== 2) invalid();
+                    value.assessment.status !== 'submitted' || value.assessment.revision < 2) invalid();
                 for (const patch of selected.payload.responses) {
                     const saved = value.assessment.responses.find(row => row.itemId === patch.itemId);
                     if (!saved || saved.optionId !== patch.optionId ||
