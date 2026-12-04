@@ -387,3 +387,21 @@ describe('live view reads (#948)', () => {
         expect(off.service.live).not.toHaveBeenCalled();
     });
 });
+
+test('#948 live view: the real handler and service compose, so canonical selectors survive every normalisation pass', async () => {
+    const { createNcscAssessmentService, normaliseNcscLiveSelector } = require('../api/shared/ncscAssessmentService');
+    const { createContext, createClock } = require('./fixtures/ncscAssessmentFixture');
+    expect(normaliseNcscLiveSelector(normaliseNcscLiveSelector({ view: 'current' }))).toEqual({ view: 'current', before: null });
+    expect(normaliseNcscLiveSelector(normaliseNcscLiveSelector({ view: 'history', before: 'a2' }))).toEqual({ view: 'history', before: 'a2' });
+    const readNcscLive = jest.fn(async (_context, selector) => ({ schemaVersion: 1, selector }));
+    const requestContext = { resolve: () => createContext({ tenantId: 'tenant-a', organisationId: 'organisation-a' }, createClock()) };
+    const service = createNcscAssessmentService({ repository: { listNcscAssessments() {}, readNcscAssessment() {}, executeNcscAssessment() {},
+        amendNcscAssessment() {}, readNcscLive }, requestContext });
+    const handlers = createNcscAssessmentHandlers({ service, guardMutation: () => true, amendEnabled: true });
+    for (const [query, selector] of [[{ view: 'current' }, { view: 'current', before: null }], [{ view: 'history' }, { view: 'history', before: null }],
+        [{ view: 'history', before: 'a2' }, { view: 'history', before: 'a2' }]]) {
+        const result = await handlers.handleRequest({ method: 'GET', query }, '');
+        expect(result.status).toBe(200);
+        expect(result.body.selector).toEqual(selector);
+    }
+});

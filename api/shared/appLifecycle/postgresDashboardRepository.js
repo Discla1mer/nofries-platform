@@ -17,8 +17,10 @@ const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normalise
     requireNcscContext } = require('../ncscAssessmentService');
 // #948: changes to answers an organisation can seal in any 24 hours, all modules together.
 const AMENDMENTS_PER_DAY = 200;
-// #948: changes returned per history page, and the longest chain walked to find `before`.
-const HISTORY_PAGE = 20, HISTORY_LIMIT = 1000;
+// #948: changes returned per history page.
+const HISTORY_PAGE = 20;
+// #948: bytes of copied answers per internal save, well inside the 64 KiB request bound.
+const AMEND_SAVE_BYTES = 32 * 1024;
 
 const { DashboardPersistenceError, createBootstrapOperations, dataStorage, dataCodec } = require('./postgresDashboardBootstrap');
 const { LIMIT_PERMISSIONS, AI_PERMISSIONS, LIMIT_MODULES, fail, own, fields, detach,
@@ -490,10 +492,21 @@ function createPostgresDashboardRepository(options) {
             }
             if (!changed) ncscFail('ncsc_input_invalid', 400);
             const responses = [...answers.values()].sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
+            // Copied answers can exceed one save request's size (they may have been
+            // saved in several requests), so they are saved in bounded, deterministic
+            // batches: the same source and change always give the same steps.
+            const batches = [];
+            let batch = [], bytes = 0;
+            for (const response of responses) {
+                const size = Buffer.byteLength(JSON.stringify(response), 'utf8');
+                if (batch.length && bytes + size > AMEND_SAVE_BYTES) { batches.push(batch); batch = []; bytes = 0; }
+                batch.push(response); bytes += size;
+            }
+            batches.push(batch);
             const steps = [
                 { action: 'create', key: '.c', expectedRevision: null, payload: { scopePopulation: { description: detail.scopePopulation.description } } },
-                { action: 'save', key: '.s', expectedRevision: 0, payload: { responses } },
-                { action: 'submit', key: '.u', expectedRevision: 1, payload: {} }];
+                ...batches.map((part, index) => ({ action: 'save', key: '.s' + (index ? index + 1 : ''), expectedRevision: index, payload: { responses: part } })),
+                { action: 'submit', key: '.u', expectedRevision: batches.length, payload: {} }];
             let result;
             for (const step of steps) {
                 const command = normaliseNcscCommand({ assessmentId: amend.assessmentId, action: step.action,
@@ -545,7 +558,10 @@ function createPostgresDashboardRepository(options) {
                     // The chain from the current assessment, or from `before` when it is a link of that chain.
                     let id = currentId;
                     if (selector.before !== null) {
-                        if (currentId === null || !(await inChain(tx, context.scope, currentId, selector.before))) ncscFail('ncsc_not_found', 404);
+                        // Any link of this organisation's NCSC chains: the current head, or an
+                        // assessment that supersedes another. No distance limit, so every page
+                        // the previous one advertised stays reachable.
+                        if (selector.before !== currentId && (await predecessorOf(tx, context.scope, selector.before)) === null) ncscFail('ncsc_not_found', 404);
                         id = selector.before;
                     }
                     const changes = [];
@@ -588,14 +604,6 @@ function createPostgresDashboardRepository(options) {
         [scope.tenantId, scope.organisationId, NCSC_MODULE, assessmentId]);
         if (found.rows.length > 1) ncscFail();
         return found.rows.length ? identifier(found.rows[0].supersedes_assessment_id) : null;
-    }
-    async function inChain(tx, scope, headId, wanted) {
-        let id = headId;
-        for (let step = 0; id !== null && step <= HISTORY_LIMIT; step += 1) {
-            if (id === wanted) return true;
-            id = await predecessorOf(tx, scope, id);
-        }
-        return false;
     }
     function answerChange(earlier, later, byYou) {
         const before = new Map(earlier.responses.map(row => [row.itemId, row]));

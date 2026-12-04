@@ -184,7 +184,11 @@ function normaliseNcscLiveSelector(input) {
     const row = detachInput(input);
     if (!row || typeof row !== 'object' || Array.isArray(row)) fail();
     const keys = Object.keys(row);
-    if (row.view === 'current') { if (keys.length !== 1) fail(); return freeze({ view: 'current', before: null }); }
+    // Idempotent: the canonical { view: 'current', before: null } normalises to itself.
+    if (row.view === 'current') {
+        if (keys.some(key => !['view', 'before'].includes(key)) || (Object.hasOwn(row, 'before') && row.before !== null)) fail();
+        return freeze({ view: 'current', before: null });
+    }
     if (row.view !== 'history' || keys.some(key => !['view', 'before'].includes(key))) fail();
     return freeze({ view: 'history', before: row.before === undefined || row.before === null ? null : identifier(row.before) });
 }
