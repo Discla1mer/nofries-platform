@@ -124,7 +124,7 @@ async function run(browser, origin, name, viewport) {
     const results = await main(page).innerText();
     assert.match(results, /Reported implementation\s+70\.5% in place\s+Up to 76\.9%/, 'real scoring, lower bound first');
     assert.match(results, /Suggested follow-ups/);
-    await press(page.getByText('Summary to share with your IT provider'));
+    await press(page.getByText('Share follow-up summary'));
     for (const label of ['Copy summary', 'Print these results']) assert.equal(await main(page).getByRole('button', { name: label }).first().isVisible(), true, label);
     assert.ok(await fits(page), name + ': results fit');
     await shot(page, name + '-3-results.png');
