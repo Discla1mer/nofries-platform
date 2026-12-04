@@ -1519,6 +1519,7 @@
         }
         function render() {
             if (!live()) return;
+            options.reportDetails?.clearIfStale();
             // The open assessment's own profile; the accepted one everywhere else.
             useProfile(acknowledged && !['create', 'denied'].includes(view) && profileFor(acknowledged.profileRef) || baseMetadata);
             const focused = captureFocus(root);
@@ -2267,6 +2268,8 @@
             return { assessmentId: detail.assessmentId, revision: detail.revision, revisionSha256: detail.revisionSha256, profileRef: profileRef, outputSha256: outputSha256 };
         }
         function renderResults(results) {
+            const token = epoch, assessment = acknowledged.assessmentId;
+            options.reportDetails?.begin(() => live(token) && view === 'assessment' && selected === assessment);
             const panel = node('section', 'ncsc-results'); panel.setAttribute('aria-label', 'Assessment results');
             panel.append(node('h2', '', 'Assessment results'));
             const countOf = function (ids) { return questions.filter(function (question) { return ids.includes(answerGroup(savedAnswer(question.id).optionId)); }).length; };
@@ -3237,7 +3240,7 @@
         function stopNavigationFit() { const stop = stopNavigation; stopNavigation = null; if (stop) stop(); }
         function destroy() {
             if (disposed) return;
-            disposed = true; epoch += 1; abortRequests(); cancelAutosave(); stopNavigationFit();
+            disposed = true; epoch += 1; options.reportDetails?.clearIfStale(); abortRequests(); cancelAutosave(); stopNavigationFit();
             if (autosaveEnabled && typeof doc.removeEventListener === 'function') doc.removeEventListener('visibilitychange', autosaveWhenHidden);
             if (autosaveEnabled && win && typeof win.removeEventListener === 'function') win.removeEventListener('pagehide', autosaveOnPageHide);
             syncUnloadWarning();
