@@ -539,7 +539,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
 
         test('#948 the live view returns the head of the chain, a newer draft, and the changes newest first', async () => {
             const example = await seed({ capacity: 5 });
-            expect(await repository.readNcscLive(example.context, { view: 'current' })).toEqual({ schemaVersion: 1, current: null, draft: null });
+            expect(await repository.readNcscLive(example.context, { view: 'current' })).toEqual({ schemaVersion: 1, current: null, draft: null, answeredAt: null });
             await submitted(example);
             const first = await repository.readNcscLive(example.context, { view: 'current' });
             expect(first.current.assessmentId).toBe('assessment-a'); expect(first.draft).toBeNull();
@@ -566,6 +566,53 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             const withDraft = await repository.readNcscLive(example.context, { view: 'current' });
             expect(withDraft.current.assessmentId).toBe('assessment-a3'); expect(withDraft.draft.assessmentId).toBe('draft-b');
             expect(withDraft.draft.status).toBe('created');
+        });
+
+        test('#948 extras: answer age follows changes and confirmations along the chain, and refuses stale or unknown confirmations', async () => {
+            const example = await seed({ capacity: 5 }); await submitted(example);
+            const sealedAt = (await repository.readNcscLive(example.context, { view: 'current' })).current.submission.submittedAt;
+            const first = await repository.readNcscLive(example.context, { view: 'current' });
+            expect(Object.keys(first.answeredAt).sort()).toEqual(first.current.responses.map(row => row.itemId).sort());
+            expect(new Set(Object.values(first.answeredAt))).toEqual(new Set([sealedAt]));
+            clock.advance(1000);
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'age-1', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            const events = (await ownerPool.query('SELECT item_id, kind, assessment_id, recorded_by FROM nofries.dashboard_answer_events WHERE tenant_id=$1', [example.scope.tenantId])).rows;
+            expect(events).toEqual([{ item_id: FIRST, kind: 'changed', assessment_id: 'assessment-a2', recorded_by: SUBJECT }]);
+            const changed = (await repository.readNcscLive(example.context, { view: 'current' })).answeredAt;
+            expect(Date.parse(changed[FIRST])).toBeGreaterThan(Date.parse(sealedAt));
+            expect(changed[SECOND]).toBe(sealedAt);
+            // Confirming answers of the current assessment records them as still true.
+            const confirmed = await repository.confirmNcscAnswers(example.context, { assessmentId: 'assessment-a2', itemIds: [SECOND] });
+            expect(confirmed).toEqual({ schemaVersion: 1, action: 'confirm', assessmentId: 'assessment-a2', confirmedAt: expect.any(String), itemIds: [SECOND] });
+            expect((await repository.readNcscLive(example.context, { view: 'current' })).answeredAt[SECOND]).toBe(confirmed.confirmedAt);
+            // Only the current assessment, only its own questions, within the daily limit.
+            expect((await capture(repository.confirmNcscAnswers(example.context, { assessmentId: 'assessment-a', itemIds: [SECOND] }))).error.code).toBe('ncsc_state_conflict');
+            expect((await capture(repository.confirmNcscAnswers(example.context, { assessmentId: 'assessment-a2', itemIds: ['not-a-question'] }))).error.code).toBe('ncsc_input_invalid');
+            await ownerPool.query(`INSERT INTO nofries.dashboard_answer_events (tenant_id,organisation_id,module_id,item_id,kind,assessment_id,occurred_at,recorded_by)
+                SELECT $1,$2,'ncsc-cyber-security','filler-' || n,'confirmed','assessment-a2',date_trunc('milliseconds', clock_timestamp()),$3 FROM generate_series(1,2000) n`,
+            [example.scope.tenantId, example.scope.organisationId, SUBJECT]);
+            expect((await capture(repository.confirmNcscAnswers(example.context, { assessmentId: 'assessment-a2', itemIds: [SECOND] }))).error.code).toBe('ncsc_quota_exceeded');
+            // A replayed amend records no second event.
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'age-1', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            expect((await ownerPool.query("SELECT count(*)::int AS n FROM nofries.dashboard_answer_events WHERE tenant_id=$1 AND kind='changed'", [example.scope.tenantId])).rows[0].n).toBe(1);
+        });
+
+        test('#948 extras: the trend gives the latest result of each NZ day on the current profile, oldest first', async () => {
+            const example = await seed({ capacity: 5 });
+            expect(await repository.readNcscLive(example.context, { view: 'trend' })).toEqual({ schemaVersion: 1, points: [] });
+            await submitted(example);
+            clock.advance(60 * 60 * 1000);
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'trend-1', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            clock.advance(2 * 24 * 60 * 60 * 1000);
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a2', 'assessment-a3', 2, 'trend-2', [{ itemId: SECOND, optionId: 'no', rationale: null }]));
+            const trend = await repository.readNcscLive(example.context, { view: 'trend' });
+            // Same NZ day: only assessment-a2 (the later) of the first day; then assessment-a3.
+            expect(trend.points.map(point => point.assessmentId)).toEqual(['assessment-a2', 'assessment-a3']);
+            for (const point of trend.points) {
+                expect(Object.keys(point).sort()).toEqual(['assessmentId', 'at', 'lower', 'upper']);
+                expect(point.lower).toBeGreaterThanOrEqual(0); expect(point.upper).toBeGreaterThanOrEqual(point.lower); expect(point.upper).toBeLessThanOrEqual(100);
+            }
+            expect(trend.points[1].upper).toBeLessThan(trend.points[0].upper);
         });
 
         test('lists closed summaries with deterministic bounded keyset pages', async () => {

@@ -127,6 +127,18 @@ describe('live assessment amend route refusals', () => {
             noPrivateWork(h);
         }
     });
+    test('#948 extras: the confirm route is unknown with the flag off, POST only and authenticated with it on; trend reads authenticate', async () => {
+        const confirm = '/api/dashboard/ncsc/assessments/assessment-1/confirm', body = { schemaVersion: 1, itemIds: ['NF-NCSC-MCSS-RM-01-Q1'] };
+        const off = harness({ enabled: false });
+        closed(await off.sameOrigin(request(off.app).post(confirm)).send(body), 404, 'dashboard_not_found');
+        noPrivateWork(off);
+        const on = harness();
+        const get = await on.sameOrigin(request(on.app).get(confirm));
+        expect(get.status).toBe(405); expect(get.headers.allow).toBe('POST');
+        expect((await on.sameOrigin(request(on.app).post(confirm)).send(body)).status).toBe(401);
+        expect((await on.sameOrigin(request(on.app).get('/api/dashboard/ncsc/assessments?view=trend'))).status).toBe(401);
+        expect(on.pool.connect).not.toHaveBeenCalled();
+    });
     test.each([false, null, 'true', 1, {}])('rejects explicit liveAssessmentEnabled=%p', value => {
         const h = harness({ enabled: false });
         expect(() => createNoFriesApp({ dashboard: { ...h.configuration, liveAssessmentEnabled: value } })).toThrow();
