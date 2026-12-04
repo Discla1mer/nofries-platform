@@ -299,14 +299,14 @@ test('production adapter delivers a personal-email challenge with neutral signup
     }, { ManagedIdentityCredential: class {}, BlobServiceClient: class { getContainerClient() { return container; } }, fetch });
     const headers = { origin: 'https://nofries.nz', 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' };
     const started = await service.handle({ method: 'POST', path: 'request', headers, clientKey: 'synthetic-network',
-        body: { accountType: 'consultant', organisationName: 'Independent workspace', email: 'tester@gmail.com' } });
+        body: { accountType: 'company', organisationName: 'Independent workspace', email: 'tester@gmail.com' } });
     expect(started.status).toBe(202); expect(fetch).toHaveBeenCalledTimes(1);
     const [url, options] = fetch.mock.calls[0], mail = JSON.parse(options.body);
     expect(url).toBe('https://api.resend.com/emails'); expect(mail.to).toEqual(['tester@gmail.com']);
     expect(mail.subject).toBe('Verify your email for No Fries'); expect(mail.text).not.toContain('work email');
     const verified = await service.handle({ method: 'POST', path: 'verify',
         headers: { ...headers, cookie: started.headers['Set-Cookie'].split(';')[0], 'x-nofries-setup-request': started.body.requestId }, body: { code: mail.text.match(/[0-9]{8}/)[0] } });
-    expect(verified.body).toMatchObject({ state: 'verified', accountType: 'consultant', accessGranted: false });
+    expect(verified.body).toMatchObject({ state: 'verified', accountType: 'company', accessGranted: false });
 });
 
 test('leaving detaches only the opaque session, preserving verified proof, references and email limits on retry', async () => {
@@ -492,6 +492,15 @@ test('business-only sign-up refuses a new consultant choice and still accepts a 
     expect(clone([...h.records])).toEqual(before);
     const company = { accountType: 'company', organisationName: 'Example Business' };
     expect((await h.call('choose', company, cookie)).body).toMatchObject({ nextStep: 'details_required', ...company });
+});
+
+test('business-only sign-up also refuses a new request that preselects Consultant, before anything is saved or sent', async () => {
+    const starterSetup = { read: jest.fn(async () => 'details_required'), save: jest.fn(), findAccount: jest.fn(async () => null) };
+    const h = fixture(undefined, { starterSetup, consultantSignup: false });
+    const response = await h.call('request', { email: 'person@gmail.com', organisationName: 'New consultancy', accountType: 'consultant' });
+    expect(response).toEqual({ status: 403, body: { code: 'account_type_unavailable' } });
+    expect(h.records.size).toBe(0); expect(h.sent).toHaveLength(0);
+    expect((await h.call('request', { email: 'person@gmail.com', organisationName: 'New business', accountType: 'company' })).status).toBe(202);
 });
 
 test('a consultant choice saved before business-only sign-up can still be confirmed', async () => {

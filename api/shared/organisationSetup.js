@@ -197,6 +197,8 @@ function createOrganisationSetup({ store, sendEmail, origin, readContinuation, s
                 ...(Object.hasOwn(req.body || {}, 'accountType') ? ['accountType'] : [])]);
             const selectedType = emailFirst ? null : accountType(supplied.accountType);
             const organisationName = emailFirst ? null : organisation(supplied.organisationName), email = workEmail(supplied.email);
+            // Business-only sign-up: a new request cannot preselect Consultant either.
+            if (!consultantSignup && selectedType === 'consultant') fail(403, 'account_type_unavailable');
             // Reservations are durable CAS writes and are never refunded after uncertainty.
             // Fixed upper bounds apply across all processes and restarts.
             await reserve('network', String(req.clientKey || 'unknown'), 3600000, 5, at);
