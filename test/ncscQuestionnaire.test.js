@@ -4020,6 +4020,8 @@ describe('campaign Results next steps', () => {
                 control(ui, label).click();
                 expect(ui.document.activeElement).toBe(byId(ui, id));
             }
+            expect(panel.querySelector('.board-paper-preview').open).toBe(true);
+            expect(byId(ui, 'ncsc-board-summary').parentElement.hidden).toBe(true);
             expect(h.calls.every(call => call.init.method === 'GET')).toBe(true);
             expect([...h.versions.values()]).toEqual(before);
             expect(dom.window.sessionStorage.getItem).toHaveBeenCalledWith('nofries-enquiry-campaign');

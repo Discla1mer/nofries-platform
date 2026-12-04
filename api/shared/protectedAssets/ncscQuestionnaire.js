@@ -552,9 +552,9 @@
     }
     // Copies with the clipboard when the browser allows it; otherwise selects
     // the read-only text so the person can copy it themselves.
-    function copySummary(win, input, status) {
+    function copySummary(win, input, status, revealInput) {
         const clipboard = win && win.navigator && win.navigator.clipboard;
-        const fallback = function () { input.focus(); if (typeof input.select === 'function') input.select(); status.textContent = 'Summary selected. Press Ctrl+C or Cmd+C to copy it.'; };
+        const fallback = function () { if (revealInput) revealInput(); input.focus(); if (typeof input.select === 'function') input.select(); status.textContent = 'Summary selected. Press Ctrl+C or Cmd+C to copy it.'; };
         if (!clipboard || typeof clipboard.writeText !== 'function') { fallback(); return; }
         Promise.resolve(clipboard.writeText(input.value)).then(function () { status.textContent = 'Summary copied.'; }, fallback);
     }
@@ -646,8 +646,18 @@
         if (previous && typeof previous.then === 'function') previous.then(function (value) {
             if (earlierSubmission(detail, value)) { earlier = value; render(); }
         }, function () { /* No earlier result: retain the current report. */ });
-        const boardCopy = button('Copy board summary', () => copySummary(win, board, status));
-        boardCopy.classList.add('dashboard-button-secondary'); boardBlock.append(boardLabel, board, preview);
+        // The Results shortcut opens the paper. Overview owns its separate handoff layout.
+        const manualCopy = inputId === 'ncsc-board-summary' ? node('div') : null;
+        if (manualCopy) {
+            manualCopy.hidden = true;
+            manualCopy.append(boardLabel, board);
+            boardBlock.append(manualCopy);
+        } else boardBlock.append(boardLabel, board, preview);
+        const boardCopy = button('Copy board summary', () => {
+            if (manualCopy) manualCopy.hidden = true;
+            copySummary(win, board, status, manualCopy && (() => { manualCopy.hidden = false; }));
+        });
+        boardCopy.classList.add('dashboard-button-secondary');
         const boardPrint = win && typeof win.print === 'function' ? button('Print board summary', () => {
             const wasOpen = preview.open;
             preview.open = true;
@@ -656,6 +666,7 @@
         if (addPlanControls) addPlanControls(board, (rows, message = '') => { progress = rows; progressMessage = message; render(); }, boardCopy, boardPrint);
         boardBlock.append(boardCopy);
         if (boardPrint) { boardPrint.classList.add('dashboard-button-secondary'); boardBlock.append(boardPrint); }
+        if (manualCopy) boardBlock.append(preview);
         return boardBlock;
     }
     // "Your top three gaps": display-only over a result the validator already
@@ -2383,7 +2394,11 @@
             if (questionnaireFirst) destinations.reverse();
             for (const [label, id] of destinations) {
                 const heading = panel.querySelector('[id="' + id + '"]');
-                if (heading) reportJumps.append(button(label, () => focusTarget(heading), 'dashboard-text-button'));
+                if (heading) reportJumps.append(button(label, () => {
+                    const preview = heading.parentElement.querySelector('.board-paper-preview');
+                    if (preview) preview.open = true;
+                    focusTarget(heading);
+                }, 'dashboard-text-button'));
             }
             panel.append(node('p', 'dashboard-muted', 'These results describe the saved submission and its declared scope. They are gap indicators, not an audit or certification.'));
             const metrics = node('div', 'ncsc-result-metrics'); panel.append(metrics);
