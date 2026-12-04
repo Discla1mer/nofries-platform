@@ -1955,6 +1955,7 @@
             if (conflict) renderConflict();
             if (pending) renderPending();
             if (reviewing) { renderReview(); return; }
+            if (editable && !sealed) content.classList.add('ncsc-draft-question-page');
             const header = node('div', 'ncsc-focus-header');
             functionSteps = node('ol', 'ncsc-function-steps');
             functionSteps.setAttribute('aria-label', 'Assessment functions');
@@ -2562,7 +2563,9 @@
             const domain = metadata.domains.find(function (item) { return control && item.id === control.domainId; });
             const layout = node('div', 'ncsc-focus-layout');
             const answers = node('div', 'ncsc-focus-answers');
-            layout.append(answers); questionRegion.append(layout);
+            const draftColumn = editable && acknowledged.status !== 'submitted' ? node('div', 'ncsc-question-column') : null;
+            if (draftColumn) draftColumn.append(answers);
+            layout.append(draftColumn || answers); questionRegion.append(layout);
             answers.append(node('p', 'dashboard-eyebrow', [domain && domain.title, control && plainControlTitle(control.title)].filter(Boolean).join(' · ')));
             // A stable id lets a save that re-renders the page keep focus on the
             // question text instead of dropping it to the page heading.
@@ -2721,7 +2724,9 @@
                 if (index !== -1) { activeQuestion = index; renderAssessmentQuestion(); }
             }, 'dashboard-text-button');
             nextUnresolved = unresolved; more.append(unresolved);
-            nav.append(navigationActions); questionRegion.append(nav); updateQuestionNavigation();
+            nav.append(navigationActions);
+            (draftColumn || questionRegion).append(nav);
+            updateQuestionNavigation();
             stopNavigationFit();
             const header = functionSteps.parentElement;
             const fitNavigation = function () {

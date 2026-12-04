@@ -733,6 +733,31 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .ncsc-content:has(.ncsc-focus-header) :is(.ncsc-question, button, summary, select, input, textarea, legend, a) { scroll-margin-block-start: 15rem; }
 }
 @media (max-height: 28rem) { .ncsc-focus-header { position: static; } }
+/* Keep the draft question in normal page flow. Only the progress line needs
+   space above the stem when moving to another question. */
+@media screen {
+    .ncsc-draft-question-page > .ncsc-focus-header { position: static; }
+    .ncsc-draft-question-page > .ncsc-focus-header + .ncsc-question { scroll-margin-block-start: 3.5rem; }
+    .ncsc-draft-question-page .ncsc-focus-progress { line-height: 1.25; }
+    .ncsc-draft-question-page .ncsc-focus-answers > .dashboard-eyebrow { margin: 0 0 .5rem; }
+    .ncsc-draft-question-page .ncsc-answer { margin-block-end: .5rem; }
+    .ncsc-draft-question-page .ncsc-answer legend { padding-block-end: .5rem; }
+    .ncsc-draft-question-page .ncsc-answer .ncsc-input-guidance { margin: 0 0 .75rem; }
+    .ncsc-draft-question-page .ncsc-answer-tiles .ncsc-option { min-height: 2.75rem; padding-block: .4rem; }
+}
+@media screen and (min-width: 40rem) {
+    /* Keep navigation in the answer column so opening guidance cannot displace it.
+       The column can grow for a rationale or enlarged text. */
+    .ncsc-draft-question-page .ncsc-focus-layout { grid-template-columns: minmax(0, 2fr) minmax(13rem, 1fr); }
+    .ncsc-question-column > .ncsc-focus-answers { min-height: min(58rem, calc(100svh - 7.75rem)); }
+    .ncsc-draft-question-page .ncsc-answer-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ncsc-draft-question-page .ncsc-question-navigation { margin: 0; padding-block-start: .5rem; }
+}
+@media screen and (min-width: 48.0625rem) {
+    /* The desktop document already supplies a scroll inset for the dashboard. */
+    .ncsc-draft-question-page > .ncsc-focus-header + .ncsc-question { scroll-margin-block-start: 2.75rem; }
+    .ncsc-question-column > .ncsc-focus-answers { min-height: min(58rem, calc(100svh - 11.75rem)); }
+}
 /* Chart kit (#604): gauge and answer mix on the Overview result cards. */
 .nf-chart { display: block; max-width: 100%; height: auto; }
 .nf-chart-gauge { width: min(100%, 16rem); margin: .25rem auto .5rem; }
