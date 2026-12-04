@@ -79,7 +79,12 @@
         const button = text => { const node = make('button', text); node.type = 'button'; node.className = 'dashboard-button'; return node; };
         let busy = false;
         const live = () => !port.isCurrent || port.isCurrent();
-        function ready() { if (live()) { root.replaceChildren(); root.append(content()); } }
+        // #655: content receives who saved the details ({ name, role }) when the read says.
+        function ready(value) {
+            if (!live()) return;
+            const details = value && value.details && typeof value.details.name === 'string' && typeof value.details.role === 'string' ? value.details : undefined;
+            root.replaceChildren(); root.append(content(details));
+        }
         function form() {
             root.replaceChildren();
             root.append(make('h4', 'Your details'));
@@ -99,8 +104,9 @@
                 try {
                     const result = await port.save(Object.fromEntries(Object.entries(controls).map(([name, input]) => [name, input.value])));
                     if (result.status !== 'ready') throw new Error();
-                    if ((await port.read()).status !== 'ready') throw new Error();
-                    ready();
+                    const confirmed = await port.read();
+                    if (confirmed.status !== 'ready') throw new Error();
+                    ready(confirmed);
                 } catch (_) {
                     if (live()) status.textContent = 'Your details could not be confirmed. Retry with the same details, or cancel and check what was saved.';
                 } finally { busy = false; save.disabled = false; cancel.disabled = false; }
@@ -110,7 +116,7 @@
             root.replaceChildren(status); status.textContent = 'Checking your details…';
             try {
                 const value = await port.read(); if (!live()) return;
-                if (value.status === 'ready') return ready();
+                if (value.status === 'ready') return ready(value);
                 if (value.status === 'result_required') { status.textContent = 'Complete your first assessment before continuing.'; return; }
                 if (value.status !== 'details_required') throw new Error();
                 status.textContent = purpose === 'questionnaire'
@@ -118,7 +124,7 @@
                     : 'Add your name, role and business address before sharing a board or insurer summary or requesting a service.';
                 const open = button('Add your details'); open.addEventListener('click', async () => {
                     if (busy) return; busy = true;
-                    try { const current = await port.read(); if (live()) current.status === 'ready' ? ready() : current.status === 'details_required' ? form() : check(); }
+                    try { const current = await port.read(); if (live()) current.status === 'ready' ? ready(current) : current.status === 'details_required' ? form() : check(); }
                     catch (_) { check(); } finally { busy = false; }
                 }); root.append(open);
             } catch (_) {

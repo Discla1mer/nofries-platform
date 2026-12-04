@@ -384,12 +384,18 @@
     function boardGap(gap) {
         return gap.title + ' (your answer: ' + gap.answer + (gap.methodLabel ? '; weakest method: ' + gap.methodLabel : '') + ')';
     }
-    function boardSummary(assessment, metadata, gaps, previousInput) {
+    // identity (#655): optional { organisationName, preparedBy } for the lines under the title.
+    function boardSummary(assessment, metadata, gaps, previousInput, identity) {
         const optionOf = function (id) { const response = assessment.responses.find(function (item) { return item.itemId === id; }); return response ? response.optionId : null; };
         const previous = earlierSubmission(assessment, previousInput);
         const groups = [['yes', 'In place'], ['partial', 'Partly in place'], ['no', 'Not in place yet'], ['unknown', 'Not yet confirmed'], ['not_applicable', 'Marked not applicable (to be confirmed)']];
         const answerGroups = []; let changedAnswers = [];
-        const lines = ['Cyber security position: summary for the board or insurer', 'Scope: ' + assessment.scopePopulation.description,
+        const who = identity && typeof identity === 'object' ? identity : {};
+        const lines = ['Cyber security position: summary for the board or insurer',
+            ...(typeof who.organisationName === 'string' && who.organisationName ? ['Organisation: ' + who.organisationName] : []),
+            ...(typeof who.preparedBy === 'string' && who.preparedBy ? ['Prepared by: ' + who.preparedBy] : []),
+            'Assessment reference: ' + assessment.assessmentId.slice(0, 8),
+            'Scope: ' + assessment.scopePopulation.description,
             'Assessed: ' + localDate(assessment.submission.submittedAt),
             ...(previous ? ['This summary updates and supersedes the summary assessed ' + localDate(previous.submission.submittedAt) + '.'] : []),
             'Basis: self-assessment using the No Fries questionnaire adapted from New Zealand NCSC guidance. Not certification or independent assurance.'];
@@ -539,7 +545,8 @@
     // enquiry availability and representative-details controls.
     // previous (#733): the earlier submitted assessment, or a promise of it.
     // The summary shows at once and gains the supersedes lines when it arrives.
-    function boardSummaryBlock(node, button, win, detail, metadata, inputId, status, boardBlock = node('div', 'picture-board-summary'), addPlanControls, gaps, previous, organisationName, score) {
+    // preparedBy (#655): { name, role } saved under "Add your details", when the host has it.
+    function boardSummaryBlock(node, button, win, detail, metadata, inputId, status, boardBlock = node('div', 'picture-board-summary'), addPlanControls, gaps, previous, organisationName, score, preparedBy) {
         const boardLabel = node('label', '', 'Summary for your board or insurer');
         const board = node('textarea', 'ncsc-textarea'); board.id = inputId; boardLabel.htmlFor = board.id;
         board.readOnly = true; board.rows = 8;
@@ -548,9 +555,18 @@
         preview.append(node('summary', '', 'Preview board report'), paper);
         let earlier = earlierSubmission(detail, previous && typeof previous.then !== 'function' ? previous : null);
         let extra = '';
+        const author = preparedBy && typeof preparedBy.name === 'string' && preparedBy.name.trim() && typeof preparedBy.role === 'string' && preparedBy.role.trim()
+            ? preparedBy.name.trim() + ', ' + preparedBy.role.trim() : '';
+        const reference = 'Assessment reference: ' + detail.assessmentId.slice(0, 8);
+        const reported = enoughAnswersToEstimate(score) && score.lowerDisplay ? 'Reported in place: ' + score.lowerDisplay +
+            (score.lowerDisplay !== score.upperDisplay ? ' (up to ' + score.upperDisplay + ' if outstanding answers are confirmed).' : '.') : '';
         function render() {
             const model = boardSummary(detail, metadata, gaps, earlier);
-            board.value = model.text + extra;
+            // #655: the copied text carries the same organisation, author and reference as the paper,
+            // and the blank "Next steps agreed" line gives way to the plan's progress when there is one.
+            const lines = boardSummary(detail, metadata, gaps, earlier, { organisationName, preparedBy: author }).text.split('\n');
+            if (extra.trim() && /^Next steps agreed \(owner and date\): $/.test(lines[lines.length - 1])) lines.pop();
+            board.value = lines.join('\n') + extra;
             const header = node('header');
             header.append(node('p', 'eyebrow', 'No Fries'), node('h1', '', 'Cyber security summary for the board'));
             if (organisationName) header.append(node('strong', '', organisationName));
@@ -560,8 +576,7 @@
             (gaps || []).forEach(gap => ranked.append(node('li', '', boardGap(gap))));
             paper.replaceChildren(header, node('h2', '', 'What needs attention first'),
                 ranked.children.length ? ranked : node('p', '', 'No priority gaps identified in this result.'));
-            if (enoughAnswersToEstimate(score) && score.lowerDisplay) paper.append(node('p', '', 'Reported in place: ' + score.lowerDisplay +
-                (score.lowerDisplay !== score.upperDisplay ? ' (up to ' + score.upperDisplay + ' if outstanding answers are confirmed).' : '.')));
+            if (reported) paper.append(node('p', '', reported));
             paper.append(node('p', '', 'Scope: ' + detail.scopePopulation.description));
             if (earlier) {
                 paper.append(node('h2', '', 'Changes since the previous assessment'),
@@ -577,7 +592,7 @@
                     : 'Agree when to repeat the check and review any answers still to confirm.')));
             const footer = node('footer');
             footer.append(node('p', '', 'Source: self-assessment using the No Fries questionnaire adapted from New Zealand NCSC guidance. Not certification or independent assurance.'),
-                node('p', '', 'Assessment reference: ' + detail.assessmentId.slice(0, 8) + '. Author and role are not available in this report.'));
+                node('p', '', reference + '. ' + (author ? 'Prepared by: ' + author + '.' : 'Author and role are not available in this report.')));
             paper.append(footer);
         }
         render();
@@ -2268,7 +2283,7 @@
                 const copied = node('p', 'dashboard-muted'); copied.setAttribute('role', 'status');
                 const heading = node('h3', '', 'Summary for your board or insurer'); heading.id = 'ncsc-board-summary-heading';
                 section.append(heading,
-                    boardExportGate(() => boardSummaryBlock(node, button, win, acknowledged, metadata, 'ncsc-board-summary', copied, undefined, undefined, topGaps(results, metadata), previousSubmission(), options.displayName, results)), copied);
+                    boardExportGate(details => boardSummaryBlock(node, button, win, acknowledged, metadata, 'ncsc-board-summary', copied, undefined, undefined, topGaps(results, metadata), previousSubmission(), options.displayName, results, details)), copied);
                 if (campaign === 'board' && topGaps(results, metadata, 1).length) {
                     section.append(node('p', '', 'Use a reported gap to agree a next action, an owner and a date with your board.'),
                         button('Go to your top gaps', function () {
