@@ -26,8 +26,12 @@
         const labels = new Map(metadata.responseOptions.map(row => [row.id, row.label]));
         let disposed = false;
         const current = () => !disposed && options.session?.liveAssessmentAvailable === true && options.isCurrent();
-        const editable = typeof options.amendNcscAssessment === 'function' && typeof options.readCurrent === 'function';
-        const edits = batches.create(assessment, { ...options, accept, isCurrent: current, newId: () => doc.defaultView.crypto.randomUUID() }, paint);
+        const client = options.client;
+        const port = client ? { amendNcscAssessment: (id, packet) => client.amend(id, packet),
+            readCurrent: async () => (await client.live({ view: 'current' })).current } : options;
+        const editable = (!client || typeof client.amend === 'function' && typeof client.live === 'function') &&
+            typeof port.amendNcscAssessment === 'function' && typeof port.readCurrent === 'function';
+        const edits = batches.create(assessment, { ...port, accept, isCurrent: current, newId: () => doc.defaultView.crypto.randomUUID() }, paint);
         const node = (tag, text) => { const el = doc.createElement(tag); if (text !== undefined) el.textContent = text; return el; };
         function button(text, action) {
             const el = node('button', text); el.type = 'button'; el.className = 'dashboard-button dashboard-button-secondary';

@@ -20,12 +20,13 @@
     // The caller supplies scoped, validated reads and writes. No transport, storage or unload writes.
     function create(assessment, port, notify) {
         let base = assessment, edits = new Map(), timer, inFlight, packet, disposed = false;
+        let quotaBlocked = false;
         let status = '', attention = [], review = false, uncertain = false;
         const current = () => !disposed && port.isCurrent();
-        const state = () => ({ base, edits, status, attention, locked: Boolean(inFlight) || uncertain, review });
+        const state = () => ({ base, edits, status, attention, locked: Boolean(inFlight) || uncertain || quotaBlocked, review });
         const publish = () => { if (current()) notify(state()); };
         function stage(row) {
-            if (!current() || inFlight || uncertain) return;
+            if (!current() || inFlight || uncertain || quotaBlocked) return;
             clearTimeout(timer); review = false; attention = []; packet = null;
             if (same(base.responses.find(answer => answer.itemId === row.itemId), row)) edits.delete(row.itemId);
             else edits.set(row.itemId, row);
@@ -45,7 +46,11 @@
                     receipt = await port.amendNcscAssessment(base.assessmentId, packet);
                 } catch (error) {
                     if (!current()) return false;
-                    if (error.status !== 409) throw error;
+                    if (error.code === 'ncsc_quota_exceeded') {
+                        quotaBlocked = true; status = 'Daily change limit reached. Your changes were not saved.'; return false;
+                    }
+                    if ((error.statusCode ?? error.status) !== 409 ||
+                        !['ncsc_state_conflict', 'ncsc_revision_conflict'].includes(error.code)) throw error;
                     const latest = await port.readCurrent(base);
                     if (!current()) return false;
                     if (!port.accept(latest)) throw new Error('invalid_current');
@@ -60,7 +65,7 @@
                 }
                 if (!current()) return false;
                 const next = receipt?.assessment;
-                if (receipt?.schemaVersion !== 1 || receipt.action !== 'amend' || next?.assessmentId !== packet.assessmentId ||
+                if (receipt?.schemaVersion !== 1 || receipt.action !== 'amend' || receipt.supersedesAssessmentId !== base.assessmentId || next?.assessmentId !== packet.assessmentId ||
                     !port.accept(next) || !base.responses.every(row =>
                         same(next.responses.find(answer => answer.itemId === row.itemId), edits.get(row.itemId) || row))) {
                     throw new Error('invalid_receipt');
@@ -71,7 +76,7 @@
         }
         function flush() {
             clearTimeout(timer);
-            if (!current()) return Promise.resolve(false);
+            if (!current() || quotaBlocked) return Promise.resolve(false);
             if (inFlight) return inFlight;
             if (!edits.size) return Promise.resolve(true);
             if (Array.from(edits.values()).some(row => row.optionId === 'not_applicable' && !row.rationale?.text?.trim())) {

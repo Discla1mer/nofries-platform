@@ -3,12 +3,12 @@
 const { create, reconcile } = require('../api/shared/protectedAssets/liveCategoryEdits');
 const response = (itemId, optionId, rationale = null) => ({ itemId, optionId, rationale });
 const base = { assessmentId: 'source', revision: 2, responses: [response('a', 'no'), response('b', 'partial')] };
-const conflict = Object.assign(new Error('conflict'), { status: 409 });
+const conflict = Object.assign(new Error('conflict'), { statusCode: 409, code: 'ncsc_state_conflict' });
 function setup(extra = {}) {
     let counter = 0;
     const port = { isCurrent: () => true, newId: () => 'synthetic-' + (++counter), accept: () => true,
         readCurrent: jest.fn(), ...extra };
-    port.amendNcscAssessment ||= jest.fn(async (_src, cmd) => ({ schemaVersion: 1, action: 'amend',
+    port.amendNcscAssessment ||= jest.fn(async (_src, cmd) => ({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: _src,
         assessment: { assessmentId: cmd.assessmentId, revision: 1, responses: base.responses.map(row =>
             cmd.responses.find(change => change.itemId === row.itemId) || row) } }));
     return { batch: create(base, port, jest.fn()), port };
@@ -33,7 +33,7 @@ test('different-question conflict rebases on the read successor only once', asyn
     const latest = { assessmentId: 'newer', revision: 5, responses: [response('a', 'no'), response('b', 'yes')] };
     const { batch, port } = setup({ readCurrent: jest.fn(async () => latest) });
     port.amendNcscAssessment.mockRejectedValueOnce(conflict).mockImplementationOnce(async (source, cmd) =>
-        ({ schemaVersion: 1, action: 'amend', assessment: { ...latest, assessmentId: cmd.assessmentId,
+        ({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: source, assessment: { ...latest, assessmentId: cmd.assessmentId,
             responses: [response('a', 'yes'), response('b', 'yes')] } }));
     batch.stage(response('a', 'yes')); expect(await batch.flush()).toBe(true);
     expect(port.amendNcscAssessment.mock.calls[1]).toEqual(['newer', { assessmentId: 'synthetic-3',
@@ -68,4 +68,12 @@ test('context changes or teardown cancel queued and conflict-retry writes', asyn
     expect(port.amendNcscAssessment).toHaveBeenCalledTimes(1);
     const other = setup(); other.batch.stage(response('b', 'no')); other.batch.destroy();
     await jest.advanceTimersByTimeAsync(5000); expect(other.port.amendNcscAssessment).not.toHaveBeenCalled();
+});
+
+test('quota rejection permits neither automatic nor explicit retry', async () => {
+    const { batch, port } = setup();
+    port.amendNcscAssessment.mockRejectedValueOnce({ statusCode: 409, code: 'ncsc_quota_exceeded' });
+    batch.stage(response('a', 'yes'));
+    expect(await batch.flush()).toBe(false); expect(await batch.flush()).toBe(false);
+    expect(port.readCurrent).not.toHaveBeenCalled(); expect(port.amendNcscAssessment).toHaveBeenCalledTimes(1);
 });
