@@ -43,6 +43,12 @@
         panel.setAttribute('aria-labelledby', prefix);
         const status = node('p'); status.setAttribute('role', 'status');
         const rows = node('div'), retry = button('Retry save', () => edits.flush());
+        const discard = button('Discard changes and close', () => {
+            if (!edits.state().quotaBlocked) return;
+            const saved = edits.state().base;
+            controller.destroy(); options.onClose?.(saved);
+            if (options.opener?.isConnected) options.opener.focus();
+        });
         let closing = false;
         async function requestClose() {
             if (closing || !current()) return false;
@@ -72,11 +78,12 @@
                 gaps = gapIds(questionnaire.resultModel(shown, metadata, organisationId));
             }
             status.textContent = state.status;
+            discard.hidden = !state.quotaBlocked;
             retry.hidden = !(state.review && state.edits.size || state.locked && state.status.startsWith('Save could'));
             retry.textContent = state.review ? 'Save remaining changes' : 'Retry save';
             for (const view of views) view(state);
         }
-        panel.append(heading, close, rows, status, retry);
+        panel.append(heading, close, rows, status, retry, discard);
         const splitTitles = questionnaire.splitQuestionTitles(metadata);
         for (const question of questions) {
             const id = question.id, title = splitTitles[id] || controls.get(question.controlId).title, top = question.responseOptionIds[0];

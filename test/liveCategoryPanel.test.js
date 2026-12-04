@@ -26,3 +26,21 @@ test('a bound selection shows the category and only authorised attribution and a
     expect(root.querySelectorAll('fieldset').every(fieldset => fieldset.disabled)).toBe(true);
     controller.destroy(); expect(root.children).toHaveLength(0);
 });
+
+test.each([true, false])('discard is possible only for a confirmed quota rejection: %p', async quota => {
+    const { root, document } = createDom();
+    document.defaultView.crypto = { randomUUID: () => 'test-identifier' };
+    const onClose = jest.fn(), amend = jest.fn().mockRejectedValue(quota ? { code: 'ncsc_quota_exceeded', statusCode: 409 } : Error('unconfirmed'));
+    const controller = panel.mount(root, { ...options, session: { liveAssessmentAvailable: true }, onClose,
+        client: { amend, live: jest.fn() } });
+    const button = name => root.querySelectorAll('button').find(el => el.textContent === name);
+    button('Mark as fixed').click();
+    expect(await controller.requestClose()).toBe(false);
+    const discard = button('Discard changes and close');
+    expect(discard.hidden).toBe(!quota);
+    discard.click();
+    expect(onClose).toHaveBeenCalledTimes(quota ? 1 : 0);
+    expect(amend).toHaveBeenCalledTimes(1);
+    expect(root.children.length === 0).toBe(quota);
+    controller.destroy();
+});

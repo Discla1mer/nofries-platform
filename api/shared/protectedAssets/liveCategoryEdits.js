@@ -23,7 +23,7 @@
         let quotaBlocked = false;
         let status = '', attention = [], review = false, uncertain = false;
         const current = () => !disposed && port.isCurrent();
-        const state = () => ({ base, edits, status, attention, locked: Boolean(inFlight) || uncertain || quotaBlocked, review });
+        const state = () => ({ base, edits, status, attention, quotaBlocked, locked: Boolean(inFlight) || uncertain || quotaBlocked, review });
         const publish = () => { if (current()) notify(state()); };
         function stage(row) {
             if (!current() || inFlight || uncertain || quotaBlocked) return;
