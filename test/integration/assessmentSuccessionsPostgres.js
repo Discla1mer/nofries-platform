@@ -115,6 +115,28 @@ module.exports = function registerAssessmentSuccessionTests() {
         expect(rows).toEqual([{ assessment_id: 'a2', supersedes_assessment_id: 'a1' }, { assessment_id: 'a3', supersedes_assessment_id: 'a2' }]);
     });
 
+    test('two concurrent opposite links cannot both commit a cycle', async () => {
+        // Connection one inserts c2 -> c1 and holds its transaction open; connection
+        // two inserts c1 -> c2 and must wait on the chain lock, then see c2 -> c1.
+        const first = await runtimePool.connect(), second = await runtimePool.connect();
+        try {
+            for (const client of [first, second]) {
+                await client.query('BEGIN');
+                await client.query("SELECT set_config('nofries.tenant_id', $1, true)", [tenantA]);
+            }
+            await first.query(INSERT, [tenantA, orgA, MODULE, 'c2', 'c1', SUBJECT]);
+            const racing = capture(second.query(INSERT, [tenantA, orgA, MODULE, 'c1', 'c2', SUBJECT]));
+            // The second insert is blocked on the lock, not finished.
+            const early = await Promise.race([racing.then(() => 'done'), new Promise(resolve => setTimeout(() => resolve('waiting'), 300))]);
+            expect(early).toBe('waiting');
+            await first.query('COMMIT');
+            expect(String((await racing).error)).toMatch(/assessment_succession_invalid/);
+            await second.query('ROLLBACK');
+        } finally { first.release(); second.release(); }
+        const rows = (await asTenant(tenantA, c => c.query("SELECT assessment_id FROM nofries.dashboard_assessment_successions WHERE assessment_id IN ('c1','c2') ORDER BY 1"))).value.rows;
+        expect(rows).toEqual([{ assessment_id: 'c2' }]);
+    });
+
     test('rows are write-once and stamped now', async () => {
         await link(tenantA, orgA, 'w2', 'w1');
         expect(String((await asTenant(tenantA, c => c.query("UPDATE nofries.dashboard_assessment_successions SET supersedes_assessment_id = 'w0' WHERE assessment_id = 'w2'"))).error)).toMatch(/permission denied/);
