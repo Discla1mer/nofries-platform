@@ -4165,6 +4165,30 @@ describe('Overview Actions card', () => {
         expect(stamp().dateTime).toBe(valid ? '2026-09-08T23:51:00.000Z' : before);
         h.window.dispatch('pagehide');
     });
+    // #889: an "Assign to me" action reads "Owner: You" on Overview, resolved through the plan editor like the Plan.
+    test.each([[200, 'You'], [503, 'someone in your organisation']])('a member assignment with editor %s shows Owner: %s', async (status, owner) => {
+        const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' }), model = await ready(h);
+        const me = '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222';
+        await h.reply(at(h, /improvement\/plans/), 200, plans(model));
+        const mine = { ...list, scope: { planId: 'plan-a', tenantId: 't', organisationId: model.context.organisationId }, planRevision: 2,
+            actions: [{ ...list.actions[1], ownerSubjectKey: me }] };
+        await h.reply(at(h, /improvement\/list/), 200, mine);
+        const editor = at(h, /^\/api\/dashboard\/improvement\/editor\?planId=plan-a$/);
+        expect(editor).toBeGreaterThan(0); expect(h.requests[editor].init.method).toBe('GET');
+        await h.reply(editor, status, status === 200 ? { schemaVersion: 1, ownerChoices: [{ subjectKey: me, label: 'Assign to me' }] } : { code: 'improvement_editor_unavailable' });
+        await h.reply(at(h, /ncsc\/assessments/), 200, empty, { text: async () => JSON.stringify(empty) });
+        expect(card(h).textContent).toContain('Synthetic upcoming action');
+        expect(card(h).textContent).toContain('Owner: ' + owner);
+        expect(card(h).textContent).not.toContain('a dashboard user');
+        h.window.dispatch('pagehide');
+    });
+    test('no member assignment, no editor read', async () => {
+        const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' }), model = await ready(h);
+        await h.reply(at(h, /improvement\/plans/), 200, plans(model));
+        await h.reply(at(h, /improvement\/list/), 200, { ...list, scope: { planId: 'plan-a', tenantId: 't', organisationId: model.context.organisationId }, planRevision: 2 });
+        expect(at(h, /improvement\/editor/)).toBe(-1);
+        h.window.dispatch('pagehide');
+    });
     test('a named action opens that saved action in the improvement plan', async () => {
         const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' }), model = await ready(h);
         await h.reply(at(h, /improvement\/plans/), 200, plans(model));

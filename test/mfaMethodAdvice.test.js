@@ -1,0 +1,57 @@
+'use strict';
+
+// #899: the login-method question's next step follows the method chosen. Only people
+// who use text or email codes are told to move off them.
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const view = require('../api/shared/protectedAssets/ncscQuestionnaire');
+const { createNcscQuestionnaireMetadataV2: v2 } = require('../api/shared/ncscQuestionnaireMetadata');
+
+const METHOD = 'NF-NCSC-MCSS-MF-01-Q2';
+const CODES = /text or email codes/;
+const optionFor = (question, method) => question.id === METHOD ? method : 'yes';
+const result = (metadata, method) => ({ domains: [{ controls: [{ questions: metadata.questions.map(question => ({
+    itemId: question.id, weight: 1, answer: question.id === METHOD ? method : 'Yes', responseOptionId: optionFor(question, method) })) }] }] });
+const assessment = (metadata, method) => ({ scopePopulation: { description: 'Synthetic scope.' },
+    submission: { submittedAt: '2026-12-04T00:00:00.000Z' },
+    responses: metadata.questions.map(question => ({ itemId: question.id, optionId: optionFor(question, method) })) });
+
+const EXPECTED = {
+    mfa_text_code: /^Move those accounts off text or email codes/,
+    mfa_mixed: /^Move those accounts off text or email codes/,
+    mfa_push: /^Replace tap-only approvals with number matching, a passkey or a security key\./,
+    mfa_authenticator: /^Where the service allows it, move those accounts to a passkey or security key/,
+    mfa_number_matching: /^Where the service allows it, move those accounts to a passkey or security key/,
+    mfa_none: /^Turn on an extra login step for those accounts/
+};
+
+test.each(Object.entries(EXPECTED))('%s: the Results card and copy summary give that method\'s own next step', (method, expected) => {
+    const metadata = v2();
+    const gap = view.topGaps(result(metadata, method), metadata).find(item => item.itemId === METHOD);
+    expect(gap.firstCheck).toMatch(expected);
+    expect(gap.next).toMatch(expected);
+    const summary = view.providerSummary(assessment(metadata, method), metadata, [gap]);
+    const line = summary.text.split('\n').find(text => text.startsWith('Multi-factor Authentication — '));
+    expect(line).toMatch(new RegExp(expected.source.replace('^', '')));
+    if (['mfa_push', 'mfa_authenticator', 'mfa_number_matching'].includes(method)) {
+        expect(gap.firstCheck).not.toMatch(CODES);
+        expect(line).not.toMatch(CODES);
+    }
+});
+
+test('a passkey or security key is not a gap and gets no method advice', () => {
+    const metadata = v2();
+    expect(view.topGaps(result(metadata, 'mfa_key'), metadata).find(item => item.itemId === METHOD)).toBeUndefined();
+});
+
+test('the Plan does not override the recorded login-method step with the profile sentence on v2', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'js/dashboard-loader.js'), 'utf8');
+    const start = source.indexOf('        const planFollowUps = function');
+    const end = source.indexOf('        };', start) + '        };'.length;
+    // planFollowUps reads the #900 patching targets declared just above it, so evaluate both.
+    const targets = source.match(/^\s*const PLAN_PATCHING_TARGETS = .*;$/m);
+    expect(targets).not.toBeNull();
+    const planFollowUps = vm.runInNewContext(targets[0] + '\n' + source.slice(start, end) + '\nplanFollowUps;', {});
+    const plan = planFollowUps(v2());
+    expect(plan).not.toHaveProperty(METHOD);
+    expect(Object.keys(plan).length).toBe(v2().questions.length - 1);
+});

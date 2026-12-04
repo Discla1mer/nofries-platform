@@ -88,3 +88,9 @@ test('the roadmap keeps its header links visible on phones and no page links to 
     expect(html).not.toMatch(/Ready for release|roadmap-ready/);
     for (const name of [...PAGES, 'app/dashboard.html']) expect(read(name)).not.toContain('news.nofries.nz');
 });
+
+test('Contact offers a keyboard shortcut before the header to its enquiry content', () => {
+    const html = read('contact.html');
+    expect(html).toMatch(/<body[^>]*>\s*<a class="skip-link" href="#main-content">Skip to content<\/a>\s*<header/);
+    expect(html).toMatch(/<main\b[^>]*id="main-content"[^>]*tabindex="-1"/);
+});
