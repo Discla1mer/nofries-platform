@@ -264,7 +264,7 @@ async function liveView(tx, context, keys, profileRef, registry, live) {
 }
 // #948: seal a successor of a submitted paid assessment, with its scope and
 // answers plus the changes, as three ordinary revisions and one charge.
-async function amendPaid(tx, context, authority, decision, keys, profileRef, registry, command, now) {
+async function amendPaid(tx, context, authority, keys, profileRef, registry, command, now) {
     const sourceScope = { ...context.scope, assessmentId: command.supersedesAssessmentId };
     const targetScope = { ...context.scope, assessmentId: command.assessmentId };
     const source = await latestRecord(tx, keys, sourceScope, profileRef, registry);
@@ -307,7 +307,7 @@ async function amendPaid(tx, context, authority, decision, keys, profileRef, reg
         const measured = await tx.query('SELECT octet_length($1::jsonb::text) AS bytes', [encoded]);
         if (measured.rows.length !== 1 || !Number.isSafeInteger(measured.rows[0].bytes) || measured.rows[0].bytes <= 0) fail();
         if (measured.rows[0].bytes > 1048576) fail('too_large');
-        if (action === 'submit') await chargeSubmission(tx, context, authority, decision, profileRef, now);
+        // The live assessment is edited in place: an amendment uses no assessment_runs.
         await tx.query(`INSERT INTO ${TABLE} (tenant_id,organisation_id,profile_id,profile_version,assessment_id,
             revision,idempotency_key,intent_sha256,record_sha256,record) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [...keys, command.assessmentId, record.state.revision, command.idempotencyKey + suffix, intent, hash(record), encoded]);
@@ -327,7 +327,7 @@ async function paidRequest(pair, context, { registry, profile, profileRef, asses
         const decision = paidAccess(authority, context, Boolean(command), profileRef, now);
         let result;
         if (command && command.action === 'amend') {
-            const amended = await amendPaid(tx, context, authority, decision, keys, profileRef, registry, command, now);
+            const amended = await amendPaid(tx, context, authority, keys, profileRef, registry, command, now);
             result = { ...project(amended.record), action: 'amend', supersedesAssessmentId: command.supersedesAssessmentId };
             if (amended.replay) return result;
         } else if (live) {

@@ -302,7 +302,7 @@ async function insertReceipt(tx, receipt) {
             receipt.resultRevision, receipt.versionSha256, JSON.stringify(receipt)]);
     if (result.rowCount !== 1) fail();
 }
-function validateReceipt(row, intent, key, history, aggregate) {
+function validateReceipt(row, intent, key, history, aggregate, options = {}) {
     // Hash traversal rejects non-JSON values/accessors before properties are read.
     digest('receipt', row.payload);
     const receipt = exact(row.payload, ['schemaVersion', 'tenantId', 'organisationId', 'assessmentId',
@@ -332,7 +332,10 @@ function validateReceipt(row, intent, key, history, aggregate) {
         !same(publicResult(intent.action, reconstructed), receipt.result)) fail();
     validateEvent(receipt.event, intent, receipt.executionAt);
     revisionVector(receipt.expectedAuthority); revisionVector(receipt.resultAuthority);
-    if (intent.action !== 'submit') {
+    // An amendment's sealed step uses no quota; receipts written before that
+    // rule carry quota evidence, which the caller still validates in full.
+    const quotaFree = intent.action !== 'submit' || (options.amended === true && receipt.quota === null);
+    if (quotaFree) {
         if (receipt.quota !== null || !same(receipt.expectedAuthority, receipt.resultAuthority)) fail();
     } else if (!receipt.quota) fail();
     return receipt;
