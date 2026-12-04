@@ -1467,6 +1467,14 @@
         }
         const controller = { requestLeave(commit) {
             if (!live()) return Promise.resolve(false);
+            // #948 L13: an open category panel saves its pending answers first; if that
+            // save does not succeed, the panel stays open and Overview is not left.
+            if (openPanel && openPanel.isCurrent()) {
+                return openPanel.requestClose().then(closed => {
+                    if (closed !== true || !live()) return false;
+                    if (typeof commit === 'function') commit(); return true;
+                }, () => false);
+            }
             if (typeof commit === 'function') commit(); return Promise.resolve(true);
         }, destroy() {
             if (disposed) return; disposed = true; epoch++; options.reportDetails?.clearIfStale(); abort(); rows = []; detail = null; selected = ''; retry = null;

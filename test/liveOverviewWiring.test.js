@@ -104,3 +104,31 @@ test('a draft category opens the saved questionnaire instead of the panel', asyn
     expect(openCyber).toHaveBeenCalledWith('draft');
     expect(grid().querySelector('.ncsc-live-panel')).toBeNull();
 });
+
+test('leaving Overview saves the open panel first, and stays when the save fails', async () => {
+    const view = await mount([submitted], { liveAssessmentAvailable: true });
+    const question = metadata.questions.find(row => metadata.controls.find(control => control.id === row.controlId).domainId === metadata.domains[0].id);
+    const before = responses.find(row => row.itemId === question.id).optionId;
+    const next = question.responseOptionIds.find(option => option !== before && option !== 'not_applicable');
+    const amended = sealed('amended', responses.map(row => row.itemId === question.id ? { ...row, optionId: next } : row));
+    const change = () => {
+        const panel = view.grid().querySelector('.ncsc-live-panel');
+        const input = panel.querySelectorAll('input').find(row => row.name.endsWith('-' + question.id) && row.value === next);
+        input.checked = true;
+        for (const listener of input.events.change) listener();
+    };
+    view.client.amend.mockRejectedValueOnce(Object.assign(new Error('unavailable'), { status: 503 }));
+    view.grid().querySelector('button').click(); await settle();
+    change();
+    const commit = jest.fn();
+    await expect(view.controller.requestLeave(commit)).resolves.toBe(false);
+    expect(commit).not.toHaveBeenCalled();
+    expect(view.grid().querySelector('.ncsc-live-panel')).not.toBeNull();
+    view.client.amend.mockImplementation(async (id, packet) => {
+        view.setList([submitted, amended]);
+        return { schemaVersion: 1, action: 'amend', supersedesAssessmentId: id, assessment: { ...amended, assessmentId: packet.assessmentId } };
+    });
+    await expect(view.controller.requestLeave(commit)).resolves.toBe(true);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(view.client.amend).toHaveBeenCalledTimes(2);
+});
