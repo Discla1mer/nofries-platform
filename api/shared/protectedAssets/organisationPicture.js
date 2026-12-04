@@ -251,7 +251,7 @@
             /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(options.likelyAssessmentId) ? options.likelyAssessmentId : null;
         let loaded = false, retry = null, explanationController = null;
         let trend = null;
-        let gapPlan = null;
+        let gapPlan = null, reportGate;
         function live(token) { return !disposed && (token === undefined || token === epoch); }
         function node(tag, cls, text) {
             const value = doc.createElement(tag); if (cls) value.className = cls;
@@ -465,6 +465,7 @@
         }
         function paint() {
             if (!live()) return;
+            options.reportDetails?.clearIfStale(); reportGate = null;
             clearExplanation(); displayedGaps = [];
             Array.from(root.children).forEach(child => { if (child !== liveStatus) child.remove(); });
             root.classList.add('organisation-picture');
@@ -806,7 +807,11 @@
         function gapSection(result) {
             const section = questionnaire.rankedGapSection(node, result, selectedMetadata(), id + '-top-gaps',
                 gap => planGap && improvementSelection() ? gapPlanControls(gap) : [], displayedGaps, questionnaire.gapHelp(doc));
-            if (section.querySelector('ol') && typeof questionnaire.providerSummary === 'function' && typeof questionnaire.copySummary === 'function') section.append(summaryHandoff());
+            if (section.querySelector('ol') && typeof questionnaire.providerSummary === 'function' && typeof questionnaire.copySummary === 'function') {
+                const handoff = summaryHandoff();
+                if (reportGate) section.append(reportGate.prompt);
+                section.append(handoff);
+            }
             return section;
         }
         // Information needs are saved answers, not unanswered questions or a
@@ -885,6 +890,13 @@
         function helpPanel() {
             const panel = node('section', 'picture-next-steps'), token = epoch;
             panel.append(node('h3', '', 'Get help'));
+            const handoff = root.querySelector('.picture-summary');
+            if (reportGate && handoff) panel.append(button('Get your board summary', () => {
+                handoff.open = true;
+                const target = reportGate.prompt.querySelector('input') || reportGate.prompt.querySelector('button') ||
+                    handoff.querySelector('[id="' + id + '-board-summary"]') || handoff.querySelector('summary');
+                target.focus();
+            }));
             const offer = questionnaire.managedSecurityOffer(node, gated, doc.defaultView, () => live(token));
             // The shared offer also serves the questionnaire. Keep its gated actions intact.
             const contactNote = Array.from(offer.children).find(child => child.classList.contains('dashboard-muted') &&
@@ -894,7 +906,7 @@
             panel.append(offer);
             // #409: present only when the host negotiated contact requests.
             if (contactControl) {
-                const contact = contactControl();
+                const contact = contactControl(reportGate);
                 contact.querySelectorAll('.dashboard-button').forEach(action => action.classList.add('dashboard-button-secondary'));
                 panel.append(contact);
             }
@@ -921,7 +933,8 @@
                         id + '-board-summary', status, boardBlock,
                         (board, printed, copy, print) => boardPlanControls(handoff, boardBlock, board, printed, copy, print), displayedGaps, previousSubmission(), options.displayName, questionnaire.resultModel(detail, selectedMetadata(), organisationId));
                 };
-                if (options.boardExportGate) handoff.append(options.boardExportGate(() => boardExport(node('div', 'picture-board-summary'))));
+                const boardGate = reportGate || options.boardExportGate;
+                if (boardGate) handoff.append(boardGate(() => boardExport(node('div', 'picture-board-summary'))));
                 else if (typeof options.readBoardPlan === 'function' && typeof options.openAction === 'function') {
                     handoff.append(boardExport(node('div', 'picture-board-summary')));
                 } else boardExport(handoff);
@@ -1045,6 +1058,8 @@
                 ...(model.notApplicable && v2Profile(selectedMetadata()) ? [node('p', '', questionnaire.notApplicableLeftOut(model.notApplicable))] : []));
         }
         function renderResult(result) {
+            const token = epoch, assessment = selected;
+            reportGate = options.reportDetails && options.reportDetails.begin(() => live(token) && !denied && selected === assessment);
             const profile = selectedMetadata(), v2 = v2Profile(profile);
             displayedGaps = topGaps(result, profile);
             root.append(gapSection(result));
@@ -1306,7 +1321,7 @@
             if (!live()) return Promise.resolve(false);
             if (typeof commit === 'function') commit(); return Promise.resolve(true);
         }, destroy() {
-            if (disposed) return; disposed = true; epoch++; abort(); rows = []; detail = null; selected = ''; retry = null;
+            if (disposed) return; disposed = true; epoch++; options.reportDetails?.clearIfStale(); reportGate = null; abort(); rows = []; detail = null; selected = ''; retry = null;
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
         } };
         mounted.set(root, controller);

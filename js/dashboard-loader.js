@@ -1865,11 +1865,7 @@
         const mountCyber = function (root, presentation) {
             if (!current(cycle)) throw invalid();
             return questionnaire.mount(root, { window: window, metadata: value.metadata, ...profileMetadata, client: client,
-                ...(questionnaireExportGateAvailable ? { questionnaireExportGate: function (content) {
-                    return window.NoFriesDashboard.detailsGate(document, detailsPort(cycle, snapshot), content, 'questionnaire');
-                } } : {}),
-                detailsGate: presentation && presentation.detailsGate,
-                boardExportGate: questionnaireExportGateAvailable && presentation ? presentation.detailsGate : undefined,
+                ...(questionnaireExportGateAvailable ? { reportDetails: window.NoFriesDashboard.reportDetails(document, detailsPort(cycle, snapshot)) } : {}),
                 presentationMode: value.presentationMode, organisationId: organisationId,
                 displayName: presentation && presentation.displayName,
                 initialAssessmentId: presentation && presentation.initialAssessmentId,
@@ -2107,7 +2103,7 @@
                         else if (!pictureSelection) savePictureLatestHint(snapshot.selectedBindingId, assessmentId);
                     },
                     detailsGate: presentation.detailsGate,
-                    boardExportGate: questionnaireExportGateAvailable ? presentation.detailsGate : undefined,
+                    ...(questionnaireExportGateAvailable ? { reportDetails: window.NoFriesDashboard.reportDetails(document, detailsPort(cycle, snapshot)) } : {}),
                     openCyber: presentation.openCyber,
                     ...(typeof presentation.openImprovement === 'function' ? { openImprovement: function (sourceAssessment) {
                         if (!current(cycle) || cycle.authorityPending) return Promise.resolve(false);

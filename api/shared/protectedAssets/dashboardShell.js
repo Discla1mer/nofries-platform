@@ -116,7 +116,9 @@
                 status.textContent = purpose === 'questionnaire'
                     ? 'Add your name, role and business address before copying or printing questionnaire answers.'
                     : 'Add your name, role and business address before sharing a board or insurer summary or requesting a service.';
-                const open = button('Add your details'); open.addEventListener('click', async () => {
+                const open = button('Add your details');
+                if (purpose === 'reports') open.setAttribute('aria-label', 'Add your details to share reports');
+                open.addEventListener('click', async () => {
                     if (busy) return; busy = true;
                     try { const current = await port.read(); if (live()) current.status === 'ready' ? ready() : current.status === 'details_required' ? form() : check(); }
                     catch (_) { check(); } finally { busy = false; }
@@ -128,6 +130,50 @@
             }
         }
         check(); return root;
+    }
+    // Each mounted report owns its form. A repaint may move an open form, but
+    // every protected block still needs a fresh read against the host selection.
+    function reportDetails(doc, port) {
+        let owner, form, slots = [];
+        function clearIfStale() {
+            if (owner && !owner.isCurrent()) { owner = null; form = null; slots = []; }
+        }
+        function begin(current) {
+            const keepForm = owner && owner.isCurrent() && form.querySelector('form');
+            slots = [];
+            if (!keepForm) {
+                const active = () => owner === thisOwner && current() && port.isCurrent();
+                const thisOwner = { isCurrent: active, save: values => {
+                    if (!active()) throw new Error('stale_view');
+                    return port.save(values);
+                }, read: async () => {
+                    // All slots register synchronously during the paint.
+                    await Promise.resolve();
+                    let checked, results;
+                    do {
+                        if (!active()) throw new Error('stale_view');
+                        checked = slots;
+                        results = await Promise.all(checked.map(() => port.read()));
+                    } while (active() && slots !== checked);
+                    if (!active() || !results.length) throw new Error('stale_view');
+                    return results.find(value => value.status !== 'ready') || results[0];
+                } };
+                owner = thisOwner;
+                form = detailsGate(doc, owner, function (details) {
+                    for (const slot of slots) slot.root.replaceChildren(slot.content(details));
+                    return doc.createElement('span');
+                }, 'reports');
+            }
+            function gate(content) {
+                const root = doc.createElement('div');
+                slots.push({ root, content });
+                if (slots.length === 1) root.append(form);
+                return root;
+            }
+            gate.prompt = form;
+            return gate;
+        }
+        return { begin, clearIfStale };
     }
     const mounted = new WeakMap();
     const START_NEW_ASSESSMENT = Object.freeze({ startNew: true });
@@ -901,7 +947,7 @@
                 const result = options.mountPicture(childRoot, { generation: generation,
                     displayName: model.context.displayName,
                     detailsGate: options.representativeDetails ? gated : undefined,
-                    contactControl: contactSend ? function () { return gated(() => contactControl(doc, 'results', contactSend)); } : undefined,
+                    contactControl: contactSend ? function (reportGate) { return (reportGate || gated)(() => contactControl(doc, 'results', contactSend)); } : undefined,
                     openCyber: cyber ? function (assessmentId, intent) {
                         if (!active() || !pictureChild || child !== pictureChild) return Promise.resolve(false);
                         // The first-use action opens the new-assessment step directly.
@@ -1387,5 +1433,5 @@
         } };
         mounted.set(root, controller); return controller;
     }
-    return Object.freeze({ mount: mount, showState: showState, validate: validate, contactControl: contactControl, detailsGate: detailsGate });
+    return Object.freeze({ mount: mount, showState: showState, validate: validate, contactControl: contactControl, detailsGate: detailsGate, reportDetails: reportDetails });
 }));
