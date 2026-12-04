@@ -430,8 +430,21 @@
                 // #878: an action from a plan whose assessment has a later submitted one may be out of date.
                 const superseded = entry => !!entry.source && rows.some(row => row.status === 'submitted' &&
                     row.assessmentId !== entry.source.assessmentId && Date.parse(row.updatedAt) > Date.parse(entry.source.scoreAsOf));
-                if (actions.next.some(superseded)) card.append(node('p', 'dashboard-muted picture-actions-superseded',
-                    'Some of these actions come from an earlier assessment and may be out of date. Open the Improvement Plan to create a plan from your newer assessment.'));
+                if (actions.next.some(superseded)) {
+                    const notice = node('div', 'ncsc-warning picture-actions-superseded');
+                    const warning = node('p', '', 'Some of these actions come from an earlier assessment and may be out of date.');
+                    // This warning arrives already populated with the asynchronous action card.
+                    warning.setAttribute('role', 'alert');
+                    const plan = node('a', '', 'Open the Improvement Plan');
+                    plan.href = '#improvement-plan';
+                    plan.addEventListener('click', event => {
+                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return;
+                        event.preventDefault();
+                        if (live() && !denied) openImprovement();
+                    });
+                    notice.append(warning, plan);
+                    card.append(notice);
+                }
                 actions.next.forEach(entry => {
                     const row = node('li', 'picture-action');
                     const link = node('a', 'picture-action-title', entry.title);

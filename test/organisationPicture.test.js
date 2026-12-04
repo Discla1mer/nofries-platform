@@ -1849,6 +1849,27 @@ test('Actions card shows overdue and next-14-day counts with up to three titles 
     dom.controller.destroy();
 });
 
+test('a newer submission warns before the action list and links to the plan without selecting a job', async () => {
+    const list = planList([planAction('assigned', 'open', '2026-12-20')]);
+    list.source = { assessmentId: 'assessment-earlier', scoreAsOf: '2020-01-01T00:00:00.000Z' };
+    const dom = actionsCard({ records: [mixed()], value: { more: false, lists: [list] } });
+    await flush();
+    const card = dom.root.querySelector('.picture-actions');
+    const notice = card.querySelector('.picture-actions-superseded');
+    assert.ok(notice.classList.contains('ncsc-warning'));
+    assert.match(notice.querySelector('[role="alert"]').textContent, /may be out of date/);
+    assert.ok(card.children.indexOf(notice) < card.children.indexOf(card.querySelector('.picture-actions-next')));
+    const link = notice.querySelector('a');
+    assert.equal(link.textContent, 'Open the Improvement Plan');
+    assert.equal(link.href, '#improvement-plan');
+    link.click();
+    assert.deepEqual(dom.opened, [undefined]);
+    assert.deepEqual(dom.targeted, []);
+    dom.controller.destroy();
+    link.click();
+    assert.equal(dom.opened.length, 1);
+});
+
 test('Actions card stays hidden until there is a submitted result', async () => {
     const draft = buildFixtures().tenants[0].assessments.find(record => record.status !== 'submitted');
     for (const records of [[], [draft]]) {
