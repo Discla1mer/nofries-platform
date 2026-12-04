@@ -84,6 +84,18 @@ describe('paid answer edits', () => {
         expect(host.request.mock.calls[1]).toEqual(host.request.mock.calls[0]);
         expect(root.textContent).toContain('Changes saved.');
     });
+    test('leaving saves pending answers first and is refused while they are unsaved', async () => {
+        const { handle, host, done } = edit();
+        expect(typeof handle.requestLeave).toBe('function');
+        host.request.mockRejectedValueOnce({ status: 503 });
+        await expect(handle.requestLeave()).resolves.toBe(false);
+        expect(host.request).toHaveBeenCalledTimes(1);
+        host.request.mockImplementation(done);
+        await expect(handle.requestLeave()).resolves.toBe(true);
+        expect(host.request.mock.calls[1]).toEqual(host.request.mock.calls[0]);
+        await expect(handle.requestLeave()).resolves.toBe(true);
+        expect(host.request).toHaveBeenCalledTimes(2);
+    });
     test('idle acknowledgement keeps the expanded editor and its focused field mounted', async () => {
         const { root, document, host, done } = edit();
         const row = root.querySelectorAll('details')[1], select = row.querySelector('select');

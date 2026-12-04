@@ -70,3 +70,18 @@ test('with the live session the category grid sits above the results and leaves 
     view.controller.destroy();
     expect(slot.children).toHaveLength(0);
 });
+
+test('leaving the results waits for the grid to save its pending answers', async () => {
+    const view = await open(true);
+    const slot = view.root.querySelector('.paid-live-categories');
+    slot.querySelector('button').click();
+    const select = slot.querySelectorAll('select')[1];
+    select.value = select.value === 'yes' ? 'no' : 'yes';
+    for (const listener of select.events.change) listener();
+    view.host.request.mockRejectedValueOnce({ status: 503 });
+    const commit = jest.fn();
+    await expect(view.controller.requestLeave(commit)).resolves.toBe(false);
+    expect(commit).not.toHaveBeenCalled();
+    expect(view.host.request.mock.calls.at(-1)[0]).toBe('/assessments/synthetic-board/amend');
+    expect(view.root.querySelector('.paid-live-categories').textContent).toContain('Save unconfirmed');
+});

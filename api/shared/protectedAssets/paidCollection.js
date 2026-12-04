@@ -167,7 +167,13 @@
                             publication, results: factory, isCurrent: host.live, host });
                         if (!grid) slot.remove();
                     }
-                    mounted = grid ? { destroy() { grid.destroy(); shown.destroy(); } } : shown;
+                    // Leaving saves the grid's pending answers first (requestLeave below).
+                    mounted = grid ? { destroy() { grid.destroy(); shown.destroy(); }, requestLeave(commit) {
+                        return grid.requestLeave().then(saved => {
+                            if (saved !== true) return false;
+                            commit(); return true;
+                        }, () => false);
+                    } } : shown;
                     focusRecord();
                 };
                 if (!host.editable && !record.assessment.submission) { unavailable(); return; }
