@@ -2022,6 +2022,20 @@ test('Next open actions drops an earlier plan\'s actions once a plan from the ne
     dom.controller.destroy();
 });
 
+// #903 (review): a newer plan with no actions still supersedes the earlier plan's actions.
+test('an empty plan from the newer assessment still hides the earlier plan\'s actions', async () => {
+    const current = mixed();
+    const older = planList([planAction('old-mfa', 'open', '2026-12-20'), planAction('old-overdue', 'open', '2020-01-02')]);
+    older.scope = { planId: 'plan-old' }; older.planRevision = 2;
+    older.source = { assessmentId: 'assessment-earlier', scoreAsOf: '2020-01-01T00:00:00.000Z' };
+    const fresh = planList([]);
+    fresh.scope = { planId: 'plan-new' }; fresh.planRevision = 0;
+    fresh.source = { assessmentId: current.assessmentId, scoreAsOf: current.updatedAt };
+    const summary = picture.actionSummary({ more: false, lists: [older, fresh] });
+    assert.equal(summary.next.length, 0);
+    assert.equal(summary.overdue.count, 0);
+});
+
 test('Next open actions adds no label when the plan is from the latest assessment', async () => {
     const current = mixed();
     const list = planList([planAction('only', 'open', '2026-12-20')]);

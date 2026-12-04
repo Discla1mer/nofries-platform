@@ -88,7 +88,11 @@
         // #903: once a plan exists from a newer assessment, the actions of plans built on
         // earlier assessments are superseded and are left out. While only an earlier plan
         // exists, its actions stay, with the #878 notice and labels.
-        const newest = rows.reduce((latest, row) => row.source && Date.parse(row.source.scoreAsOf) > latest ? Date.parse(row.source.scoreAsOf) : latest, -Infinity);
+        // Every listed plan counts, including one with no actions (a newer result with no gaps).
+        const newest = input.lists.reduce((latest, list) => {
+            const at = list.source && typeof list.source.scoreAsOf === 'string' ? Date.parse(list.source.scoreAsOf) : NaN;
+            return Number.isFinite(at) && at > latest ? at : latest;
+        }, -Infinity);
         if (Number.isFinite(newest)) {
             const kept = rows.filter(row => !row.source || Date.parse(row.source.scoreAsOf) === newest);
             rows.length = 0; rows.push(...kept);
