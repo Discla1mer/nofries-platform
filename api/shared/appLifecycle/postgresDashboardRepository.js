@@ -468,7 +468,7 @@ function createPostgresDashboardRepository(options) {
         catch (error) { throw ncscError(error); }
         return withNcscRecovery(context.scope.tenantId, async (tx, reconcile) => {
             const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
-            ncscAccess(snapshot, context, 'assessment.write', now());
+            const decision = ncscAccess(snapshot, context, 'assessment.write', now());
             await bindSuccessionScope(tx, context);
             const sourceScope = { ...context.scope, assessmentId: amend.supersedesAssessmentId };
             const head = await ncscStore.readHead(tx, sourceScope);
@@ -485,6 +485,8 @@ function createPostgresDashboardRepository(options) {
             }
             const profileContext = readableNcscProfileContext(source.envelope.state.profileRef);
             if (!profileContext) ncscFail();
+            // Like every write, an amendment needs the product to list the assessment's own profile.
+            if (!listsNcscProfile(decision.frameworks, storedProfileRef(source.envelope.state.profileRef))) ncscFail('ncsc_access_denied', 403);
             const detail = ncscStore.projectNcscDetail(source);
             const answers = new Map(detail.responses.map(row => [row.itemId,
                 { itemId: row.itemId, optionId: row.optionId, rationale: row.rationale && { text: row.rationale.text } }]));
@@ -638,12 +640,15 @@ function createPostgresDashboardRepository(options) {
             const context = ncscReady(contextInput), confirm = normaliseNcscConfirm(input);
             return await database.withTenantTransaction(context.scope.tenantId, async tx => {
                 const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
-                ncscAccess(snapshot, context, 'assessment.write', now());
+                const decision = ncscAccess(snapshot, context, 'assessment.write', now());
                 await bindSuccessionScope(tx, context);
                 if (await liveHead(tx, context.scope, true) !== confirm.assessmentId) ncscFail('ncsc_state_conflict', 409);
                 const scope = { ...context.scope, assessmentId: confirm.assessmentId }, head = await ncscStore.readHead(tx, scope);
                 if (!head) ncscFail();
-                const current = ncscStore.projectNcscDetail((await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate)).get(head.revision));
+                const version = (await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate)).get(head.revision);
+                // Like every write, a confirmation needs the product to list the assessment's own profile.
+                if (!listsNcscProfile(decision.frameworks, storedProfileRef(version.envelope.state.profileRef))) ncscFail('ncsc_access_denied', 403);
+                const current = ncscStore.projectNcscDetail(version);
                 const known = new Set(current.responses.map(row => row.itemId));
                 if (confirm.itemIds.some(itemId => !known.has(itemId))) ncscFail('ncsc_input_invalid', 400);
                 if (await recentConfirmations(tx, context.scope) + confirm.itemIds.length > CONFIRMATIONS_PER_DAY) ncscFail('ncsc_quota_exceeded', 409);
