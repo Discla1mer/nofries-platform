@@ -1118,7 +1118,22 @@
                 cards.append(card);
             }
             const terms = element('p', '', 'NZ$99 + GST per organisation per month or NZ$990 + GST per year (two months free). One plan includes both the NIST CSF 2.0 and ISO 27001 readiness self-assessments. There is no per-framework charge. Both are included at no extra charge during the NZ$1,250 + GST 90-day engagement. We invoice manually, then our staff enable access. No payment card is needed.');
-            root.replaceChildren(heading, terms, cards);
+            const resume = element('div');
+            root.replaceChildren(resume, heading, terms, cards);
+            if (typeof options.mountCyber.readSavedDraft === 'function') {
+                const onPicker = () => active() && main.contains(resume);
+                options.mountCyber.readSavedDraft(onPicker).then(function (draft) {
+                    if (!onPicker() || !draft) return;
+                    const saved = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' })
+                        .format(new Date(draft.updatedAt));
+                    const card = panel('Your cyber check is in progress', draft.progress.answered + ' of ' + draft.progress.total +
+                        ' responses saved · Last saved ' + saved + ' NZ time');
+                    card.append(button('Continue saved assessment', function () {
+                        if (onPicker()) navigate('cyber-security', true, undefined, draft.assessmentId);
+                    }));
+                    resume.append(card);
+                }).catch(function () { /* The ordinary NCSC entry still offers the full list and its retry control. */ });
+            }
         }
         function openFramework(root, ref, assessmentId) {
             const back = button('Back to assessment choices', backToFrameworkPicker, 'dashboard-text-button');
