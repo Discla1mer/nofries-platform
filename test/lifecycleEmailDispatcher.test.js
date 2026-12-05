@@ -127,6 +127,23 @@ describe('lifecycle email dispatcher', () => {
             expect(sendableTypes({ ...SIGNED, NOFRIES_EMAIL_UNSUBSCRIBE_SECRET: 'short' })).toEqual(['welcome', 'result_summary']);
         });
 
+        test.each([['nudge_unfinished', 'nudge-unfinished-v2'], ['reassess_reminder', 'reassess-reminder-v2'], ['monthly_status', 'monthly-status-v1']])(
+            'a %s row due for over a day is suppressed as reminder_expired, not sent', async (type, version) => {
+                const h = harness({ env: SIGNED, subjectKey: SUBJECT, rows: [row({ email_type: type, template_version: version, stale: true })] });
+                expect(await h.dispatcher.runOnce()).toEqual({ claimed: 1 });
+                expect(h.send).not.toHaveBeenCalled();
+                expect(h.updates).toHaveLength(1);
+                expect(h.updates[0].sql).toContain("status='suppressed'");
+                expect(h.updates[0].params).toEqual([ID, LEASE, 'reminder_expired']);
+            });
+
+        test('a stale welcome or result summary is still sent', async () => {
+            const h = harness({ env: SIGNED, subjectKey: SUBJECT, rows: [row({ stale: true })] });
+            await h.dispatcher.runOnce();
+            expect(h.send).toHaveBeenCalledTimes(1);
+            expect(CLAIM_SQL).toContain("(c.not_before < clock_timestamp() - interval '1 day') AS stale");
+        });
+
         test('sends a signed per-type link and the RFC 8058 one-click headers', async () => {
             const h = harness({ env: SIGNED, subjectKey: SUBJECT,
                 rows: [row({ email_type: 'nudge_unfinished', template_version: 'nudge-unfinished-v2' })] });

@@ -125,7 +125,7 @@ test('0043 grants the reminders role narrow reads and a monthly_status insert, a
     });
 
     test('the dispatcher sends the queued row with a monthly_status unsubscribe link', async () => {
-        await pool.query("UPDATE nofries.email_outbox SET not_before='2000-01-01T00:00:00Z' WHERE email_type='monthly_status' AND dedupe_key=$1", [KEY]);
+        await pool.query("UPDATE nofries.email_outbox SET not_before=clock_timestamp() - interval '23 hours' WHERE email_type='monthly_status' AND dedupe_key=$1", [KEY]);
         const send = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ id: 'msg-monthly-1' }) }));
         await createLifecycleEmailDispatcher({ env: { NOFRIES_LIFECYCLE_EMAIL_SEND_ENABLED: 'true', NOFRIES_LIFECYCLE_REMINDERS_ENABLED: 'true', NOFRIES_LIFECYCLE_EMAIL_TYPES: 'monthly_status',
             NOFRIES_EMAIL_UNSUBSCRIBE_SECRET: 'native-test-only-unsubscribe-secret-0123456789' }, pool, send,
