@@ -5,6 +5,7 @@ const { types } = require('node:util');
 const { normaliseAssessmentState } = require('./assessmentDomain');
 const { MODULE_ID } = require('../assessmentEngine/ncscAssessmentEvaluator');
 const { ACCEPTED_NCSC_CONTEXT, ncscProfileContext } = require('../assessmentEngine/ncscProfileSet');
+const { NOT_APPROVABLE_ITEM_IDS } = require('./applicabilityReview');
 
 // New assessments still use the accepted profile. A retained assessment is read
 // and scored with the profile and evaluator named by its own stored reference.
@@ -14,6 +15,10 @@ const OWNER_FIELDS = ['tenantId', 'organisationId', 'assessmentId'];
 const RECORD_FIELDS = ['schemaVersion', ...OWNER_FIELDS, 'recordedRevision', 'recordedAt'];
 const VERSION_FIELDS = ['schemaVersion', ...OWNER_FIELDS, 'revision', 'state',
     'scopePopulation', 'rationales', 'evidence', 'risk', 'submission'];
+// #1008 step 2: a reviewer's approval scored in a sealed version, as its stored
+// evaluator input names it. Versions without approvals keep the exact old shape.
+const APPROVAL_FIELDS = ['itemId', 'decisionId', 'approvedBy', 'approvedAt'];
+const SUBJECT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HASH_KINDS = new Set(['scope', 'rationale', 'evidence', 'risk', 'version', 'intent', 'receipt', 'policy', 'result']);
 const MAX_VERSION_BYTES = 256 * 1024;
 
@@ -101,12 +106,51 @@ function validateNcscSupportingRecords(input) {
     }
     if (envelope.submission !== null) {
         exact(envelope.submission, ['input', 'evaluation']);
-        if (state.status !== 'submitted' || !same(envelope.submission, constructSubmission(envelope, context))) invalid();
+        const approvals = sealedApprovals(envelope);
+        if (state.status !== 'submitted') invalid();
+        validateApprovals(envelope, context, approvals);
+        if (!same(envelope.submission, constructSubmission(envelope, context, approvals))) invalid();
     }
     return freeze(envelope);
 }
 
-function buildNcscSubmission(envelopeInput) {
+/** The approvals a sealed version was scored with, read from its stored evaluator
+ * input; the caller rebuilds the whole submission from them and compares.
+ */
+function sealedApprovals(envelope) {
+    const atoms = envelope && envelope.submission && envelope.submission.input && envelope.submission.input.atomInputs;
+    if (!Array.isArray(atoms)) return [];
+    return atoms.filter(atom => atom && typeof atom === 'object' && Object.hasOwn(atom, 'applicabilityDecision')).map(atom => {
+        const decision = atom.applicabilityDecision || {};
+        return { itemId: atom.itemId, decisionId: decision.decisionId, approvedBy: decision.approvedBy, approvedAt: decision.approvedAt };
+    });
+}
+
+// Each approval is for a Not applicable answer of this version that may be
+// approved, on a profile that scores approvals, decided before the seal.
+function validateApprovals(envelope, context, approvals) {
+    if (!Array.isArray(approvals)) invalid();
+    if (!approvals.length) return;
+    const state = envelope.state;
+    if (!context.approvesNotApplicable || state.status !== 'submitted' || !state.submission) invalid();
+    const claimed = new Set(state.responses.filter(response => response.applicabilityRationaleSha256 !== null).map(response => response.itemId));
+    const seen = new Set();
+    for (const approval of approvals) {
+        exact(approval, APPROVAL_FIELDS);
+        if (!claimed.has(approval.itemId) || NOT_APPROVABLE_ITEM_IDS.includes(approval.itemId) || seen.has(approval.itemId) ||
+            typeof approval.decisionId !== 'string' || !/^na-review-[a-f0-9]{64}$/.test(approval.decisionId) ||
+            typeof approval.approvedBy !== 'string' || !SUBJECT.test(approval.approvedBy) ||
+            typeof approval.approvedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(approval.approvedAt) ||
+            new Date(approval.approvedAt).toISOString() !== approval.approvedAt ||
+            !(approval.approvedAt < state.submission.submittedAt)) invalid();
+        seen.add(approval.itemId);
+    }
+}
+
+/** `approvals` (#1008 step 2): `{ itemId, decisionId, approvedBy, approvedAt }`
+ * reviewer approvals to score as approved Not applicable, in item order.
+ */
+function buildNcscSubmission(envelopeInput, approvals = []) {
     const envelope = validateNcscSupportingRecords(envelopeInput);
     if (envelope.state.status !== 'submitted') {
         const error = new Error('ncsc_state_conflict');
@@ -117,11 +161,13 @@ function buildNcscSubmission(envelopeInput) {
     if (envelope.submission) return envelope.submission;
     const context = ncscProfileContext(envelope.state.profileRef);
     if (!context) invalid();
-    return constructSubmission(envelope, context);
+    validateApprovals(envelope, context, approvals);
+    return constructSubmission(envelope, context, approvals);
 }
 
-function constructSubmission(envelope, context) {
+function constructSubmission(envelope, context, approvals) {
     const { state } = envelope;
+    const approved = new Map(approvals.map(row => [row.itemId, row]));
     const responses = new Map(state.responses.map(response => [response.itemId, response]));
     const evidence = new Map(envelope.evidence.entries.map(entry => [entry.itemId, entry]));
     const risk = new Map(envelope.risk.entries.map(entry => [entry.itemId, entry]));
@@ -136,17 +182,45 @@ function constructSubmission(envelope, context) {
             sha256: context.calculateRiskContextSnapshotSha256(envelope.risk.entries) },
         atomInputs: context.profile.questions.map(question => {
             const response = responses.get(question.id), evidenceEntry = evidence.get(question.id), riskEntry = risk.get(question.id);
+            const approval = approved.get(question.id);
             return { itemId: question.id, response: { optionId: response.optionId },
                 evidenceState: evidenceEntry.evidenceState, statedImpact: riskEntry.statedImpact,
                 priorityOverlay: riskEntry.priorityOverlay,
                 ...(response.applicabilityRationaleSha256 === null ? {} :
-                    { applicabilityClaim: { rationaleSha256: response.applicabilityRationaleSha256 } }) };
+                    { applicabilityClaim: { rationaleSha256: response.applicabilityRationaleSha256 } }),
+                ...(approval ? { applicabilityDecision: decisionRecord(envelope, context, approval,
+                    response.applicabilityRationaleSha256) } : {}) };
         }) });
-    // No decision registry is composed here. A rationale remains a pending claim.
     let evaluation;
-    try { evaluation = context.evaluate(input); }
+    try { evaluation = context.evaluate(input, sealedDecisionRegistry(input)); }
     catch { invalid(); }
     return freeze({ input, evaluation });
+}
+
+/** The trusted decision registry for a sealed evaluator input: exactly the
+ * approval records it holds, or undefined when it holds none (a rationale then
+ * stays a pending claim). Only for input read from a verified sealed version or
+ * built here.
+ */
+function sealedDecisionRegistry(input) {
+    const records = input.atomInputs.filter(atom => atom.applicabilityDecision).map(atom => atom.applicabilityDecision);
+    return records.length ? Object.freeze({ getDecision(sha256) {
+        const found = records.find(record => record.decisionSha256 === sha256);
+        if (!found) throw new Error('applicability_decision_unknown');
+        return JSON.parse(JSON.stringify(found));
+    } }) : undefined;
+}
+
+// The evaluator's decision record for one approval, bound to this sealed
+// revision, its scope and the reason the answer holds now.
+function decisionRecord(envelope, context, approval, rationaleSha256) {
+    const core = { decisionId: approval.decisionId, decisionRevision: '1', organisationId: envelope.organisationId,
+        moduleId: MODULE_ID, assessmentId: envelope.assessmentId, assessmentRevision: `rev-${envelope.state.submission.revision}`,
+        itemId: approval.itemId, frameworkId: context.profileRef.frameworkId, frameworkVersion: context.profileRef.frameworkVersion,
+        profileId: context.profileRef.profileId, profileVersion: context.profileRef.profileVersion,
+        catalogueSha256: context.profileRef.catalogueSha256, scopePopulationSha256: envelope.scopePopulation.sha256,
+        status: 'approved', rationaleSha256, approvedBy: approval.approvedBy, approvedAt: approval.approvedAt };
+    return { ...core, decisionSha256: context.calculateApplicabilityDecisionSha256(core) };
 }
 
 function validateRecord(record, fields, kind, envelope) {
@@ -230,5 +304,5 @@ function inspectJson(input, maxBytes, candidate = false) {
 }
 
 module.exports = { acceptedRegistry, acceptedProfile, hashNcscRecord,
-    validateNcscSupportingRecords, buildNcscSubmission,
+    validateNcscSupportingRecords, buildNcscSubmission, sealedApprovals, sealedDecisionRegistry,
     assertNcscCandidateSize, NcscCandidateSizeError };

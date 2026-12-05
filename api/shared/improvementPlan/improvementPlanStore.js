@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const { serialiseAssessmentEvaluation } = require('../assessmentEngine/assessmentEvaluator');
 const { copy, fields, freeze, instant } = require('../appLifecycle/dashboardRuntimeRecords');
 const ncscStore = require('../assessmentLifecycle/postgresNcscAssessmentStore');
-const { acceptedRegistry } = require('../assessmentLifecycle/ncscAssessmentSubmission');
+const { acceptedRegistry, sealedDecisionRegistry } = require('../assessmentLifecycle/ncscAssessmentSubmission');
 const { ACCEPTED_NCSC_CONTEXT, ncscProfileV2Enabled, readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
 const { createImprovementPlan, getImprovementPlanView } = require('./improvementPlanDomain');
 const { ImprovementPlanServiceError, normaliseImprovementCommand } = require('./improvementPlanService');
@@ -51,7 +51,10 @@ function seed(intent, at, evaluatorInput, wordingEdition = 'current') {
     const context = readableNcscProfileContext(evaluatorInput && evaluatorInput.profileRef);
     if (!context) fail();
     if (context === ACCEPTED_NCSC_CONTEXT) return createImprovementPlan(scope, evaluatorInput, { registry: acceptedRegistry });
-    return createImprovementPlan(scope, evaluatorInput, { registry: context.registry }, context.scoreContractVersion, wordingEdition);
+    // #1008 step 2: a sealed input may hold reviewer approvals; trust exactly those.
+    const decisions = sealedDecisionRegistry(evaluatorInput);
+    return createImprovementPlan(scope, evaluatorInput, { registry: context.registry, ...(decisions ? { applicabilityDecisionRegistry: decisions } : {}) },
+        context.scoreContractVersion, wordingEdition);
 }
 function sourceOf(command) {
     return { assessmentId: command.payload.assessmentId, revision: command.payload.assessmentRevision,

@@ -311,10 +311,17 @@
         if (!v2) return NA_RULE_V1;
         return V2_NA_NOT_CONFIRMED.includes(itemId) ? NA_RULE_V2_CRITICAL : NA_RULE_V2;
     }
-    // One sentence wherever a v2 result has Not applicable answers left out.
-    function notApplicableLeftOut(n) {
-        return n === 1 ? '1 question marked not applicable, with your reason, is left out.'
-            : n + ' questions marked not applicable, with your reason, are left out.';
+    // One sentence wherever a v2 result has Not applicable answers left out, and
+    // (#1008) how many of them a reviewer confirmed.
+    function notApplicableLeftOut(n, confirmed) {
+        const reviewed = notApplicableConfirmed(n, confirmed);
+        return (n === 1 ? '1 question marked not applicable, with your reason, is left out.'
+            : n + ' questions marked not applicable, with your reason, are left out.') + (reviewed ? ' ' + reviewed : '');
+    }
+    function notApplicableConfirmed(n, confirmed) {
+        if (!(confirmed > 0)) return '';
+        return confirmed === n ? (n === 1 ? 'A reviewer confirmed it.' : 'A reviewer confirmed all of them.')
+            : confirmed + ' of them ' + (confirmed === 1 ? 'was' : 'were') + ' confirmed by a reviewer.';
     }
     // #873: how much of the v2 question weight Not applicable answers leave out
     // or leave not confirmed. `responses` are saved { itemId, optionId } rows.
@@ -1088,8 +1095,12 @@
                 profileMatches(assessment.profileRef, metadata.profileRef) && profileMatches(provenance.profileRef, metadata.profileRef));
             // Scoring v2 (#399): chosen by the stored profile reference, never by its version alone.
             const v2 = profileMatches(assessment.profileRef, V2_PROFILE_REF), scale = v2 ? 100 : 2;
+            // #1008 step 2: a v2 result may score reviewer-approved Not applicable answers;
+            // its applicability basis then names those decisions, so it differs from the empty one.
+            const approvedOf = atom => atom.responseOrigin === 'approved_not_applicable';
+            const confirmedNa = v2 && Array.isArray(value.atoms) ? value.atoms.filter(atom => atom && approvedOf(atom)).length : 0;
             if (v2) requireValue(['scoreContractVersion', 'evaluatorVersion', 'evaluatorSourceSha256', 'weightSetVersion',
-                'mappingSha256', 'weightSetSha256', 'scoredAtomSetSha256', 'applicabilityBasisSha256'].every(key => provenance[key] === V2_PROVENANCE[key]) &&
+                'mappingSha256', 'weightSetSha256', 'scoredAtomSetSha256', ...(confirmedNa ? [] : ['applicabilityBasisSha256'])].every(key => provenance[key] === V2_PROVENANCE[key]) &&
                 provenance.roundingRule === 'decimal-half-up-one-place-v1' &&
                 provenance.evaluatorId === 'no-fries-deterministic-assessment-evaluator' &&
                 provenance.mappingVersion === 'framework-profile-question-mapping-v1' &&
@@ -1137,6 +1148,15 @@
             const allAtoms = Array.from(atoms.values());
             allAtoms.forEach(function (atom) {
                 const response = responses.get(atom.itemId);
+                if (v2 && approvedOf(atom)) {
+                    // Approved by a reviewer: out of the range and both denominators; never a critical question.
+                    requireValue(response.optionId === 'not_applicable' && !V2_NA_NOT_CONFIRMED.includes(atom.itemId) &&
+                        atom.applicable === false && atom.response === 'approved_not_applicable' && atom.evidenceState === 'not_provided' &&
+                        typeof atom.applicabilityDecisionId === 'string' && atom.applicabilityDecisionId.length > 0 &&
+                        digest(atom.applicabilityDecisionSha256) && atom.weight === V2_WEIGHT[atom.itemId] &&
+                        atom.responseCreditHundredths === null && atom.lowerCreditUnits === 0 && atom.upperCreditUnits === 0);
+                    return;
+                }
                 const semantic = response.optionId === 'not_applicable' ? 'unknown' : response.optionId;
                 const origin = response.optionId === 'not_applicable' ? 'claimed_not_applicable' : response.optionId === 'unknown' ? 'direct_unknown' : 'direct';
                 requireValue(atom.applicable === true && atom.response === (v2 ? answerGroup(semantic) : semantic) && atom.responseOrigin === origin &&
@@ -1154,8 +1174,9 @@
                 const credit = creditUnits(semantic, atom.weight);
                 requireValue(atom.lowerCreditUnits === credit.lower && atom.upperCreditUnits === credit.upper);
             });
-            function aggregateMatches(source, rows) {
+            function aggregateMatches(source, allRows) {
                 const counts = source.countsCompletion, attainment = source.attainment, evidence = source.evidence;
+                const rows = allRows.filter(atom => !approvedOf(atom)), approved = allRows.length - rows.length;
                 const unknown = rows.filter(atom => atom.response === 'unknown').length;
                 const claimed = rows.filter(atom => atom.responseOrigin === 'claimed_not_applicable').length;
                 // v2 evaluator 2026-12-05.1 (#632, #873 Not applicable rule): a claimed
@@ -1164,7 +1185,7 @@
                 const leftOut = atom => atom.responseOrigin === 'claimed_not_applicable' && !V2_NA_NOT_CONFIRMED.includes(atom.itemId);
                 const scored = v2 ? rows.filter(atom => !leftOut(atom)) : rows;
                 const open = unknown - (v2 ? rows.filter(leftOut).length : 0);
-                const expected = { totalAtoms: rows.length, applicableAtoms: rows.length, approvedNotApplicableAtoms: 0,
+                const expected = { totalAtoms: allRows.length, applicableAtoms: rows.length, approvedNotApplicableAtoms: approved,
                     claimedNotApplicableAtoms: claimed,
                     yes: rows.filter(atom => atom.response === 'yes').length, partial: rows.filter(atom => atom.response === 'partial').length,
                     no: rows.filter(atom => atom.response === 'no').length, unknown: unknown,
@@ -1238,11 +1259,12 @@
                 // left out of the range and the counts, not waiting for review, except on a
                 // critical question, where it is counted with the unknown answers.
                 pending: v2 ? 0 : count(value.countsCompletion.claimedNotApplicableAtoms),
-                notApplicable: v2 ? naWeight.leftOutQuestions : 0, notApplicableExcluded: v2,
+                notApplicable: v2 ? naWeight.leftOutQuestions : 0, notApplicableExcluded: v2, notApplicableConfirmed: confirmedNa,
+                notApplicableConfirmedText: notApplicableConfirmed(naWeight.leftOutQuestions, confirmedNa),
                 notConfirmedNotApplicable: v2 ? naWeight.notConfirmedQuestions : 0,
                 notApplicableWeight: v2 ? naWeight : null,
                 notApplicableNote: v2 ? notApplicableWeightNote(naWeight) : '', notApplicableRuleText: notApplicableRule(v2),
-                unknown: count(value.countsCompletion.unknown) - (v2 ? naWeight.leftOutQuestions : 0),
+                unknown: count(value.countsCompletion.unknown) - (v2 ? naWeight.leftOutQuestions - confirmedNa : 0),
                 domains: projectedDomains };
         } catch (_) { return null; }
     }
@@ -2591,7 +2613,7 @@
             // Describe only what is shown: a range has a lower and higher figure, a single figure does not.
             // #873: say how much weight Not applicable answers leave out or leave not confirmed.
             const naWeightNote = notApplicableWeightNote(results.notApplicableWeight);
-            const naNote = (results.notApplicable ? ' ' + notApplicableLeftOut(results.notApplicable) : '') + (naWeightNote ? ' ' + naWeightNote : '');
+            const naNote = (results.notApplicable ? ' ' + notApplicableLeftOut(results.notApplicable, results.notApplicableConfirmed) : '') + (naWeightNote ? ' ' + naWeightNote : '');
             const rangeHelp = (results.lowerCreditUnits === results.upperCreditUnits
                 ? 'This is what you reported as in place.'
                 : implementationExplanation(isV2(metadata))) + naNote;
