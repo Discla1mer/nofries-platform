@@ -1564,3 +1564,58 @@ describe('#1000 evidence file uploads', () => {
         expect(g.root.textContent).not.toContain('Attached file'); expect(g.root.textContent).toContain('synthetic:evidence:original');
     });
 });
+
+describe('recurring evidence reviews', () => {
+    const withReview = (path, body, state) => {
+        const value = editorContext(state);
+        const ids = new Set(presentation(state.plans.get('plan-a')).actions.filter(a => a.status === 'completed').map(a => a.actionId));
+        value.actions.forEach(row => { if (ids.has(row.actionId)) row.commands.push('review'); });
+        return { status: 200, value };
+    };
+    const reviewed = () => append(completed(), 'complete', { note: 'Old review.', evidenceReference: 'synthetic:evidence:original',
+        nextReviewDate: '2026-10-01', review: 'confirmed' }, presentation(completed()).actions.find(a => a.status === 'completed').actionId);
+
+    test('without the editor offering a review, a completed action shows no review button or due state', async () => {
+        const plan = append(started(), 'complete', { note: 'Done.', evidenceReference: 'synthetic:evidence:original', nextReviewDate: '2026-10-01' });
+        const h = harness({ plan }); await h.controller.ready;
+        chooseAction(h, presentation(plan).actions.find(a => a.status === 'completed').actionId);
+        expect(button(h, 'Record review')).toBeUndefined();
+        expect(h.root.textContent).not.toContain('Due today');
+    });
+
+    test('the owner records a review that keeps the work completed and sets the next review date', async () => {
+        const plan = completed(), actionId = presentation(plan).actions.find(a => a.status === 'completed').actionId;
+        const h = harness({ plan, editorRespond: withReview }); await h.controller.ready;
+        chooseAction(h, actionId); button(h, 'Record review').click();
+        expect(field(h, 'Where the proof is kept (required)').value).toBe('synthetic:evidence:original');
+        fill(h, 'Review note', 'Backups still run nightly.');
+        await submitForm(h);
+        expect(form(h)).toBeDefined(); expect(h.root.textContent).toContain('Choose today or a later date for the next review.');
+        fill(h, 'Next review date', '2027-01-01'); await submitForm(h);
+        const sent = h.request.mock.calls.find(([path]) => path.endsWith('/execute'))[1];
+        expect(sent.type).toBe('complete');
+        expect(sent.payload).toEqual({ note: 'Backups still run nightly.', evidenceReference: 'synthetic:evidence:original',
+            nextReviewDate: '2027-01-01', review: 'confirmed' });
+        const action = presentation(h.state.plans.get('plan-a')).actions.find(a => a.actionId === actionId);
+        expect(action.status).toBe('completed'); expect(action.completion.lastReviewNote).toBe('Backups still run nightly.');
+        expect(h.root.textContent).toContain('Last reviewed'); expect(h.root.textContent).toContain('Review note');
+        expect(h.root.textContent).not.toContain('Improvement action plan is unavailable.');
+    });
+
+    test('a reviewed action renders its history, and a due review is flagged where reviews are offered', async () => {
+        const plan = reviewed();
+        const h = harness({ plan, editorRespond: withReview }); await h.controller.ready;
+        expect(h.root.textContent).toContain('Review recorded');
+        expect(h.root.textContent).toContain('Review Due today');
+        const plain = harness({ plan }); await plain.controller.ready;
+        expect(plain.root.textContent).toContain('Last reviewed'); expect(plain.root.textContent).not.toContain('Due today');
+    });
+
+    test('the client refuses a review the editor did not offer', async () => {
+        const plan = completed(), actionId = presentation(plan).actions.find(a => a.status === 'completed').actionId;
+        const h = harness({ plan }); await h.controller.ready;
+        chooseAction(h, actionId);
+        expect(button(h, 'Record review')).toBeUndefined();
+        expect(h.request.mock.calls.some(([path]) => path.endsWith('/execute'))).toBe(false);
+    });
+});

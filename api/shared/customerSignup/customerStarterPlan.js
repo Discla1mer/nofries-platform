@@ -32,6 +32,12 @@ const DETAILS_POLICY = 'after-first-result-v1';
 // policies above: schedules compiled without it keep their exact text and digest.
 // Selected only for Microsoft Entra External ID sign-ups, which send no B2B invitation.
 const PROVIDERS_POLICY = 'nz-north-v1';
+// Owner decision, 5 Dec 2026: new schedules offer the one-page dashboard
+// agreement. Additive like the policies above: schedules compiled without it
+// keep their exact text, agreement and digest. Existing acceptances are unchanged.
+const TERMS_POLICY = 'short-2026-12-v1';
+const SHORT_TERMS_VERSION = 'nf-dashboard-2026-12-r4';
+const SHORT_TERMS_DIGEST = '37f5a24be6ed46a4dba703de50599ea3ebc2ba616843b8994da1e18c9c676266';
 const preparations = new WeakMap();
 const sha = value => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 const fail = () => { throw new Error('starter_plan_invalid'); };
@@ -122,7 +128,8 @@ function compileStarterSchedule(input) {
         ...(Object.hasOwn(input, 'consultantOrganisationPolicy') ? ['consultantOrganisationPolicy'] : []),
         ...(Object.hasOwn(input, 'accessPolicy') ? ['accessPolicy'] : []),
         ...(Object.hasOwn(input, 'detailsPolicy') ? ['detailsPolicy'] : []),
-        ...(Object.hasOwn(input, 'providersPolicy') ? ['providersPolicy'] : [])]);
+        ...(Object.hasOwn(input, 'providersPolicy') ? ['providersPolicy'] : []),
+        ...(Object.hasOwn(input, 'termsPolicy') ? ['termsPolicy'] : [])]);
     const open = Object.hasOwn(value, 'accessPolicy');
     if (open && value.accessPolicy !== ACCESS_POLICY) fail();
     uuid(value.tenantId); uuid(value.organisationId); uuid(value.grantId); uuid(value.scheduleId);
@@ -135,6 +142,8 @@ function compileStarterSchedule(input) {
     if (deferred && (value.detailsPolicy !== DETAILS_POLICY || value.kind !== 'own')) fail();
     const nzProviders = Object.hasOwn(value, 'providersPolicy');
     if (nzProviders && value.providersPolicy !== PROVIDERS_POLICY) fail();
+    const shortTerms = Object.hasOwn(value, 'termsPolicy');
+    if (shortTerms && (value.termsPolicy !== TERMS_POLICY || !nzProviders)) fail();
     const contact = fields(value.contact, deferred ? ['email', 'authorityEvidenceId']
         : ['name', 'role', 'email', 'address', 'registrationId', 'authorityEvidenceId']);
     if (!deferred) { text(contact.name, 160); text(contact.role, 120); text(contact.address, 500); }
@@ -145,6 +154,9 @@ function compileStarterSchedule(input) {
     if (framework.moduleId !== 'cyber_security') fail();
     id(framework.profileId); id(framework.version); id(framework.scoringVersion);
     const plan = starterOfferPlan(value), legacy = plan.planId === LEGACY_PLAN_ID;
+    if (shortTerms && !legacy) fail();
+    const terms = shortTerms ? { termsVersion: SHORT_TERMS_VERSION, termsDigest: SHORT_TERMS_DIGEST }
+        : { termsVersion: plan.termsVersion, termsDigest: plan.termsDigest };
     // The reusable price/allowance decision is not evidence of this person's
     // authority to administer this particular organisation.
     if ([LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID].some(planId => {
@@ -192,14 +204,15 @@ function compileStarterSchedule(input) {
             'invitations and agreement/access archives — private Azure Storage, Australia East; identity — Microsoft Entra ID;',
             'invitation messages — Microsoft Entra B2B through Microsoft Graph; verification email — Resend.']),
         'Manual assessment and deterministic results require no AI processing.',
-        nzProviders ? 'Privacy notice: privacy.html, 28 November 2026.' : 'Privacy notice: privacy.html, 29 September 2026.',
-        `Agreement: ${plan.termsVersion}; SHA-256: ${plan.termsDigest}.`,
+        shortTerms ? 'Privacy notice: privacy.html, 5 December 2026.' :
+            nzProviders ? 'Privacy notice: privacy.html, 28 November 2026.' : 'Privacy notice: privacy.html, 29 September 2026.',
+        `Agreement: ${terms.termsVersion}; SHA-256: ${terms.termsDigest}.`,
         'Acceptance must be the authenticated representative’s deliberate action. This schedule records no acceptance.',
         ''
     ].join('\n');
     const scheduleDigest = sha(scheduleText);
     return freeze({ schedule: { schemaVersion: 1, scheduleId: value.scheduleId, scheduleText, scheduleDigest },
-        terms: { termsVersion: plan.termsVersion, termsDigest: plan.termsDigest },
+        terms,
         representativeAuthorityEvidenceId: contact.authorityEvidenceId });
 }
 
@@ -211,7 +224,8 @@ function compileStarterOrganisation(input, occurredAt = input.activatedAt) {
         ...(Object.hasOwn(input, 'consultantOrganisationPolicy') ? ['consultantOrganisationPolicy'] : []),
         ...(Object.hasOwn(input, 'accessPolicy') ? ['accessPolicy'] : []),
         ...(Object.hasOwn(input, 'detailsPolicy') ? ['detailsPolicy'] : []),
-        ...(Object.hasOwn(input, 'providersPolicy') ? ['providersPolicy'] : [])]);
+        ...(Object.hasOwn(input, 'providersPolicy') ? ['providersPolicy'] : []),
+        ...(Object.hasOwn(input, 'termsPolicy') ? ['termsPolicy'] : [])]);
     const { activatedAt, ...scheduleInput } = value;
     const offer = compileStarterSchedule(scheduleInput);
     const plan = starterOfferPlan(value), shared = accountWindow(activatedAt, plan.planId), framework = value.framework;
@@ -317,5 +331,5 @@ function compileStarterActivation(input) {
     return freeze({ nextState, activationIntent });
 }
 
-module.exports = { consultantClientLimit, DETAILS_POLICY, PROVIDERS_POLICY, LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID, CONSULTANT_ORGANISATION_POLICY, ACCESS_POLICY, usesUnlimitedConsultantPolicy, approvedStarterPlan, starterOfferPlan, accountWindow,
+module.exports = { consultantClientLimit, DETAILS_POLICY, PROVIDERS_POLICY, TERMS_POLICY, SHORT_TERMS_VERSION, SHORT_TERMS_DIGEST, LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID, CONSULTANT_ORGANISATION_POLICY, ACCESS_POLICY, usesUnlimitedConsultantPolicy, approvedStarterPlan, starterOfferPlan, accountWindow,
     starterAuthorityExpiry, compileStarterSchedule, compileStarterPreparation, compileStarterActivation };

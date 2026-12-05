@@ -33,8 +33,10 @@ const ncscDenied = () => new NcscAssessmentError('ncsc_access_denied', 403);
 
 function createDashboardResourceRuntime(options) {
     // The evidence Blob store stays here; the request database takes only its flag.
-    const binder = createDashboardRequestDatabase(options && Object.hasOwn(options, 'evidenceContent')
-        ? Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'evidenceContent')) : options);
+    // Recurring evidence reviews only change what the plan editor offers.
+    const binder = createDashboardRequestDatabase(options && (Object.hasOwn(options, 'evidenceContent') || Object.hasOwn(options, 'evidenceReviewsEnabled'))
+        ? Object.fromEntries(Object.entries(options).filter(([key]) => !['evidenceContent', 'evidenceReviewsEnabled'].includes(key))) : options);
+    const evidenceReviewsEnabled = options.evidenceReviewsEnabled === true;
     // Capture the validated trusted opt-in before any request or await. The
     // production host forwards its explicit Improvement setting; each release
     // must qualify schema/audit readiness before enabling that setting.
@@ -155,7 +157,7 @@ function createDashboardResourceRuntime(options) {
                 try {
                     pair = binding.createOperation(execute ? 'improvement.execute' : 'improvement.list', context);
                     const source = createImprovementActionPlanSource({ database: pair.database,
-                        clock: pair.clock, audit: pair.audit, requestContext });
+                        clock: pair.clock, audit: pair.audit, requestContext, ...(evidenceReviewsEnabled ? { reviewsEnabled: true } : {}) });
                     const result = await source[method](request, selected);
                     // Include presentation and asynchronous resumption in this
                     // invocation's original monotonic request budget.

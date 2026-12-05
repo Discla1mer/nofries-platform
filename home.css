@@ -1194,30 +1194,31 @@ body[data-page="dashboard-home"] .dashboard-benefits li::marker { color: var(--g
 .consultant-navigation button { min-height: 44px; padding: .65rem 1rem; border: 1px solid var(--line-strong); border-radius: 9px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
 .consultant-navigation button[aria-current="page"] { background: var(--green); color: white; border-color: var(--green); }
 .consultant-work-queue { max-width: 76rem; margin: 0 auto 3rem; color: var(--ink); }
-.work-queue-intro, .work-queue-checked { color: var(--ink-soft); line-height: 1.6; }
+.work-queue-checked { color: var(--muted); line-height: 1.6; }
 .work-queue-filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 1rem; padding: 1.25rem; margin: 1.5rem 0 1rem; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 12px; }
 .work-queue-filters label { display: flex; flex-direction: column; gap: .5rem; min-width: 0; font-size: .875rem; font-weight: 600; }
 .work-queue-filters input, .work-queue-filters select { width: 100%; min-width: 0; min-height: 44px; padding: .65rem .75rem; border: 1px solid var(--line-strong); border-radius: 7px; background: white; color: var(--ink); font: inherit; font-size: 1rem; font-weight: 400; }
 .work-queue-filters > button { justify-self: start; }
+.work-queue-filter-note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: .9375rem; line-height: 1.55; }
 .consultant-work-queue button { min-height: 44px; padding: .65rem 1rem; border: 1px solid var(--green); border-radius: 8px; background: var(--green); color: white; font: inherit; font-size: .9375rem; cursor: pointer; }
 .consultant-work-queue button.work-queue-secondary { border-color: var(--line-strong); background: transparent; color: var(--ink); }
 .consultant-work-queue button:disabled { cursor: wait; opacity: .55; }
 .consultant-work-queue :is(button, input, select):focus-visible, .consultant-navigation button:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
 .work-queue-coverage { margin-bottom: .35rem; font-weight: 600; line-height: 1.6; }
-.work-queue-checked { margin-top: 0; font-size: .875rem; }
+.work-queue-checked { margin-top: 0; font-size: .9375rem; }
 .work-queue-group { margin: 1.75rem 0; }
 .work-queue-group h2 { font-size: 1.125rem; margin: 0 0 .75rem; line-height: 1.5; overflow-wrap: anywhere; }
 .work-queue-action { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding: 1.25rem; border: 1px solid var(--line-strong); border-radius: 10px; margin-top: .5rem; background: var(--paper); }
 .work-queue-action-copy { min-width: 0; }
 .work-queue-action h3 { font-size: 1rem; font-weight: 600; line-height: 1.55; margin: 0 0 .7rem; overflow-wrap: anywhere; }
 .work-queue-action > button { flex: none; }
-.work-queue-facts { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; color: var(--ink-soft); font-size: .875rem; line-height: 1.55; }
+.work-queue-facts { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; color: var(--ink-soft); font-size: .9375rem; line-height: 1.55; }
 .work-queue-badge { padding: .2rem .6rem; border-radius: 6px; border: 1px solid var(--line-strong); background: #f4f6f3; color: var(--ink); }
 .work-queue-status-blocked { background: #fff2df; color: #734900; border-color: #ebca95; }
 .work-queue-status-completed { background: #eaf4eb; color: #245e34; border-color: #b5d5bd; }
 .work-queue-overdue { color: #922d22; }
 .work-queue-blocked-reason { margin: 0 0 .75rem; color: var(--ink-soft); line-height: 1.6; overflow-wrap: anywhere; }
-.work-queue-empty { padding: 1rem 1.25rem; border: 1px dashed var(--line-strong); border-radius: 10px; line-height: 1.6; }
+.work-queue-empty { padding: 1rem 1.25rem; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--paper); line-height: 1.6; }
 .work-queue-pager { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="queue"] #dashboardStatusPanel { max-width: 76rem; margin: 1.5rem auto; }
 body[data-dashboard-state="queue"] #dashboardChooser { display: none; }
@@ -1238,6 +1239,27 @@ body[data-dashboard-state="queue"] .dashboard-recovery-actions { grid-column: 1;
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="queue"] #dashboardStatusPanel { grid-template-columns: minmax(0, 1fr); }
     body[data-dashboard-state="queue"] #dashboardAccountMenu { grid-column: 1; grid-row: auto; justify-self: start; }
 }
+/* Signed-in text that sits straight on the paper texture: deep brown-black body
+   text, mid-brown notes (not grey), medium weight and no note under 15px, so the
+   grain does not wash it out. Notes and explanations sit on flat cream cards.
+   Contrast on the darkest grain (#c4b7a5): ink-soft 8.3:1, muted 5.5:1 (was 4.3:1). */
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]):is([data-dashboard-state="selection"], [data-dashboard-state="queue"], [data-dashboard-state="ready"]) {
+    --ink-soft: #261f17;
+    --muted: #4b3a24;
+}
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]):is([data-dashboard-state="selection"], [data-dashboard-state="queue"]) #dashboardMessage { color: var(--ink-soft); font-weight: 500; }
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]):is([data-dashboard-state="selection"], [data-dashboard-state="queue"]) #dashboardStatus { color: var(--muted); font-size: .9375rem; font-weight: 500; }
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]):is([data-dashboard-state="selection"], [data-dashboard-state="queue"]) #dashboardStatus:not(:empty) { justify-self: start; margin: .25rem 0; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]):is([data-dashboard-state="selection"], [data-dashboard-state="queue"]) #dashboardStatus:empty { margin: 0; }
+.organisation-search > p, #dashboardChooser #dashboardChoices .client-workspace-row p, #clientSetupControls.client-workspace-start .client-workspace-content > p { font-size: .9375rem; }
+.consultant-work-queue .work-queue-coverage { color: var(--ink); }
+.consultant-work-queue :is(.work-queue-facts, .work-queue-blocked-reason, .work-queue-empty, .work-queue-checked) { font-weight: 500; }
+.work-queue-overview { margin: 1.5rem 0 0; padding: 1.25rem; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--paper); }
+.work-queue-overview h2 { margin: 0 0 .5rem; font-size: 1.125rem; line-height: 1.4; }
+.work-queue-overview > p { margin: 0 0 .75rem; color: var(--ink-soft); }
+.work-queue-overview ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.work-queue-overview li { padding: .75rem 1rem; border: 1px solid var(--line); border-radius: 9px; background: var(--paper-strong); }
+.work-queue-overview li p { margin: .2rem 0 0; color: var(--ink-soft); font-size: .9375rem; font-weight: 500; }
 
 /* Public homepage: scoped to its own content so the signed-in workspace keeps
    its existing layout, palette and recovery controls. */
@@ -1289,11 +1311,10 @@ body[data-page="dashboard-home"]:has(#gatewayPublic[hidden]) .site-header > .hom
 /* Outcome headline: what a first-time visitor gets. */
 #gatewayPublic .homepage-intro h1.homepage-headline { max-width: 20ch; margin: 0 0 18px; font-family: var(--font-display); font-size: clamp(1.9rem, 3.4vw, 2.75rem); font-weight: 600; line-height: 1.1; letter-spacing: -.02em; }
 .site-release[hidden] { display: none; }
-/* Site version sits quietly under the footer instead of floating at the page edge (26 Nov). */
+/* Site version sits quietly under the footer, always visible (5 Dec). */
 .site-release { width: min(1180px, calc(100% - 40px)); margin: -8px auto 18px; padding: 0; font-size: .78rem; color: var(--muted); box-sizing: border-box; }
-.site-release summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 24px; }
-.site-release summary::-webkit-details-marker { display: none; }
-.site-release[open] summary { margin-bottom: 4px; }
+.site-release:empty { display: none; }
+.site-release .frontend-release-info { display: inline; margin-top: 0; }
 @media (max-width: 620px) { .site-release { width: min(100% - 24px, 1180px); } }
 .lockup-row { display: flex; align-items: flex-start; }
 .lockup-row + .lockup-row { align-items: flex-end; }

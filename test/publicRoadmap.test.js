@@ -52,7 +52,9 @@ test('every item has source PRs; only Done has release proof and a period', () =
                 // 3 December release 3014e23: returning to an unfinished sign-up (#892), no flag; retest passed on cecde0d.
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7367922996',
                 // 5 December activation receipt: contact requests on in production at ed9ba8e.
-                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7431517878'
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7431517878',
+                // 5 December receipt: live assessment and evidence uploads switched on; #1022, #1035 and #1036 released.
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434025060'
             ]).toContain(item.release);
             for (const pr of item.prs) expect(source).toMatch(new RegExp(`\\| \\[#${pr}\\]\\([^\\n]+\\| \\x60[a-f0-9]{40}\\x60 \\|`));
         } else {

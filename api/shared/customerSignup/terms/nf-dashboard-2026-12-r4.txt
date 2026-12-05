@@ -1,0 +1,35 @@
+No Fries Dashboard Agreement
+Version: nf-dashboard-2026-12-r4
+
+Please note clause 8: it limits our liability and, for business customers, excludes the Consumer Guarantees Act and some Fair Trading Act sections.
+
+1. Who this is between
+This agreement is between No Fries Limited, Auckland, New Zealand ("we") and the organisation shown to you before you accept ("you"). You accept for the organisation only if you are authorised to bind it. Your schedule (shown with this agreement) sets the price, access period and what is included.
+
+2. The service
+The dashboard helps you assess and improve your organisation's cyber security. Results are based on the answers you give. They are not an independent audit, certification or guarantee against a security incident.
+
+3. Fees
+The free dashboard costs nothing and never turns into paid access automatically. You pay only fees expressly agreed in your schedule. If a payment is overdue we will give you at least 14 days' written notice before suspending for non-payment.
+
+4. Using the dashboard
+Use your own sign-in and only the access you are given. Don't share access, access another organisation without authority, try to get around security controls, upload anything unlawful or malicious, or enter passwords or other secrets. Only enter information about other people that you are allowed to share.
+
+5. Your information
+Your information stays yours. We use it only to provide the service, keep it confidential, and handle personal information as described in our privacy notice at nofries.nz/privacy.html. We keep your data while you use the service and for up to 12 months after you leave, unless you ask us to delete it sooner or the law requires us to keep it. We keep acceptance records for seven years and security logs for 13 months. Backups expire on a rolling 35-day cycle. On request we will give you a copy of your assessment information when you leave.
+
+6. Ending or suspending access
+Either of us may end this agreement on 30 days' written notice, and we will refund prepaid fees for the unused period. Either of us may end it for a serious breach not fixed within 14 days of notice. We may restrict access immediately if needed to deal with a security risk or misuse, and will tell you why as soon as it is safe to.
+
+7. Intellectual property
+We keep our rights in the dashboard, its methods and templates. You may use your results internally and share them with your advisers, insurers, board and business partners. Existing licences and grants, including earlier valid ISC grants, are unchanged.
+
+8. Liability and New Zealand law
+Neither of us is liable for loss of profit, revenue, savings, opportunity or goodwill, business interruption, or indirect loss. Each party's total liability in each 12-month contract year is limited to the fees paid or payable for the previous three months of the affected paid service, or NZ$100 for free access. These limits don't apply to fraud, deliberate misconduct, unpaid fees, or anything the law does not let us limit.
+You are acquiring the dashboard in trade for business purposes. To the extent the law allows, and where it is fair and reasonable: the Consumer Guarantees Act 1993 does not apply (section 43), and sections 9, 12A and 13 of the Fair Trading Act 1986 do not apply (section 5D). Rights that cannot be excluded still apply, including the unfair contract terms protections. You can ask us questions or get legal advice before accepting.
+
+9. Disputes and notices
+Contact hello@nofries.nz with any complaint or notice. We will try in good faith to sort it out within 20 business days, and either of us may then propose mediation. New Zealand law governs this agreement and New Zealand courts have jurisdiction.
+
+10. Acceptance
+You accept by ticking the acceptance box. Signing in or viewing this page is not acceptance. We keep a record of who accepted, for which organisation, which version, and when, and you can save a copy.

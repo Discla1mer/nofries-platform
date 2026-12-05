@@ -203,8 +203,13 @@ function commandValue(input) {
     } else if (row.type === 'block') {
         fields(row.payload, ['reason']); note(row.payload.reason);
     } else if (row.type === 'complete') {
-        fields(row.payload, ['note', 'evidenceReference', ...(Object.hasOwn(row.payload || {}, 'nextReviewDate') ? ['nextReviewDate'] : [])]);
+        // A review re-confirms completed work: 'review' is present only on a
+        // review, which always sets the next review date (recurring review).
+        const review = Object.hasOwn(row.payload || {}, 'review');
+        fields(row.payload, ['note', 'evidenceReference', ...(review || Object.hasOwn(row.payload || {}, 'nextReviewDate') ? ['nextReviewDate'] : []),
+            ...(review ? ['review'] : [])]);
         note(row.payload.note); evidenceReference(row.payload.evidenceReference, row);
+        if (review && row.payload.review !== 'confirmed') fail('command_invalid');
         if (Object.hasOwn(row.payload, 'nextReviewDate')) {
             date(row.payload.nextReviewDate);
             if (row.payload.nextReviewDate < row.at.slice(0, 10)) fail('date_invalid');
@@ -235,6 +240,14 @@ function apply(state, actions, command, revision, previousAt) {
     } else if (command.type === 'block') {
         if (action.status !== 'in_progress') fail('transition_invalid', 409);
         action.status = 'blocked'; action.blockedReason = command.payload.reason;
+    } else if (command.type === 'complete' && Object.hasOwn(command.payload, 'review')) {
+        // The original completion time and person stay; the review updates the
+        // proof reference and next review date, and records who reviewed it.
+        if (action.status !== 'completed' || !assigned(action)) fail('transition_invalid', 409);
+        const { review, note: reviewNote, ...current } = command.payload;
+        action.completion = { ...action.completion, evidenceReference: current.evidenceReference,
+            nextReviewDate: current.nextReviewDate,
+            lastReview: { reviewedAt: command.at, reviewedBy: command.actorSubjectKey, note: reviewNote } };
     } else if (command.type === 'complete') {
         if (!['in_progress', 'blocked'].includes(action.status) || !assigned(action) || !action.dueDate) fail('transition_invalid', 409);
         action.status = 'completed'; action.blockedReason = null;

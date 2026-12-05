@@ -18,6 +18,10 @@ const TYPES = Object.freeze(['welcome', 'result_summary', 'nudge_unfinished', 'r
 // NOFRIES_LIFECYCLE_REMINDERS_ENABLED is exactly 'true' (#632), the same switch
 // that queues them, so turning reminders on or off is one setting.
 const AWAITING_UNSUBSCRIBE = Object.freeze(['nudge_unfinished', 'reassess_reminder', 'monthly_status']);
+// A reminder that has been due for over a day is no longer timely: rows that
+// waited while reminders were off are suppressed, not sent in one burst at
+// switch-on (#632). Transactional types are never expired.
+const STALE_AFTER = '1 day';
 const BATCH = 20;
 const INTERVAL_MS = 5 * 60 * 1000;
 const BACKOFF_MS = Object.freeze([5 * 60e3, 30 * 60e3, 2 * 3600e3, 8 * 3600e3, 24 * 3600e3]);
@@ -29,13 +33,14 @@ const PROVIDER_ID = /^[A-Za-z0-9._:-]{1,200}$/;
 // value fences every later update to this claim.
 const CLAIM_SQL = `UPDATE nofries.email_outbox o SET status='sending', attempts=LEAST(o.attempts+1, ${MAX_ATTEMPTS}),
         locked_until=clock_timestamp()+interval '10 minutes'
-    FROM (SELECT outbox_id, attempts FROM nofries.email_outbox
+    FROM (SELECT outbox_id, attempts, not_before FROM nofries.email_outbox
         WHERE email_type = ANY($2::text[])
           AND ((status='pending' AND not_before<=clock_timestamp()) OR (status='sending' AND locked_until<clock_timestamp()))
         ORDER BY not_before, outbox_id LIMIT $1 FOR UPDATE SKIP LOCKED) c
     WHERE o.outbox_id = c.outbox_id
     RETURNING o.outbox_id, o.account_id, o.email_type, o.template_version, o.attempts, c.attempts AS prior_attempts,
-        extract(epoch FROM o.locked_until)::text AS lease`;
+        extract(epoch FROM o.locked_until)::text AS lease,
+        (c.not_before < clock_timestamp() - interval '${STALE_AFTER}') AS stale`;
 // "submitted": every submit queues a result_summary row in the same transaction,
 // in whichever workspace it happened. Checking for one at send time stops the
 // unfinished nudge after a submit in a client workspace (whose cancel cannot
@@ -101,6 +106,7 @@ function createLifecycleEmailDispatcher({ env = process.env, pool, resolveAddres
     }
     async function deliver(row) {
         if (row.prior_attempts >= MAX_ATTEMPTS) return finish(row, 'failed', { code: 'attempts_exhausted' });
+        if (row.stale === true && AWAITING_UNSUBSCRIBE.includes(row.email_type)) return finish(row, 'suppressed', { code: 'reminder_expired' });
         if (row.unsubscribed) return finish(row, 'suppressed', { code: 'unsubscribed' });
         if (row.email_type === 'nudge_unfinished' && row.submitted) return finish(row, 'suppressed', { code: 'already_submitted' });
         if (!row.subjectKey) return finish(row, 'failed', { code: 'recipient_missing' });

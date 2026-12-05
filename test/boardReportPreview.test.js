@@ -1,6 +1,6 @@
 'use strict';
 
-const { buildBoardReportPreview, renderBoardReportPreviewHtml } = require('../api/shared/reporting/boardReportPreview');
+const { buildBoardReportPreview, renderBoardReportPreviewHtml, renderSubmittedAssessmentReportHtml } = require('../api/shared/reporting/boardReportPreview');
 const { evaluateAssessment, calculateApplicabilityDecisionSha256, calculateEvidenceSnapshotSha256,
     calculateRiskContextSnapshotSha256 } = require('../api/shared/assessmentEngine/assessmentEvaluator');
 const { createFrameworkRegistry } = require('../api/shared/assessmentEngine/frameworkProfileRegistry');
@@ -206,5 +206,30 @@ describe('internal board report preview', () => {
         const source = input(); source.organisationId = '<img src=x onerror=alert(1)>';
         expect(() => renderBoardReportPreviewHtml(source, options, presentation)).toThrow();
         expect(() => renderBoardReportPreviewHtml(input(), options, { generatedAt: '<script>alert(1)</script>' })).toThrow();
+    });
+});
+
+describe('self-service assessment report from a stored evaluation (#1041)', () => {
+    const { evaluateAssessment: evaluate, serialiseAssessmentEvaluation: serialise } = require('../api/shared/assessmentEngine/assessmentEvaluator');
+    const stored = () => JSON.parse(serialise(evaluate(input(), options)));
+
+    test('renders the same figures as the internal preview with self-assessment wording', () => {
+        const html = renderSubmittedAssessmentReportHtml(stored(), presentation);
+        const internal = renderBoardReportPreviewHtml(input(), options, presentation);
+        expect(html).toContain('SELF-ASSESSMENT · NOT INDEPENDENTLY VERIFIED');
+        expect(html).toContain('No Fries has not reviewed, approved or issued it.');
+        expect(html).toContain('does not inspect evidence files or independently verify their contents');
+        expect(html).toContain('Report generated (UTC)');
+        expect(html).not.toMatch(/INTERNAL DRAFT|Internal preview only|<script/i);
+        const figures = text => [...text.matchAll(/<div class="value">([^<]*)<\/div>/g)].map(match => match[1]);
+        expect(figures(html)).toEqual(figures(internal));
+        expect(internal).toContain('INTERNAL DRAFT · NOT ISSUED');
+    });
+
+    test('rejects a generation time before the assessment date and an invalid presentation', () => {
+        const evaluation = stored();
+        expect(() => renderSubmittedAssessmentReportHtml(evaluation, { generatedAt: '2000-01-01T00:00:00.000Z' })).toThrow();
+        expect(() => renderSubmittedAssessmentReportHtml(evaluation, { generatedAt: 'today' })).toThrow();
+        expect(() => renderSubmittedAssessmentReportHtml(evaluation, {})).toThrow();
     });
 });

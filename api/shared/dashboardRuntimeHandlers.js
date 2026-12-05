@@ -69,6 +69,8 @@ const LIVE_CAPABILITIES = ACTIVITY_CAPABILITIES + ' live-assessment-v1';
 const EVIDENCE_CAPABILITIES = LIVE_CAPABILITIES + ' evidence-uploads-v1';
 // A dashboard that can show the Not applicable review (#1008) says so.
 const NA_REVIEW_CAPABILITIES = EVIDENCE_CAPABILITIES + ' na-review-v1';
+// A dashboard that can save the assessment report file (#1041) says so.
+const REPORT_CAPABILITIES = NA_REVIEW_CAPABILITIES + ' assessment-report-v1';
 const QUEUE_CAPABILITY = 'work-queue-v1';
 const LABEL_CAPABILITY = 'work-queue-v1 account-label-v1';
 const IDENTITY_CAPABILITY = CONTACT_CAPABILITIES + ' account-identity-v1';
@@ -213,7 +215,7 @@ function createDashboardRuntimeHandlers(configuration) {
     const ambiguousErrors = new WeakSet(), ambiguousResponses = new WeakSet();
     let supplied, authOptions, options, clock, budget, browser, operator, runtime, logout, resources, ncscQuota = null, customerBrowser = null, customerSession = null, customerLogout = null, activationBinding = null;
     let paidFrameworksEnabled = false;
-    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false, liveAssessmentEnabled = false, naReviewEnabled = false, evidenceContent = null;
+    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false, liveAssessmentEnabled = false, naReviewEnabled = false, assessmentReportEnabled = false, evidenceReviewsEnabled = false, evidenceContent = null;
     let activationPort = null, adminSubjects = new Set(), customerIdentityProvider, improvementEnabled = false, contactRequestsEnabled = false, contactRequestEmail = null;
     let externalBrowser = null, externalSession = null, externalLogout = null, externalBinding = null, externalAuth = null;
 
@@ -289,7 +291,7 @@ function createDashboardRuntimeHandlers(configuration) {
     }
     try {
         const configurationKeys = dataKeys(configuration);
-        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'naReviewEnabled', 'evidenceUploads', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
+        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'naReviewEnabled', 'assessmentReportEnabled', 'evidenceReviewsEnabled', 'evidenceUploads', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
         if (configurationKeys.includes('paidFrameworksEnabled')) {
             if (configuration.paidFrameworksEnabled !== true) throw unavailable();
             paidFrameworksEnabled = true;
@@ -338,6 +340,15 @@ function createDashboardRuntimeHandlers(configuration) {
         if (configurationKeys.includes('naReviewEnabled')) {
             if (configuration.naReviewEnabled !== true) throw unavailable();
             naReviewEnabled = true;
+        }
+        if (configurationKeys.includes('evidenceReviewsEnabled')) {
+            if (configuration.evidenceReviewsEnabled !== true) throw unavailable();
+            evidenceReviewsEnabled = true;
+        }
+        // Downloadable assessment report (#1041): exactly true routes GET .../<id>/report.
+        if (configurationKeys.includes('assessmentReportEnabled')) {
+            if (configuration.assessmentReportEnabled !== true) throw unavailable();
+            assessmentReportEnabled = true;
         }
         if (configurationKeys.includes('activityLogEnabled')) {
             if (configuration.activityLogEnabled !== true) throw unavailable();
@@ -518,7 +529,8 @@ function createDashboardRuntimeHandlers(configuration) {
             ...(shareLinksEnabled ? { shareLinksEnabled: true } : {}),
             ...(consultantAssignmentsEnabled ? { consultantAssignmentsEnabled: true } : {}),
             ...(activityLogEnabled ? { activityLogEnabled: true } : {}),
-            ...(evidenceContent ? { evidenceUploadsEnabled: true, evidenceContent } : {}) });
+            ...(evidenceContent ? { evidenceUploadsEnabled: true, evidenceContent } : {}),
+            ...(evidenceReviewsEnabled ? { evidenceReviewsEnabled: true } : {}) });
     } catch (_) { throw unavailable(); }
 
     function selectedCustomer(cookie) {
@@ -620,7 +632,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 let id;
                 try { id = decodeURIComponent(parts[0]); } catch (_) { fail(404, 'dashboard_not_found'); }
                 if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(id) || encodeURIComponent(id) !== parts[0] ||
-                    parts.length > 2 || parts.length === 2 && !['save', 'submit', ...(liveAssessmentEnabled ? ['amend', 'confirm'] : []), ...(naReviewEnabled ? ['applicability'] : [])].includes(parts[1])) fail(404, 'dashboard_not_found');
+                    parts.length > 2 || parts.length === 2 && !['save', 'submit', ...(liveAssessmentEnabled ? ['amend', 'confirm'] : []), ...(naReviewEnabled ? ['applicability'] : []), ...(assessmentReportEnabled ? ['report'] : [])].includes(parts[1])) fail(404, 'dashboard_not_found');
                 ncscRoute = id + (parts.length === 2 ? '/' + parts[1] : '');
             }
         }
@@ -631,7 +643,7 @@ function createDashboardRuntimeHandlers(configuration) {
         }
         entry.category = profile ? 'organisation-profile' : shares ? 'share-links' : consultants ? 'consultants' : activity ? 'activity' : paid || paidStatusRoute ? 'frameworks' : improvementRoute !== null ? 'improvement' : ncscRoute === null ? route : 'ncsc';
         const allow = paid ? (paid.mutation ? ['POST'] : paid.assessmentId ? ['GET'] : ['GET', 'POST']) : details || profile || shares || consultants ? ['GET', 'POST'] : workQueue || paidStatusRoute || activity ? ['GET'] : contact ? ['POST'] : improvementRoute !== null ? improvementRoute === 'execute' ? ['POST'] : ['GET']
-            : ncscRoute !== null ? (ncscRoute === '' || ncscRoute.endsWith('/applicability') ? ['GET', 'POST'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
+            : ncscRoute !== null ? (ncscRoute === '' || ncscRoute.endsWith('/applicability') ? ['GET', 'POST'] : ncscRoute.endsWith('/report') ? ['GET'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
         if (!allow.includes(snapshot.method)) fail(405, 'dashboard_method_not_allowed', { Allow: allow.join(', ') });
         const directory = { limit: 50, afterBindingId: null };
         let evidenceSelector = null, evidenceUpload = null, evidenceDownload = false;
@@ -1142,6 +1154,9 @@ function createDashboardRuntimeHandlers(configuration) {
             return response(200, await bounded(async () => {
                 const execute = selected.improvementRoute === 'execute';
                 const selection = execute ? normaliseImprovementCommand(command) : selected.improvementSelector;
+                // Recurring evidence reviews stay off until their setting is on.
+                if (execute && !evidenceReviewsEnabled && selection.type === 'complete' &&
+                    Object.hasOwn(selection.payload, 'review')) throw new ImprovementPlanServiceError('improvement_input_invalid', 400);
                 let bound;
                 try { bound = await resources.forRequest(privateRequest, { expectedGeneration }); }
                 catch (error) {
@@ -1166,7 +1181,8 @@ function createDashboardRuntimeHandlers(configuration) {
                 // Exact-origin policy was checked above on this same immutable
                 // request, before any provider; no caller can supply this guard.
                 const handlers = createNcscAssessmentHandlers({ service, guardMutation: candidate => candidate === privateRequest,
-                    ...(liveAssessmentEnabled ? { amendEnabled: true } : {}), ...(naReviewEnabled ? { reviewEnabled: true } : {}) });
+                    ...(liveAssessmentEnabled ? { amendEnabled: true } : {}), ...(naReviewEnabled ? { reviewEnabled: true } : {}),
+                    ...(assessmentReportEnabled ? { reportEnabled: true, now: () => Date.parse(instant(clock())) } : {}) });
                 return handlers.handleRequest(privateRequest, selected.ncscRoute);
             }, 'ncsc');
             if (value.status >= 400) logFailure('ncsc', value.status, value.body.code);
@@ -1246,7 +1262,7 @@ function createDashboardRuntimeHandlers(configuration) {
             const admin = activationPort && value.purpose === 'operator_dashboard' ? await bounded(() => captureRequest(privateRequest)) : null;
             const activationAvailable = admin && adminSubjects.has(admin.identityPayload.identityTenantId + ':' + admin.identityPayload.oid);
             const offered = snapshot.headers['x-nofries-dashboard-capabilities'].length === 1 ? snapshot.headers['x-nofries-dashboard-capabilities'][0] : null;
-            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES].includes(offered);
+            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES, REPORT_CAPABILITIES].includes(offered);
             const capabilities = paidStatusOffered ? CURRENT_CAPABILITIES : offered;
             return response(200, { schemaVersion: 1, authenticated: true, purpose: value.purpose, expiresAt: value.expiresAt,
                 generation: value.generation, selectedBindingId: value.selectedBindingId,
@@ -1267,19 +1283,21 @@ function createDashboardRuntimeHandlers(configuration) {
                     customerAccount.bindingId === value.selectedBindingId ? { questionnaireExportGateAvailable: true } : {}),
                 ...([CONTACT_CAPABILITIES, IDENTITY_CAPABILITY, DETAILS_CAPABILITIES, QUESTIONNAIRE_CAPABILITIES, CURRENT_CAPABILITIES].includes(capabilities) && contactRequestsEnabled && customerAccount ? { contactRequestsAvailable: true } : {}),
                 // Display only (#608): the route re-checks membership and, to save, organisation.manage.
-                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
+                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
                 // Display only (#778): the route re-checks membership and, to create or revoke, organisation.manage.
-                ...([SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES].includes(offered) && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
+                ...([SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
                 // Display only (#765 B): company workspaces; the route re-checks membership and, to remove, organisation.manage.
-                ...([CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES].includes(offered) && consultantAssignmentsEnabled && customerAccount?.accountType === 'company' ? { consultantsAvailable: true } : {}),
+                ...([CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && consultantAssignmentsEnabled && customerAccount?.accountType === 'company' ? { consultantsAvailable: true } : {}),
                 // Display only (#734 B): the route re-checks membership and reads only the caller's own events.
-                ...([ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES].includes(offered) && activityLogEnabled && customerAccount ? { activityAvailable: true } : {}),
+                ...([ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && activityLogEnabled && customerAccount ? { activityAvailable: true } : {}),
                 // Display only (#948): the amend route re-checks membership and assessment.write.
-                ...([LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES].includes(offered) && liveAssessmentEnabled && customerAccount ? { liveAssessmentAvailable: true } : {}),
+                ...([LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && liveAssessmentEnabled && customerAccount ? { liveAssessmentAvailable: true } : {}),
                 // Display only (#999): upload re-checks membership and evidence.link; download, evidence.read and a clean scan.
-                ...([EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES].includes(offered) && evidenceContent && customerAccount ? { evidenceUploadsAvailable: true } : {}),
+                ...([EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && evidenceContent && customerAccount ? { evidenceUploadsAvailable: true } : {}),
                 // Display only (#1008): the applicability route re-checks assessment.read and, to decide, assessment.write.
-                ...(offered === NA_REVIEW_CAPABILITIES && naReviewEnabled && customerAccount ? { naReviewAvailable: true } : {}),
+                ...([NA_REVIEW_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && naReviewEnabled && customerAccount ? { naReviewAvailable: true } : {}),
+                // Display only (#1041): the report route re-checks membership and assessment.read.
+                ...(offered === REPORT_CAPABILITIES && assessmentReportEnabled && customerAccount ? { assessmentReportAvailable: true } : {}),
                 ...(paidStatusOffered && paidFrameworksEnabled && customerAccount?.accountType === 'consultant' ? { paidFrameworkStatusAvailable: true } : {}),
                 ...(customerAccount?.clientSetupAvailable ? { clientSetupAvailable: true } : {}), ...(activationAvailable ? { activationAvailable: true } : {}) });
         }

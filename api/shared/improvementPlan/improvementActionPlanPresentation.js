@@ -13,7 +13,7 @@ const LABELS = freeze({
     evidenceState: { not_provided: 'Not provided', attested: 'Self-attested', documented_current: 'Documented as current',
         tested_or_observed_current: 'Tested or observed as current', independently_reviewed_current: 'Independently reviewed as current',
         stale: 'Stale', inaccessible: 'Inaccessible', disputed: 'Disputed', unavailable: 'Unavailable' },
-    history: { assign: 'Assigned', start: 'Started', block: 'Blocked', complete: 'Completed', reopen: 'Reopened' }
+    history: { assign: 'Assigned', start: 'Started', block: 'Blocked', complete: 'Completed', reopen: 'Reopened', review: 'Reviewed' }
 });
 const NOTICES = freeze({
     priority: 'Risk priority has not been calculated.',
@@ -76,7 +76,8 @@ function eventValue(event, model, revisions) {
     if (!event.revision || revisions.has(event.revision)) fail();
     revisions.add(event.revision); instant(event.at);
     if (event.at < model.source.scoreAsOf || event.at > model.updatedAt) fail();
-    const eventLabel = label('history', event.type), details = event.details;
+    const details = event.details, reviewed = event.type === 'complete' && Object.hasOwn(details || {}, 'review');
+    const eventLabel = label('history', reviewed ? 'review' : event.type);
     if (event.type === 'assign') {
         if (labelled(details)) { fields(details, ['ownerLabel', 'dueDate']); ownerLabel(details.ownerLabel); }
         else { fields(details, ['ownerSubjectKey', 'dueDate']); subject(details.ownerSubjectKey); }
@@ -85,8 +86,10 @@ function eventValue(event, model, revisions) {
     else if (event.type === 'block' || event.type === 'reopen') {
         fields(details, ['reason']); text(details.reason);
     } else {
-        fields(details, ['note', 'evidenceReference', 'evidenceVerification', 'durableLinkStatus', ...reviewFields(details, event.at)]);
+        fields(details, ['note', 'evidenceReference', 'evidenceVerification', 'durableLinkStatus', ...reviewFields(details, event.at),
+            ...(reviewed ? ['review'] : [])]);
         text(details.note); evidenceReference(details.evidenceReference);
+        if (reviewed && (details.review !== 'confirmed' || !Object.hasOwn(details, 'nextReviewDate'))) fail();
         if (details.evidenceVerification !== 'not_verified' || details.durableLinkStatus !== 'not_established') fail();
     }
     return { ...event, label: eventLabel };
@@ -106,8 +109,15 @@ function actionValue(action, model, revisions) {
     if (action.status === 'blocked') text(action.blockedReason);
     else if (action.blockedReason !== null) fail();
     if (action.status === 'completed') {
-        fields(action.completion, ['at', 'note', ...reviewFields(action.completion, action.completion?.at)]); instant(action.completion.at); text(action.completion.note);
+        const reviewedAt = Object.hasOwn(action.completion || {}, 'lastReviewedAt');
+        fields(action.completion, ['at', 'note', ...reviewFields(action.completion, action.completion?.at),
+            ...(reviewedAt ? ['lastReviewedAt', 'lastReviewNote'] : [])]); instant(action.completion.at); text(action.completion.note);
         if (action.completion.at < model.source.scoreAsOf || action.completion.at > model.updatedAt) fail();
+        if (reviewedAt) {
+            instant(action.completion.lastReviewedAt); text(action.completion.lastReviewNote);
+            if (!Object.hasOwn(action.completion, 'nextReviewDate') || action.completion.lastReviewedAt < action.completion.at ||
+                action.completion.lastReviewedAt > model.updatedAt || action.completion.nextReviewDate < action.completion.lastReviewedAt.slice(0, 10)) fail();
+        }
     } else if (action.completion !== null) fail();
     if (action.isOverdue && (action.status === 'completed' || action.dueDate === null)) fail();
     const rationale = fields(action.rationale, ['kind', 'response', 'responseOrigin', 'suggestedAction']);
