@@ -131,6 +131,17 @@ describe('Improvement Plans by stored profile', () => {
         expect(state.proposals.some(row => /-(?:AC|SC)-01-/.test(row.itemId))).toBe(false);
         // The retained view replays the same state.
         expect(getImprovementPlanView(state).actions).toHaveLength(16);
+        // A plan stored with the earlier wording still replays.
+        const earlier = JSON.parse(JSON.stringify(state));
+        for (const row of earlier.proposals) {
+            if (row.kind === 'assessment') row.suggestedAction = 'Find out whether this is in place, for example by asking whoever looks after your IT or No Fries, then update your answer.';
+            if (row.kind === 'evidence') row.suggestedAction = 'Keep a current record that shows this is in place, such as a screenshot of the setting or a note from your IT provider.';
+        }
+        expect(getImprovementPlanView(earlier).actions).toHaveLength(16);
+        // Other wording is still refused.
+        const altered = JSON.parse(JSON.stringify(state));
+        altered.proposals.find(row => row.kind === 'evidence').suggestedAction = 'Ask anyone.';
+        expect(() => getImprovementPlanView(altered)).toThrow();
     });
 
     test('flag on: the login-method question words its step by the method recorded', () => {

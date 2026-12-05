@@ -24,6 +24,11 @@ const V2_SUGGESTIONS = Object.freeze({
     applicability: 'Check that this really does not apply to your business and record why, or change your answer.',
     evidence: 'Keep a current record that shows this is in place, such as a screenshot of the setting or a note from No Fries.'
 });
+// Plans stored before Dec 2026 carry the earlier v2 wording; replay still accepts it.
+const V2_EARLIER_SUGGESTIONS = Object.freeze({
+    assessment: 'Find out whether this is in place, for example by asking whoever looks after your IT or No Fries, then update your answer.',
+    evidence: 'Keep a current record that shows this is in place, such as a screenshot of the setting or a note from your IT provider.'
+});
 const MFA_METHOD_ITEM_ID = 'NF-NCSC-MCSS-MF-01-Q2';
 const V2_MFA_METHOD_STEPS = Object.freeze({
     none: 'Turn on an extra login step for those accounts, using an app, passkey or security key rather than text or email codes.',
@@ -92,7 +97,8 @@ function suggestionsFor(provenance) {
 function acceptsSuggestion(wording, proposal) {
     return proposal.suggestedAction === wording.pick(proposal.itemId, proposal.kind, proposal.response, null) || (wording.v2 &&
         proposal.itemId === MFA_METHOD_ITEM_ID && proposal.kind === 'implementation' && proposal.response === 'partial' &&
-        proposal.suggestedAction === V2_MFA_METHOD_STEPS.app);
+        proposal.suggestedAction === V2_MFA_METHOD_STEPS.app) ||
+        (wording.v2 && Object.hasOwn(V2_EARLIER_SUGGESTIONS, proposal.kind) && proposal.suggestedAction === V2_EARLIER_SUGGESTIONS[proposal.kind]);
 }
 
 function gapKind(atom) {
