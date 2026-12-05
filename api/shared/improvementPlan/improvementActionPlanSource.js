@@ -16,8 +16,12 @@ const { projectImprovementActionPlanPresentation } = require('./improvementActio
 // New commands audit within their existing transaction. The host must pair the
 // database/audit ports and enforce current authority through settlement.
 function createImprovementActionPlanSource(options) {
-    let database, clock, audit, requestContext;
-    try { ({ database, clock, audit, requestContext } = fields(options, ['database', 'clock', 'audit', 'requestContext'])); }
+    let database, clock, audit, requestContext, reviewsEnabled;
+    try {
+        ({ database, clock, audit, requestContext, reviewsEnabled } = fields(options, ['database', 'clock', 'audit', 'requestContext',
+            ...(Object.hasOwn(options || {}, 'reviewsEnabled') ? ['reviewsEnabled'] : [])]));
+        if (reviewsEnabled !== undefined && reviewsEnabled !== true) throw new Error();
+    }
     catch { throw new ImprovementPlanServiceError('improvement_input_invalid', 400); }
     const plans = createImprovementPlanService({ requestContext,
         repository: createPostgresImprovementPlanRepository({ database, clock, audit }) });
@@ -25,7 +29,7 @@ function createImprovementActionPlanSource(options) {
         repository: createPostgresImprovementActionListRepository({ database, clock, audit }) });
     const evidence = createImprovementEvidenceLinkService({ requestContext,
         repository: createPostgresImprovementEvidenceLinkRepository({ database, clock, audit }) });
-    const editor = createImprovementActionEditorSource({ database, clock, audit, requestContext });
+    const editor = createImprovementActionEditorSource({ database, clock, audit, requestContext, ...(reviewsEnabled ? { reviewsEnabled } : {}) });
     return Object.freeze({ plans: list.plans, list: list.list, editor: editor.editor, execute: plans.execute, resolveEvidence: evidence.resolve,
         async view(request, input) { return projectImprovementActionPlanPresentation(await list.list(request, input)); } });
 }

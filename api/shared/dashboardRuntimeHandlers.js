@@ -522,7 +522,8 @@ function createDashboardRuntimeHandlers(configuration) {
             ...(shareLinksEnabled ? { shareLinksEnabled: true } : {}),
             ...(consultantAssignmentsEnabled ? { consultantAssignmentsEnabled: true } : {}),
             ...(activityLogEnabled ? { activityLogEnabled: true } : {}),
-            ...(evidenceContent ? { evidenceUploadsEnabled: true, evidenceContent } : {}) });
+            ...(evidenceContent ? { evidenceUploadsEnabled: true, evidenceContent } : {}),
+            ...(evidenceReviewsEnabled ? { evidenceReviewsEnabled: true } : {}) });
     } catch (_) { throw unavailable(); }
 
     function selectedCustomer(cookie) {

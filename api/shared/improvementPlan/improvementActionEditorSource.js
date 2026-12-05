@@ -24,9 +24,11 @@ function method(port, name) {
 // Current editor metadata is read from the same locked authority and validated
 // retained history as commands. It grants nothing: execute rechecks every fact.
 function createImprovementActionEditorSource(options) {
-    let transact, clock, resolve, audit;
+    let transact, clock, resolve, audit, reviews = false;
     try {
-        const settings = fields(options, ['database', 'clock', 'audit', 'requestContext']);
+        const settings = fields(options, ['database', 'clock', 'audit', 'requestContext',
+            ...(Object.hasOwn(options || {}, 'reviewsEnabled') ? ['reviewsEnabled'] : [])]);
+        if (Object.hasOwn(settings, 'reviewsEnabled')) { if (settings.reviewsEnabled !== true) throw new Error(); reviews = true; }
         fields(settings.audit, ['createEvent', 'writeEvent']);
         if (typeof settings.clock !== 'function' || isProxy(settings.clock)) throw new Error();
         transact = method(settings.database, 'withTenantTransaction');
@@ -105,6 +107,11 @@ function createImprovementActionEditorSource(options) {
                             if (action.status === 'in_progress') commands.push('block');
                             if (['in_progress', 'blocked'].includes(action.status) && ownerReady) commands.push('complete');
                             if (action.status === 'completed') commands.push('reopen');
+                            // Recurring evidence review: the completed work's owner must still qualify.
+                            const reviewReady = reviews && action.status === 'completed' && (Object.hasOwn(action, 'ownerLabel') ||
+                                action.ownerSubjectKey !== null && eligible(action.ownerSubjectKey));
+                            if (reviewReady) commands.push('review');
+                            if (reviewReady && action.ownerSubjectKey !== null) advertisedOwners.add(action.ownerSubjectKey);
                             if (ownerEligible && commands.some(command => command === 'start' || command === 'complete')) {
                                 advertisedOwners.add(action.ownerSubjectKey);
                             }
