@@ -67,6 +67,8 @@ const ACTIVITY_CAPABILITIES = CONSULTANT_CAPABILITIES + ' activity-v1';
 const LIVE_CAPABILITIES = ACTIVITY_CAPABILITIES + ' live-assessment-v1';
 // A dashboard that can attach evidence files (#999) says so.
 const EVIDENCE_CAPABILITIES = LIVE_CAPABILITIES + ' evidence-uploads-v1';
+// A dashboard that can save the assessment report file (#1041) says so.
+const REPORT_CAPABILITIES = EVIDENCE_CAPABILITIES + ' assessment-report-v1';
 const QUEUE_CAPABILITY = 'work-queue-v1';
 const LABEL_CAPABILITY = 'work-queue-v1 account-label-v1';
 const IDENTITY_CAPABILITY = CONTACT_CAPABILITIES + ' account-identity-v1';
@@ -1250,7 +1252,7 @@ function createDashboardRuntimeHandlers(configuration) {
             const admin = activationPort && value.purpose === 'operator_dashboard' ? await bounded(() => captureRequest(privateRequest)) : null;
             const activationAvailable = admin && adminSubjects.has(admin.identityPayload.identityTenantId + ':' + admin.identityPayload.oid);
             const offered = snapshot.headers['x-nofries-dashboard-capabilities'].length === 1 ? snapshot.headers['x-nofries-dashboard-capabilities'][0] : null;
-            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered);
+            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, REPORT_CAPABILITIES].includes(offered);
             const capabilities = paidStatusOffered ? CURRENT_CAPABILITIES : offered;
             return response(200, { schemaVersion: 1, authenticated: true, purpose: value.purpose, expiresAt: value.expiresAt,
                 generation: value.generation, selectedBindingId: value.selectedBindingId,
@@ -1271,17 +1273,19 @@ function createDashboardRuntimeHandlers(configuration) {
                     customerAccount.bindingId === value.selectedBindingId ? { questionnaireExportGateAvailable: true } : {}),
                 ...([CONTACT_CAPABILITIES, IDENTITY_CAPABILITY, DETAILS_CAPABILITIES, QUESTIONNAIRE_CAPABILITIES, CURRENT_CAPABILITIES].includes(capabilities) && contactRequestsEnabled && customerAccount ? { contactRequestsAvailable: true } : {}),
                 // Display only (#608): the route re-checks membership and, to save, organisation.manage.
-                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
+                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
                 // Display only (#778): the route re-checks membership and, to create or revoke, organisation.manage.
-                ...([SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered) && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
+                ...([SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
                 // Display only (#765 B): company workspaces; the route re-checks membership and, to remove, organisation.manage.
-                ...([CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered) && consultantAssignmentsEnabled && customerAccount?.accountType === 'company' ? { consultantsAvailable: true } : {}),
+                ...([CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && consultantAssignmentsEnabled && customerAccount?.accountType === 'company' ? { consultantsAvailable: true } : {}),
                 // Display only (#734 B): the route re-checks membership and reads only the caller's own events.
-                ...([ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered) && activityLogEnabled && customerAccount ? { activityAvailable: true } : {}),
+                ...([ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && activityLogEnabled && customerAccount ? { activityAvailable: true } : {}),
                 // Display only (#948): the amend route re-checks membership and assessment.write.
-                ...([LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered) && liveAssessmentEnabled && customerAccount ? { liveAssessmentAvailable: true } : {}),
+                ...([LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && liveAssessmentEnabled && customerAccount ? { liveAssessmentAvailable: true } : {}),
                 // Display only (#999): upload re-checks membership and evidence.link; download, evidence.read and a clean scan.
-                ...(offered === EVIDENCE_CAPABILITIES && evidenceContent && customerAccount ? { evidenceUploadsAvailable: true } : {}),
+                ...([EVIDENCE_CAPABILITIES, REPORT_CAPABILITIES].includes(offered) && evidenceContent && customerAccount ? { evidenceUploadsAvailable: true } : {}),
+                // Display only (#1041): the report route re-checks membership and assessment.read.
+                ...(offered === REPORT_CAPABILITIES && assessmentReportEnabled && customerAccount ? { assessmentReportAvailable: true } : {}),
                 ...(paidStatusOffered && paidFrameworksEnabled && customerAccount?.accountType === 'consultant' ? { paidFrameworkStatusAvailable: true } : {}),
                 ...(customerAccount?.clientSetupAvailable ? { clientSetupAvailable: true } : {}), ...(activationAvailable ? { activationAvailable: true } : {}) });
         }

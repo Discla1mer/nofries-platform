@@ -1161,6 +1161,21 @@
                 const printButton = button('Print these results', () => typeof questionnaire.printOnly === 'function' ? questionnaire.printOnly(win, printed) : win.print());
                 printButton.classList.add('dashboard-button-secondary'); handoff.append(printButton);
             }
+            // #1041: the submitted result as a standalone report file, only
+            // when the host says the server offers it. Saved, never opened.
+            if (typeof options.downloadReport === 'function' && detail.submission) {
+                const token = epoch, assessmentId = detail.assessmentId;
+                const download = button('Download report', async () => {
+                    download.disabled = true; status.textContent = 'Preparing your report…';
+                    let saved = false;
+                    try { saved = await options.downloadReport(assessmentId); } catch (_) { saved = false; }
+                    if (!live(token)) return;
+                    download.disabled = false;
+                    status.textContent = saved ? 'Report downloaded. It is a self-assessment that No Fries has not reviewed.'
+                        : 'The report could not be downloaded. Try again in a moment.';
+                });
+                download.classList.add('dashboard-button-secondary'); handoff.append(download);
+            }
             handoff.append(status); return handoff;
         }
         // #733: the submitted assessment just before this one, on the same
