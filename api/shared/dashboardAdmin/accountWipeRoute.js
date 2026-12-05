@@ -46,11 +46,14 @@ function createAccountWipeRoute(executor) {
             // "reason" is required: one fixed code (the executor checks it).
             // "store" (legacy or external) is optional: it names which account to
             // act on when the email is in both customer stores.
-            if ((exact(input, APPROVE_KEYS) || exact(input, [...APPROVE_KEYS, 'store'])) && input.step === 'approve') {
+            // "finish" (true, delete only) is optional: an automatic finish of a
+            // delete that stopped partway, refused unless it is the same account.
+            if ([APPROVE_KEYS, [...APPROVE_KEYS, 'store'], [...APPROVE_KEYS, 'finish'], [...APPROVE_KEYS, 'store', 'finish']].some(keys => exact(input, keys)) && input.step === 'approve') {
                 local = false;
                 body = await executor.approve({ actor, sessionSha256, action: input.action, email: input.email,
                     confirmEmail: input.confirmEmail, confirmWord: input.confirmWord, reason: input.reason,
-                    ...(Object.hasOwn(input, 'store') ? { store: input.store } : {}) }, signal);
+                    ...(Object.hasOwn(input, 'store') ? { store: input.store } : {}),
+                    ...(Object.hasOwn(input, 'finish') ? { finish: input.finish } : {}) }, signal);
             } else if (exact(input, ['step', 'approvalId', 'email']) && input.step === 'execute') {
                 // The deadline also bounds the database transaction from inside, so
                 // nothing commits after the reply's budget (see accountWipeRepository).

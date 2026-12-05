@@ -100,7 +100,9 @@
     // dialog naming the action and the email, so the client supplies the same
     // confirmation the server checks, then uses the single-use approval at once.
     // The server still binds the approval to this staff session and this target.
-    async function perform(chosen, email, store, why) {
+    // finish: an automatic second run of a delete that stopped partway; the
+    // server refuses it unless the account is the one that delete started on.
+    async function perform(chosen, email, store, why, finish = false) {
         if (!enabled || !WORDS[chosen] || typeof email !== 'string' || !email) return { done: false, text: 'Reset and delete are unavailable.' };
         if (!reasonOk(why)) return { done: false, text: 'Choose a reason before resetting or deleting. Nothing was changed.' };
         // The list row's store names the account when an email is in both stores.
@@ -112,19 +114,20 @@
         inflight.add(active);
         try {
             await ready(active.signal);
-            const approval = await request(LOOKUP, { wipe: { step: 'approve', action: chosen, email, confirmEmail: email, confirmWord: WORDS[chosen], reason: why, ...where } }, active.signal);
-            if (approval.status !== 200) return { done: false, text: explain(approval.value && approval.value.code) };
+            const approval = await request(LOOKUP, { wipe: { step: 'approve', action: chosen, email, confirmEmail: email, confirmWord: WORDS[chosen], reason: why, ...where,
+                ...(finish === true && chosen === 'delete' ? { finish: true } : {}) } }, active.signal);
+            if (approval.status !== 200) return { done: false, code: approval.value && approval.value.code || null, text: explain(approval.value && approval.value.code) };
             if (approval.value.action !== chosen || typeof approval.value.approvalId !== 'string') throw new Error();
             if (active.signal.aborted || !enabled) return { done: false, text: 'Stopped before anything was applied.' };
             sent = true;
             const result = await request(LOOKUP, { wipe: { step: 'execute', approvalId: approval.value.approvalId, email } }, active.signal);
-            if (result.status !== 200) return { done: false, text: explain(result.value && result.value.code) };
+            if (result.status !== 200) return { done: false, code: result.value && result.value.code || null, text: explain(result.value && result.value.code) };
             const value = result.value;
-            if (value.outcome === 'partial') return { done: false, outcome: value.outcome, text: 'Delete only partly done. ' +
+            if (value.outcome === 'partial') return { done: false, outcome: value.outcome, code: value.code || null, text: 'Delete only partly done. ' +
                 Object.keys(value.stages).map(key => STAGES[key] + ': ' + (STATES[value.stages[key]] || value.stages[key])).join('; ') + '. ' + explain(value.code) +
                 ' Choose Delete again to finish; finished steps are skipped.' +
                 (value.recorded === false ? ' The outcome record could not be stored; keep a note of this result.' : '') };
-            return { done: value.outcome === 'succeeded', outcome: value.outcome, text: outcomeText(value, email) };
+            return { done: value.outcome === 'succeeded', outcome: value.outcome, code: value.code || null, text: outcomeText(value, email) };
         } catch (_) {
             return { done: false, text: sent ? 'The outcome could not be confirmed. Refresh the list; if the account is still there, try again.'
                 : 'Stopped before anything was applied. Try again.' };
