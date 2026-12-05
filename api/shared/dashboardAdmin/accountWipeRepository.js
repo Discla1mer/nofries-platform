@@ -26,6 +26,8 @@ const RESET_TABLES = Object.freeze([
     // Successions (0041) link sealed assessments, so they go before them.
     // Answer events (0042) name an assessment by id only (no foreign key).
     'dashboard_answer_events', 'dashboard_assessment_successions',
+    // Not applicable reviews (0044) name an assessment by id only (no foreign key).
+    'dashboard_applicability_reviews',
     'dashboard_ncsc_assessments', 'dashboard_ncsc_assessment_receipts', 'dashboard_ncsc_assessment_revisions'
 ]);
 // Delete also removes everything that records the organisation itself.
