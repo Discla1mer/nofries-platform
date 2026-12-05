@@ -44,14 +44,14 @@ async function readSource(tx, scope, source, aggregate, retained = false) {
 // source assessment's stored reference. The v2 profile resolves only while
 // NOFRIES_NCSC_PROFILE_V2 is exactly 'true'; with it off, only the accepted
 // profile is read and the call below is unchanged.
-function seed(intent, at, evaluatorInput) {
+function seed(intent, at, evaluatorInput, wordingEdition = 'current') {
     const scope = { tenantId: intent.tenantId, organisationId: intent.organisationId,
         planId: intent.command.planId, actorSubjectKey: intent.actorSubjectKey, createdAt: at };
     if (!ncscProfileV2Enabled()) return createImprovementPlan(scope, evaluatorInput, { registry: acceptedRegistry });
     const context = readableNcscProfileContext(evaluatorInput && evaluatorInput.profileRef);
     if (!context) fail();
     if (context === ACCEPTED_NCSC_CONTEXT) return createImprovementPlan(scope, evaluatorInput, { registry: acceptedRegistry });
-    return createImprovementPlan(scope, evaluatorInput, { registry: context.registry }, context.scoreContractVersion);
+    return createImprovementPlan(scope, evaluatorInput, { registry: context.registry }, context.scoreContractVersion, wordingEdition);
 }
 function sourceOf(command) {
     return { assessmentId: command.payload.assessmentId, revision: command.payload.assessmentRevision,
@@ -88,6 +88,9 @@ async function loadHistory(tx, scope, aggregate, operationId = null) {
             if (!same(payload.source, source)) fail();
             sourceInput = await readSource(tx, scope, source, aggregate, true);
             state = seed(intent, payload.at, sourceInput);
+            // A v2 plan stored before the Dec 2026 wording change rebuilds with
+            // that wording; the result digest below must still match exactly.
+            if (payload.resultSha256 !== digest(result(state))) state = seed(intent, payload.at, sourceInput, 'earlier');
         } else {
             if (command.type === 'generate' || !same(payload.source, source) ||
                 !same(payload.command, domainCommand(intent, payload.at, state.source.evaluationOutputSha256))) fail();

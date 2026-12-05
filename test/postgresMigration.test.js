@@ -76,6 +76,7 @@ require('./integration/lifecycleEmailOutboxPostgres')();
 require('./integration/emailDispatcherSubjectLookupPostgres')();
 require('./integration/emailPreferencesLinkGuardPostgres')();
 require('./integration/lifecycleEmailDispatcherPostgres')();
+require('./integration/lifecycleRemindersPostgres')();
 require('./integration/lifecycleEmailUnsubscribePostgres')();
 require('./integration/lifecycleEmailSettingsPostgres')();
 require('./integration/accountWipePostgres')();

@@ -118,19 +118,67 @@ describe('Improvement Plans by stored profile', () => {
         expect(rows.get('NF-NCSC-CC-SU-01-Q1')).toMatchObject({ controlId: 'NF-NCSC-CC-SU-01', domainId: 'prevent-protect',
             suggestedAction: 'List who has access, turn on the extra login step, and add a breach-notice clause.' });
         expect(rows.get('NF-NCSC-CC-EM-01-Q1')).toMatchObject({ controlId: 'NF-NCSC-CC-EM-01',
-            suggestedAction: 'Find out whether this is in place, for example by asking whoever looks after your IT or No Fries, then update your answer.' });
+            suggestedAction: 'Find out whether this is in place, for example by asking No Fries, then update your answer.' });
         expect(rows.get('NF-NCSC-MCSS-PA-01-Q1').suggestedAction)
             .toBe('Turn on automatic updates, and replace or plan to retire anything that no longer gets security updates. If you have a website, ask your host or developer to confirm it is patched.');
         expect(rows.get('NF-NCSC-MCSS-MF-01-Q2').suggestedAction)
             .toBe('Where the service allows it, move those accounts to a passkey or security key, starting with email and admin logins.');
         expect(rows.get('NF-NCSC-MCSS-RM-01-Q1').suggestedAction)
-            .toBe('Keep a current record that shows this is in place, such as a screenshot of the setting or a note from your IT provider.');
+            .toBe('Keep a current record that shows this is in place, such as a screenshot of the setting or a note from No Fries.');
         expect(rows.get('NF-NCSC-CC-NS-01-Q1').suggestedAction)
             .toBe('Check that this really does not apply to your business and record why, or change your answer.');
         // Dropped v1 controls never appear in a v2 plan.
         expect(state.proposals.some(row => /-(?:AC|SC)-01-/.test(row.itemId))).toBe(false);
         // The retained view replays the same state.
         expect(getImprovementPlanView(state).actions).toHaveLength(16);
+        // A plan stored with the earlier wording still replays.
+        const earlier = JSON.parse(JSON.stringify(state));
+        for (const row of earlier.proposals) {
+            if (row.kind === 'assessment') row.suggestedAction = 'Find out whether this is in place, for example by asking whoever looks after your IT or No Fries, then update your answer.';
+            if (row.kind === 'evidence') row.suggestedAction = 'Keep a current record that shows this is in place, such as a screenshot of the setting or a note from your IT provider.';
+        }
+        expect(getImprovementPlanView(earlier).actions).toHaveLength(16);
+        // Other wording is still refused.
+        const altered = JSON.parse(JSON.stringify(state));
+        altered.proposals.find(row => row.kind === 'evidence').suggestedAction = 'Ask anyone.';
+        expect(() => getImprovementPlanView(altered)).toThrow();
+    });
+
+    test('flag on: a v2 plan stored with the earlier wording still loads from history', async () => {
+        setFlag('true');
+        const version = submitted(NCSC_V2_CONTEXT, MIXED), input = version.envelope.submission.input;
+        const command = { planId: 'plan-a', type: 'generate', operationId: 'generate-plan-a', expectedRevision: null, actionId: null,
+            payload: { assessmentId: 'assessment-a', assessmentRevision: version.envelope.revision, assessmentRevisionSha256: version.revisionSha256 } };
+        const intent = { ...SCOPE, actorSubjectKey: ACTOR, command };
+        const source = { assessmentId: 'assessment-a', revision: version.envelope.revision, revisionSha256: version.revisionSha256 };
+        const scope = { ...SCOPE, planId: 'plan-a' };
+        const readHead = jest.spyOn(ncscStore, 'readHead').mockResolvedValue({});
+        const readHistory = jest.spyOn(ncscStore, 'readHistory').mockResolvedValue(new Map([[version.envelope.revision, version]]));
+        const load = state => {
+            const record = store.makeRecord(intent, V2_AT[3], source, null, state, null);
+            const row = { tenant_id: scope.tenantId, organisation_id: scope.organisationId, plan_id: scope.planId, revision: 0,
+                operation_id: command.operationId, parent_revision: null, parent_sha256: null, payload_sha256: record.payloadSha256,
+                payload: clone(record.payload), assessment_id: source.assessmentId, assessment_revision: source.revision, assessment_sha256: source.revisionSha256 };
+            const head = { tenant_id: scope.tenantId, organisation_id: scope.organisationId, plan_id: scope.planId, revision: 0, payload_sha256: record.payloadSha256 };
+            const tx = { query: async sql => ({ rows: [sql.includes('improvement_heads') ? head : row] }) };
+            return store.loadHistory(tx, scope, aggregate);
+        };
+        try {
+            const earlier = store.seed(intent, V2_AT[3], input, 'earlier');
+            expect(byItem(earlier).get('NF-NCSC-CC-EM-01-Q1').suggestedAction)
+                .toBe('Find out whether this is in place, for example by asking whoever looks after your IT or No Fries, then update your answer.');
+            const loadedEarlier = await load(earlier);
+            expect(byItem(loadedEarlier.state).get('NF-NCSC-MCSS-RM-01-Q1').suggestedAction)
+                .toBe('Keep a current record that shows this is in place, such as a screenshot of the setting or a note from your IT provider.');
+            const loadedCurrent = await load(store.seed(intent, V2_AT[3], input));
+            expect(byItem(loadedCurrent.state).get('NF-NCSC-CC-EM-01-Q1').suggestedAction)
+                .toBe('Find out whether this is in place, for example by asking No Fries, then update your answer.');
+            // Any other wording still fails the stored result digest.
+            const other = clone(earlier);
+            other.proposals.find(row => row.kind === 'evidence').suggestedAction = 'Ask anyone.';
+            await expect(Promise.resolve().then(() => load(other))).rejects.toThrow();
+            expect(() => store.seed(intent, V2_AT[3], input, 'later')).toThrow();
+        } finally { readHead.mockRestore(); readHistory.mockRestore(); }
     });
 
     test('flag on: the login-method question words its step by the method recorded', () => {

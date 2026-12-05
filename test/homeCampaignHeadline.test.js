@@ -46,7 +46,8 @@ test('other pages are never changed', () => {
 });
 
 test('the preview explains how to discuss results and keeps the service offer on pricing', () => {
-    expect(html).toContain('No Fries can fix these with you</a>, or you can take your results to whoever looks after your IT.');
+    expect(html).toContain('No Fries can fix these with you</a>.</p>');
+    expect(html).not.toMatch(/whoever looks after your IT|existing IT team or provider/);
     expect(html).toContain('about 15 minutes');
     expect(html).toContain('href="/pricing#pricing-pilot">No Fries can fix these with you</a>');
     expect(html).toContain('href="/pricing#pricing-pilot"');
