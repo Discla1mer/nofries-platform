@@ -44,3 +44,31 @@ test.each([true, false])('discard is possible only for a confirmed quota rejecti
     expect(root.children.length === 0).toBe(quota);
     controller.destroy();
 });
+
+test('#948 extras: Still true names the assessment the panel shows after an autosave', async () => {
+    const { liveOverviewFixture } = require('./fixtures/liveOverview');
+    const live = liveOverviewFixture();
+    jest.useFakeTimers();
+    try {
+        const { root, document } = createDom();
+        let sequence = 0; document.defaultView.crypto = { randomUUID: () => 'next-' + ++sequence };
+        const amend = jest.fn(async (id, packet) => {
+            const next = live.sealed(packet.assessmentId, live.responses.map(row => packet.responses.find(edit => edit.itemId === row.itemId) || row));
+            return { schemaVersion: 1, action: 'amend', supersedesAssessmentId: id, assessment: next };
+        });
+        const stillTrue = jest.fn(async () => true);
+        const base = live.submitted;
+        const controller = panel.mount(root, { metadata: live.metadata, organisationId: live.organisationId, assessment: base,
+            selection: { assessmentId: base.assessmentId, revision: base.revision, domainId: live.metadata.domains[0].id },
+            isCurrent: () => true, session: { liveAssessmentAvailable: true }, stillTrue, client: { amend, live: jest.fn() } });
+        const button = name => root.querySelectorAll('button').find(el => el.textContent === name);
+        button('Mark as fixed').click();
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(amend).toHaveBeenCalledTimes(1);
+        expect(button('Still true').disabled).toBe(false);
+        button('Still true').click(); await jest.advanceTimersByTimeAsync(0);
+        expect(stillTrue).toHaveBeenCalledWith(expect.any(Array), amend.mock.calls[0][1].assessmentId);
+        expect(root.textContent).toContain('Confirmed as still true.');
+        controller.destroy();
+    } finally { jest.useRealTimers(); }
+});

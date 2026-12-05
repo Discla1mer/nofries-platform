@@ -154,4 +154,10 @@ describe('paid framework live routes (#948)', () => {
         expect(parsePaidRoute(path, true)).toEqual({ profileId: 'nf-nist-csf-2-0-core', version: '2026-09-08.1', assessmentId: 'a1', mutation: 'amend' });
         expect(parsePaidRoute('frameworks/nf-nist-csf-2-0-core/2026-09-08.1/assessments/a1/submit', true).mutation).toBe('submit');
     });
+    test('#948 extras: confirm parses only when the live assessment is on', () => {
+        const path = 'frameworks/nf-iso-27001-2022-readiness/2026-11-19.1/assessments/a1/confirm';
+        expect(parsePaidRoute(path)).toBeNull();
+        expect(parsePaidRoute(path, true)).toEqual({ profileId: 'nf-iso-27001-2022-readiness', version: '2026-11-19.1', assessmentId: 'a1', mutation: 'confirm' });
+        expect(parsePaidRoute(path + 'ed', true)).toBeNull();
+    });
 });
