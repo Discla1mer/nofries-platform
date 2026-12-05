@@ -119,7 +119,8 @@ describe('lifecycle email dispatcher', () => {
 
     describe('with the unsubscribe secret', () => {
         const SUBJECT = '22222222-2222-4222-8222-222222222222:33333333-3333-4333-8333-333333333333';
-        const SIGNED = { ...ON, NOFRIES_EMAIL_UNSUBSCRIBE_SECRET: 'unit-test-only-unsubscribe-secret-0123456789' };
+        const SIGNED = { ...ON, NOFRIES_EMAIL_UNSUBSCRIBE_SECRET: 'unit-test-only-unsubscribe-secret-0123456789',
+            NOFRIES_LIFECYCLE_REMINDERS_ENABLED: 'true' };
 
         test('every allowed type is sendable, including nudge and reassess', () => {
             expect(sendableTypes(SIGNED)).toEqual(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder']);
@@ -146,6 +147,15 @@ describe('lifecycle email dispatcher', () => {
             const h = harness({ env: SIGNED }); await h.dispatcher.runOnce();
             expect(h.send).not.toHaveBeenCalled();
             expect(h.updates).toEqual([{ sql: expect.stringContaining("status='failed'"), params: [ID, LEASE, 'unsubscribe_link_invalid'] }]);
+        });
+
+        test('reminder types stay pending until the reminders flag is exactly true (#632)', async () => {
+            for (const value of [undefined, '', 'TRUE', '1', 'true ']) {
+                const env = { ...SIGNED, NOFRIES_LIFECYCLE_REMINDERS_ENABLED: value };
+                expect(sendableTypes(env)).toEqual(['welcome', 'result_summary']);
+                const h = harness({ env: { ...env, NOFRIES_LIFECYCLE_EMAIL_TYPES: 'nudge_unfinished,reassess_reminder' } });
+                expect(await h.dispatcher.runOnce()).toEqual({ claimed: 0 }); expect(h.pool.connect).not.toHaveBeenCalled();
+            }
         });
     });
 

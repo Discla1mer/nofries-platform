@@ -1155,9 +1155,9 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 await repo.executeNcscAssessment(s.context, saveCommand(id, 0, `save-${id}`, gaps()));
                 return repo;
             }
-            beforeAll(() => { process.env[FLAG] = 'true'; });
+            beforeAll(() => { process.env[FLAG] = 'true'; process.env.NOFRIES_LIFECYCLE_REMINDERS_ENABLED = 'true'; });
             afterAll(async () => {
-                delete process.env[FLAG];
+                delete process.env[FLAG]; delete process.env.NOFRIES_LIFECYCLE_REMINDERS_ENABLED;
                 if (!ownerPool) return;
                 await ownerPool.query('DELETE FROM nofries.email_outbox WHERE account_id=$1', [accountId]);
                 await ownerPool.query('DELETE FROM nofries.dashboard_starter_scopes WHERE account_id=$1', [accountId]);

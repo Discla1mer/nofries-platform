@@ -702,7 +702,7 @@ function registerRealPostgresTests() {
         }
         afterEach(async () => {
             mockResourceAfterWork = null; mockRuntimeAfterReconcile = null; mockAfterHostDecision = null;
-            delete process.env.NOFRIES_LIFECYCLE_EMAIL_ENQUEUE_ENABLED;
+            delete process.env.NOFRIES_LIFECYCLE_EMAIL_ENQUEUE_ENABLED; delete process.env.NOFRIES_LIFECYCLE_REMINDERS_ENABLED;
             if (fixture) fixture.state.hook = null;
             const closed = await Promise.allSettled(reconstructionPoolClosers.splice(0).map(close => close()));
             const failure = closed.find(result => result.status === 'rejected');
@@ -726,7 +726,7 @@ function registerRealPostgresTests() {
         });
         test.each([[false, false, false], [true, false, false], [false, true, false], [true, true, false], [false, false, true], [true, false, true]])('new starter signup atomically grants fixed allowances and replays after lost COMMIT=%s (lifecycle email enqueue: %s, deferred details: %s)', async (loseCommit, enqueue, deferred) => {
             const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
-            if (enqueue) process.env.NOFRIES_LIFECYCLE_EMAIL_ENQUEUE_ENABLED = 'true';
+            if (enqueue) Object.assign(process.env, { NOFRIES_LIFECYCLE_EMAIL_ENQUEUE_ENABLED: 'true', NOFRIES_LIFECYCLE_REMINDERS_ENABLED: 'true' });
             const { createStarterAccountAllocator } = require('../../api/shared/customerSignup/starterAccountAllocation');
             const { compileStarterProvisioning } = require('../../api/shared/customerSignup/starterProvisioning');
             const { createPostgresSignupAcceptanceJournal } = require('../../api/shared/customerSignup/postgresSignupAcceptanceJournal');

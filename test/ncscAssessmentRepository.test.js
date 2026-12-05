@@ -1013,7 +1013,8 @@ describe('lifecycle email enqueue at submit (#151)', () => {
         enqueue = jest.spyOn(outbox, 'enqueue').mockResolvedValue(true);
         cancel = jest.spyOn(outbox, 'cancelPending').mockResolvedValue(0);
     });
-    afterEach(() => { delete process.env[FLAG]; jest.restoreAllMocks(); });
+    const REMINDERS = 'NOFRIES_LIFECYCLE_REMINDERS_ENABLED';
+    afterEach(() => { delete process.env[FLAG]; delete process.env[REMINDERS]; jest.restoreAllMocks(); });
     const starter = () => memoryDatabase({ dashboard_starter_scopes: [{ tenant_id: 'synthetic-ncsc-tenant',
         organisation_id: 'shared-organisation', account_id: ACCOUNT, activation: { synthetic: true } }] });
     const starterReads = h => h.memory.queries.filter(row => row.sql.includes('dashboard_starter_scopes'));
@@ -1026,8 +1027,16 @@ describe('lifecycle email enqueue at submit (#151)', () => {
         expect(starterReads(h)).toEqual([]);
     });
 
-    test('flag on queues the result summary now and a 90-day reminder, after cancelling pending nudges and reminders', async () => {
+    test('reminders off still cancels pending reminders and queues the result summary, but no 90-day reminder (#632)', async () => {
         process.env[FLAG] = 'true';
+        const h = await ready({}, starter());
+        await h.submit();
+        expect(cancel).toHaveBeenCalledTimes(1);
+        expect(enqueue.mock.calls.map(call => call[1].type)).toEqual(['result_summary']);
+    });
+
+    test('flag on queues the result summary now and a 90-day reminder, after cancelling pending nudges and reminders', async () => {
+        process.env[FLAG] = 'true'; process.env[REMINDERS] = 'true';
         const h = await ready({}, starter());
         const submitted = await h.submit();
         const version = h.memory.rows(VERSION).find(row => row.revision === submitted.assessment.revision);

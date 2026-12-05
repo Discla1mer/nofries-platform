@@ -14,7 +14,9 @@ const TYPES = Object.freeze(['welcome', 'result_summary', 'nudge_unfinished', 'r
 // The Unsolicited Electronic Messages Act 2007 requires a working unsubscribe
 // facility. Without NOFRIES_EMAIL_UNSUBSCRIBE_SECRET there are no signed links,
 // so the non-transactional types are never claimed, even when allow-listed, and
-// their rows stay pending.
+// their rows stay pending. They also stay pending until
+// NOFRIES_LIFECYCLE_REMINDERS_ENABLED is exactly 'true' (#632), the same switch
+// that queues them, so turning reminders on or off is one setting.
 const AWAITING_UNSUBSCRIBE = Object.freeze(['nudge_unfinished', 'reassess_reminder']);
 const BATCH = 20;
 const INTERVAL_MS = 5 * 60 * 1000;
@@ -55,7 +57,8 @@ function allowedTypes(env) {
     const values = String(env.NOFRIES_LIFECYCLE_EMAIL_TYPES).split(',').map(value => value.trim());
     return values.every(value => TYPES.includes(value)) ? new Set(values) : new Set();
 }
-const sendableTypes = env => [...allowedTypes(env)].filter(type => unsubscribeConfigured(env) || !AWAITING_UNSUBSCRIBE.includes(type));
+const remindersOn = env => env.NOFRIES_LIFECYCLE_REMINDERS_ENABLED === 'true' && unsubscribeConfigured(env);
+const sendableTypes = env => [...allowedTypes(env)].filter(type => remindersOn(env) || !AWAITING_UNSUBSCRIBE.includes(type));
 const UNSUBSCRIBE_PATH = '/api/emailPreferences';
 
 // A signed per-account, per-type link plus RFC 8058 one-click headers, or, with

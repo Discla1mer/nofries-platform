@@ -25,6 +25,11 @@ const invalid = () => { throw new OutboxWriteError(); };
 function lifecycleEmailEnqueueEnabled(env = process.env) {
     return env.NOFRIES_LIFECYCLE_EMAIL_ENQUEUE_ENABLED === 'true';
 }
+// Reminder emails (#632) have their own switch, also exactly 'true', on top of
+// the enqueue flag.
+function lifecycleRemindersEnabled(env = process.env) {
+    return env.NOFRIES_LIFECYCLE_REMINDERS_ENABLED === 'true' && lifecycleEmailEnqueueEnabled(env);
+}
 
 function scopeOf(input) {
     if (!input || typeof input !== 'object') invalid();
@@ -85,4 +90,4 @@ async function cancelPending(client, input) {
     return result.rowCount;
 }
 
-module.exports = { enqueue, cancelPending, lifecycleEmailEnqueueEnabled, OutboxWriteError, TEMPLATE_VERSIONS };
+module.exports = { enqueue, cancelPending, lifecycleEmailEnqueueEnabled, lifecycleRemindersEnabled, OutboxWriteError, TEMPLATE_VERSIONS };
