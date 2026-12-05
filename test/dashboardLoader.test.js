@@ -255,6 +255,16 @@ describe('mounted retained Improvement Plan', () => {
         expect(await read).toEqual({ status: 403, value: { code: 'evidence_access_denied' } });
         expect(h.status).not.toBe('error');
     });
+    test('#1041: assessmentReportAvailable is refused outside a customer session', async () => {
+        const h = harness({ improvement: true, hash: '#improvement-plan' });
+        await flush(); await h.reply(0, 200, state(A, GA, { assessmentReportAvailable: true }));
+        expect(h.requests).toHaveLength(1);
+    });
+    test('#1041: assessmentReportAvailable is accepted in a customer session', async () => {
+        const h = harness({ improvement: true, hash: '#improvement-plan' });
+        const input = await evidenceReady(h, state(A, GA, { purpose: 'customer', assessmentReportAvailable: true }));
+        expect(input.evidenceUploads).toBeUndefined(); expect(h.status).not.toBe('error');
+    });
     test('#1000: evidenceUploadsAvailable is refused outside a customer session', async () => {
         const h = harness({ improvement: true, hash: '#improvement-plan' });
         await flush(); await h.reply(0, 200, state(A, GA, { evidenceUploadsAvailable: true }));

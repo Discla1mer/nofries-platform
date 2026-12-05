@@ -443,7 +443,7 @@
             loading: ['Opening your dashboard', OPENING_MESSAGE, OPENING_DETAIL],
             selection: ['Choose an organisation', 'Select the organisation you want to view.', 'Your selection will be checked before the dashboard opens.'],
             ready: ['Your dashboard', 'Choose another organisation or sign out when finished.', 'Dashboard ready.'],
-            queue: ['Work queue', 'Follow up on saved improvement actions across your organisations.', 'Each organisation is checked before its actions are shown.'],
+            queue: ['Work queue', 'Follow up on saved improvement actions across your organisations.', ''],
             unauthenticated: ['Please sign in', 'Use the email address for your No Fries account.', 'You are not signed in.'],
             expired: ['Please sign in again', 'Your sign-in has ended. Sign in to continue.', 'This is not a service outage.'],
             denied: ['Dashboard access is unavailable', 'Your current identity does not have the required access.', 'No dashboard content is displayed.'],
@@ -546,6 +546,7 @@
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'liveAssessmentAvailable') ? ['liveAssessmentAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'evidenceUploadsAvailable') ? ['evidenceUploadsAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'naReviewAvailable') ? ['naReviewAvailable'] : []),
+            ...(Object.prototype.hasOwnProperty.call(value || {}, 'assessmentReportAvailable') ? ['assessmentReportAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'accountType') ? ['accountType'] : [])]) ||
             Object.prototype.hasOwnProperty.call(value, 'accountLabel') && (value.purpose !== 'customer' || typeof value.accountLabel !== 'string' || !value.accountLabel.trim() || value.accountLabel.length > 254 || /[\u0000-\u001f\u007f-\u009f]/u.test(value.accountLabel)) ||
             Object.prototype.hasOwnProperty.call(value, 'accountName') && (value.purpose !== 'customer' || typeof value.accountName !== 'string' || value.accountName !== value.accountName.trim() || !value.accountName || value.accountName.length > 160 || /[\u0000-\u001f\u007f-\u009f\p{Cf}]/u.test(value.accountName)) ||
@@ -565,6 +566,7 @@
             Object.prototype.hasOwnProperty.call(value, 'liveAssessmentAvailable') && (value.liveAssessmentAvailable !== true || value.purpose !== 'customer') ||
             Object.prototype.hasOwnProperty.call(value, 'evidenceUploadsAvailable') && (value.evidenceUploadsAvailable !== true || value.purpose !== 'customer') ||
             Object.prototype.hasOwnProperty.call(value, 'naReviewAvailable') && (value.naReviewAvailable !== true || value.purpose !== 'customer') ||
+            Object.prototype.hasOwnProperty.call(value, 'assessmentReportAvailable') && (value.assessmentReportAvailable !== true || value.purpose !== 'customer') ||
             !canonicalDate(value.expiresAt) || typeof value.generation !== 'string' || !DIGEST.test(value.generation) ||
             value.selectedBindingId !== null && (typeof value.selectedBindingId !== 'string' || !UUID.test(value.selectedBindingId))) throw invalid();
         if (Date.parse(value.expiresAt) <= Date.now()) { const error = invalid(); error.expired = true; throw error; }
@@ -583,12 +585,13 @@
             ...(value.liveAssessmentAvailable === true ? { liveAssessmentAvailable: true } : {}),
             ...(value.evidenceUploadsAvailable === true ? { evidenceUploadsAvailable: true } : {}),
             ...(value.naReviewAvailable === true ? { naReviewAvailable: true } : {}),
+            ...(value.assessmentReportAvailable === true ? { assessmentReportAvailable: true } : {}),
             ...(value.accountType ? { accountType: value.accountType } : {}),
             ...(value.accountLabel ? { accountLabel: value.accountLabel } : {}),
             ...(value.accountName ? { accountName: value.accountName } : {}) });
     }
     function sameSession(left, right) {
-        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'activityAvailable', 'liveAssessmentAvailable', 'evidenceUploadsAvailable', 'naReviewAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
+        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'activityAvailable', 'liveAssessmentAvailable', 'evidenceUploadsAvailable', 'naReviewAvailable', 'assessmentReportAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
             .every(function (key) { return left[key] === right[key]; });
     }
     function displayContract(model) {
@@ -695,7 +698,7 @@
             const headers = { Accept: 'application/json' };
             if (body === undefined) headers['X-NoFries-Support-Receipt'] = '1';
             if (body === undefined && path === '/api/dashboard/session') {
-                headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1 activity-v1 live-assessment-v1 evidence-uploads-v1 na-review-v1';
+                headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1 activity-v1 live-assessment-v1 evidence-uploads-v1 na-review-v1 assessment-report-v1';
             }
             if (body !== undefined) headers['Content-Type'] = 'application/json';
             if (generation !== undefined) headers['X-NoFries-Dashboard-Generation'] = generation;
@@ -780,6 +783,23 @@
                 const kind = String(result.type).split(';')[0].trim().toLowerCase();
                 const url = URL.createObjectURL(result.blob), link = document.createElement('a');
                 link.href = url; link.download = 'evidence.' + (names[kind] || 'bin'); link.rel = 'noopener';
+                document.body.append(link); link.click(); link.remove();
+                window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+                return true;
+            }
+        };
+    }
+    // #1041: the submitted result saved as a standalone report file from
+    // memory; never opened in the page. Offered only when the server says so.
+    function reportDownloadOptions(cycle, snapshot) {
+        if (cycle.session?.assessmentReportAvailable !== true) return {};
+        return {
+            downloadReport: async function (assessmentId) {
+                if (!current(cycle) || cycle.authorityPending || typeof assessmentId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(assessmentId)) return false;
+                const result = await evidenceFetch(cycle, '/api/dashboard/ncsc/assessments/' + encodeURIComponent(assessmentId) + '/report', snapshot.generation);
+                if (!current(cycle) || result.status !== 200 || !result.blob || !/^text\/html(?:\s*;|\s*$)/i.test(String(result.type))) return false;
+                const url = URL.createObjectURL(result.blob), link = document.createElement('a');
+                link.href = url; link.download = 'no-fries-assessment-report-' + new Date().toLocaleDateString('en-CA') + '.html'; link.rel = 'noopener';
                 document.body.append(link); link.click(); link.remove();
                 window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
                 return true;
@@ -1706,8 +1726,7 @@
             const node = element('button', text, className); node.type = 'button'; node.addEventListener('click', action); return node;
         }
         let assessmentRows = [], directoryStart = null, nextDirectoryStart = null;
-        const summary = element('section'); summary.setAttribute('aria-label', 'Client overview');
-        const introduction = element('p', 'Saved Improvement Plan actions. Filters apply to the current page. Returning to the queue starts a fresh scan from the first page.', 'work-queue-intro');
+        const summary = element('section', undefined, 'work-queue-overview'); summary.setAttribute('aria-label', 'Client overview');
         const controls = element('div', undefined, 'work-queue-filters');
         const searchLabel = element('label', 'Search actions or organisations');
         const search = element('input'); search.type = 'search'; search.id = 'workQueueSearch'; search.autocomplete = 'off';
@@ -1731,7 +1750,7 @@
             });
             render(); search.focus();
         }, 'work-queue-secondary');
-        controls.append(clear);
+        controls.append(clear, element('p', 'Filters apply to the actions on this page.', 'work-queue-filter-note'));
         const status = element('p', '', 'work-queue-coverage'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
         const checked = element('p', '', 'work-queue-checked');
         const list = element('div', undefined, 'work-queue-groups'); list.id = 'workQueueResults';
@@ -1741,12 +1760,12 @@
         const refresh = button('Refresh actions', function () { load(null, true); }, 'work-queue-secondary');
         pager.append(first, more, refresh); first.hidden = true; more.hidden = true;
         search.setAttribute('aria-controls', list.id); search.addEventListener('input', function () { filters.query = search.value; render(); });
-        root.replaceChildren(introduction, summary, controls, status, checked, list, pager);
+        root.replaceChildren(summary, controls, status, checked, list, pager);
         function renderSummary() {
             summary.replaceChildren();
             if (!page.organisations.length) return;
             summary.append(element('h2', 'Client overview'), element('p',
-                'Paid assessment status is shown by framework. The portfolio does not report the latest NCSC assessment or last submission date. Open a client to check their assessment history.'));
+                'Paid assessment status by framework. This view does not report the latest NCSC assessment or last submission date; open a client to see it.'));
             const clients = element('ul');
             page.organisations.forEach(function (org, index) {
                 const item = element('li');
@@ -2264,6 +2283,7 @@
                     // #1008: the Not applicable review; buttons only where the module is editable.
                     ...(cycle.session?.naReviewAvailable === true ? { naReview: { editable: value.presentationMode === 'editable',
                         current: function () { return current(cycle) && !cycle.authorityPending && cycle.session?.naReviewAvailable === true; } } } : {}),
+                    ...reportDownloadOptions(cycle, snapshot),
                     // #948 L13: after a confirmed NCSC change, offer the related NIST outcomes
                     // through the organisation's own NIST host. Any failure shows nothing.
                     ...(cycle.session?.liveAssessmentAvailable === true && typeof mountCyber.paidHost === 'function' && nistReference() ? {
