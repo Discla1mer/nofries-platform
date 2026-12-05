@@ -19,6 +19,8 @@
     const publicGateway = gateway ? document.getElementById('gatewayPublic') : null;
 
     const REQUEST_MS = 12000;
+    // #1000: an evidence file of up to 10 MB may take longer than a JSON read.
+    const EVIDENCE_REQUEST_MS = 120000;
     // Fast 5xx and network failures on the opening session reads. Timeouts
     // already waited REQUEST_MS, so they are not tried again here.
     const SESSION_RETRY_MS = [1000, 2000, 4000];
@@ -542,6 +544,7 @@
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'consultantsAvailable') ? ['consultantsAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'activityAvailable') ? ['activityAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'liveAssessmentAvailable') ? ['liveAssessmentAvailable'] : []),
+            ...(Object.prototype.hasOwnProperty.call(value || {}, 'evidenceUploadsAvailable') ? ['evidenceUploadsAvailable'] : []),
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'accountType') ? ['accountType'] : [])]) ||
             Object.prototype.hasOwnProperty.call(value, 'accountLabel') && (value.purpose !== 'customer' || typeof value.accountLabel !== 'string' || !value.accountLabel.trim() || value.accountLabel.length > 254 || /[\u0000-\u001f\u007f-\u009f]/u.test(value.accountLabel)) ||
             Object.prototype.hasOwnProperty.call(value, 'accountName') && (value.purpose !== 'customer' || typeof value.accountName !== 'string' || value.accountName !== value.accountName.trim() || !value.accountName || value.accountName.length > 160 || /[\u0000-\u001f\u007f-\u009f\p{Cf}]/u.test(value.accountName)) ||
@@ -559,6 +562,7 @@
             Object.prototype.hasOwnProperty.call(value, 'consultantsAvailable') && (value.consultantsAvailable !== true || value.accountType !== 'company') ||
             Object.prototype.hasOwnProperty.call(value, 'activityAvailable') && (value.activityAvailable !== true || value.purpose !== 'customer') ||
             Object.prototype.hasOwnProperty.call(value, 'liveAssessmentAvailable') && (value.liveAssessmentAvailable !== true || value.purpose !== 'customer') ||
+            Object.prototype.hasOwnProperty.call(value, 'evidenceUploadsAvailable') && (value.evidenceUploadsAvailable !== true || value.purpose !== 'customer') ||
             !canonicalDate(value.expiresAt) || typeof value.generation !== 'string' || !DIGEST.test(value.generation) ||
             value.selectedBindingId !== null && (typeof value.selectedBindingId !== 'string' || !UUID.test(value.selectedBindingId))) throw invalid();
         if (Date.parse(value.expiresAt) <= Date.now()) { const error = invalid(); error.expired = true; throw error; }
@@ -575,12 +579,13 @@
             ...(value.consultantsAvailable === true ? { consultantsAvailable: true } : {}),
             ...(value.activityAvailable === true ? { activityAvailable: true } : {}),
             ...(value.liveAssessmentAvailable === true ? { liveAssessmentAvailable: true } : {}),
+            ...(value.evidenceUploadsAvailable === true ? { evidenceUploadsAvailable: true } : {}),
             ...(value.accountType ? { accountType: value.accountType } : {}),
             ...(value.accountLabel ? { accountLabel: value.accountLabel } : {}),
             ...(value.accountName ? { accountName: value.accountName } : {}) });
     }
     function sameSession(left, right) {
-        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'activityAvailable', 'liveAssessmentAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
+        return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'activityAvailable', 'liveAssessmentAvailable', 'evidenceUploadsAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
             .every(function (key) { return left[key] === right[key]; });
     }
     function displayContract(model) {
@@ -717,6 +722,66 @@
                 finish(resolve, { status: response.status, value: value, supportReference });
             }).catch(function (error) { finish(reject, error); });
         });
+    }
+    // #1000 evidence files. The upload body and a downloaded file are not JSON,
+    // so this keeps request()'s cookies, generation, redirect and cancellation
+    // rules without its JSON-only body and response handling.
+    function evidenceFetch(cycle, path, generation, file, contentType) {
+        if (!current(cycle)) return Promise.reject(invalid());
+        const abort = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = window.setTimeout(function () { if (abort) abort.abort(); }, EVIDENCE_REQUEST_MS);
+        cycle.cleanup.push(function () { window.clearTimeout(timer); if (abort) abort.abort(); });
+        const headers = { Accept: file === undefined ? 'application/octet-stream, application/json' : 'application/json',
+            'X-NoFries-Dashboard-Generation': generation };
+        if (file !== undefined) headers['Content-Type'] = contentType;
+        const options = { method: file === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store',
+            redirect: 'error', headers: headers };
+        if (abort) options.signal = abort.signal;
+        if (file !== undefined) options.body = file;
+        return Promise.resolve().then(function () { return fetch(path, options); }).then(async function (response) {
+            if (!current(cycle) || !response || response.redirected || ['opaque', 'opaqueredirect'].includes(response.type)) throw invalid();
+            if (response.status === 401) { const error = invalid(); error.status = 401; failure(cycle, error); throw error; }
+            const type = (response.headers && response.headers.get('content-type')) || '';
+            const json = /^application\/json(?:\s*;|\s*$)/i.test(type);
+            if (file === undefined && response.status === 200 && !json) return { status: 200, blob: await response.blob(), type: type };
+            let value = null;
+            if (json) { try { value = await response.json(); } catch (_) { value = null; } }
+            return { status: response.status, value: value };
+        }).finally(function () { window.clearTimeout(timer); });
+    }
+    function evidenceOptions(cycle, snapshot) {
+        if (cycle.session?.evidenceUploadsAvailable !== true) return {};
+        const path = function (route, artefactId) { return '/api/dashboard/evidence' + route + '?artefactId=' + encodeURIComponent(artefactId); };
+        const names = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'text/plain': 'txt',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' };
+        return {
+            evidenceUploads: true,
+            uploadEvidence: function (target, file, contentType) {
+                if (!current(cycle) || cycle.authorityPending || target.indexOf('/api/dashboard/evidence/upload?') !== 0) return Promise.reject(invalid());
+                return evidenceFetch(cycle, target, snapshot.generation, file, contentType);
+            },
+            // A denied or missing file is not a dashboard failure: the
+            // reference is then shown as plain text.
+            readEvidence: async function (artefactId) {
+                if (!current(cycle) || cycle.authorityPending) throw invalid();
+                const result = await request(cycle, path('', artefactId), undefined, snapshot.generation);
+                if (result.status === 401) { const error = invalid(); error.status = 401; failure(cycle, error); throw error; }
+                return { status: result.status, value: result.value };
+            },
+            // Saved as an attachment from memory; never opened in the page.
+            downloadEvidence: async function (artefactId) {
+                if (!current(cycle) || cycle.authorityPending) return false;
+                const result = await evidenceFetch(cycle, path('/content', artefactId), snapshot.generation);
+                if (!current(cycle) || result.status !== 200 || !result.blob) return false;
+                const kind = String(result.type).split(';')[0].trim().toLowerCase();
+                const url = URL.createObjectURL(result.blob), link = document.createElement('a');
+                link.href = url; link.download = 'evidence.' + (names[kind] || 'bin'); link.rel = 'noopener';
+                document.body.append(link); link.click(); link.remove();
+                window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+                return true;
+            }
+        };
     }
     // Move the dashboard's "Information as at" time forward after a
     // successful read for the current cycle. Display only.
@@ -2578,6 +2643,7 @@
                 ...(cyber?.completedAnswer ? { completedAnswer: cyber.completedAnswer } : {}),
                 ...(cyber && typeof cyber.planWording === 'function' ? { planWording: cyber.planWording } : {}),
                 ...(cyber && typeof cyber.latestSubmitted === 'function' ? { latestSource: cyber.latestSubmitted } : {}),
+                ...evidenceOptions(cycle, snapshot),
                 newId: secureId,
                 isCurrent: function () { return current(cycle) && !cycle.authorityPending; },
                 request: async function (path, body) {

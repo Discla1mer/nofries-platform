@@ -1458,3 +1458,109 @@ test.each(['apply', 'dismiss', 'unproven', 'stale'])('confirmed completion offer
     }
     expect(apply).toHaveBeenCalledTimes(mode === 'apply' ? 1 : 0);
 });
+
+describe('#1000 evidence file uploads', () => {
+    const PDF = { name: 'proof.pdf', size: 2048, type: 'application/pdf' };
+    function evidenceView(artefactId, state) {
+        return { status: 200, value: { schemaVersion: 1, evidence: { artefactId, revision: 0, currentVersionId: 'v1',
+            versions: [{ versionId: 'v1', declaredContent: { contentType: 'application/pdf', sizeBytes: 2048 }, quarantine: { state, reason: 'content-unverified' } }] } } };
+    }
+    function uploads(extra = {}) {
+        return { evidenceUploads: true,
+            uploadEvidence: jest.fn(async () => ({ status: 201, value: { schemaVersion: 1, evidence: { artefactId: 'evidence-0001',
+                versionId: 'v1', sha256: 'a'.repeat(64), contentType: 'application/pdf', sizeBytes: 2048, state: 'quarantined' } } })),
+            readEvidence: jest.fn(async id => evidenceView(id, 'quarantined')), downloadEvidence: jest.fn(async () => true), ...extra };
+    }
+    const radio = (h, value) => form(h).querySelectorAll('input').find(node => node.type === 'radio' && node.value === value);
+    const fileInput = h => field(h, 'File to attach');
+    async function openComplete(h) { await h.controller.ready; chooseAction(h); button(h, 'Complete action').click(); }
+
+    test('off: the complete form and completed actions are unchanged and no evidence is read', async () => {
+        const h = harness({ plan: completed(), options: { evidenceUploads: false, ...{ readEvidence: jest.fn(), uploadEvidence: jest.fn(), downloadEvidence: jest.fn() } } });
+        await h.controller.ready; await settle();
+        expect(h.options.readEvidence).not.toHaveBeenCalled();
+        expect(h.root.textContent).not.toContain('Attached file');
+        const g = harness({ plan: started() }); await openComplete(g);
+        expect(fileInput(g)).toBeUndefined(); expect(g.root.textContent).not.toContain('Or attach the proof as a file');
+        expect(field(g, 'Where the proof is kept (required)')).toBeDefined();
+    });
+
+    test('on: an uploaded file becomes the completion reference', async () => {
+        const options = uploads(), h = harness({ plan: started(), options }); await openComplete(h);
+        expect(h.root.textContent).toContain('Does this file contain personal information?');
+        fileInput(h).files = [PDF]; radio(h, 'personal').checked = true;
+        button(h, 'Upload file').click(); await settle();
+        expect(options.uploadEvidence).toHaveBeenCalledWith('/api/dashboard/evidence/upload?level=Confidential&tags=personal', PDF, 'application/pdf');
+        expect(h.root.textContent).toContain('Attached: proof.pdf (2 KB).');
+        expect(field(h, 'Where the proof is kept (required)').value).toBe('evidence-0001');
+        fill(h, 'Completion note', 'Recorded workflow completion.'); await submitForm(h);
+        expect(h.request.mock.calls.filter(([path]) => path.endsWith('/execute'))[0][1]).toMatchObject({
+            type: 'complete', payload: { note: 'Recorded workflow completion.', evidenceReference: 'evidence-0001' } });
+    });
+
+    test.each([
+        ['none', 'level=Internal'], ['sensitive', 'level=Restricted&tags=personal%2Chigh-risk-personal']
+    ])('classification %s is sent as %s', async (choice, query) => {
+        const options = uploads(), h = harness({ plan: started(), options }); await openComplete(h);
+        fileInput(h).files = [PDF]; radio(h, choice).checked = true; button(h, 'Upload file').click(); await settle();
+        expect(options.uploadEvidence.mock.calls[0][0]).toBe('/api/dashboard/evidence/upload?' + query);
+    });
+
+    test.each([
+        [null, 'yes', 'Choose a file to attach first.'],
+        [{ name: 'run.exe', size: 10, type: '' }, 'none', 'That type of file cannot be attached.'],
+        [{ name: 'proof.pdf', size: 10, type: 'text/html' }, 'none', 'That type of file cannot be attached.'],
+        [{ name: 'big.pdf', size: 10485761, type: 'application/pdf' }, 'none', 'That file is larger than 10 MB.'],
+        [{ name: 'empty.txt', size: 0, type: 'text/plain' }, 'none', 'That file is empty.'],
+        [PDF, null, 'Say whether the file contains personal information']
+    ])('a rejected choice is explained without uploading (%#)', async (file, choice, message) => {
+        const options = uploads(), h = harness({ plan: started(), options }); await openComplete(h);
+        if (file) fileInput(h).files = [file]; if (choice && radio(h, choice)) radio(h, choice).checked = true;
+        button(h, 'Upload file').click(); await settle();
+        expect(options.uploadEvidence).not.toHaveBeenCalled(); expect(h.root.textContent).toContain(message);
+        expect(field(h, 'Where the proof is kept (required)').value).toBe('');
+    });
+
+    test.each([
+        [413, 'evidence_upload_too_large', 'That file is larger than 10 MB.'],
+        [415, 'evidence_upload_type_invalid', 'That type of file cannot be attached.'],
+        [403, 'evidence_access_denied', 'You do not have access to attach files'],
+        [503, 'evidence_unavailable', 'The file could not be uploaded.']
+    ])('server %i keeps the form and explains', async (status, code, message) => {
+        const options = uploads({ uploadEvidence: jest.fn(async () => ({ status, value: { code } })) });
+        const h = harness({ plan: started(), options }); await openComplete(h);
+        fileInput(h).files = [PDF]; radio(h, 'none').checked = true; button(h, 'Upload file').click(); await settle();
+        expect(h.root.textContent).toContain(message); expect(field(h, 'Where the proof is kept (required)').value).toBe('');
+        expect(form(h)).toBeDefined();
+    });
+
+    test('remove file returns to the free-text reference', async () => {
+        const h = harness({ plan: started(), options: uploads() }); await openComplete(h);
+        fileInput(h).files = [PDF]; radio(h, 'none').checked = true; button(h, 'Upload file').click(); await settle();
+        button(h, 'Remove file').click();
+        const reference = field(h, 'Where the proof is kept (required)');
+        expect(reference.value).toBe(''); expect(reference.readOnly).toBe(false); expect(visible(reference)).toBe(true);
+        expect(button(h, 'Upload file')).toBeDefined();
+    });
+
+    test.each([
+        ['quarantined', 'Attached file: being checked for malware.'],
+        ['malicious', 'Attached file: blocked. Our malware scan flagged this file']
+    ])('a completed action shows a %s file', async (state, message) => {
+        const options = uploads({ readEvidence: jest.fn(async id => evidenceView(id, state)) });
+        const h = harness({ plan: completed(), options }); await h.controller.ready; await settle();
+        expect(options.readEvidence).toHaveBeenCalledWith('synthetic:evidence:original');
+        expect(h.root.textContent).toContain(message); expect(button(h, 'Download file')).toBeUndefined();
+    });
+
+    test('a clean file can be downloaded; a missing one stays a plain reference', async () => {
+        const options = uploads({ readEvidence: jest.fn(async id => evidenceView(id, 'clean')) });
+        const h = harness({ plan: completed(), options }); await h.controller.ready; await settle();
+        expect(h.root.textContent).toContain('Attached file: checked, no malware found.');
+        button(h, 'Download file').click(); await settle();
+        expect(options.downloadEvidence).toHaveBeenCalledWith('synthetic:evidence:original');
+        const missing = uploads({ readEvidence: jest.fn(async () => ({ status: 404, value: { code: 'evidence_not_found' } })) });
+        const g = harness({ plan: completed(), options: missing }); await g.controller.ready; await settle();
+        expect(g.root.textContent).not.toContain('Attached file'); expect(g.root.textContent).toContain('synthetic:evidence:original');
+    });
+});
