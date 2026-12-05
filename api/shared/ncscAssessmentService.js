@@ -189,8 +189,24 @@ function normaliseNcscLiveSelector(input) {
         if (keys.some(key => !['view', 'before'].includes(key)) || (Object.hasOwn(row, 'before') && row.before !== null)) fail();
         return freeze({ view: 'current', before: null });
     }
+    // #948 extras: the daily score trend of the current assessment's profile.
+    if (row.view === 'trend') {
+        if (keys.some(key => !['view', 'before'].includes(key)) || (Object.hasOwn(row, 'before') && row.before !== null)) fail();
+        return freeze({ view: 'trend', before: null });
+    }
     if (row.view !== 'history' || keys.some(key => !['view', 'before'].includes(key))) fail();
     return freeze({ view: 'history', before: row.before === undefined || row.before === null ? null : identifier(row.before) });
+}
+
+// #948 extras: confirm answers of the current assessment as still true, without
+// changing them. At most one category's worth is expected; 200 bounds a request.
+function normaliseNcscConfirm(input) {
+    const row = record(detachInput(input), ['assessmentId', 'itemIds']);
+    const assessmentId = identifier(row.assessmentId);
+    if (!Array.isArray(row.itemIds) || row.itemIds.length < 1 || row.itemIds.length > 200) fail();
+    const itemIds = row.itemIds.map(identifier);
+    if (new Set(itemIds).size !== itemIds.length) fail();
+    return freeze({ assessmentId, itemIds: freeze([...itemIds].sort()) });
 }
 
 function normaliseNcscPage(input) {
@@ -268,6 +284,7 @@ function createNcscAssessmentService(adapters) {
         execute = repository.executeNcscAssessment.bind(repository);
     const amend = typeof repository.amendNcscAssessment === 'function' ? repository.amendNcscAssessment.bind(repository) : null;
     const live = typeof repository.readNcscLive === 'function' ? repository.readNcscLive.bind(repository) : null;
+    const confirm = typeof repository.confirmNcscAnswers === 'function' ? repository.confirmNcscAnswers.bind(repository) : null;
     async function context(request) { return requireNcscContext(await resolve(request)); }
     return Object.freeze({
         async list(request, input) {
@@ -291,9 +308,14 @@ function createNcscAssessmentService(adapters) {
             const selector = normaliseNcscLiveSelector(input);
             if (!live) fail('ncsc_not_found', 404);
             return live(await context(request), selector);
+        },
+        async confirm(request, input) {
+            const command = normaliseNcscConfirm(input);
+            if (!confirm) fail('ncsc_not_found', 404);
+            return confirm(await context(request), command);
         }
     });
 }
 
-module.exports = { normaliseAssessmentWrite, NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscPage,
+module.exports = { normaliseAssessmentWrite, NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage,
     normaliseNcscSelector, requireNcscContext, projectNcscSummary, projectNcscDetail, createNcscAssessmentService };

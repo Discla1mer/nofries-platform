@@ -119,9 +119,27 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity, owner, atJson
         expect((await get(base + '?view=history&before=live-b').expect(200)).body.changes.map(row => row.assessmentId)).toEqual(['live-b']);
         await get(base + '?view=history&before=unknown').expect(404);
         await get(base + '?view=current&before=live-b').expect(400);
+        // #948 extras: answer age and Still true. The first seal dates every answer;
+        // the amend's change and a confirmation make theirs newer.
+        const sealedAt = (await get(base + '/live-a').expect(200)).body.assessment.submission.submittedAt;
+        const ages = liveNow.answeredAt;
+        expect(Object.keys(ages).sort()).toEqual(publication.questions.map(q => q.id).sort());
+        expect(Date.parse(ages[first])).toBeGreaterThan(Date.parse(sealedAt));
+        expect(ages[second]).toBe(sealedAt);
+        const confirmed = (await post(base + '/live-b/confirm', { schemaVersion: 1, itemIds: [second] }).expect(200)).body;
+        expect(confirmed).toEqual({ schemaVersion: 1, action: 'confirm', assessmentId: 'live-b', confirmedAt: expect.any(String), itemIds: [second] });
+        expect((await get(base + '?view=current').expect(200)).body.answeredAt[second]).toBe(confirmed.confirmedAt);
+        await post(base + '/live-a/confirm', { schemaVersion: 1, itemIds: [second] }).expect(409);
+        await post(base + '/live-b/confirm', { schemaVersion: 1, itemIds: ['not-a-question'] }).expect(400);
+        await post(base + '/live-b/confirm', { schemaVersion: 1, itemIds: [] }).expect(400);
+        await post(base + '/live-b/confirm', { itemIds: [second] }).expect(400);
+        await get(base + '?view=trend').expect(400);
+        const events = (await owner().query("SELECT item_id, kind FROM nofries.dashboard_answer_events WHERE module_id=$1 ORDER BY kind", [nist.id])).rows;
+        expect(events).toEqual(expect.arrayContaining([{ item_id: first, kind: 'changed' }, { item_id: second, kind: 'confirmed' }]));
         const off = await setup(nist);
         await off.get(off.base + '?view=current').expect(400);
         await off.post(off.base + '/live-a/amend', amend).expect(404);
+        await off.post(off.base + '/live-b/confirm', { schemaVersion: 1, itemIds: [second] }).expect(404);
     });
     test.each(['collection', 'detail', 'save', 'save replay'])('paid %s withholds the JSON body at session expiry', async mode => {
         const { f, h, base, get, post, expiresAt } = await setup(nist);

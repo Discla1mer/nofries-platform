@@ -600,7 +600,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 let id;
                 try { id = decodeURIComponent(parts[0]); } catch (_) { fail(404, 'dashboard_not_found'); }
                 if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(id) || encodeURIComponent(id) !== parts[0] ||
-                    parts.length > 2 || parts.length === 2 && !['save', 'submit', ...(liveAssessmentEnabled ? ['amend'] : [])].includes(parts[1])) fail(404, 'dashboard_not_found');
+                    parts.length > 2 || parts.length === 2 && !['save', 'submit', ...(liveAssessmentEnabled ? ['amend', 'confirm'] : [])].includes(parts[1])) fail(404, 'dashboard_not_found');
                 ncscRoute = id + (parts.length === 2 ? '/' + parts[1] : '');
             }
         }
@@ -702,8 +702,8 @@ function createDashboardRuntimeHandlers(configuration) {
                     if (!/^(?:[1-9][0-9]?|100)$/.test(value)) bad();
                     ncscQuery[key] = value;
                 } else if (key === 'view') {
-                    // #948 live view: ?view=current, or ?view=history with an optional before=<id>.
-                    if (!['current', 'history'].includes(value)) bad();
+                    // #948 live view: ?view=current or ?view=trend, or ?view=history with an optional before=<id>.
+                    if (!['current', 'history', 'trend'].includes(value)) bad();
                     ncscQuery[key] = value;
                 } else {
                     let id;

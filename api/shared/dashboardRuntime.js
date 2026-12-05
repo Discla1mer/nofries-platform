@@ -5,7 +5,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { createDashboardRequestDatabase } = require('./database/dashboardRequestDatabase');
 const { createTenantRequestContext, requireTenantRequestContext } = require('./appLifecycle/tenantRequestContext');
 const { createPostgresDashboardRepository, DashboardPersistenceError } = require('./appLifecycle/postgresDashboardRepository');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscPage, normaliseNcscSelector } = require('./ncscAssessmentService');
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage, normaliseNcscSelector } = require('./ncscAssessmentService');
 const { copy, fields, freeze, equal, scope, subject, digest } = require('./appLifecycle/dashboardRuntimeRecords');
 const { hostResourceForRoute } = require('./appLifecycle/dashboardRuntimeEvents');
 const { createPostgresEvidenceMetadataRepository } = require('./appLifecycle/postgresEvidenceMetadataRepository');
@@ -286,6 +286,11 @@ function createDashboardResourceRuntime(options) {
                     async readNcscLive(contextInput, selector) {
                         const selected = matchingContext(contextInput), input = normaliseNcscLiveSelector(selector);
                         return invoke('ncsc.read', 'readNcscLive', [selected, input]);
+                    },
+                    // #948 extras: record answers as still true, as one write operation.
+                    async confirmNcscAnswers(contextInput, command) {
+                        const selected = matchingContext(contextInput), input = normaliseNcscConfirm(command);
+                        return invoke('ncsc.execute', 'confirmNcscAnswers', [selected, input]);
                     }
                 })
             });
