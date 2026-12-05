@@ -24,3 +24,16 @@ test('isolates each view, protects row values and forgets them on clear', () => 
     expect(() => a.save(item, key)).toThrow(/Unknown/);
     expect(a.list()).toHaveLength(0);
 });
+
+test('adds a confirmed import in order and leaves an existing register unchanged after rejection', () => {
+    const register = createRegister();
+    register.save(item);
+    expect(() => register.addBatch(['Valid', ' '], 'Insurance renewal')).toThrow(RangeError);
+    expect(register.list()).toHaveLength(1);
+    const ids = register.addBatch([' First edited? ', '<em>Second</em>'], ' Insurer ');
+    expect(ids).toEqual([2, 3]);
+    expect(register.list().slice(1)).toEqual([
+        { id: 2, name: 'First edited?', source: 'Insurer', owner: '', status: 'Not started' },
+        { id: 3, name: '<em>Second</em>', source: 'Insurer', owner: '', status: 'Not started' }
+    ]);
+});

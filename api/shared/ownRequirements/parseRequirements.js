@@ -30,5 +30,10 @@
         }
         return rows;
     }
-    return { parseRequirements };
+    function validateReviewSize(texts) {
+        if (texts.reduce((size, text) => size + text.length, 0) > maxCharacters) {
+            throw new RangeError('Use 40,000 characters or fewer for the reviewed questions.');
+        }
+    }
+    return { parseRequirements, validateReviewSize };
 }));
