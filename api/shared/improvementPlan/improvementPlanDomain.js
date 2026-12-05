@@ -51,7 +51,10 @@ function fail(code, status) { throw new ImprovementPlanError(code, status); }
 // Dormant trusted-service domain. Selectors, actor IDs and eligible-owner lists
 // are consistency inputs, never credentials or grants. Future adapters must
 // authenticate, authorise and load tenant-bound state before invoking it.
-function createImprovementPlan(scopeInput, evaluatorInput, evaluatorOptions, scoreContractVersion = v1Engine.SCORE_CONTRACT_VERSION) {
+// `wordingEdition` 'earlier' rebuilds a v2 plan stored before the Dec 2026
+// wording change, so its stored result digest still matches on load.
+function createImprovementPlan(scopeInput, evaluatorInput, evaluatorOptions, scoreContractVersion = v1Engine.SCORE_CONTRACT_VERSION, wordingEdition = 'current') {
+    if (wordingEdition !== 'current' && wordingEdition !== 'earlier') fail('source_invalid');
     const scope = fields(copy(scopeInput), [...SCOPE, 'createdAt', 'actorSubjectKey']);
     SCOPE.forEach(key => id(scope[key])); instant(scope.createdAt); subject(scope.actorSubjectKey);
     const engine = ENGINES.get(scoreContractVersion);
@@ -59,7 +62,7 @@ function createImprovementPlan(scopeInput, evaluatorInput, evaluatorOptions, sco
     // Recalculate with ENG-003; never accept caller-supplied score output.
     const evaluation = engine.evaluateAssessment(evaluatorInput, evaluatorOptions);
     if (evaluation.provenance.scoreContractVersion !== scoreContractVersion) fail('source_invalid');
-    const wording = suggestionsFor(evaluation.provenance);
+    const wording = suggestionsFor(evaluation.provenance, wordingEdition);
     if (scope.organisationId !== evaluation.provenance.organisationId) fail('scope_mismatch', 404);
     if (scope.createdAt < evaluation.provenance.scoreAsOf) fail('time_invalid');
     const state = { schemaVersion: 1, ...select(scope), createdAt: scope.createdAt,
@@ -80,17 +83,19 @@ function createImprovementPlan(scopeInput, evaluatorInput, evaluatorOptions, sco
 // v2 result must name the exact v2 profile; anything else under the v2 contract
 // fails closed. `pick(itemId, kind, response, optionId)` gives the wording.
 const V1_WORDING = Object.freeze({ v2: false, pick: (itemId, kind) => SUGGESTIONS[kind] });
-const V2_WORDING = Object.freeze({ v2: true, pick(itemId, kind, response, optionId) {
-    if (kind !== 'implementation') return V2_SUGGESTIONS[kind];
+function v2Wording(suggestions) { return Object.freeze({ v2: true, pick(itemId, kind, response, optionId) {
+    if (kind !== 'implementation') return suggestions[kind] || V2_SUGGESTIONS[kind];
     if (!V2_NEXT_STEPS.has(itemId)) fail('proposal_invalid');
     if (itemId === MFA_METHOD_ITEM_ID && response === 'no') return V2_MFA_METHOD_STEPS.none;
     if (itemId === MFA_METHOD_ITEM_ID && V2_MFA_APP_OPTIONS.includes(optionId)) return V2_MFA_METHOD_STEPS.app;
     return V2_NEXT_STEPS.get(itemId);
-} });
-function suggestionsFor(provenance) {
+} }); }
+const V2_WORDING = v2Wording(V2_SUGGESTIONS);
+const V2_EARLIER_WORDING = v2Wording(V2_EARLIER_SUGGESTIONS);
+function suggestionsFor(provenance, wordingEdition = 'current') {
     if (provenance.scoreContractVersion !== v2Engine.SCORE_CONTRACT_VERSION) return V1_WORDING;
     if (ncscProfileContext(provenance.profileRef) !== NCSC_V2_CONTEXT) fail('source_invalid');
-    return V2_WORDING;
+    return wordingEdition === 'earlier' ? V2_EARLIER_WORDING : V2_WORDING;
 }
 // Replay sees the recorded answer's credit band, not its rung, so a part-credit
 // login-method gap may carry either of that question's part-credit wordings.

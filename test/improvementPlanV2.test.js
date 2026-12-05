@@ -144,6 +144,43 @@ describe('Improvement Plans by stored profile', () => {
         expect(() => getImprovementPlanView(altered)).toThrow();
     });
 
+    test('flag on: a v2 plan stored with the earlier wording still loads from history', async () => {
+        setFlag('true');
+        const version = submitted(NCSC_V2_CONTEXT, MIXED), input = version.envelope.submission.input;
+        const command = { planId: 'plan-a', type: 'generate', operationId: 'generate-plan-a', expectedRevision: null, actionId: null,
+            payload: { assessmentId: 'assessment-a', assessmentRevision: version.envelope.revision, assessmentRevisionSha256: version.revisionSha256 } };
+        const intent = { ...SCOPE, actorSubjectKey: ACTOR, command };
+        const source = { assessmentId: 'assessment-a', revision: version.envelope.revision, revisionSha256: version.revisionSha256 };
+        const scope = { ...SCOPE, planId: 'plan-a' };
+        const readHead = jest.spyOn(ncscStore, 'readHead').mockResolvedValue({});
+        const readHistory = jest.spyOn(ncscStore, 'readHistory').mockResolvedValue(new Map([[version.envelope.revision, version]]));
+        const load = state => {
+            const record = store.makeRecord(intent, V2_AT[3], source, null, state, null);
+            const row = { tenant_id: scope.tenantId, organisation_id: scope.organisationId, plan_id: scope.planId, revision: 0,
+                operation_id: command.operationId, parent_revision: null, parent_sha256: null, payload_sha256: record.payloadSha256,
+                payload: clone(record.payload), assessment_id: source.assessmentId, assessment_revision: source.revision, assessment_sha256: source.revisionSha256 };
+            const head = { tenant_id: scope.tenantId, organisation_id: scope.organisationId, plan_id: scope.planId, revision: 0, payload_sha256: record.payloadSha256 };
+            const tx = { query: async sql => ({ rows: [sql.includes('improvement_heads') ? head : row] }) };
+            return store.loadHistory(tx, scope, aggregate);
+        };
+        try {
+            const earlier = store.seed(intent, V2_AT[3], input, 'earlier');
+            expect(byItem(earlier).get('NF-NCSC-CC-EM-01-Q1').suggestedAction)
+                .toBe('Find out whether this is in place, for example by asking whoever looks after your IT or No Fries, then update your answer.');
+            const loadedEarlier = await load(earlier);
+            expect(byItem(loadedEarlier.state).get('NF-NCSC-MCSS-RM-01-Q1').suggestedAction)
+                .toBe('Keep a current record that shows this is in place, such as a screenshot of the setting or a note from your IT provider.');
+            const loadedCurrent = await load(store.seed(intent, V2_AT[3], input));
+            expect(byItem(loadedCurrent.state).get('NF-NCSC-CC-EM-01-Q1').suggestedAction)
+                .toBe('Find out whether this is in place, for example by asking No Fries, then update your answer.');
+            // Any other wording still fails the stored result digest.
+            const other = clone(earlier);
+            other.proposals.find(row => row.kind === 'evidence').suggestedAction = 'Ask anyone.';
+            await expect(Promise.resolve().then(() => load(other))).rejects.toThrow();
+            expect(() => store.seed(intent, V2_AT[3], input, 'later')).toThrow();
+        } finally { readHead.mockRestore(); readHistory.mockRestore(); }
+    });
+
     test('flag on: the login-method question words its step by the method recorded', () => {
         setFlag('true');
         const wording = {
