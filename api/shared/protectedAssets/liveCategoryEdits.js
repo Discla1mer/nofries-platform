@@ -49,9 +49,9 @@
                     if (error.code === 'ncsc_quota_exceeded') {
                         quotaBlocked = true; status = 'Daily change limit reached. Your changes were not saved.'; return false;
                     }
-                    // #1008: a reviewer rejected a Not applicable answer; it needs a real answer first.
+                    // #1008: this change gives a reviewer-rejected Not applicable answer its rejected reason again.
                     if (error.code === 'ncsc_not_applicable_rejected') {
-                        status = 'A reviewer did not accept a Not applicable answer. Give that question a real answer (Yes, Partial, No or I don\'t know), then save again. Your changes were not saved.';
+                        status = 'A reviewer did not accept that Not applicable answer. Give the question a real answer (Yes, Partial, No or I don\'t know), or a new reason, then save again. Your changes were not saved.';
                         packet = null; return false;
                     }
                     if ((error.statusCode ?? error.status) !== 409 ||
@@ -71,11 +71,19 @@
                 if (!current()) return false;
                 const next = receipt?.assessment;
                 if (receipt?.schemaVersion !== 1 || receipt.action !== 'amend' || receipt.supersedesAssessmentId !== base.assessmentId || next?.assessmentId !== packet.assessmentId ||
-                    !port.accept(next) || !base.responses.every(row =>
-                        same(next.responses.find(answer => answer.itemId === row.itemId), edits.get(row.itemId) || row))) {
+                    !port.accept(next) || !base.responses.every(row => {
+                        const after = next.responses.find(answer => answer.itemId === row.itemId);
+                        // #1008: a reviewer-rejected Not applicable answer the change did not touch comes back as I don't know.
+                        return same(after, edits.get(row.itemId) || row) || (!edits.has(row.itemId) && row.optionId === 'not_applicable' &&
+                            after?.optionId === 'unknown' && after.rationale === null);
+                    })) {
                     throw new Error('invalid_receipt');
                 }
-                base = next; edits.clear(); packet = null; status = 'Changes saved.'; uncertain = false; return true;
+                const reset = base.responses.filter(row => !edits.has(row.itemId) && row.optionId === 'not_applicable' &&
+                    next.responses.find(answer => answer.itemId === row.itemId)?.optionId === 'unknown').length;
+                base = next; edits.clear(); packet = null; uncertain = false;
+                status = 'Changes saved.' + (reset ? ' A reviewer did not accept ' + (reset === 1 ? 'a Not applicable answer, so it is' : reset + ' Not applicable answers, so they are') + ' now I don\'t know.' : '');
+                return true;
             }
             return false;
         }

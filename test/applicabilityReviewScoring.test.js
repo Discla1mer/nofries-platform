@@ -55,7 +55,18 @@ describe('#1008 step 2: which reviews carry into the next seal', () => {
         expect(result.decisions.map(decision => [decision.itemId, decision.approvedAt])).toEqual([[NETWORK, '2026-12-05T09:00:00.000Z']]);
     });
 
-    test('a profile that does not score approvals still blocks on a rejection; the flag is exactly true', () => {
+    test('an approval the source was scored with carries on until a newer review on the source or a new reason', () => {
+        const sealed = [{ itemId: NETWORK, decisionId: 'na-review-' + sha('e'), approvedBy: SUBJECT, approvedAt: '2026-12-01T09:00:00.000Z' },
+            { itemId: PATCHING, decisionId: 'na-review-' + sha('f'), approvedBy: SUBJECT, approvedAt: '2026-12-01T09:00:00.000Z' }];
+        expect(review.carriedReviews('source', claims, [], kept, AT, true, sealed).decisions).toEqual([sealed[0]]);
+        expect(review.carriedReviews('source', claims, [row(NETWORK, 'rejected', sha('b'))], kept, AT, true, sealed))
+            .toEqual({ decisions: [], rejected: [NETWORK] });
+        const changed = new Map(kept); changed.set(NETWORK, { itemId: NETWORK, optionId: 'not_applicable', rationale: { text: 'A new reason.' } });
+        expect(review.carriedReviews('source', claims, [], changed, AT, true, sealed).decisions).toEqual([]);
+        expect(review.carriedReviews('source', claims, [], kept, AT, false, sealed).decisions).toEqual([]);
+    });
+
+    test('a profile that does not score approvals still reports a rejection; the flag is exactly true', () => {
         expect(review.carriedReviews('source', claims, [row(NETWORK, 'approved', sha('b')), row(SUPPORT, 'rejected', sha('c'))], kept, AT, false))
             .toEqual({ decisions: [], rejected: [SUPPORT] });
         expect(review.applicabilityReviewEnabled({ NOFRIES_NA_REVIEW_ENABLED: 'true' })).toBe(true);

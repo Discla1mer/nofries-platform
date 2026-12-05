@@ -685,7 +685,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 { item_id: NETWORK, decision: 'approved', decided_by: SUBJECT }]);
         });
 
-        test('#1008 step 2: with the review flag on, an amend scores approved Not applicable answers and a rejected one blocks it', () => withV2Flag(async () => {
+        test('#1008 step 2: with the review flag on, an amend scores approved Not applicable answers, carries them on, and returns rejected ones to I don\'t know', () => withV2Flag(async () => {
             const flag = process.env.NOFRIES_NA_REVIEW_ENABLED;
             process.env.NOFRIES_NA_REVIEW_ENABLED = 'true';
             // The database stamps reviews with its own clock, so this case runs on real time.
@@ -705,41 +705,49 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 clock.set(new Date(Date.now() + 60000).toISOString());
                 const context = await createContext(example.scope, clock);
                 const before = await assessmentRows(example.scope);
-                const amend = (key, changes) => both.echo.amendNcscAssessment(context, amendCommand('assessment-a', 'assessment-a2', 2, key, changes));
-                // Kept with the reason a reviewer rejected, the answer blocks the change, and nothing is written.
-                await expect(amend('blocked', [{ itemId: NETWORK, optionId: 'unknown', rationale: null }]))
+                const RISK = 'NF-NCSC-MCSS-RM-01-Q1';
+                const amend = (source, target, key, changes, repository = both.echo) => repository.amendNcscAssessment(context,
+                    amendCommand(source, target, 2, key, changes));
+                // Giving the rejected answer its rejected reason again blocks the change, and nothing is written.
+                await expect(amend('assessment-a', 'assessment-a2', 'blocked', [{ itemId: RISK, optionId: 'no', rationale: null },
+                    { itemId: PATCHING, optionId: 'not_applicable', rationale: reason }]))
                     .rejects.toMatchObject({ code: 'ncsc_not_applicable_rejected', statusCode: 409 });
                 expect(await assessmentRows(example.scope)).toEqual(before);
                 expect(await successions(example.scope)).toEqual([]);
-                // Answer the rejected one and give SUPPORT a new reason: NETWORK stays approved, SUPPORT is a new claim.
-                const changes = [{ itemId: PATCHING, optionId: 'unknown', rationale: null },
-                    { itemId: SUPPORT, optionId: 'not_applicable', rationale: { text: 'Synthetic: a different reason.' } }];
-                const result = await amend('sealed', changes);
+                // A change elsewhere: NETWORK is scored as approved, SUPPORT has a new reason so it is a new
+                // claim, and the rejected PATCHING answer goes back to needing an answer, as I don't know.
+                const changes = [{ itemId: SUPPORT, optionId: 'not_applicable', rationale: { text: 'Synthetic: a different reason.' } }];
+                const result = await amend('assessment-a', 'assessment-a2', 'sealed', changes);
                 const atoms = new Map(result.assessment.submission.evaluation.atoms.map(atom => [atom.itemId, atom]));
                 expect(atoms.get(NETWORK)).toMatchObject({ responseOrigin: 'approved_not_applicable', applicable: false });
                 expect(atoms.get(SUPPORT)).toMatchObject({ responseOrigin: 'claimed_not_applicable', applicable: true });
+                expect(result.assessment.responses.find(row => row.itemId === PATCHING)).toEqual({ itemId: PATCHING, optionId: 'unknown', rationale: null });
                 expect(result.assessment.submission.evaluation.countsCompletion).toMatchObject({ approvedNotApplicableAtoms: 1, claimedNotApplicableAtoms: 1 });
-                const stored = (await ownerPool.query(`SELECT payload FROM nofries.dashboard_ncsc_assessment_revisions
-                    WHERE tenant_id=$1 AND assessment_id='assessment-a2' AND revision=2`, [example.scope.tenantId])).rows[0].payload;
+                const storedInput = async assessmentId => (await ownerPool.query(`SELECT payload FROM nofries.dashboard_ncsc_assessment_revisions
+                    WHERE tenant_id=$1 AND assessment_id=$2 AND revision=2`, [example.scope.tenantId, assessmentId])).rows[0].payload.submission.input;
+                const decisionsOf = async assessmentId => (await storedInput(assessmentId)).atomInputs
+                    .filter(row => row.applicabilityDecision).map(row => row.applicabilityDecision);
                 // The sealed input records who approved and when; nothing else in the version changes shape.
-                expect(stored.submission.input.atomInputs.filter(row => row.applicabilityDecision).map(row => row.applicabilityDecision))
-                    .toEqual([expect.objectContaining({ itemId: NETWORK, status: 'approved', approvedBy: SUBJECT, approvedAt: approved.decidedAt,
-                        assessmentId: 'assessment-a2', decisionId: expect.stringMatching(/^na-review-[a-f0-9]{64}$/) })]);
+                const sealedDecisions = await decisionsOf('assessment-a2');
+                expect(sealedDecisions).toEqual([expect.objectContaining({ itemId: NETWORK, status: 'approved', approvedBy: SUBJECT,
+                    approvedAt: approved.decidedAt, assessmentId: 'assessment-a2', decisionId: expect.stringMatching(/^na-review-[a-f0-9]{64}$/) })]);
                 // Re-read and replay verify the sealed result from the stored version; the source result is unchanged.
                 expect((await both.echo.readNcscAssessment(context, { assessmentId: 'assessment-a2' })).assessment).toEqual(result.assessment);
-                expect(await amend('sealed', changes)).toEqual(result);
+                expect(await amend('assessment-a', 'assessment-a2', 'sealed', changes)).toEqual(result);
                 expect((await both.echo.readNcscAssessment(context, { assessmentId: 'assessment-a' })).assessment.submission.evaluation
                     .countsCompletion).toMatchObject({ approvedNotApplicableAtoms: 0, claimedNotApplicableAtoms: 3 });
-                // With the flag off, the same reviews change nothing: no approval and no block.
+                // The approval carries on through the next change while the answer keeps its reason.
+                const next = await amend('assessment-a2', 'assessment-a3', 'next', [{ itemId: RISK, optionId: 'no', rationale: null }]);
+                expect(next.assessment.submission.evaluation.countsCompletion).toMatchObject({ approvedNotApplicableAtoms: 1, claimedNotApplicableAtoms: 1 });
+                expect((await decisionsOf('assessment-a3')).map(row => [row.itemId, row.decisionId, row.approvedAt]))
+                    .toEqual([[NETWORK, sealedDecisions[0].decisionId, approved.decidedAt]]);
+                // With the flag off, reviews change nothing.
                 delete process.env.NOFRIES_NA_REVIEW_ENABLED;
                 const off = makeRepository(database, { ...adapters, resolveSubmissionQuota: selection => ({
                     ...adapters.resolveSubmissionQuota(selection), profileRef: clone(selection.profileRef) }) });
-                const plain = await off.amendNcscAssessment(context, amendCommand('assessment-a2', 'assessment-a3', 2, 'flag-off',
-                    [{ itemId: 'NF-NCSC-MCSS-RM-01-Q1', optionId: 'no', rationale: null }]));
+                const plain = await amend('assessment-a3', 'assessment-a4', 'flag-off', [{ itemId: RISK, optionId: 'yes', rationale: null }], off);
                 expect(plain.assessment.submission.evaluation.countsCompletion).toMatchObject({ approvedNotApplicableAtoms: 0, claimedNotApplicableAtoms: 2 });
-                const offStored = (await ownerPool.query(`SELECT payload FROM nofries.dashboard_ncsc_assessment_revisions
-                    WHERE tenant_id=$1 AND assessment_id='assessment-a3' AND revision=2`, [example.scope.tenantId])).rows[0].payload;
-                expect(offStored.submission.input.atomInputs.some(row => row.applicabilityDecision)).toBe(false);
+                expect(await decisionsOf('assessment-a4')).toEqual([]);
             } finally { if (flag === undefined) delete process.env.NOFRIES_NA_REVIEW_ENABLED; else process.env.NOFRIES_NA_REVIEW_ENABLED = flag; }
         }));
 

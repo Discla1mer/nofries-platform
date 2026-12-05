@@ -16,6 +16,7 @@ const { currentFrameworkVersion } = require('../assessmentEngine/frameworkVersio
 const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage, normaliseNcscSelector,
     normaliseNcscApplicabilityDecision, requireNcscContext } = require('../ncscAssessmentService');
 const review = require('../assessmentLifecycle/applicabilityReview');
+const { sealedApprovals } = require('../assessmentLifecycle/ncscAssessmentSubmission');
 // #948: changes to answers an organisation can seal in any 24 hours, all modules together.
 const AMENDMENTS_PER_DAY = 200;
 // #948: changes returned per history page.
@@ -511,18 +512,32 @@ function createPostgresDashboardRepository(options) {
                 answers.set(change.itemId, change);
             }
             if (!changedItems.length) ncscFail('ncsc_input_invalid', 400);
-            // #1008 step 2: reviews decided before now carry into the seal. A rejected
-            // Not applicable answer kept with the same reason blocks it; an approved one
-            // is scored as approved Not applicable.
-            let approvals = [];
-            if (naReviewScoring && !replay) {
+            // #1008 step 2: reviews decided before now carry into the seal. An approved
+            // Not applicable answer kept with its reason is scored as approved; a rejected
+            // one goes back to needing an answer, as I don't know, unless this change
+            // gives it that rejected reason again. A replay finds the same answers sealed.
+            let approvals = [], reset = [];
+            if (replay) {
+                const scope = { ...context.scope, assessmentId: amend.assessmentId }, sealedHead = await ncscStore.readHead(tx, scope);
+                const sealed = sealedHead && (await ncscStore.readHistory(tx, scope, sealedHead, [], snapshot.tenantAggregate)).get(sealedHead.revision);
+                const after = new Map((sealed ? sealed.envelope.state.responses : []).map(row => [row.itemId, row]));
+                reset = [...answers.values()].filter(row => row.rationale && !changedItems.includes(row.itemId) &&
+                    after.get(row.itemId)?.optionId === 'unknown').map(row => row.itemId);
+            } else if (naReviewScoring) {
                 const before = now();
                 const carried = review.carriedReviews(amend.supersedesAssessmentId,
                     review.claimedNotApplicable(source.envelope, profileContext.questionIds),
                     await reviewRows(tx, context.scope, amend.supersedesAssessmentId, before), answers, before,
-                    profileContext.approvesNotApplicable === true);
-                if (carried.rejected.length) ncscFail('ncsc_not_applicable_rejected', 409);
-                approvals = carried.decisions;
+                    profileContext.approvesNotApplicable === true, sealedApprovals(source.envelope));
+                if (carried.rejected.some(itemId => amend.payload.responses.some(row => row.itemId === itemId) ||
+                    !profileContext.profile.questions.find(row => row.id === itemId).responseOptionIds.includes('unknown'))) {
+                    ncscFail('ncsc_not_applicable_rejected', 409);
+                }
+                approvals = carried.decisions; reset = carried.rejected;
+            }
+            for (const itemId of reset) {
+                answers.set(itemId, { itemId, optionId: 'unknown', rationale: null });
+                changedItems.push(itemId);
             }
             const responses = [...answers.values()].sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
             // Copied answers can exceed one save request's size (they may have been

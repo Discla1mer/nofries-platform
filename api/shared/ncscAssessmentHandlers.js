@@ -11,7 +11,7 @@ const PUBLIC_ERRORS = Object.freeze({
     ncsc_not_found: 404, ncsc_method_not_allowed: 405, ncsc_request_too_large: 413,
     ncsc_revision_conflict: 409, ncsc_idempotency_conflict: 409, ncsc_state_conflict: 409,
     ncsc_quota_exceeded: 409, ncsc_submission_unavailable: 409,
-    // #1008 step 2: a reviewer rejected a Not applicable answer the change keeps.
+    // #1008 step 2: the change gives a reviewer-rejected Not applicable answer its rejected reason again.
     ncsc_not_applicable_rejected: 409, ncsc_unavailable: 503, ncsc_outcome_ambiguous: 503
 });
 function invalid() { throw new NcscAssessmentError('ncsc_input_invalid', 400); }

@@ -7,8 +7,8 @@ const crypto = require('node:crypto');
 // assessment. A decision names the answer's stored reason (its record digest),
 // so a changed reason needs a new decision. Step 2 (scoring): when an answer
 // is carried into the next sealed assessment (amend), an approved decision is
-// scored through the evaluator's approved Not applicable path and a rejected one
-// blocks the seal until the answer is changed.
+// scored through the evaluator's approved Not applicable path, and a rejected
+// one goes back to needing an answer: it is carried as "I don't know".
 
 // #873: the five critical questions. Not applicable on these cannot be approved,
 // because no profile explicitly allows it; they can only be rejected.
@@ -80,23 +80,30 @@ function selectDecisionClaim(claims, command) {
 }
 
 /** Step 2: the reviews of a superseded assessment that carry into its successor's
- * seal at `submittedAt`. Per answer, the latest decision made before that time
- * applies only while it names the source's reason and the successor keeps the
- * same reason text. Returns the approvals to score as approved Not applicable
- * (never a critical question; none when `approvals` is false), each with a
- * decision id bound to the reviewed assessment, reason and decision, and the
- * rejected answers, which must be changed before the seal.
+ * seal at `submittedAt`. Per answer the successor keeps with the same reason
+ * text, the latest decision made on the source before that time applies while it
+ * names the source's reason; without one, an approval the source was itself
+ * scored with (`sealed`, from an earlier amend) carries on. Returns the approvals
+ * to score as approved Not applicable (never a critical question; none when
+ * `approvals` is false), each with a decision id bound to the reviewed
+ * assessment, reason and decision, and the rejected answers.
  */
-function carriedReviews(sourceAssessmentId, claims, rows, answers, submittedAt, approvals) {
-    const latest = latestDecisions(rows, submittedAt), decisions = [], rejected = [];
+function carriedReviews(sourceAssessmentId, claims, rows, answers, submittedAt, approvals, sealed = []) {
+    const latest = latestDecisions(rows, submittedAt), earlier = new Map(sealed.map(row => [row.itemId, row]));
+    const decisions = [], rejected = [];
     for (const claim of claims) {
         const row = latest.get(claim.itemId), answer = answers.get(claim.itemId);
-        if (!row || row.rationaleSha256 !== claim.rationaleSha256 || answer?.rationale?.text !== claim.rationale) continue;
-        if (row.decision === 'rejected') rejected.push(claim.itemId);
-        else if (approvals && !NOT_APPROVABLE_ITEM_IDS.includes(claim.itemId)) {
+        if (answer?.rationale?.text !== claim.rationale) continue;
+        const current = row && row.rationaleSha256 === claim.rationaleSha256 ? row : null;
+        if (current?.decision === 'rejected') { rejected.push(claim.itemId); continue; }
+        if (!approvals || NOT_APPROVABLE_ITEM_IDS.includes(claim.itemId)) continue;
+        if (current) {
             const decisionId = 'na-review-' + crypto.createHash('sha256').update(JSON.stringify(['nofries:na-review:v1',
-                sourceAssessmentId, claim.itemId, claim.rationaleSha256, row.decidedBy, row.decidedAt])).digest('hex');
-            decisions.push({ itemId: claim.itemId, decisionId, approvedBy: row.decidedBy, approvedAt: row.decidedAt });
+                sourceAssessmentId, claim.itemId, claim.rationaleSha256, current.decidedBy, current.decidedAt])).digest('hex');
+            decisions.push({ itemId: claim.itemId, decisionId, approvedBy: current.decidedBy, approvedAt: current.decidedAt });
+        } else if (earlier.has(claim.itemId)) {
+            const { itemId, decisionId, approvedBy, approvedAt } = earlier.get(claim.itemId);
+            decisions.push({ itemId, decisionId, approvedBy, approvedAt });
         }
     }
     decisions.sort((a, b) => a.itemId < b.itemId ? -1 : 1);
