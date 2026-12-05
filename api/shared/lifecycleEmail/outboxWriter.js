@@ -7,7 +7,7 @@
 const crypto = require('node:crypto');
 const { TEMPLATE_VERSIONS } = require('./templateVersions');
 
-const TYPES = Object.freeze(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder']);
+const TYPES = Object.freeze(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder', 'monthly_status']);
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PARAM_KEYS = ['assessmentId', 'gapCount'];
@@ -24,6 +24,11 @@ const invalid = () => { throw new OutboxWriteError(); };
 // Exactly 'true' turns enqueue on; anything else, including unset, is off.
 function lifecycleEmailEnqueueEnabled(env = process.env) {
     return env.NOFRIES_LIFECYCLE_EMAIL_ENQUEUE_ENABLED === 'true';
+}
+// Reminder emails (#632) have their own switch, also exactly 'true', on top of
+// the enqueue flag.
+function lifecycleRemindersEnabled(env = process.env) {
+    return env.NOFRIES_LIFECYCLE_REMINDERS_ENABLED === 'true' && lifecycleEmailEnqueueEnabled(env);
 }
 
 function scopeOf(input) {
@@ -85,4 +90,4 @@ async function cancelPending(client, input) {
     return result.rowCount;
 }
 
-module.exports = { enqueue, cancelPending, lifecycleEmailEnqueueEnabled, OutboxWriteError, TEMPLATE_VERSIONS };
+module.exports = { enqueue, cancelPending, lifecycleEmailEnqueueEnabled, lifecycleRemindersEnabled, OutboxWriteError, TEMPLATE_VERSIONS };

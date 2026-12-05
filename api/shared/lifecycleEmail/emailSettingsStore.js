@@ -5,7 +5,7 @@
 // time). Turning it back on is allowed only when the person turned it off in
 // settings: the privacy notice says an email-link unsubscribe is permanent, so
 // a 'link' row stays off. Welcome is sent once at activation and has no control.
-const TOGGLE_TYPES = Object.freeze(['result_summary', 'nudge_unfinished', 'reassess_reminder']);
+const TOGGLE_TYPES = Object.freeze(['result_summary', 'nudge_unfinished', 'reassess_reminder', 'monthly_status']);
 const ACTIONS = Object.freeze(['off', 'on']);
 
 const ACCOUNT_SQL = `SELECT account_id FROM nofries.dashboard_starter_accounts

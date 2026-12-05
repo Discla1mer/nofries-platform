@@ -65,6 +65,6 @@ describe('email settings store', () => {
             await expect(store.change(SUBJECT, type, action)).rejects.toThrow('email_settings_input_invalid');
         }
         expect(connect).not.toHaveBeenCalled();
-        expect(TOGGLE_TYPES).toEqual(['result_summary', 'nudge_unfinished', 'reassess_reminder']);
+        expect(TOGGLE_TYPES).toEqual(['result_summary', 'nudge_unfinished', 'reassess_reminder', 'monthly_status']);
     });
 });
