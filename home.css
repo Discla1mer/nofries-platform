@@ -1640,10 +1640,11 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
     .roadmap-item-button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }
 }
 
-/* Homepage visuals (26 Nov): a real demo screenshot with marks, one NCSC figure and a three-step path. */
-.homepage-shot { margin: 0; align-self: start; }
-.homepage-shot-frame { position: relative; border-radius: var(--radius); overflow: visible; box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--paper); }
-.homepage-shot-frame img { display: block; width: 100%; height: auto; border-radius: var(--radius); }
+/* Homepage visuals: the demo dashboard drawn as paper cards (Dec 2026), with marks, one NCSC figure and a three-step path. */
+.homepage-shot { margin: 0; align-self: center; }
+@media (min-width: 1181px) { .homepage-shot { margin-right: -40px; } }
+.homepage-shot-frame { position: relative; overflow: visible; }
+.homepage-shot-frame img { display: block; width: 100%; height: auto; }
 #homepageEnquiry a, #homepage-changelog a { color: var(--green); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 #homepage-changelog { margin: 22px 0; color: var(--ink-soft); }
 /* Homepage footer: the company line, then every link on one tidy row instead of three ragged columns. */
@@ -1661,9 +1662,9 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
 .homepage-mark:is(:hover, :focus-visible, :focus) span { display: block; }
 /* A 44px hit area around the smaller visible dot (WCAG 2.5.8). */
 .homepage-mark::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); border-radius: 50%; }
-.homepage-m1 { left: 23%; top: 4%; }
-.homepage-m2 { left: 50%; top: 4%; }
-.homepage-m3 { left: 93%; top: 4%; }
+.homepage-m1 { left: calc(31% - 20px); top: calc(6.5% - 13px); }
+.homepage-m2 { left: calc(61.3% - 20px); top: calc(10.5% - 13px); }
+.homepage-m3 { left: calc(98.5% - 20px); top: calc(4.6% - 13px); }
 .homepage-m1 span { left: -10px; transform: none; }
 .homepage-m3 span { left: auto; right: -10px; transform: none; }
 @media (max-width: 760px) { .homepage-mark span { max-width: min(220px, calc(100vw - 48px)); } }
