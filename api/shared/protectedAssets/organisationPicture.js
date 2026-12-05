@@ -830,6 +830,7 @@
             scope.append(node('h3', '', 'Scope'), scopeText(detail.scopePopulation.description), node('p', 'dashboard-muted', 'Scope is fixed when an assessment starts. If it is wrong, start a new assessment with the corrected scope.')); root.append(scope);
             const result = questionnaire.resultModel(detail, selectedMetadata(), organisationId);
             if (!result) { root.append(node('p', 'ncsc-warning', 'Results are unavailable for this saved submission. No score has been inferred.'), sourceDetails()); return; }
+            const boardJump = boardSummaryJump();
             if (typeof options.openCyber === 'function') {
                 const saved = openSavedAssessment('View saved assessment');
                 saved.classList.add('dashboard-button-secondary'); root.append(saved);
@@ -844,6 +845,7 @@
                 root.append(action);
             }
             const attribution = renderResult(result);
+            if (boardJump && !root.querySelector('.picture-summary')) boardJump.remove();
             if (explanation && typeof explanation.mount === 'function') {
                 const child = node('section', 'picture-explanation ncsc-results'); root.append(child);
                 // The explanation is optional. If it cannot start, keep the
@@ -1124,12 +1126,7 @@
             const panel = node('section', 'picture-next-steps'), token = epoch;
             panel.append(node('h3', '', 'Get help'));
             const handoff = root.querySelector('.picture-summary');
-            if (options.reportDetails && handoff) panel.append(button('Get your board summary', () => {
-                handoff.open = true;
-                const target = options.reportDetails.prompt.querySelector('input') || options.reportDetails.prompt.querySelector('button') ||
-                    handoff.querySelector('[id="' + id + '-board-summary"]') || handoff.querySelector('summary');
-                target.focus();
-            }));
+            if (options.reportDetails && handoff) panel.append(button('Get your board summary', () => openBoardSummary(handoff)));
             const offer = questionnaire.managedSecurityOffer(node, gated, doc.defaultView, () => live(token));
             // The shared offer also serves the questionnaire. Keep its gated actions intact.
             const contactNote = Array.from(offer.children).find(child => child.classList.contains('dashboard-muted') &&
@@ -1144,6 +1141,29 @@
                 panel.append(contact);
             }
             return panel;
+        }
+        // Opens the summary drop-down and moves focus to the board summary (or
+        // the report details it needs first). Shared by both "Get your board summary" buttons.
+        function openBoardSummary(handoff) {
+            handoff.open = true;
+            const prompt = options.reportDetails && options.reportDetails.prompt;
+            const target = prompt && (prompt.querySelector('input') || prompt.querySelector('button')) ||
+                handoff.querySelector('[id="' + id + '-board-summary"]') || handoff.querySelector('summary');
+            target.focus();
+        }
+        // Fry's persona test (5 Dec 2026): on a phone the board summary sat about
+        // 3,600px down the Overview, under the top gaps. One button beside the
+        // scope reaches it straight away; the summary itself stays where it is.
+        // Placed before the result renders; removed again when the result has no summary.
+        function boardSummaryJump() {
+            if (typeof questionnaire.boardSummary !== 'function') return null;
+            const jump = button('Get your board summary', () => {
+                const handoff = root.querySelector('.picture-summary');
+                if (handoff) openBoardSummary(handoff);
+            });
+            jump.classList.add('dashboard-button-secondary', 'picture-board-jump');
+            root.append(jump);
+            return jump;
         }
         function summaryHandoff() {
             const win = doc.defaultView, handoff = node('details', 'picture-summary');

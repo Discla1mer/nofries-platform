@@ -111,7 +111,20 @@ test('saved Overview identifies source, scope, framework and revision without in
     assert.equal(dom.root.querySelectorAll('input').length, 0);
     assert.doesNotMatch(dom.root.textContent, /board snapshot|draft presentation|PDF export|management review/i);
     // #441 adds one plain copy control for a board or insurer summary; no board mode, download or export.
-    assert.ok(!dom.root.querySelectorAll('button').some(b => b.textContent !== 'Copy board summary' && /board|download|export|issue/i.test(b.textContent)));
+    // #1069: one button near the top only opens that same summary.
+    assert.ok(!dom.root.querySelectorAll('button').some(b => !['Copy board summary', 'Get your board summary'].includes(b.textContent) && /board|download|export|issue/i.test(b.textContent)));
+});
+
+test('a button beside the scope opens the board summary further down (#1069)', async () => {
+    const dom = setup({ records: [mixed()] }); await flush();
+    const children = dom.root.children, jump = children.find(child => child.textContent === 'Get your board summary');
+    assert.ok(jump, 'jump button present');
+    assert.equal(children[children.indexOf(jump) - 1].classList.contains('picture-scope'), true);
+    const handoff = dom.root.querySelector('.picture-summary');
+    assert.ok(children.indexOf(jump) < children.indexOf(handoff.parentElement) || !children.includes(handoff));
+    handoff.open = false;
+    jump.click(); await flush();
+    assert.equal(handoff.open, true);
 });
 
 test('freshness copy distinguishes the saved baseline from a live organisation check', async () => {
@@ -327,7 +340,7 @@ test('legacy Board options cannot expose another presentation mode or navigation
     assert.equal(dom.root.querySelector('.picture-follow-up-filter').querySelectorAll('select').length, 1);
     assert.equal(dom.root.querySelector('label').textContent, 'Saved assessment');
     assert.deepEqual(dom.root.querySelectorAll('button').map(button => button.textContent),
-        ['Refresh', 'Copy summary', 'Copy board summary', 'Review 9 implementation gaps', 'Review 2 unresolved answers', 'Saved range', 'Unresolved answers', 'Framework starting actions', 'Explain this saved result', 'Clear saved explanation']);
+        ['Refresh', 'Get your board summary', 'Copy summary', 'Copy board summary', 'Review 9 implementation gaps', 'Review 2 unresolved answers', 'Saved range', 'Unresolved answers', 'Framework starting actions', 'Explain this saved result', 'Clear saved explanation']);
     assert.equal(opened, 0);
 });
 
