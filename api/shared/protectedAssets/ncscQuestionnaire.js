@@ -405,7 +405,7 @@
                 const action = optionId === 'unknown' ? (consultant ? 'Not sure? Check what is in place.' : 'Not sure? No Fries can check what is in place with you.') : optionId === 'not_applicable' ? (consultant ? 'Not sure this applies? Confirm it before relying on it.' : 'Not sure this applies? No Fries can confirm it with you.') : methodQuestionStep(metadata, question.id, optionOf(question.id)) || question.smallBusiness && question.smallBusiness.checks.join(' ') || question.guidance && question.guidance.startingActions && question.guidance.startingActions[0] || (consultant ? 'Agree the next improvement.' : 'Talk to No Fries about the next improvement.');
                 const ownerStart = ['no', 'partial'].includes(optionId) && /^NF-NCSC-MCSS-(RM|SA|AI|RP)-01-Q1$|^NF-NCSC-CC-SV-01-Q1$/.test(question.id);
                 const targets = optionId === 'not_applicable' ? '' : patchingTargets(metadata, question.id);
-                items.push({ title: (control ? control.title : question.prompt) + ' — ' + labels.get(optionOf(question.id)), action: action + (targets ? ' ' + targets : ''),
+                items.push({ itemId: question.id, title: (control ? control.title : question.prompt) + ' — ' + labels.get(optionOf(question.id)), action: action + (targets ? ' ' + targets : ''),
                     owner: ownerStart ? 'You can start this with your team.' : '' });
             });
         });
@@ -867,7 +867,7 @@
         introduction.append(node('p', 'dashboard-muted', v2
             ? 'Start with the first gap below. Gaps are ordered by how much each question counts and how far your answer is from fully in place. "I don\'t know" counts as a gap. This is a No Fries planning list from your answers, not an official NCSC priority.'
             : 'Start with the first gap below. Account sign-in checks, updates, backups and payment checks come first. The order is a guide based on your answers.'));
-        introduction.append(node('p', 'picture-gap-help', help));
+        if (help) introduction.append(node('p', 'picture-gap-help', help));
         // The review list removes the indent; the existing 32rem grid caps the reading width.
         const list = node('ol', 'ncsc-review-list dashboard-profile-form');
         list.setAttribute('role', 'list');
@@ -2452,11 +2452,13 @@
             if (toFix || toCheck) panel.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
             content.append(panel);
             const campaign = resultsCampaign(win);
+            // The score leads: one card with the figure, a bar and each NCSC function, before any lists.
+            if (results) panel.append(renderScorecard(results));
             const reportJumps = node('div', 'dashboard-group-links');
             reportJumps.setAttribute('role', 'group');
             reportJumps.setAttribute('aria-label', 'Result reports');
-            const handoff = node('details', 'ncsc-followup-summary');
-            if (results) panel.append(reportJumps, handoff);
+            const handoff = node('div', 'ncsc-followup-summary');
+            if (results) panel.append(reportJumps);
             const boardExportGate = options.boardExportGate || (content => content());
             const gated = typeof options.detailsGate === 'function' ? options.detailsGate : content => content();
             // Keep the same gated anchor and keyboard focus while one shared probe settles.
@@ -2519,9 +2521,11 @@
             if (questionnaireFirst && campaign === 'insurance') appendBoardSummary();
             if (results) {
                 // #657: one offer block straight after the gaps, not a button on every gap.
-                panel.append(rankedGapSection(node, results, metadata, 'ncsc-results-top-gaps', undefined, undefined, gapHelp(doc)));
+                // The offer straight after the cards says how No Fries helps, so the intro does not say it too.
+                panel.append(rankedGapSection(node, results, metadata, 'ncsc-results-top-gaps', undefined, undefined, showOffer ? '' : gapHelp(doc)));
                 if (showOffer && !offered) { panel.append(resultHelp('', true)); offered = true; }
             }
+            if (results) appendPlanFollowUp(panel);
             if (results && options.appendFrameworkComparison) options.appendFrameworkComparison(panel);
             renderNextSteps(panel, results ? topGaps(results, metadata) : undefined, toCheck, handoff);
             // The board or insurer summary is on Results for every visit, not only
@@ -2546,63 +2550,13 @@
                     focusTarget(heading);
                 }, 'dashboard-text-button'));
             }
-            panel.append(node('p', 'dashboard-muted', 'These results describe the saved submission and its declared scope. They are gap indicators, not an audit or certification.'));
-            const metrics = node('div', 'ncsc-result-metrics'); panel.append(metrics);
-            function metric(title, value, explanation) {
-                const card = node('section', 'ncsc-result-metric'); card.append(node('h3', '', title), node('p', 'ncsc-result-value', value), node('p', '', explanation)); metrics.append(card);
-            }
-            // Describe only what is shown: a range has a lower and higher figure, a single figure does not.
-            // #873: say how much weight Not applicable answers leave out or leave not confirmed.
-            const naWeightNote = notApplicableWeightNote(results.notApplicableWeight);
-            const naNote = (results.notApplicable ? ' ' + notApplicableLeftOut(results.notApplicable) : '') + (naWeightNote ? ' ' + naWeightNote : '');
-            const rangeHelp = (results.lowerCreditUnits === results.upperCreditUnits
-                ? 'This is what you reported as in place.'
-                : implementationExplanation(isV2(metadata))) + naNote;
-            if (enoughAnswersToEstimate(results)) metric('Reported implementation', results.attainment, rangeHelp);
-            // Results exist only for a submitted, read-only assessment, so do not ask the customer to confirm answers here.
-            else metric('Reported implementation', 'Not enough answers to estimate yet, confirm your Unknowns first', results.unknown + ' answers still to confirm. Only ' + results.completed + ' of ' + results.total +
-                ' answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ' + results.attainment + '. ' +
-                (editable && !allowanceExhausted() ? 'Start a new assessment once more answers are known. ' : '') + rangeHelp);
-            metric('Questions answered', results.completed + ' of ' + results.total + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
-                results.completion + ' answered Yes, Partial or No. This measures how much is known, not how much is implemented.');
-            leadWithLowerBound(metrics.querySelector('.ncsc-result-metric'), '.ncsc-result-value', results);
-            panel.append(node('p', 'dashboard-muted', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, use Change over time on the Overview.'));
-            // After the score, so the lower figure leads. The link carries this submission,
-            // so an older saved plan is not offered in its place.
-            const planSource = displayedPlanSource();
-            if (typeof options.openImprovement === 'function' && planSource) {
-                const follow = node('section', 'ncsc-plan-followup');
-                follow.append(node('h3', '', 'Follow up on this assessment'));
-                const preview = node('details'), steps = providerSummary(acknowledged, metadata, results ? topGaps(results, metadata) : undefined, consultantViewer(doc)).items;
-                preview.append(node('summary', '', 'Assessment follow-ups (' + steps.length + ')'));
-                const list = node('ol');
-                steps.forEach(step => {
-                    const item = node('li');
-                    item.append(node('strong', '', step.title), node('p', '', step.action));
-                    list.append(item);
-                });
-                preview.append(steps.length ? list : node('p', '', 'No answers were marked No, Partial, Unknown or Not applicable.'));
-                const link = node('a', '', 'Open improvement plan'); link.href = '#improvement-plan';
-                link.addEventListener('click', function (event) {
-                    event.preventDefault();
-                    if (live()) options.openImprovement(planSource);
-                });
-                follow.append(preview, node('p', '', 'Open Improvement Plan to review proposed actions, including evidence to update for Yes answers. You can give each item an owner and a due date.'), link);
-                panel.append(follow);
-            }
-            // results.unknown already includes answers marked not applicable, so state one total.
-            panel.append(node('p', '', results.unknown ? 'Answers still to confirm: ' + results.unknown + ' (' + confirmBreakdown(results.unknown - results.pending, results.pending) + ').'
-                : 'Every answer is confirmed as Yes, Partial or No' + (results.notApplicable ? ', or marked not applicable.' : '.')));
-            if (results.notConfirmedNotApplicable) panel.append(node('p', '', 'Answers still to confirm include ' + results.notConfirmedNotApplicable +
-                ' marked not applicable on a critical question. ' + NA_RULE_V2));
-            panel.append(node('p', 'dashboard-muted', isV2(metadata)
-                ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. ' + NA_RULE_V2 + ' This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.'
-                : 'No Fries weights every question equally: Yes earns 1, Partial 0.5 and No 0. The lower end gives answers still to confirm 0; the upper end gives them 1. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that. This is a No Fries calculation, not an NCSC score.'));
-            panel.append(node('h3', '', 'Explore NCSC functions and assessment topics'));
+            panel.append(scoreDetails(results));
+            panel.append(node('h3', '', 'Every question, by NCSC function'));
             results.domains.forEach(function (domain) {
                 const detail = node('details', 'ncsc-result-domain'); detail.append(node('summary', '', domain.title + ' — ' + domain.attainment));
+                // One drop-down per function. Topics inside it are headed sections, not more drop-downs.
                 domain.controls.forEach(function (control) {
-                    const item = node('details', 'ncsc-result-control'); item.append(node('summary', '', plainControlTitle(control.title) + ' — ' + control.attainment));
+                    const item = node('section', 'ncsc-result-control'); item.append(node('p', 'ncsc-result-control-title', plainControlTitle(control.title) + ' — ' + control.attainment));
                     control.questions.forEach(function (question) {
                         item.append(node('h4', '', question.prompt), node('p', '', 'Saved answer: ' + question.answer + '. Weight: ' + question.weight + '.'));
                         if (question.rationale) item.append(node('p', 'ncsc-preserve-text', 'Why it is marked not applicable: ' + question.rationale));
@@ -2616,6 +2570,92 @@
             });
             if (showOffer && !offered) panel.append(resultHelp('', true));
         }
+        // A bar drawn from the figures already shown as text, so it is hidden from screen readers.
+        function meter(lowerTenths, upperTenths) {
+            const bar = node('span', 'ncsc-meter'); bar.setAttribute('aria-hidden', 'true');
+            const clamp = value => Math.max(0, Math.min(100, value));
+            if (Number.isFinite(upperTenths) && upperTenths > lowerTenths) {
+                const range = node('span', 'ncsc-meter-range'); range.style.width = clamp(upperTenths / 10) + '%'; bar.append(range);
+            }
+            if (Number.isFinite(lowerTenths)) { const fill = node('span', 'ncsc-meter-fill'); fill.style.width = clamp(lowerTenths / 10) + '%'; bar.append(fill); }
+            return bar;
+        }
+        function displayTenths(display) { const value = parseFloat(String(display || '')); return Number.isFinite(value) ? Math.round(value * 10) : null; }
+        function renderScorecard(results) {
+            const card = node('section', 'ncsc-scorecard'); card.setAttribute('aria-label', 'Your score at a glance');
+            const metrics = node('div', 'ncsc-result-metrics'); card.append(metrics);
+            function metric(title, value, explanation) {
+                const item = node('section', 'ncsc-result-metric'); item.append(node('h3', '', title), node('p', 'ncsc-result-value', value), node('p', '', explanation)); metrics.append(item);
+                return item;
+            }
+            // Describe only what is shown: a range has a lower and higher figure, a single figure does not.
+            // #873: say how much weight Not applicable answers leave out or leave not confirmed.
+            const naWeightNote = notApplicableWeightNote(results.notApplicableWeight);
+            const naNote = (results.notApplicable ? ' ' + notApplicableLeftOut(results.notApplicable) : '') + (naWeightNote ? ' ' + naWeightNote : '');
+            const rangeHelp = (results.lowerCreditUnits === results.upperCreditUnits
+                ? 'This is what you reported as in place.'
+                : implementationExplanation(isV2(metadata))) + naNote;
+            const estimated = enoughAnswersToEstimate(results);
+            const main = estimated ? metric('Reported implementation', results.attainment, rangeHelp)
+                // Results exist only for a submitted, read-only assessment, so do not ask the customer to confirm answers here.
+                : metric('Reported implementation', 'Not enough answers to estimate yet, confirm your Unknowns first', results.unknown + ' answers still to confirm. Only ' + results.completed + ' of ' + results.total +
+                    ' answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ' + results.attainment + '. ' +
+                    (editable && !allowanceExhausted() ? 'Start a new assessment once more answers are known. ' : '') + rangeHelp);
+            main.classList.add('ncsc-result-metric-main');
+            leadWithLowerBound(main, '.ncsc-result-value', results);
+            if (estimated && results.lowerDisplay) {
+                const children = Array.from(main.children), value = main.querySelector('.ncsc-result-value');
+                children.splice(children.indexOf(value) + 1, 0, meter(displayTenths(results.lowerDisplay), displayTenths(results.upperDisplay)));
+                main.replaceChildren.apply(main, children);
+            }
+            metric('Questions answered', results.completed + ' of ' + results.total + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
+                results.completion + ' answered Yes, Partial or No. This measures how much is known, not how much is implemented.');
+            if (results.domains.length) {
+                const functions = node('section', 'ncsc-function-scores');
+                const heading = node('h3', '', 'By NCSC function'); heading.id = 'ncsc-function-scores-heading';
+                functions.setAttribute('aria-labelledby', heading.id);
+                const list = node('ul', 'ncsc-function-bars');
+                results.domains.forEach(function (domain) {
+                    const item = node('li');
+                    item.append(node('span', 'ncsc-function-name', domain.title), meter(domain.lowerPercentTenths, domain.upperPercentTenths), node('span', 'ncsc-function-value', domain.attainment));
+                    list.append(item);
+                });
+                functions.append(heading, list); card.append(functions);
+            }
+            return card;
+        }
+        // After the gaps and the offer, so the next step is plain: plan the gaps.
+        // The link carries this submission, so an older saved plan is not offered in its place.
+        function appendPlanFollowUp(panel) {
+            const planSource = displayedPlanSource();
+            if (typeof options.openImprovement !== 'function' || !planSource) return;
+            const follow = node('section', 'ncsc-plan-followup');
+            follow.append(node('h3', '', 'Turn these gaps into a plan'),
+                node('p', '', 'Your Improvement Plan turns each gap into an action and asks for evidence for your Yes answers. Give each action an owner and a due date, then upload evidence as you fix it.'));
+            const link = node('a', 'dashboard-button', 'Open improvement plan'); link.href = '#improvement-plan';
+            link.addEventListener('click', function (event) {
+                event.preventDefault();
+                if (live()) options.openImprovement(planSource);
+            });
+            follow.append(link);
+            panel.append(follow);
+        }
+        // How the figures are worked out: one drop-down at the end, not paragraphs between the results.
+        function scoreDetails(results) {
+            const details = node('details', 'ncsc-result-method');
+            details.append(node('summary', '', 'How this score is worked out'),
+                node('p', '', 'These results describe the saved submission and its declared scope. They are gap indicators, not an audit or certification.'),
+                node('p', '', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, use Change over time on the Overview.'));
+            // results.unknown already includes answers marked not applicable, so state one total.
+            details.append(node('p', '', results.unknown ? 'Answers still to confirm: ' + results.unknown + ' (' + confirmBreakdown(results.unknown - results.pending, results.pending) + ').'
+                : 'Every answer is confirmed as Yes, Partial or No' + (results.notApplicable ? ', or marked not applicable.' : '.')));
+            if (results.notConfirmedNotApplicable) details.append(node('p', '', 'Answers still to confirm include ' + results.notConfirmedNotApplicable +
+                ' marked not applicable on a critical question. ' + NA_RULE_V2));
+            details.append(node('p', '', isV2(metadata)
+                ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. ' + NA_RULE_V2 + ' This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.'
+                : 'No Fries weights every question equally: Yes earns 1, Partial 0.5 and No 0. The lower end gives answers still to confirm 0; the upper end gives them 1. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that. This is a No Fries calculation, not an NCSC score.'));
+            return details;
+        }
         // Show the reported (lower) figure first; the upper figure follows in a plain sentence.
         function leadWithLowerBound(card, valueSelector, model) {
             const value = card && card.querySelector(valueSelector);
@@ -2625,19 +2665,25 @@
             const children = Array.from(card.children); children.splice(children.indexOf(value) + 1, 0, upTo); card.replaceChildren.apply(card, children);
         }
         function renderNextSteps(panel, gaps, toCheck, handoff) {
-            const section = node('details', 'ncsc-next-steps'); section.append(node('summary', '', 'Suggested follow-ups'));
-            if (toCheck && !consultantViewer(doc)) section.append(node('p', 'dashboard-muted', 'Not sure who to ask? No Fries can check these with you.'));
+            // Top gaps are already shown as cards above, so this list starts after them (no repeats, no drop-down).
+            const section = node('section', 'ncsc-next-steps');
+            const shown = new Set((Array.isArray(gaps) ? gaps : []).map(gap => gap.itemId));
+            const heading = node('h3', '', shown.size ? 'Other follow-ups' : 'Suggested follow-ups'); heading.id = 'ncsc-next-steps-heading'; section.setAttribute('aria-labelledby', heading.id);
+            section.append(heading);
             const list = node('ol'), summary = providerSummary(acknowledged, metadata, gaps, consultantViewer(doc));
-            summary.items.forEach(function (entry) {
+            const rest = summary.items.filter(entry => !shown.has(entry.itemId));
+            rest.forEach(function (entry) {
                 const item = node('li'); item.append(node('strong', '', entry.title)); if (entry.owner) item.append(node('p', 'dashboard-muted', entry.owner)); item.append(node('p', '', entry.action)); list.append(item);
             });
             const followUpCount = list.children.length;
-            if (followUpCount) section.append(node('p', '', 'Suggested follow-ups: ' + followUpCount + '. Your top gaps come first, in the same order, then other gaps and answers to check.'));
+            if (followUpCount) section.append(node('p', 'dashboard-muted', shown.size ? followUpCount + (followUpCount === 1 ? ' more answer' : ' more answers') + ' to fix or check, after your top gaps.'
+                : 'Suggested follow-ups: ' + followUpCount + '. Gaps come first, then answers to check.'));
+            if (toCheck && !consultantViewer(doc)) section.append(node('p', 'dashboard-muted', 'Not sure who to ask? No Fries can check these with you.'));
             if (followUpCount > 3) Array.prototype.forEach.call(list.children, function (item, index) { if (index >= 3) item.hidden = true; });
-            section.append(list);
+            if (followUpCount) section.append(list);
             if (followUpCount > 3) {
                 const items = Array.prototype.slice.call(list.children);
-                const more = button('View all ' + followUpCount + ' follow-ups', function () {
+                const more = button('Show all ' + followUpCount + ' follow-ups', function () {
                     items.forEach(function (item) { item.hidden = false; });
                     more.remove();
                     // The button is gone, so keep keyboard focus on the first follow-up it revealed.
@@ -2645,19 +2691,22 @@
                 }, 'dashboard-button dashboard-button-secondary');
                 section.append(more);
             }
-            if (!followUpCount) section.append(node('p', '', consultantViewer(doc) ? 'Every answer is Yes. Check these answers and agree when to review them.' : 'You answered Yes throughout. No Fries can check these answers with you and agree when to review them.'));
-            handoff.append(node('summary', '', 'Share follow-up summary'));
+            if (!summary.items.length) section.append(node('p', '', consultantViewer(doc) ? 'Every answer is Yes. Check these answers and agree when to review them.' : 'You answered Yes throughout. No Fries can check these answers with you and agree when to review them.'));
+            else if (!followUpCount) section.append(node('p', '', 'Nothing else to follow up beyond the gaps above.'));
+            const handoffHeading = node('h4', '', 'Share the follow-up list');
             const label = node('label', '', 'Copy this summary into an email or document'); label.htmlFor = 'ncsc-provider-summary';
             const input = node('textarea', 'ncsc-textarea'); input.id = label.htmlFor; input.readOnly = true; input.rows = 8; input.value = summary.text;
+            // The text shows only if copying fails, so it can be selected by hand.
+            label.hidden = true; input.hidden = true;
             const copied = node('p', 'dashboard-muted'); copied.setAttribute('role', 'status');
-            const copy = button('Copy summary', function () { copySummary(win, input, copied); }, 'dashboard-button dashboard-button-secondary');
-            handoff.append(copy);
+            const actions = node('div', 'picture-toolbar');
+            actions.append(button('Copy summary', function () { copySummary(win, input, copied, function () { label.hidden = false; input.hidden = false; }); }, 'dashboard-button dashboard-button-secondary'));
             // Paper gets the summary itself, not the whole dashboard (#662): title,
             // scope, date and the follow-ups, with no navigation or account details.
-            const printed = node('pre', 'picture-summary-print', summary.text); printed.setAttribute('aria-hidden', 'true'); handoff.append(printed);
-            if (win && typeof win.print === 'function') handoff.append(button('Print these results', function () { printOnly(win, printed); }, 'dashboard-button dashboard-button-secondary'));
-            handoff.append(copied, label, input);
-            if (!handoff.parentElement) section.append(handoff);
+            const printed = node('pre', 'picture-summary-print', summary.text); printed.setAttribute('aria-hidden', 'true');
+            if (win && typeof win.print === 'function') actions.append(button('Print these results', function () { printOnly(win, printed); }, 'dashboard-button dashboard-button-secondary'));
+            handoff.append(handoffHeading, actions, printed, copied, label, input);
+            section.append(handoff);
             panel.append(section);
         }
         function renderQuestionnaireAnswers(panel, results) {
