@@ -22,7 +22,8 @@ test('the roadmap keeps service summaries distinct from planned reports', () => 
     expect(roadmap).toContain('Managed IT is a separate service from the dashboard.');
     expect(fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8')).not.toMatch(/three improvements/i);
     expect(roadmap).not.toMatch(/fix three gaps with you|three improvements we own/i);
-    expect(roadmap).toContain('a report you can download yourself are not available yet.');
+    // 5 Dec 2026: the assessment report download is switched on (receipt 7434811946), so it is a Done item.
+    expect(roadmap).toContain('<h3>Download your assessment report</h3>');
     expect(roadmap).toContain('href="/pricing.html#pricing-managed-it"');
     expect(roadmap).not.toMatch(/audit-ready|SOC 2 audit/);
 });

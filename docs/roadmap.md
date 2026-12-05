@@ -128,6 +128,16 @@ by the description and the public feature-status registry.
 | [#1022](https://github.com/Discla1mer/nofries-platform/pull/1022) | `195e09a43472af7f368d695a1466e5b0cb00d1b8` | Consultant service overview; no flag, released in `ecda5a9`. |
 | [#1035](https://github.com/Discla1mer/nofries-platform/pull/1035) | `80b9c610b45def89da71fd0125433cff229cb9a0` | Results redesign; released in `d7a4efc`. |
 | [#1036](https://github.com/Discla1mer/nofries-platform/pull/1036) | `d7a4efc846bc3de50cd83133790144bcb41c40e2` | Improvement Plan redesign; released as `d7a4efc`. |
+| [#1011](https://github.com/Discla1mer/nofries-platform/pull/1011) | `f075e41002be74957078fa183358cb3f0c9241f9` | N/A review storage; migration 0044 applied, released in `b1d3f67`. |
+| [#1039](https://github.com/Discla1mer/nofries-platform/pull/1039) | `114eb2bbc09870725eb6b88f627e31b0e4d8f0fa` | N/A review panel; released in `f9a4106`, switched on per the 21:15 NZ receipt. |
+| [#1040](https://github.com/Discla1mer/nofries-platform/pull/1040) | `f11a8cf87ab1e02da7ad7095dc25da0e4dd1a754` | N/A approvals change the score; released in `f9a4106`. |
+| [#1017](https://github.com/Discla1mer/nofries-platform/pull/1017) | `618931606b17d0a571f755219469109d8b2b2e0d` | Monthly status email; migration 0043 applied, released in `ecda5a9`. |
+| [#1024](https://github.com/Discla1mer/nofries-platform/pull/1024) | `3918b97e5255423c8970a32917dabd399f844d34` | Nudge and reassessment reminders; released in `b1d3f67`. |
+| [#1048](https://github.com/Discla1mer/nofries-platform/pull/1048) | `1bc7d9e2288dc78804a10378f353bdddda32688f` | Expire stale reminders; released in `f9a4106`, reminders switched on per the 21:15 NZ receipt. |
+| [#1042](https://github.com/Discla1mer/nofries-platform/pull/1042) | `65235e351a701537f8fe90ecf918d94c385aeead` | Report download route; released in `f9a4106`. |
+| [#1044](https://github.com/Discla1mer/nofries-platform/pull/1044) | `269811c109345ea8230235d2008ed2de4980041c` | Download report button; released in `f9a4106`, switched on per the 21:15 NZ receipt. |
+| [#1053](https://github.com/Discla1mer/nofries-platform/pull/1053) | `9b1ed6ab780843dd4196706f026fdb026e5c4edf` | Evidence reviews; released in `f9a4106`. |
+| [#1057](https://github.com/Discla1mer/nofries-platform/pull/1057) | `d5bb9128ba517f58d366aaa3fa3585c47c4faf21` | Record review screens; released in `f9a4106`, switched on per the 21:15 NZ receipt. |
 | [#539](https://github.com/Discla1mer/nofries-platform/pull/539) | `ac21ee80ac7e78bc01fb219978d6589ff61c1dda` | Released in `9977199`; activated by the deferred-details flag. |
 
 The [942ea19 receipt](https://github.com/Discla1mer/nofries-platform/issues/500#issuecomment-7074327704)
@@ -202,13 +212,31 @@ Checked against public main `114eb2b`, the release receipts on #151 and the
   and the Essential Eight results component are merged but unwired, so they are
   not listed as available.
 
+## 5 December 2026 review: evening releases and board layout
+
+[Receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946) for `f9a4106`: the assessment report download, evidence reviews,
+the N/A review and email reminders are switched on.
+
+- **Moved to Done:** Review of not applicable answers (#1011, #1039, #1040),
+  Email reminders (#1017, #1024, #1048), and two new items: Download your
+  assessment report (#1042, #1044) and Regular reviews of completed actions
+  (#1053, #1057).
+- **Evidence and board reporting is removed from Now.** Its parts are now Done
+  items of their own: evidence uploads, reviews and the report download.
+- **Assess against your own requirements stays in Now.** #1047 and #1050 are
+  merged default-off; storage (#1054, migration 0046) is still in progress.
+- **Layout:** Joel asked for a more readable page and found the zig-zag route
+  map meaningless. The page now reads as a board: Now, Next and Later as three
+  columns of paper cards, then Done as one grid. Each card names its line of
+  work, and the Check, Fix, Prove and Run buttons filter every column.
+
 ## Published timeline data
 
 ```json
 {
   "title": "Where the No Fries dashboard is heading",
   "lastUpdated": "2026-12-05",
-  "lead": "Four lines of work, from the free NCSC check to proving your controls. Select any stop for the detail.",
+  "lead": "What we are building now, what comes next and everything you can already use. Choose a line of work to follow just that thread.",
   "notice": "Planned work has no confirmed dates. Scope, order and availability may change, and planned work does not promise subscription inclusion.",
   "serviceNote": "Managed IT is a separate service from the dashboard.",
   "laneLabels": {"In progress": "Now"},
@@ -244,10 +272,11 @@ Checked against public main `114eb2b`, the release receipts on #151 and the
     {"id": "evidence-uploads", "lane": "Done", "theme": "prove", "short": "Evidence files", "period": "Oct–Dec 2026", "title": "Attach evidence to improvement actions", "text": "When you complete an improvement action, attach a file such as a PDF, picture or spreadsheet, up to 10 MB. Each file is checked for malware before it can be downloaded. An attached file does not independently verify a control.", "prs": [1010, 1013, 1014, 1016], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434025060"},
     {"id": "client-service-view", "lane": "Done", "theme": "fix", "short": "Client services", "period": "Oct–Dec 2026", "title": "A client’s services for consultants", "text": "A consultant opening a client’s Services tab sees that client’s dashboard plan and included services first. The view is read-only.", "prs": [1022], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434025060"},
     {"id": "clearer-results-plan", "lane": "Done", "theme": "fix", "short": "Clearer results", "period": "Oct–Dec 2026", "title": "Clearer Results and Improvement Plan", "text": "Results open with one score card and a bar for each NCSC function, then your top gaps as numbered cards. The Improvement Plan opens with a progress strip, and each action has one Details and history section.", "prs": [1035, 1036], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434025060"},
-    {"id": "evidence-reports", "lane": "In progress", "theme": "prove", "short": "Evidence", "title": "Evidence and board reporting", "text": "Planned evidence owners, regular reviews and a downloadable assessment report. File uploads on improvement actions are available now. Evidence owners, regular reviews and a report you can download yourself are not available yet. A reference or completed review does not independently verify a control.", "prs": [913, 1042, 1044]},
-    {"id": "review-not-applicable", "lane": "In progress", "theme": "check", "short": "Review N/A", "title": "Review of not applicable answers", "text": "Overview will list each answer marked Not applicable with its reason, so someone who can edit the assessment can confirm it or mark that it needs an answer. Confirmed answers stay out of your score; an answer marked as needing one counts as I don’t know. Patching, MFA, backups, restore tests and payment checks can’t be confirmed as not applicable. Built and being checked before it is switched on.", "prs": [1011, 1039, 1040]},
+    {"id": "review-not-applicable", "lane": "Done", "theme": "check", "short": "Review N/A", "title": "Review of not applicable answers", "text": "Overview lists each answer marked Not applicable with its reason, so someone who can edit the assessment can confirm it or mark that it needs an answer. Confirmed answers stay out of your score; an answer marked as needing one counts as I don’t know. Patching, MFA, backups, restore tests and payment checks can’t be confirmed as not applicable.", "prs": [1011, 1039, 1040], "period": "Oct–Dec 2026", "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946"},
+    {"id": "reminders", "lane": "Done", "theme": "fix", "short": "Reminders", "title": "Email reminders", "text": "Receive a reminder to finish an unfinished assessment, a reminder when it is time to reassess and a monthly status email. You can turn them off in Settings, and each email has an unsubscribe link.", "prs": [1017, 1024, 1048], "period": "Oct–Dec 2026", "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946"},
+    {"id": "assessment-report", "lane": "Done", "theme": "prove", "short": "Download report", "period": "Oct–Dec 2026", "title": "Download your assessment report", "text": "On Overview, download a submitted cyber check as a report file to keep or share. The report says it is a self-assessment that has not been independently verified.", "prs": [1042, 1044], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946"},
+    {"id": "evidence-reviews", "lane": "Done", "theme": "prove", "short": "Reviews", "period": "Oct–Dec 2026", "title": "Regular reviews of completed actions", "text": "Record a review on a completed improvement action: a note, where the proof is kept and when to review it next. Cards show when a review is due or overdue. A completed review does not independently verify a control.", "prs": [1053, 1057], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946"},
     {"id": "client-requirements", "lane": "In progress", "theme": "prove", "short": "Your requirements", "title": "Assess against your own requirements", "text": "Paste requirements from a contract or insurer, review each one, and track it with a source, owner and status. Results for your own requirements are kept separate from your NCSC result. Being built; not available yet. PDF, DOCX and scanned-document imports are later options.", "prs": [1023, 1047, 1050]},
-    {"id": "reminders", "lane": "In progress", "theme": "fix", "short": "Reminders", "title": "Email reminders", "text": "Reminders to finish an assessment, reminders to reassess and a monthly status email. Built and being checked before they are switched on. You can turn them off in Settings, and each email will have an unsubscribe link.", "prs": [1017, 1024, 1048]},
     {"id": "consultant-services", "lane": "In progress", "theme": "fix", "short": "Client overview", "title": "Client and service overview", "text": "Planned status views for agreed No Fries services across all the client organisations a consultant is authorised to manage.", "prs": [527, 1022]},
     {"id": "assessment-types", "lane": "Next", "theme": "check", "short": "More frameworks", "title": "Separate assessment types", "text": "Planned CIS, Essential Eight and distinct ASD Essentials assessments, plus a view of how answers map to SMB1001, and a guide to when to use each assessment. Each assessment would keep its own version, scope and results; a mapping is not certification.", "prs": [3, 440, 1021]},
     {"id": "connected-evidence", "lane": "Later", "theme": "prove", "short": "Live evidence", "title": "Connected evidence and continuous checks", "text": "Planned connections to supported systems, with scope, freshness and missing data visible. Potential sources include Microsoft 365, Datto RMM and managed detection and response. These are not active integrations or included services.", "prs": [3, 440]},

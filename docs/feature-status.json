@@ -57,11 +57,9 @@
     },
     {
       "id": "evidence-and-board-reports",
-      "name": "Evidence uploads and downloadable board reports",
-      "status": "coming-next",
-      "roadmapTitle": "Evidence and board reporting",
-      "knowledgeKey": "futureDashboard",
-      "availabilityClaims": ["upload (?:your )?evidence", "evidence uploads?", "board reports?", "download (?:a |your )?report"]
+      "name": "Evidence uploads, reviews of completed actions and downloadable assessment reports",
+      "status": "live",
+      "roadmapTitle": "Download your assessment report"
     },
     {
       "id": "connected-evidence",

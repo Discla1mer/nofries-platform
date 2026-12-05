@@ -18,7 +18,28 @@ test('the published roadmap is exactly generated from the source of truth', () =
     expect(html).toContain(`<p>Last updated <time datetime="${data.lastUpdated}">${formatDate(data.lastUpdated)}</time>.</p>`);
     expect(html).toContain('<meta name="description" content="The No Fries product roadmap: what you can use today, what is being built and what is planned. Planned work has no confirmed dates.">');
     expect(data.laneLabels).toEqual({ 'In progress': 'Now' });
-    for (const [lane, id] of Object.entries(LANE_IDS)) expect(html).toContain(`<h2 id="${id}" tabindex="-1">${data.laneLabels[lane] || lane}</h2>`);
+    for (const [lane, id] of Object.entries(LANE_IDS)) {
+        const count = data.items.filter(item => item.lane === lane).length;
+        expect(html).toContain(`<h2 id="${id}" tabindex="-1">${data.laneLabels[lane] || lane} <span class="roadmap-count">${count}</span></h2>`);
+    }
+});
+
+// Joel, 5 Dec 2026: the zig-zag route map carried no meaning. Planned work reads first as a board; every card names its line of work.
+test('the roadmap reads as a board: Now, Next and Later first, then Done, with no route map', () => {
+    const generated = html.match(marker)[0];
+    const headings = [...generated.matchAll(/<h2 id="([^"]+)"/g)].map(match => match[1]);
+    expect(headings).toEqual(['roadmap-development', 'roadmap-next', 'roadmap-later', 'roadmap-live']);
+    const jumps = [...generated.matchAll(/class="roadmap-jump" href="#([^"]+)"/g)].map(match => match[1]);
+    expect(jumps).toEqual(headings);
+    expect(generated.indexOf('<div class="roadmap-board">')).toBeLessThan(generated.indexOf('id="roadmap-development"'));
+    expect(generated.indexOf('</div>\n<section class="roadmap-lane" data-lane="Done"')).toBeGreaterThan(0);
+    expect(html).not.toMatch(/roadmap-map|roadmap-detail|Select any stop|Every item as a list/);
+    expect(read('js/roadmap.js')).not.toMatch(/createElementNS|<svg|roadmap-stop/);
+    const { THEMES } = require('../scripts/generate-roadmap');
+    for (const item of data.items) {
+        const article = generated.match(new RegExp(`<article data-roadmap-item="${item.id}"[\\s\\S]*?</article>`))[0];
+        expect(article).toContain(`<p class="roadmap-tag">${THEMES[item.theme]}</p>`);
+    }
 });
 
 test('every item has source PRs; only Done has release proof and a period', () => {
@@ -54,7 +75,9 @@ test('every item has source PRs; only Done has release proof and a period', () =
                 // 5 December activation receipt: contact requests on in production at ed9ba8e.
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7431517878',
                 // 5 December receipt: live assessment and evidence uploads switched on; #1022, #1035 and #1036 released.
-                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434025060'
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434025060',
+                // 5 December ~21:15 NZ receipt: f9a4106 with report download, evidence reviews, N/A review and reminders switched on.
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946'
             ]).toContain(item.release);
             for (const pr of item.prs) expect(source).toMatch(new RegExp(`\\| \\[#${pr}\\]\\([^\\n]+\\| \\x60[a-f0-9]{40}\\x60 \\|`));
         } else {
