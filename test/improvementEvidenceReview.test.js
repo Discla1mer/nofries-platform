@@ -103,3 +103,18 @@ test('the presentation refuses a review event or completion that lost its next r
         expect(() => projectImprovementActionPlanPresentation(rows)).toThrow('improvement_presentation_unavailable');
     }
 });
+
+test('the browser plan view still renders a reviewed plan, with or without review controls offered', () => {
+    const { mount } = require('../api/shared/protectedAssets/improvementActionPlanView');
+    const { createDom } = require('./fixtures/dashboardDom');
+    const model = projectImprovementActionPlanPresentation(list(step(completed(), 'complete',
+        { ...review, nextReviewDate: '2026-12-01' }, '2026-12-01T08:00:00.000Z')));
+    for (const options of [undefined, { reviews: true }]) {
+        const dom = createDom(); mount(dom.root, model, options);
+        expect(dom.root.textContent).not.toContain('Improvement action plan is unavailable');
+        expect(dom.root.textContent).toContain('Last reviewed');
+        expect(dom.root.textContent).toContain('Review recorded');
+        if (options) expect(dom.root.textContent).toContain('Review Overdue');
+        else expect(dom.root.textContent).not.toContain('Review Overdue');
+    }
+});

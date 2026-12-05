@@ -74,8 +74,9 @@ module.exports = function registerLifecycleRemindersTests() {
     });
     const rows = async p => (await pool.query(`SELECT email_type, dedupe_key, status, last_error_code FROM nofries.email_outbox
         WHERE account_id=$1 ORDER BY email_type, dedupe_key`, [p.accountId])).rows;
-    // Make this account's pending rows of a type due now, ahead of anything else in the shared database.
-    const due = (p, type) => pool.query(`UPDATE nofries.email_outbox SET not_before='2000-01-01T00:00:00Z'
+    // Make this account's pending rows of a type due, ahead of anything due now, but inside the one-day window
+    // after which a reminder is expired rather than sent.
+    const due = (p, type) => pool.query(`UPDATE nofries.email_outbox SET not_before=clock_timestamp() - interval '23 hours'
         WHERE account_id=$1 AND email_type=$2 AND status='pending'`, [p.accountId, type]);
     async function dispatch(env = SEND) {
         const send = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ id: `msg-${crypto.randomUUID()}` }) }));
@@ -157,6 +158,14 @@ module.exports = function registerLifecycleRemindersTests() {
         expect(await dispatch()).toEqual([]);
         expect((await rows(c)).find(row => row.email_type === 'nudge_unfinished'))
             .toMatchObject({ status: 'suppressed', last_error_code: 'already_submitted' });
+    });
+
+    test('a reminder that waited more than a day (for example while reminders were off) is expired, not sent', async () => {
+        await pool.query(`UPDATE nofries.email_outbox SET status='pending', last_error_code=NULL, not_before=clock_timestamp() - interval '2 days'
+            WHERE account_id=$1 AND email_type='nudge_unfinished'`, [c.accountId]);
+        expect(await dispatch()).toEqual([]);
+        expect((await rows(c)).find(row => row.email_type === 'nudge_unfinished'))
+            .toMatchObject({ status: 'suppressed', last_error_code: 'reminder_expired' });
     });
 });
 };
