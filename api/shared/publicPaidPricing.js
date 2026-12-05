@@ -7,7 +7,7 @@ function readPublicPaidPricing(env = process.env) {
         status: 200,
         headers: apiSecurityHeaders({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }),
         body: env.NOFRIES_PAID_FRAMEWORKS_ENABLED === 'true'
-            ? { price: 'NZ$9.90 + GST a month for each check, per organisation.' }
+            ? { price: 'NZ$9.90 + GST a month per organisation for both checks.' }
             : {}
     };
 }

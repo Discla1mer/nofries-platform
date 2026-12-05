@@ -10,12 +10,13 @@ const section = html.match(/<section aria-labelledby="pricing-checks"[\s\S]*?<\/
 const text = section.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 // The public price must match the dashboard terms.
-const DASHBOARD_TERMS = 'The NIST CSF 2.0 and ISO 27001 readiness checks are NZ$9.90 + GST a month each. We invoice monthly, then switch the check on. No payment card is needed.';
+const DASHBOARD_TERMS = 'One NZ$9.90 + GST a month unlocks both the NIST CSF 2.0 and ISO 27001 readiness checks. We invoice monthly, then switch both checks on. No payment card is needed.';
 const ISO_LIMIT = 'The ISO 27001 readiness self-assessment is not certification. For accredited certification, use an accredited certification body.';
 
-test('public paid assessment copy states the NZ$9.90 monthly price for each check', () => {
-    expect(text).toContain('Add the NIST CSF 2.0 or ISO 27001 readiness check for NZ$9.90 + GST a month each.');
-    expect(text).toContain('We invoice monthly and then switch it on. No payment card is needed.');
+test('public paid assessment copy states one NZ$9.90 monthly price for both checks', () => {
+    expect(text).toContain('Add both the NIST CSF 2.0 and ISO 27001 readiness checks for NZ$9.90 + GST a month.');
+    expect(text).not.toMatch(/19\.80|a month each/);
+    expect(text).toContain('We invoice monthly and then switch both checks on. No payment card is needed.');
     expect(text).toContain(ISO_LIMIT);
     expect(text).not.toMatch(/one plan|no per-framework charge|90-day|NZ\$99\b|NZ\$990/i);
     expect(text).not.toMatch(/planned|not available yet|will be published|\bquarters?\b|\bFY\d{2}\b/i);
@@ -23,11 +24,11 @@ test('public paid assessment copy states the NZ$9.90 monthly price for each chec
     expect(text).toContain('choose “Ask No Fries to set this up”');
 });
 
-test('the dashboard shows the same NZ$9.90 monthly price on each locked check', () => {
+test('the dashboard shows the same single NZ$9.90 monthly price on each locked check', () => {
     const dashboard = read('api/shared/protectedAssets/dashboardShell.js');
     const terms = dashboard.match(/const terms = element\('p', '', '([^']+)'\);/)[1];
     expect(terms).toBe(DASHBOARD_TERMS);
-    expect(dashboard).toContain("element('p', '', 'NZ$9.90 + GST a month for this organisation.')");
+    expect(dashboard).toContain("element('p', '', 'NZ$9.90 + GST a month for this organisation unlocks both NIST CSF 2.0 and ISO 27001.')");
     expect(dashboard).not.toMatch(/NZ\$990|Invoice plan for|Choose a plan/);
     expect(dashboard).toContain("'Ask No Fries to set this up'");
 });

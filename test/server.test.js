@@ -243,7 +243,7 @@ describe('trust pages (#675)', () => {
         expect(read('terms.html')).toContain('No Fries Limited (company number 9451351, NZBN 9429053883131)');
         expect(about).not.toMatch(/founder|\bJoel\b/i);
         for (const page of ['about.html', 'security.html', 'faq.html']) expect(read('sitemap.xml')).toContain('<loc>https://nofries.nz/' + page + '</loc>');
-        expect(read('faq.html')).toContain('NZ$9.90 + GST a month each');
+        expect(read('faq.html')).toContain('NZ$9.90 + GST a month adds both the NIST CSF 2.0 and ISO 27001 checks');
     });
 });
 
