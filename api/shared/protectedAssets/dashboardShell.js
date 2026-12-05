@@ -1299,9 +1299,34 @@
             main.append(section);
         }
         function renderServices() {
-            main.append(element('p', 'dashboard-intro', 'What is included, what needs setup and what can be scoped separately?'));
-            const subscription = panel('Your plan: ' + planNames[model.subscription], 'Your dashboard subscription does not automatically include monitoring, support or advisory services.');
-            subscription.classList.add('dashboard-subscription-panel'); main.append(subscription);
+            // A consultant sees only the selected client's existing projection, not a cross-client roll-up.
+            // The directory cannot attest to service delivery; no extra reads or inferred "live" states.
+            let catalogue = main;
+            if (clientName) {
+                const overview = panel('Client service overview');
+                overview.append(element('p', '', 'Dashboard plan: ' + planNames[model.subscription]));
+                const included = model.services.filter(function (service) { return service.state !== 'not_included'; });
+                if (included.length) {
+                    const list = element('ul', 'dashboard-help-list');
+                    included.forEach(function (service) {
+                        const item = registry.services.find(function (entry) { return entry.key === service.key; });
+                        const row = element('li', 'dashboard-help-item');
+                        row.append(element('h3', '', item.label), badge(serviceStates[service.state]));
+                        list.append(row);
+                    });
+                    overview.append(list, element('p', 'dashboard-muted', 'Setup status does not confirm a service is running.'));
+                } else {
+                    overview.append(element('p', '', model.services.length ? 'No services are marked as included.' : 'No service status was reported.'));
+                }
+                catalogue = element('details', 'dashboard-panel');
+                catalogue.append(element('summary', '', 'Service catalogue and enquiries'));
+                closeOnEscape(catalogue);
+                main.append(overview, catalogue);
+            } else {
+                main.append(element('p', 'dashboard-intro', 'What is included, what needs setup and what can be scoped separately?'));
+                const subscription = panel('Your plan: ' + planNames[model.subscription], 'Your dashboard subscription does not automatically include monitoring, support or advisory services.');
+                subscription.classList.add('dashboard-subscription-panel'); main.append(subscription);
+            }
             // Four everyday services a client can ask No Fries to run, each one click
             // from here. The topics are existing service keys, so a request uses the
             // same consent and daily limit as every other Services request.
@@ -1331,7 +1356,7 @@
             help.append(helpList, element('p', 'dashboard-muted', contactSend
                 ? 'Each request asks No Fries to contact you by email. Nothing is installed or charged until you agree the scope and price.'
                 : 'Opens the contact form with this service named. Nothing is sent until you send the form.'));
-            main.append(help);
+            catalogue.append(help);
             // The standing offer links to its public pricing and terms.
             const offer = panel('90-day managed security · NZ$1,250 + GST', 'No Fries works through the gaps in your assessment with you.');
             offer.classList.add('dashboard-offer-panel');
@@ -1343,7 +1368,7 @@
             const offerActions = element('div');
             offerActions.append(offerLink, pricingLink);
             offer.append(offerActions, element('p', 'dashboard-muted', 'Opens the contact form with this service named. Nothing is sent until you send the form.'));
-            main.append(offer);
+            catalogue.append(offer);
             const cards = element('div', 'dashboard-service-cards');
             model.services.forEach(function (service) {
                 const item = registry.services.find(function (entry) { return entry.key === service.key; });
@@ -1371,7 +1396,7 @@
                 if (contactSend) card.append(gated(() => contactControl(doc, item.key, contactSend, item.label)));
                 cards.append(card);
             });
-            main.append(cards);
+            catalogue.append(cards);
         }
         function handleLocation(eventType) {
             if (!active()) return;
