@@ -89,7 +89,16 @@
             }).finally(() => { inFlight = null; publish(); });
             publish(); return inFlight;
         }
-        return { state, stage, flush, destroy() { disposed = true; clearTimeout(timer); } };
+        // #948 extras: show the latest sealed answers after another session changed them. Only when
+        // nothing is waiting to save, so no edit is ever dropped.
+        async function refresh() {
+            if (!current() || inFlight || uncertain || edits.size) return false;
+            let latest;
+            try { latest = await port.readCurrent(base); } catch (_) { return false; }
+            if (!current() || inFlight || uncertain || edits.size || !port.accept(latest)) return false;
+            base = latest; attention = []; review = false; status = ''; packet = null; publish(); return true;
+        }
+        return { state, stage, flush, refresh, destroy() { disposed = true; clearTimeout(timer); } };
     }
     return Object.freeze({ create, reconcile });
 }));

@@ -3,7 +3,7 @@
 const { types } = require('node:util');
 const { apiSecurityHeaders } = require('./securityHeaders');
 const { TenantRequestContextError } = require('./appLifecycle/tenantRequestContext');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscPage,
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage,
     normaliseNcscSelector } = require('./ncscAssessmentService');
 
 const PUBLIC_ERRORS = Object.freeze({
@@ -42,9 +42,9 @@ function errorResponse(error) {
 }
 function routeSelection(relativeRoute, amendEnabled) {
     if (relativeRoute === '') return { kind: 'collection', allow: 'GET, POST' };
-    if (typeof relativeRoute !== 'string' || relativeRoute.length > 127) return null;
-    const match = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,119})(?:\/(save|submit|amend))?$/.exec(relativeRoute);
-    if (!match || (match[2] === 'amend' && !amendEnabled)) return null;
+    if (typeof relativeRoute !== 'string' || relativeRoute.length > 128) return null; // a 120-character id plus '/confirm'
+    const match = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,119})(?:\/(save|submit|amend|confirm))?$/.exec(relativeRoute);
+    if (!match || (['amend', 'confirm'].includes(match[2]) && !amendEnabled)) return null;
     return { assessmentId: match[1], kind: match[2] || 'item', allow: match[2] ? 'POST' : 'GET' };
 }
 function page(query) {
@@ -60,6 +60,12 @@ function page(query) {
 function mutationCommand(request, selected) {
     const suppliedQuery = requestField(request, 'query');
     record(suppliedQuery === undefined ? {} : suppliedQuery, []);
+    if (selected.kind === 'confirm') {
+        // #948 extras: the route names the current assessment; the body names its answers.
+        const envelope = record(requestField(request, 'body'), ['schemaVersion', 'itemIds']);
+        if (envelope.schemaVersion !== 1) invalid();
+        return normaliseNcscConfirm({ assessmentId: selected.assessmentId, itemIds: envelope.itemIds });
+    }
     if (selected.kind === 'amend') {
         // #948: the route names the superseded assessment; the body names the new one.
         const envelope = record(requestField(request, 'body'), ['assessmentId', 'idempotencyKey', 'expectedRevision', 'payload']);
@@ -84,6 +90,7 @@ function createNcscAssessmentHandlers(adapters) {
     if (!service || typeof guardMutation !== 'function' || typeof amendEnabled !== 'boolean' ||
         ['list', 'read', 'execute'].some(key => typeof service[key] !== 'function') ||
         (amendEnabled && typeof service.amend !== 'function')) invalid();
+    const confirm = amendEnabled && typeof service.confirm === 'function' ? service.confirm.bind(service) : null;
     const list = service.list.bind(service), read = service.read.bind(service), execute = service.execute.bind(service);
     const amend = amendEnabled ? service.amend.bind(service) : null;
     const live = amendEnabled && typeof service.live === 'function' ? service.live.bind(service) : null;
@@ -107,6 +114,10 @@ function createNcscAssessmentHandlers(adapters) {
                     if (allowed !== true) return response(403, { code: 'ncsc_access_denied' });
                     if (parseError) throw parseError;
                     if (selected.kind === 'amend') return response(200, await amend(request, command));
+                    if (selected.kind === 'confirm') {
+                        if (!confirm) return response(404, { code: 'ncsc_not_found' });
+                        return response(200, await confirm(request, command));
+                    }
                     return response(selected.kind === 'collection' ? 201 : 200, await execute(request, command));
                 }
                 const suppliedQuery = requestField(request, 'query');

@@ -653,9 +653,10 @@ async function writeAudit(inv, operation, event) {
     const evidenceRead = operation.name === 'evidence.read';
     const improvement = IMPROVEMENT_OPERATIONS.includes(operation.name), contact = operation.name === CONTACT_OPERATION, details = operation.name === 'representative.record';
     const profile = WRITE_MANAGE_OPERATIONS.includes(operation.name);
-    const action = operation.name === 'framework.write' ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
+    // #948 extras: an NCSC Still true confirmation has no receipt, so it audits here as a write.
+    const action = ['framework.write', 'ncsc.execute'].includes(operation.name) ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
         : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : 'assessment.read';
-    if (!['ncsc.list', 'ncsc.read', 'evidence.read', ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) ||
+    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||
         value.module !== (improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead ? 'evidence' : 'cyber_security') ||
         value.result !== 'succeeded') inv.unavailable();

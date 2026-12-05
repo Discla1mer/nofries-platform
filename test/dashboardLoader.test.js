@@ -1861,14 +1861,14 @@ describe('dashboard asynchronous ownership and sign-out', () => {
 
 
 describe('ready Cyber composition', () => {
-    async function ready(h, mode = 'editable', extra = {}) {
-        await flush(); await h.reply(0, 200, state()); await h.reply(1, 200, listing());
+    async function ready(h, mode = 'editable', extra = {}, session = state()) {
+        await flush(); await h.reply(0, 200, session); await h.reply(1, 200, listing());
         const model = JSON.parse(JSON.stringify(projection())); model.modules.find(item => item.key === 'cyber_security').state = 'ready';
         await h.reply(2, 200, model); h.load(0); h.load(1); await flush();
         expect(h.requests[3].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
         h.cyberProjection = { schemaVersion: 1, context: model.context, generatedAt: model.generatedAt, module: model.modules.find(item => item.key === 'cyber_security'), summary: { state: 'empty', attention: [], metrics: [] }, services: [], admissionGranted: false, providerAccessGranted: false, metadata: createNcscQuestionnaireMetadata(), presentationMode: mode, ...extra };
         await h.reply(3, 200, h.cyberProjection);
-        await h.reply(4, 200, state());
+        await h.reply(4, 200, session);
     }
     const registry = require('../api/shared/protectedAssets/dashboardRegistry');
     const tuple = ({ moduleId, profileId, version }) => ({ moduleId, profileId, version });
@@ -2007,6 +2007,35 @@ describe('ready Cyber composition', () => {
         pickButton(h, 'Back to assessment choices').click(); await flush();
         expect(root.textContent).toContain('Choose an assessment');
         expect(h.requests.every(row => row.init.method === 'GET')).toBe(true);
+    });
+    test('#948 extras: a refused live request keeps its framework error code, and only that', async () => {
+        const ref = registry.paidFrameworks[0], h = harness({ cyber: true, hash: '#cyber-security' });
+        h.window.NoFriesDashboardRegistry = registry;
+        h.window.crypto.subtle = { digest: async (_algorithm, bytes) => crypto.createHash('sha256').update(bytes).digest() };
+        let host;
+        const append = h.document.head.append;
+        h.document.head.append = node => {
+            append(node);
+            if (!node.src?.includes('/assets/collection.js?')) return;
+            const real = require('../api/shared/protectedAssets/paidCollection');
+            h.window.NoFriesPaidCollection = { ...real, mount: (root, input) => { host = input.host; return real.mount(root, input); } };
+            node.onload();
+        };
+        await ready(h, 'editable', { paidFrameworks: [tuple(ref)] }, state(A, GA, { purpose: 'customer', liveAssessmentAvailable: true }));
+        await ncscReply(h, 5, 200, { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
+        pickButton(h, 'Open ' + ref.label).click(); await flush();
+        expect(host.liveAssessment).toBe(true);
+        const prefix = '/api/dashboard/frameworks/' + ref.profileId + '/' + ref.version + '/assessments';
+        for (const [code, kept] of [['framework_quota_exceeded', 'framework_quota_exceeded'], ['dashboard_conflict', undefined]]) {
+            const pending = host.request('/assessments/saved-1/confirm', { schemaVersion: 1, itemIds: ['q1'] }).then(() => null, error => error);
+            await flush();
+            const index = h.requests.findLastIndex(row => row.url === prefix + '/saved-1/confirm');
+            expect(h.requests[index].init.method).toBe('POST');
+            await h.reply(index, 409, { code });
+            const error = await pending;
+            expect(error).toMatchObject({ status: 409 });
+            expect(error.code).toBe(kept);
+        }
     });
     test.each([['flag off', null], ['free only', []]])('Overview %s does not request a paid script or record', async (_label, grants) => {
         const h = await pick(grants, true, '#overview');

@@ -405,3 +405,56 @@ test('#948 live view: the real handler and service compose, so canonical selecto
         expect(result.body.selector).toEqual(selector);
     }
 });
+
+// #948 extras: confirm answers as still true, and the daily score trend.
+describe('confirm route and trend view (#948 extras)', () => {
+    function confirmHarness(amendEnabled, withConfirm = true) {
+        const service = { list: jest.fn(), read: jest.fn(), execute: jest.fn(), amend: jest.fn(),
+            live: jest.fn(async (_request, selector) => ({ schemaVersion: 1, view: selector.view })),
+            ...(withConfirm ? { confirm: jest.fn(async (_request, command) => ({ schemaVersion: 1, action: 'confirm', ...command })) } : {}) };
+        const guardMutation = jest.fn(() => true);
+        return { service, guardMutation, handlers: createNcscAssessmentHandlers({ service, guardMutation, ...(amendEnabled ? { amendEnabled } : {}) }) };
+    }
+    test('is a 404 unless enabled, and never reaches the service', async () => {
+        const h = confirmHarness(false);
+        expectError(await h.handlers.handleRequest({ method: 'POST', body: { schemaVersion: 1, itemIds: [itemId] } }, 'assessment-1/confirm'), 404, 'ncsc_not_found');
+        expect(h.guardMutation).not.toHaveBeenCalled(); expect(h.service.confirm).not.toHaveBeenCalled();
+    });
+    test('when enabled, confirms the route assessment after the mutation guard with sorted unique answers', async () => {
+        const h = confirmHarness(true), request = { method: 'POST', body: { schemaVersion: 1, itemIds: ['q2', 'q1'] } };
+        const result = await h.handlers.handleRequest(request, 'assessment-1/confirm');
+        expect(result.status).toBe(200);
+        expect(h.guardMutation).toHaveBeenCalledWith(request);
+        expect(h.service.confirm).toHaveBeenCalledWith(request, { assessmentId: 'assessment-1', itemIds: ['q1', 'q2'] });
+    });
+    test('accepts the longest assessment id (120 characters) on every suffix, and nothing longer', async () => {
+        const h = confirmHarness(true), id = 'a'.repeat(120);
+        const result = await h.handlers.handleRequest({ method: 'POST', body: { schemaVersion: 1, itemIds: ['q1'] } }, id + '/confirm');
+        expect(result.status).toBe(200);
+        expect(h.service.confirm).toHaveBeenCalledWith(expect.anything(), { assessmentId: id, itemIds: ['q1'] });
+        expectError(await h.handlers.handleRequest({ method: 'POST', body: { schemaVersion: 1, itemIds: ['q1'] } }, id + 'a/confirm'), 404, 'ncsc_not_found');
+    });
+    test('refuses a denied guard, GET, no answers, duplicates, too many, a bad id, a missing version and extra fields', async () => {
+        const h = confirmHarness(true);
+        h.guardMutation.mockReturnValueOnce(false);
+        expectError(await h.handlers.handleRequest({ method: 'POST', body: { schemaVersion: 1, itemIds: ['q1'] } }, 'assessment-1/confirm'), 403, 'ncsc_access_denied');
+        const get = await h.handlers.handleRequest({ method: 'GET' }, 'assessment-1/confirm');
+        expect(get.status).toBe(405); expect(get.headers.Allow).toBe('POST');
+        for (const body of [{ schemaVersion: 1, itemIds: [] }, { schemaVersion: 1, itemIds: ['q1', 'q1'] },
+            { schemaVersion: 1, itemIds: Array.from({ length: 201 }, (_, index) => 'q' + index) }, { schemaVersion: 1, itemIds: ['../q'] },
+            { itemIds: ['q1'] }, { schemaVersion: 2, itemIds: ['q1'] }, { schemaVersion: 1, itemIds: ['q1'], extra: true }, { schemaVersion: 1, itemIds: 'q1' }]) {
+            expectError(await h.handlers.handleRequest({ method: 'POST', body }, 'assessment-1/confirm'), 400, 'ncsc_input_invalid');
+        }
+        expect(h.service.confirm).not.toHaveBeenCalled();
+        const without = confirmHarness(true, false);
+        expectError(await without.handlers.handleRequest({ method: 'POST', body: { schemaVersion: 1, itemIds: ['q1'] } }, 'assessment-1/confirm'), 404, 'ncsc_not_found');
+    });
+    test('the trend view passes a canonical selector; a before is refused', async () => {
+        const h = confirmHarness(true), request = { method: 'GET', query: { view: 'trend' } };
+        expect((await h.handlers.handleRequest(request, '')).status).toBe(200);
+        expect(h.service.live).toHaveBeenLastCalledWith(request, { view: 'trend', before: null });
+        expectError(await h.handlers.handleRequest({ method: 'GET', query: { view: 'trend', before: 'a' } }, ''), 400, 'ncsc_input_invalid');
+        const { normaliseNcscLiveSelector } = require('../api/shared/ncscAssessmentService');
+        expect(normaliseNcscLiveSelector(normaliseNcscLiveSelector({ view: 'trend' }))).toEqual({ view: 'trend', before: null });
+    });
+});

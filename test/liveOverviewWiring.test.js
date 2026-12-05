@@ -216,3 +216,125 @@ test('closing without a change offers no related outcomes', async () => {
     await settle();
     expect(relatedOutcomes).not.toHaveBeenCalled();
 });
+
+describe('#948 extras: answer age, Still true and the score trend', () => {
+    const OLD = '2024-01-01T00:00:00.000Z', RECENT = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const domainItems = domainId => metadata.questions.filter(row => metadata.controls.find(control => control.id === row.controlId).domainId === domainId).map(row => row.id);
+    function liveBy(ages, points) {
+        return jest.fn(async ({ view }) => view === 'current' ? { schemaVersion: 1, current: submitted, draft: null, answeredAt: ages() }
+            : view === 'trend' ? { schemaVersion: 1, points } : { schemaVersion: 1, changes: [], more: false });
+    }
+    const allAt = at => Object.fromEntries(responses.map(row => [row.itemId, at]));
+
+    test('the header draws the daily trend, and only categories with an answer older than a year say to check it', async () => {
+        const stale = new Set(domainItems(metadata.domains[0].id).slice(0, 1));
+        const ages = () => Object.fromEntries(responses.map(row => [row.itemId, stale.has(row.itemId) ? OLD : RECENT]));
+        const view = await mount([submitted], { liveAssessmentAvailable: true });
+        view.client.live = liveBy(ages, [{ assessmentId: 'a0', at: '2026-12-01T00:00:00.000Z', lower: 40, upper: 50 },
+            { assessmentId: 'submitted', at: '2026-12-02T00:00:00.000Z', lower: 52.5, upper: 60 }]);
+        view.controller.destroy();
+        const fresh = picture.mount(view.root, { metadata, organisationId, client: view.client, liveAssessmentAvailable: true });
+        for (let i = 0; i < 4; i++) await settle();
+        const spark = view.root.querySelectorAll('svg').find(svg => (svg.getAttribute('aria-label') || '').startsWith('Score over time'));
+        expect(spark.getAttribute('aria-label')).toBe('Score over time, 40% to 52.5%');
+        const cards = view.grid().querySelectorAll('article');
+        expect(cards[0].querySelector('.picture-stale').textContent).toBe('Check this still holds');
+        expect(cards.slice(1).every(card => card.querySelector('.picture-stale') === null)).toBe(true);
+        fresh.destroy();
+    });
+
+    test('no trend line from fewer than two points, and nothing extra without the live client', async () => {
+        const view = await mount([submitted], { liveAssessmentAvailable: true });
+        view.client.live = liveBy(() => allAt(OLD), [{ assessmentId: 'submitted', at: '2026-12-02T00:00:00.000Z', lower: 52.5, upper: 60 }]);
+        view.controller.destroy();
+        const fresh = picture.mount(view.root, { metadata, organisationId, client: view.client, liveAssessmentAvailable: true });
+        for (let i = 0; i < 4; i++) await settle();
+        expect(view.root.querySelectorAll('svg').some(svg => (svg.getAttribute('aria-label') || '').startsWith('Score over time'))).toBe(false);
+        fresh.destroy();
+        const plain = await mount([submitted], { liveAssessmentAvailable: true }, false);
+        expect(plain.root.querySelector('.picture-stale')).toBeNull();
+    });
+
+    test('a failed extras read is tried again on Refresh, which also picks up newer answer dates', async () => {
+        let ages = allAt(OLD), fail = true;
+        const view = await mount([submitted], { liveAssessmentAvailable: true });
+        const base = liveBy(() => ages, []);
+        view.client.live = jest.fn(async selector => { if (selector.view === 'current' && fail) throw { statusCode: 503 }; return base(selector); });
+        view.controller.destroy();
+        const fresh = picture.mount(view.root, { metadata, organisationId, client: view.client, liveAssessmentAvailable: true });
+        for (let i = 0; i < 4; i++) await settle();
+        expect(view.grid().querySelector('.picture-stale')).toBeNull();
+        fail = false;
+        view.root.querySelectorAll('button').find(button => button.textContent === 'Refresh').click();
+        for (let i = 0; i < 6; i++) await settle();
+        expect(view.grid().querySelectorAll('article')[0].querySelector('.picture-stale')).not.toBeNull();
+        ages = allAt(RECENT);
+        view.root.querySelectorAll('button').find(button => button.textContent === 'Refresh').click();
+        for (let i = 0; i < 6; i++) await settle();
+        expect(view.grid().querySelector('.picture-stale')).toBeNull();
+        fresh.destroy();
+    });
+
+    test('a confirmation refused for newer answers or the daily limit is told apart from a failure', async () => {
+        const view = await mount([submitted], { liveAssessmentAvailable: true });
+        const base = liveBy(() => allAt(OLD), []);
+        view.client.live = jest.fn(base);
+        const refusals = [{ code: 'ncsc_state_conflict', statusCode: 409 }, { code: 'ncsc_quota_exceeded', statusCode: 409 }, { code: 'ncsc_unavailable', statusCode: 503 }];
+        view.client.confirm = jest.fn(async () => { throw refusals.shift(); });
+        view.controller.destroy();
+        const fresh = picture.mount(view.root, { metadata, organisationId, client: view.client, liveAssessmentAvailable: true });
+        for (let i = 0; i < 4; i++) await settle();
+        view.grid().querySelector('button').click(); await settle();
+        const panel = view.grid().querySelector('.ncsc-live-panel');
+        const still = () => panel.querySelectorAll('button').find(button => button.textContent === 'Still true');
+        still().click(); for (let i = 0; i < 6; i++) await settle();
+        expect(panel.textContent).toContain('These answers have changed. Check them and try again.');
+        still().click(); for (let i = 0; i < 6; i++) await settle();
+        expect(panel.textContent).toContain('Daily confirmation limit reached. Try again tomorrow.');
+        still().click(); for (let i = 0; i < 6; i++) await settle();
+        expect(panel.textContent).toContain('Could not confirm. Try again.');
+        fresh.destroy();
+    });
+
+    test('a saved confirmation is reported as saved even when re-reading the dates fails', async () => {
+        let reads = 0;
+        const view = await mount([submitted], { liveAssessmentAvailable: true });
+        const base = liveBy(() => allAt(OLD), []);
+        view.client.live = jest.fn(async selector => { if (selector.view === 'current' && ++reads > 1) throw { statusCode: 503 }; return base(selector); });
+        view.client.confirm = jest.fn(async (id, { itemIds }) => ({ schemaVersion: 1, action: 'confirm', assessmentId: id, confirmedAt: RECENT, itemIds }));
+        view.controller.destroy();
+        const fresh = picture.mount(view.root, { metadata, organisationId, client: view.client, liveAssessmentAvailable: true });
+        for (let i = 0; i < 4; i++) await settle();
+        view.grid().querySelector('button').click(); await settle();
+        const panel = view.grid().querySelector('.ncsc-live-panel');
+        panel.querySelectorAll('button').find(button => button.textContent === 'Still true').click();
+        for (let i = 0; i < 4; i++) await settle();
+        expect(view.client.confirm).toHaveBeenCalledTimes(1);
+        expect(panel.textContent).toContain('Confirmed as still true.');
+        fresh.destroy();
+    });
+
+    test('Still true confirms the category, shows each answer date and clears the check', async () => {
+        const first = domainItems(metadata.domains[0].id);
+        let ages = allAt(OLD);
+        const view = await mount([submitted], { liveAssessmentAvailable: true });
+        view.client.live = liveBy(() => ages, []);
+        view.client.confirm = jest.fn(async (id, { itemIds }) => {
+            ages = { ...ages, ...Object.fromEntries(itemIds.map(itemId => [itemId, RECENT])) };
+            return { schemaVersion: 1, action: 'confirm', assessmentId: id, confirmedAt: RECENT, itemIds };
+        });
+        view.controller.destroy();
+        const fresh = picture.mount(view.root, { metadata, organisationId, client: view.client, liveAssessmentAvailable: true });
+        for (let i = 0; i < 4; i++) await settle();
+        expect(view.grid().querySelectorAll('article')[0].querySelector('.picture-stale')).not.toBeNull();
+        view.grid().querySelector('button').click(); await settle();
+        const panel = view.grid().querySelector('.ncsc-live-panel');
+        expect(panel.querySelectorAll('p').some(p => p.textContent.startsWith('Last changed 1 Jan 2024'))).toBe(true);
+        panel.querySelectorAll('button').find(button => button.textContent === 'Still true').click();
+        for (let i = 0; i < 4; i++) await settle();
+        expect(view.client.confirm).toHaveBeenCalledWith('submitted', { itemIds: first });
+        expect(panel.textContent).toContain('Confirmed as still true.');
+        expect(view.grid().querySelectorAll('article')[0].querySelector('.picture-stale')).toBeNull();
+        fresh.destroy();
+    });
+});

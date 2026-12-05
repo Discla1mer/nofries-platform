@@ -113,6 +113,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             if (ownerPool) {
                 try {
                     if (recoveryCreated) await ownerPool.query(`DROP DATABASE ${quoteIdentifier(recoveryName)}`);
+                    await ownerPool.query('DELETE FROM nofries.dashboard_answer_events WHERE tenant_id=ANY($1::text[])', [createdTenants]);
                     await ownerPool.query('DELETE FROM nofries.dashboard_assessment_successions WHERE tenant_id=ANY($1::text[])', [createdTenants]);
                     for (const table of [...TABLES].reverse()) {
                         await ownerPool.query(`DELETE FROM nofries.${table} WHERE tenant_id=ANY($1::text[])`, [createdTenants]);
@@ -439,6 +440,30 @@ module.exports = function registerNcscAssessmentPostgresTests() {
         function amendCommand(supersedesAssessmentId, assessmentId, expectedRevision, idempotencyKey, responses) {
             return { supersedesAssessmentId, assessmentId, idempotencyKey, expectedRevision, payload: { responses } };
         }
+        // #948 extras: an organisation listing both NCSC profiles, with first versions stored on a chosen profile.
+        function bothProfiles() {
+            const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../../api/shared/assessmentEngine/ncscProfileSet');
+            const echo = makeRepository(database, { ...adapters, resolveSubmissionQuota: selection => ({
+                ...adapters.resolveSubmissionQuota(selection), profileRef: clone(selection.profileRef) }) });
+            async function submitOn(example, profileContext, assessmentId, responses) {
+                const command = createCommand(assessmentId, 'create-' + assessmentId);
+                const created = ncscStore.makeVersion(ncscStore.stableIntent(example.context, command), command.idempotencyKey, null,
+                    example.state.tenantAggregate, clock.now(), profileContext);
+                await database.withTenantTransaction(example.scope.tenantId, async tx => {
+                    await ncscStore.appendVersion(tx, created); await ncscStore.moveHead(tx, created);
+                });
+                await echo.executeNcscAssessment(example.context, saveCommand(assessmentId, 0, 'save-' + assessmentId, responses));
+                return echo.executeNcscAssessment(example.context, submitCommand(assessmentId, 1, 'submit-' + assessmentId));
+            }
+            return { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, echo, submitOn,
+                profileRefs: [ACCEPTED_NCSC_CONTEXT.profileRef, NCSC_V2_CONTEXT.profileRef] };
+        }
+        async function withV2Flag(work) {
+            const flag = process.env.NOFRIES_NCSC_PROFILE_V2;
+            process.env.NOFRIES_NCSC_PROFILE_V2 = 'true'; clock.set('2026-11-29T09:00:00.000Z');
+            try { return await work(); }
+            finally { if (flag === undefined) delete process.env.NOFRIES_NCSC_PROFILE_V2; else process.env.NOFRIES_NCSC_PROFILE_V2 = flag; }
+        }
         async function submitted(example, assessmentId = 'assessment-a') {
             await ready(example, assessmentId);
             return repository.executeNcscAssessment(example.context, submitCommand(assessmentId, 1, `submit-${assessmentId}`));
@@ -551,7 +576,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
 
         test('#948 the live view returns the head of the chain, a newer draft, and the changes newest first', async () => {
             const example = await seed({ capacity: 5 });
-            expect(await repository.readNcscLive(example.context, { view: 'current' })).toEqual({ schemaVersion: 1, current: null, draft: null });
+            expect(await repository.readNcscLive(example.context, { view: 'current' })).toEqual({ schemaVersion: 1, current: null, draft: null, answeredAt: null });
             await submitted(example);
             const first = await repository.readNcscLive(example.context, { view: 'current' });
             expect(first.current.assessmentId).toBe('assessment-a'); expect(first.draft).toBeNull();
@@ -579,6 +604,91 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             expect(withDraft.current.assessmentId).toBe('assessment-a3'); expect(withDraft.draft.assessmentId).toBe('draft-b');
             expect(withDraft.draft.status).toBe('created');
         });
+
+        test('#948 extras: answer age follows changes and confirmations along the chain, and refuses stale or unknown confirmations', async () => {
+            const example = await seed({ capacity: 5 }); await submitted(example);
+            const sealedAt = (await repository.readNcscLive(example.context, { view: 'current' })).current.submission.submittedAt;
+            const first = await repository.readNcscLive(example.context, { view: 'current' });
+            expect(Object.keys(first.answeredAt).sort()).toEqual(first.current.responses.map(row => row.itemId).sort());
+            expect(new Set(Object.values(first.answeredAt))).toEqual(new Set([sealedAt]));
+            clock.advance(1000);
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'age-1', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            const events = (await ownerPool.query('SELECT item_id, kind, assessment_id, recorded_by FROM nofries.dashboard_answer_events WHERE tenant_id=$1', [example.scope.tenantId])).rows;
+            expect(events).toEqual([{ item_id: FIRST, kind: 'changed', assessment_id: 'assessment-a2', recorded_by: SUBJECT }]);
+            const changed = (await repository.readNcscLive(example.context, { view: 'current' })).answeredAt;
+            expect(Date.parse(changed[FIRST])).toBeGreaterThan(Date.parse(sealedAt));
+            expect(changed[SECOND]).toBe(sealedAt);
+            // Confirming answers of the current assessment records them as still true.
+            const confirmed = await repository.confirmNcscAnswers(example.context, { assessmentId: 'assessment-a2', itemIds: [SECOND] });
+            expect(confirmed).toEqual({ schemaVersion: 1, action: 'confirm', assessmentId: 'assessment-a2', confirmedAt: expect.any(String), itemIds: [SECOND] });
+            expect((await repository.readNcscLive(example.context, { view: 'current' })).answeredAt[SECOND]).toBe(confirmed.confirmedAt);
+            // Only the current assessment, only its own questions, within the daily limit.
+            expect((await capture(repository.confirmNcscAnswers(example.context, { assessmentId: 'assessment-a', itemIds: [SECOND] }))).error.code).toBe('ncsc_state_conflict');
+            expect((await capture(repository.confirmNcscAnswers(example.context, { assessmentId: 'assessment-a2', itemIds: ['not-a-question'] }))).error.code).toBe('ncsc_input_invalid');
+            await ownerPool.query(`INSERT INTO nofries.dashboard_answer_events (tenant_id,organisation_id,module_id,item_id,kind,assessment_id,occurred_at,recorded_by)
+                SELECT $1,$2,'ncsc-cyber-security','filler-' || n,'confirmed','assessment-a2',date_trunc('milliseconds', clock_timestamp()),$3 FROM generate_series(1,2000) n`,
+            [example.scope.tenantId, example.scope.organisationId, SUBJECT]);
+            expect((await capture(repository.confirmNcscAnswers(example.context, { assessmentId: 'assessment-a2', itemIds: [SECOND] }))).error.code).toBe('ncsc_quota_exceeded');
+            // A replayed amend records no second event.
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'age-1', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            expect((await ownerPool.query("SELECT count(*)::int AS n FROM nofries.dashboard_answer_events WHERE tenant_id=$1 AND kind='changed'", [example.scope.tenantId])).rows[0].n).toBe(1);
+        });
+
+        test('#948 extras: the trend gives the latest result of each NZ day on the current profile, oldest first', async () => {
+            const example = await seed({ capacity: 5 });
+            expect(await repository.readNcscLive(example.context, { view: 'trend' })).toEqual({ schemaVersion: 1, points: [] });
+            await submitted(example);
+            clock.advance(60 * 60 * 1000);
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'trend-1', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            clock.advance(2 * 24 * 60 * 60 * 1000);
+            await repository.amendNcscAssessment(example.context, amendCommand('assessment-a2', 'assessment-a3', 2, 'trend-2', [{ itemId: SECOND, optionId: 'no', rationale: null }]));
+            const trend = await repository.readNcscLive(example.context, { view: 'trend' });
+            // Same NZ day: only assessment-a2 (the later) of the first day; then assessment-a3.
+            expect(trend.points.map(point => point.assessmentId)).toEqual(['assessment-a2', 'assessment-a3']);
+            for (const point of trend.points) {
+                expect(Object.keys(point).sort()).toEqual(['assessmentId', 'at', 'lower', 'upper']);
+                expect(point.lower).toBeGreaterThanOrEqual(0); expect(point.upper).toBeGreaterThanOrEqual(point.lower); expect(point.upper).toBeLessThanOrEqual(100);
+            }
+            expect(trend.points[1].upper).toBeLessThan(trend.points[0].upper);
+        });
+
+        test('#948 extras: another profile\'s later result on the same day does not hide that day from the trend', () => withV2Flag(async () => {
+            const both = bothProfiles();
+            const example = await seed({ capacity: 5, profileRefs: both.profileRefs });
+            await both.submitOn(example, both.ACCEPTED_NCSC_CONTEXT, 'assessment-a', allResponses());
+            clock.advance(60 * 60 * 1000);
+            await both.submitOn(example, both.NCSC_V2_CONTEXT, 'assessment-v2',
+                both.NCSC_V2_CONTEXT.questionIds.map(itemId => ({ itemId, optionId: 'unknown', rationale: null })));
+            clock.advance(2 * 24 * 60 * 60 * 1000);
+            await both.echo.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'trend-profile', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            const trend = await both.echo.readNcscLive(example.context, { view: 'trend' });
+            expect(trend.points.map(point => point.assessmentId)).toEqual(['assessment-a', 'assessment-a2']);
+        }));
+
+        test('#948 extras: confirming or amending needs the product to list the assessment\'s own profile', () => withV2Flag(async () => {
+            const both = bothProfiles();
+            const example = await seed({ capacity: 5, profileRefs: both.profileRefs });
+            await both.submitOn(example, both.ACCEPTED_NCSC_CONTEXT, 'assessment-a', allResponses());
+            // The product now lists only v2: the accepted assessment can still be read, not written.
+            const entitlement = clone(example.state.entitlementState); entitlement.revision++;
+            const old = entitlement.grants.find(grant => grant.grantId === 'synthetic-product');
+            const renewed = { ...clone(old), grantId: 'synthetic-product-v2', agreementRef: 'synthetic-v2-order',
+                validFrom: new Date(Date.parse(old.validFrom) + 1).toISOString(),
+                frameworks: old.frameworks.filter(row => row.version === both.NCSC_V2_CONTEXT.profileRef.profileVersion) };
+            expect(renewed.frameworks).toHaveLength(1);
+            old.status = 'revoked'; entitlement.grants.push(renewed);
+            entitlement.grants.sort((a, b) => a.grantId < b.grantId ? -1 : 1);
+            await changeAuthority(example, 'entitlement.update', entitlement);
+            clock.advance(1000);
+            const context = await createContext(example.scope, clock);
+            const before = await assessmentRows(example.scope);
+            await expect(both.echo.confirmNcscAnswers(context, { assessmentId: 'assessment-a', itemIds: [FIRST] }))
+                .rejects.toMatchObject({ code: 'ncsc_access_denied', statusCode: 403 });
+            await expect(both.echo.amendNcscAssessment(context, amendCommand('assessment-a', 'assessment-a2', 2, 'unlisted', [{ itemId: FIRST, optionId: 'no', rationale: null }])))
+                .rejects.toMatchObject({ code: 'ncsc_access_denied', statusCode: 403 });
+            expect(await assessmentRows(example.scope)).toEqual(before);
+            expect((await ownerPool.query('SELECT count(*)::integer AS count FROM nofries.dashboard_answer_events WHERE tenant_id=$1', [example.scope.tenantId])).rows[0].count).toBe(0);
+        }));
 
         test('lists closed summaries with deterministic bounded keyset pages', async () => {
             const example = await seed();

@@ -720,7 +720,7 @@ function registerRealPostgresTests() {
                 'dashboard_improvement_revisions', 'dashboard_improvement_heads', 'email_outbox', 'email_preferences',
                 'dashboard_contact_requests', 'dashboard_representative_details', 'dashboard_deferred_agreements',
                 'dashboard_framework_revisions', 'dashboard_iso_report_artifacts', 'dashboard_iso_report_decisions',
-                'dashboard_paid_framework_access', 'dashboard_organisation_profiles', 'dashboard_share_links', 'dashboard_consultant_assignments', 'dashboard_assessment_successions'];
+                'dashboard_paid_framework_access', 'dashboard_organisation_profiles', 'dashboard_share_links', 'dashboard_consultant_assignments', 'dashboard_answer_events', 'dashboard_assessment_successions'];
             await ownerPool.query('TRUNCATE ' + tables.map(table => 'nofries.' + table).join(', '));
             fixture = harness();
         });
@@ -3582,6 +3582,25 @@ function registerRealPostgresTests() {
                 const list = await f.facade.ncsc.listNcscAssessments(f.context, { limit: 10, afterAssessmentId: null });
                 expect(list.assessments.map(item => item.assessmentId)).toEqual(['assessment-a']);
                 expect((await exportAll()).dashboard_runtime_audit).toHaveLength(before.dashboard_runtime_audit.length + 2);
+                await loginClean();
+            });
+            test('#948 extras: Still true runs through the request runtime and records one audit row and its answer events', async () => {
+                const f = await resourceSetup();
+                await f.facade.ncsc.executeNcscAssessment(f.context, createCommand());
+                await f.facade.ncsc.executeNcscAssessment(f.context, saveCommand());
+                const submitted = await f.facade.ncsc.executeNcscAssessment(f.context, submitCommand());
+                const itemIds = submitted.assessment.responses.slice(0, 2).map(row => row.itemId).sort();
+                const before = await exportAll();
+                const confirmed = await f.facade.ncsc.confirmNcscAnswers(f.context, { assessmentId: 'assessment-a', itemIds });
+                expect(confirmed).toMatchObject({ schemaVersion: 1, action: 'confirm', assessmentId: 'assessment-a', itemIds });
+                const after = await exportAll();
+                const added = after.dashboard_runtime_audit.filter(row => !before.dashboard_runtime_audit.some(old => old.event_id === row.event_id));
+                expect(added).toHaveLength(1);
+                expect(JSON.stringify(added[0])).toContain('assessment.write');
+                const events = await ownerPool.query('SELECT item_id, kind, assessment_id FROM nofries.dashboard_answer_events WHERE tenant_id=$1 ORDER BY item_id',
+                    [f.context.scope.tenantId]);
+                expect(events.rows).toEqual(itemIds.map(itemId => ({ item_id: itemId, kind: 'confirmed', assessment_id: 'assessment-a' })));
+                expect(after.dashboard_ncsc_assessment_revisions).toEqual(before.dashboard_ncsc_assessment_revisions);
                 await loginClean();
             });
             test('same tenant and cross-tenant scopes retain colliding assessment and idempotency IDs independently', async () => {

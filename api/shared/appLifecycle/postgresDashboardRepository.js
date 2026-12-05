@@ -13,7 +13,7 @@ const outbox = require('../lifecycleEmail/outboxWriter');
 const { MODULE_ID: NCSC_MODULE } = require('../assessmentEngine/ncscAssessmentEvaluator');
 const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, listsNcscProfile, ncscProfileV2Enabled, readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
 const { currentFrameworkVersion } = require('../assessmentEngine/frameworkVersionAliases');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscPage, normaliseNcscSelector,
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage, normaliseNcscSelector,
     requireNcscContext } = require('../ncscAssessmentService');
 // #948: changes to answers an organisation can seal in any 24 hours, all modules together.
 const AMENDMENTS_PER_DAY = 200;
@@ -21,6 +21,10 @@ const AMENDMENTS_PER_DAY = 200;
 const HISTORY_PAGE = 20;
 // #948: bytes of copied answers per internal save, well inside the 64 KiB request bound.
 const AMEND_SAVE_BYTES = 32 * 1024;
+// #948 extras: answers an organisation can confirm as still true in any 24 hours.
+const CONFIRMATIONS_PER_DAY = 2000;
+// #948 extras: days shown on the score trend (the latest result of each NZ day).
+const TREND_POINTS = 30;
 
 const { DashboardPersistenceError, createBootstrapOperations, dataStorage, dataCodec } = require('./postgresDashboardBootstrap');
 const { LIMIT_PERMISSIONS, AI_PERMISSIONS, LIMIT_MODULES, fail, own, fields, detach,
@@ -468,7 +472,7 @@ function createPostgresDashboardRepository(options) {
         catch (error) { throw ncscError(error); }
         return withNcscRecovery(context.scope.tenantId, async (tx, reconcile) => {
             const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
-            ncscAccess(snapshot, context, 'assessment.write', now());
+            const decision = ncscAccess(snapshot, context, 'assessment.write', now());
             await bindSuccessionScope(tx, context);
             const sourceScope = { ...context.scope, assessmentId: amend.supersedesAssessmentId };
             const head = await ncscStore.readHead(tx, sourceScope);
@@ -485,17 +489,19 @@ function createPostgresDashboardRepository(options) {
             }
             const profileContext = readableNcscProfileContext(source.envelope.state.profileRef);
             if (!profileContext) ncscFail();
+            // Like every write, an amendment needs the product to list the assessment's own profile.
+            if (!listsNcscProfile(decision.frameworks, storedProfileRef(source.envelope.state.profileRef))) ncscFail('ncsc_access_denied', 403);
             const detail = ncscStore.projectNcscDetail(source);
             const answers = new Map(detail.responses.map(row => [row.itemId,
                 { itemId: row.itemId, optionId: row.optionId, rationale: row.rationale && { text: row.rationale.text } }]));
-            let changed = false;
+            const changedItems = [];
             for (const change of amend.payload.responses) {
                 const before = answers.get(change.itemId);
                 if (!before) ncscFail('ncsc_input_invalid', 400);
-                if (before.optionId !== change.optionId || (before.rationale?.text ?? null) !== (change.rationale?.text ?? null)) changed = true;
+                if (before.optionId !== change.optionId || (before.rationale?.text ?? null) !== (change.rationale?.text ?? null)) changedItems.push(change.itemId);
                 answers.set(change.itemId, change);
             }
-            if (!changed) ncscFail('ncsc_input_invalid', 400);
+            if (!changedItems.length) ncscFail('ncsc_input_invalid', 400);
             const responses = [...answers.values()].sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
             // Copied answers can exceed one save request's size (they may have been
             // saved in several requests), so they are saved in bounded, deterministic
@@ -525,6 +531,8 @@ function createPostgresDashboardRepository(options) {
                     VALUES ($1, $2, $3, $4, $5, date_trunc('milliseconds', clock_timestamp()), $6)`, [context.scope.tenantId,
                     context.scope.organisationId, NCSC_MODULE, amend.assessmentId, amend.supersedesAssessmentId, context.identity.subjectKey]);
                 if (inserted.rowCount !== 1) ncscFail();
+                // Answer age (0042): each changed answer is new as of this assessment.
+                await recordAnswerEvents(tx, context, NCSC_MODULE, amend.assessmentId, 'changed', changedItems);
             }
             ncscAccess(snapshot, context, 'assessment.write', now());
             return freeze({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: amend.supersedesAssessmentId,
@@ -559,7 +567,16 @@ function createPostgresDashboardRepository(options) {
                         const scope = { ...context.scope, assessmentId: draftId }, head = await ncscStore.readHead(tx, scope);
                         draft = ncscStore.projectNcscSummary((await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate)).get(head.revision));
                     }
-                    result = { schemaVersion: 1, current, draft };
+                    result = { schemaVersion: 1, current, draft,
+                        answeredAt: current ? await answeredAt(tx, context.scope, NCSC_MODULE, current, detailOf) : null };
+                } else if (selector.view === 'trend') {
+                    const current = currentId === null ? null : await detailOf(currentId);
+                    const points = [];
+                    for (const id of current ? await trendIds(tx, context.scope, current.updatedAt, current.profileRef) : []) {
+                        const point = trendPoint(id === currentId ? current : await detailOf(id), current.profileRef);
+                        if (point) points.push(point);
+                    }
+                    result = { schemaVersion: 1, points: points.reverse() };
                 } else {
                     // The chain from the current assessment, or from `before` when it is a link of that chain.
                     let id = currentId;
@@ -620,6 +637,100 @@ function createPostgresDashboardRepository(options) {
         return { assessmentId: later.assessmentId, supersedesAssessmentId: earlier.assessmentId,
             changedAt: later.submission.submittedAt, byYou, answers };
     }
+    // #948 extras: confirm answers of the current assessment as still true. No
+    // assessment changes; each answer gets a 'confirmed' event (0042).
+    async function confirmNcscAnswers(contextInput, input) {
+        try {
+            const context = ncscReady(contextInput), confirm = normaliseNcscConfirm(input);
+            return await database.withTenantTransaction(context.scope.tenantId, async tx => {
+                const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
+                const decision = ncscAccess(snapshot, context, 'assessment.write', now());
+                await bindSuccessionScope(tx, context);
+                if (await liveHead(tx, context.scope, true) !== confirm.assessmentId) ncscFail('ncsc_state_conflict', 409);
+                const scope = { ...context.scope, assessmentId: confirm.assessmentId }, head = await ncscStore.readHead(tx, scope);
+                if (!head) ncscFail();
+                const version = (await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate)).get(head.revision);
+                // Like every write, a confirmation needs the product to list the assessment's own profile.
+                if (!listsNcscProfile(decision.frameworks, storedProfileRef(version.envelope.state.profileRef))) ncscFail('ncsc_access_denied', 403);
+                const current = ncscStore.projectNcscDetail(version);
+                const known = new Set(current.responses.map(row => row.itemId));
+                if (confirm.itemIds.some(itemId => !known.has(itemId))) ncscFail('ncsc_input_invalid', 400);
+                if (await recentConfirmations(tx, context.scope) + confirm.itemIds.length > CONFIRMATIONS_PER_DAY) ncscFail('ncsc_quota_exceeded', 409);
+                const confirmedAt = await recordAnswerEvents(tx, context, NCSC_MODULE, confirm.assessmentId, 'confirmed', confirm.itemIds);
+                ncscAccess(snapshot, context, 'assessment.write', now());
+                await ncsc.audit.writeEvent(ncsc.audit.createEvent(context, { action: 'assessment.write', module: NCSC_MODULE, result: 'succeeded' }));
+                ncscAccess(snapshot, context, 'assessment.write', now());
+                return freeze({ schemaVersion: 1, action: 'confirm', assessmentId: confirm.assessmentId, confirmedAt, itemIds: [...confirm.itemIds] });
+            });
+        } catch (error) { throw ncscError(error); }
+    }
+    // One row per answer, stamped by the database; returns the stamp.
+    async function recordAnswerEvents(tx, context, moduleId, assessmentId, kind, itemIds) {
+        const inserted = await tx.query(`INSERT INTO nofries.dashboard_answer_events
+            (tenant_id, organisation_id, module_id, item_id, kind, assessment_id, occurred_at, recorded_by)
+            SELECT $1, $2, $3, item, $4, $5, date_trunc('milliseconds', clock_timestamp()), $6 FROM unnest($7::text[]) AS item
+            RETURNING occurred_at`, [context.scope.tenantId, context.scope.organisationId, moduleId, kind, assessmentId,
+            context.identity.subjectKey, itemIds]);
+        if (inserted.rowCount !== itemIds.length) ncscFail();
+        return new Date(inserted.rows[0].occurred_at).toISOString();
+    }
+    async function recentConfirmations(tx, scope) {
+        const found = await tx.query(`SELECT count(*)::integer AS count FROM nofries.dashboard_answer_events
+            WHERE tenant_id = $1 AND organisation_id = $2 AND kind = 'confirmed' AND occurred_at > clock_timestamp() - interval '1 day'`,
+        [scope.tenantId, scope.organisationId]);
+        return integer(found.rows[0].count);
+    }
+    // When each answer of the current assessment was last changed or confirmed:
+    // the newest event against this chain, else the chain's first seal.
+    async function answeredAt(tx, scope, moduleId, current, detailOf) {
+        const found = await tx.query(`WITH RECURSIVE chain(assessment_id, depth) AS (
+                SELECT $4::text, 0
+                UNION ALL SELECT s.supersedes_assessment_id, c.depth + 1 FROM chain c
+                    JOIN nofries.dashboard_assessment_successions s ON s.tenant_id = $1 AND s.organisation_id = $2
+                        AND s.module_id = $3 AND s.assessment_id = c.assessment_id
+                    WHERE c.depth < 100000)
+            SELECT (SELECT assessment_id FROM chain ORDER BY depth DESC LIMIT 1) AS root, e.item_id, max(e.occurred_at) AS at
+            FROM (SELECT 1) one LEFT JOIN nofries.dashboard_answer_events e ON e.tenant_id = $1 AND e.organisation_id = $2
+                AND e.module_id = $3 AND e.assessment_id IN (SELECT assessment_id FROM chain)
+            GROUP BY e.item_id`, [scope.tenantId, scope.organisationId, moduleId, current.assessmentId]);
+        if (!found.rows.length) ncscFail();
+        const rootId = identifier(found.rows[0].root);
+        const root = rootId === current.assessmentId ? current : await detailOf(rootId);
+        if (!root.submission) ncscFail();
+        const latest = new Map(found.rows.filter(row => row.item_id !== null).map(row => [row.item_id, new Date(row.at).toISOString()]));
+        return Object.fromEntries(current.responses.map(row => {
+            const event = latest.get(row.itemId);
+            return [row.itemId, event && Date.parse(event) > Date.parse(root.submission.submittedAt) ? event : root.submission.submittedAt];
+        }));
+    }
+    // The latest sealed NCSC assessment of each of the last TREND_POINTS NZ days
+    // with one, within the year before the current one, newest first. Only the
+    // current profile is selected, before the day pick and the limit, so another
+    // profile's result never hides a day or uses up a point; trendPoint checks
+    // the profile again on the validated read.
+    async function trendIds(tx, scope, until, profileRef) {
+        const found = await tx.query(`SELECT assessment_id FROM (
+                SELECT DISTINCT ON (day) h.assessment_id, at, day FROM (
+                    SELECT h.assessment_id, (r.payload #>> '{state,updatedAt}')::timestamptz AS at,
+                        ((r.payload #>> '{state,updatedAt}')::timestamptz AT TIME ZONE 'Pacific/Auckland')::date AS day
+                    FROM nofries.dashboard_ncsc_assessments h
+                    JOIN nofries.dashboard_ncsc_assessment_revisions r ON r.tenant_id = h.tenant_id AND r.organisation_id = h.organisation_id
+                        AND r.assessment_id = h.assessment_id AND r.revision = h.revision
+                    WHERE h.tenant_id = $1 AND h.organisation_id = $2 AND r.payload #>> '{state,status}' = 'submitted'
+                        AND r.payload #>> '{state,profileRef,profileId}' = $5 AND r.payload #>> '{state,profileRef,profileVersion}' = $6) h
+                WHERE at > $4::timestamptz - interval '365 days' AND at <= $4::timestamptz
+                ORDER BY day DESC, at DESC, h.assessment_id COLLATE "C" DESC) d
+            ORDER BY day DESC LIMIT $3`, [scope.tenantId, scope.organisationId, TREND_POINTS, until, profileRef.profileId, profileRef.profileVersion]);
+        return found.rows.map(row => identifier(row.assessment_id));
+    }
+    function trendPoint(detail, profileRef) {
+        const attainment = detail.submission?.evaluation?.attainment;
+        if (JSON.stringify(detail.profileRef) !== JSON.stringify(profileRef) || !attainment || attainment.status !== 'scored') return null;
+        const percent = value => typeof value === 'string' && /^\d{1,3}\.\d%$/.test(value) ? Number(value.slice(0, -1)) : null;
+        const lower = percent(attainment.lowerDisplay), upper = percent(attainment.upperDisplay);
+        if (lower === null || upper === null) return null;
+        return { assessmentId: detail.assessmentId, at: detail.submission.submittedAt, lower, upper };
+    }
     // 0041 binds succession rows to the selected organisation and signed-in
     // subject. The dashboard request transaction already sets both; a bare
     // tenant transaction gets them from this request's own context. An existing
@@ -661,7 +772,8 @@ function createPostgresDashboardRepository(options) {
         readNcscAssessment(context, selector) { return ncscRead(context, selector, false); },
         executeNcscAssessment,
         amendNcscAssessment,
-        readNcscLive
+        readNcscLive,
+        confirmNcscAnswers
     });
 }
 

@@ -46,10 +46,10 @@ function publication(id, version) {
 function requirePublication(profileId, version) {
     try { publication(profileId, version); } catch { fail('unavailable'); }
 }
-// #948: `amend` exists only while the live assessment is on.
+// #948: `amend` and `confirm` exist only while the live assessment is on.
 function parsePaidRoute(path, liveEnabled = false) {
-    const match = /^frameworks\/([\w.-]+)\/([\w.-]+)\/assessments(?:\/([\w.:%-]+)(?:\/(save|submit|amend))?)?$/.exec(path);
-    if (!match || (match[4] === 'amend' && liveEnabled !== true)) return null;
+    const match = /^frameworks\/([\w.-]+)\/([\w.-]+)\/assessments(?:\/([\w.:%-]+)(?:\/(save|submit|amend|confirm))?)?$/.exec(path);
+    if (!match || (['amend', 'confirm'].includes(match[4]) && liveEnabled !== true)) return null;
     const [, profileId, version, rawId, mutation] = match;
     let assessmentId = null;
     if (rawId) {
@@ -66,6 +66,14 @@ function prepareRequest(route, body, cursor) {
     if (body === undefined) return { registry, profile, profileRef, assessmentId: route.assessmentId, cursor, command: null,
         live: route.live ? normaliseLive(route.live) : null };
     try {
+        if (route.mutation === 'confirm') {
+            // #948 extras: the route names the current assessment; the body names its answers.
+            fields(body, ['schemaVersion', 'itemIds']);
+            if (body.schemaVersion !== 1 || !Array.isArray(body.itemIds) || body.itemIds.length < 1 || body.itemIds.length > 200 ||
+                body.itemIds.some(id => typeof id !== 'string' || !ID.test(id)) || new Set(body.itemIds).size !== body.itemIds.length) fail('input_invalid');
+            return { registry, profile, profileRef, assessmentId: route.assessmentId, command: { action: 'confirm',
+                assessmentId: route.assessmentId, itemIds: [...body.itemIds].sort() } };
+        }
         if (route.mutation === 'amend') {
             // #948: the route names the superseded assessment; the body names the new one.
             fields(body, ['assessmentId', 'expectedRevision', 'idempotencyKey', 'payload']);
@@ -98,11 +106,14 @@ function prepareRequest(route, body, cursor) {
 
 function normaliseLive(input) {
     if (input.view === 'current' && input.before === null) return { view: 'current', before: null };
+    // The score trend is NCSC only; paid readiness is worked out in the browser.
     if (input.view !== 'history' || (input.before !== null && !ID.test(input.before))) fail('input_invalid');
     return { view: 'history', before: input.before };
 }
 // #948: changes per organisation per 24 hours (all frameworks with NCSC), and the history page size.
 const AMENDMENTS_PER_DAY = 200, HISTORY_PAGE = 20;
+// #948 extras: answers an organisation can confirm as still true in any 24 hours (shared with NCSC).
+const CONFIRMATIONS_PER_DAY = 2000;
 
 function paidAccess(authority, context, write, ref, at) {
     try {
@@ -233,7 +244,8 @@ async function liveView(tx, context, keys, profileRef, registry, live) {
         const draft = draftId && await read(draftId);
         return { schemaVersion: 1, current: current ? project(current).assessment : null,
             draft: draft ? { assessmentId: draft.state.assessmentId, status: draft.state.status, revision: draft.state.revision,
-                updatedAt: draft.state.updatedAt } : null, ...ncscLinks(profileRef) };
+                updatedAt: draft.state.updatedAt } : null, ...ncscLinks(profileRef),
+            answeredAt: current ? await answeredAt(tx, context.scope, profileRef, current, read) : null };
     }
     let id = currentId;
     if (live.before !== null) {
@@ -262,6 +274,52 @@ async function liveView(tx, context, keys, profileRef, registry, live) {
     }
     return { schemaVersion: 1, changes, more };
 }
+// #948 extras: one answer event (0042) per answer, stamped by the database; returns the stamp.
+async function recordAnswerEvents(tx, context, profileRef, assessmentId, kind, itemIds) {
+    const inserted = await tx.query(`INSERT INTO nofries.dashboard_answer_events
+        (tenant_id, organisation_id, module_id, item_id, kind, assessment_id, occurred_at, recorded_by)
+        SELECT $1, $2, $3, item, $4, $5, date_trunc('milliseconds', clock_timestamp()), $6 FROM unnest($7::text[]) AS item
+        RETURNING occurred_at`, [context.scope.tenantId, context.scope.organisationId, profileRef.profileId, kind, assessmentId,
+        context.identity.subjectKey, itemIds]);
+    if (inserted.rowCount !== itemIds.length) fail();
+    return new Date(inserted.rows[0].occurred_at).toISOString();
+}
+// When each answer of the current assessment was last changed or confirmed: the
+// newest event against this chain, else the chain's first seal.
+async function answeredAt(tx, scope, profileRef, current, read) {
+    const { rows } = await tx.query(`WITH RECURSIVE chain(assessment_id, depth) AS (
+            SELECT $4::text, 0
+            UNION ALL SELECT s.supersedes_assessment_id, c.depth + 1 FROM chain c
+                JOIN nofries.dashboard_assessment_successions s ON s.tenant_id = $1 AND s.organisation_id = $2
+                    AND s.module_id = $3 AND s.assessment_id = c.assessment_id
+                WHERE c.depth < 100000)
+        SELECT (SELECT assessment_id FROM chain ORDER BY depth DESC LIMIT 1) AS root, e.item_id, max(e.occurred_at) AS at
+        FROM (SELECT 1) one LEFT JOIN nofries.dashboard_answer_events e ON e.tenant_id = $1 AND e.organisation_id = $2
+            AND e.module_id = $3 AND e.assessment_id IN (SELECT assessment_id FROM chain)
+        GROUP BY e.item_id`, [scope.tenantId, scope.organisationId, profileRef.profileId, current.state.assessmentId]);
+    if (!rows.length || typeof rows[0].root !== 'string') fail();
+    const root = rows[0].root === current.state.assessmentId ? current : await read(rows[0].root);
+    if (!root || !root.state.submission) fail();
+    const sealedAt = root.state.submission.submittedAt;
+    const latest = new Map(rows.filter(row => row.item_id !== null).map(row => [row.item_id, new Date(row.at).toISOString()]));
+    return Object.fromEntries(current.state.responses.map(row => {
+        const event = latest.get(row.itemId);
+        return [row.itemId, event && Date.parse(event) > Date.parse(sealedAt) ? event : sealedAt];
+    }));
+}
+// #948 extras: confirm answers of the current sealed assessment as still true.
+async function confirmPaid(tx, context, keys, profileRef, registry, command) {
+    if (await liveHead(tx, keys, profileRef, true) !== command.assessmentId) fail('conflict');
+    const current = await latestRecord(tx, keys, { ...context.scope, assessmentId: command.assessmentId }, profileRef, registry);
+    if (!current) fail('conflict');
+    const known = new Set(current.state.responses.map(row => row.itemId));
+    if (command.itemIds.some(itemId => !known.has(itemId))) fail('input_invalid');
+    const recent = await tx.query(`SELECT count(*)::integer AS count FROM nofries.dashboard_answer_events
+        WHERE tenant_id=$1 AND organisation_id=$2 AND kind='confirmed' AND occurred_at > clock_timestamp() - interval '1 day'`, [keys[0], keys[1]]);
+    if (recent.rows[0].count + command.itemIds.length > CONFIRMATIONS_PER_DAY) fail('quota_exceeded');
+    const confirmedAt = await recordAnswerEvents(tx, context, profileRef, command.assessmentId, 'confirmed', command.itemIds);
+    return { schemaVersion: 1, action: 'confirm', assessmentId: command.assessmentId, confirmedAt, itemIds: [...command.itemIds] };
+}
 // #948: seal a successor of a submitted paid assessment, with its scope and
 // answers plus the changes, as three ordinary revisions; editing uses no assessment run.
 async function amendPaid(tx, context, authority, keys, profileRef, registry, command, now) {
@@ -286,14 +344,14 @@ async function amendPaid(tx, context, authority, keys, profileRef, registry, com
     const reasons = new Map(source.rationales.map(row => [row.itemId, row.rationale]));
     const answers = new Map(source.state.responses.map(row => [row.itemId, { itemId: row.itemId, optionId: row.optionId,
         rationale: reasons.get(row.itemId) || null }]));
-    let changed = false;
+    const changedItems = [];
     for (const change of command.payload.responses) {
         const before = answers.get(change.itemId);
         if (!before) fail('input_invalid');
-        if (before.optionId !== change.optionId || (before.rationale?.text ?? null) !== (change.rationale?.text ?? null)) changed = true;
+        if (before.optionId !== change.optionId || (before.rationale?.text ?? null) !== (change.rationale?.text ?? null)) changedItems.push(change.itemId);
         answers.set(change.itemId, change);
     }
-    if (!changed) fail('input_invalid');
+    if (!changedItems.length) fail('input_invalid');
     const responses = [...answers.values()].sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
     const intent = hash({ ...targetScope, actor: context.identity.subjectKey, profileRef, command });
     let record = null;
@@ -317,6 +375,8 @@ async function amendPaid(tx, context, authority, keys, profileRef, registry, com
         date_trunc('milliseconds', clock_timestamp()), $6)`, [keys[0], keys[1], profileRef.profileId, command.assessmentId,
         command.supersedesAssessmentId, context.identity.subjectKey]);
     if (inserted.rowCount !== 1) fail();
+    // Answer age (0042): each changed answer is new as of this assessment.
+    await recordAnswerEvents(tx, context, profileRef, command.assessmentId, 'changed', changedItems);
     return { replay: false, record };
 }
 async function paidRequest(pair, context, { registry, profile, profileRef, assessmentId, cursor, command, live = null }) {
@@ -326,7 +386,9 @@ async function paidRequest(pair, context, { registry, profile, profileRef, asses
         const now = pair.clock();
         const decision = paidAccess(authority, context, Boolean(command), profileRef, now);
         let result;
-        if (command && command.action === 'amend') {
+        if (command && command.action === 'confirm') {
+            result = await confirmPaid(tx, context, keys, profileRef, registry, command);
+        } else if (command && command.action === 'amend') {
             const amended = await amendPaid(tx, context, authority, keys, profileRef, registry, command, now);
             result = { ...project(amended.record), action: 'amend', supersedesAssessmentId: command.supersedesAssessmentId };
             if (amended.replay) return result;

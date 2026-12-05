@@ -217,6 +217,16 @@
             svgNode('text', { x: 40, y: 45, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, fill: CHART_TONES.ink }, [text])
         ]);
     }
+    // #948 extras: the daily score trend as a small line, ending at today's figure.
+    function sparkSpec(points, label) {
+        const width = 120, height = 32, step = (width - 6) / Math.max(1, points.length - 1);
+        const at = (point, index) => [Math.round((3 + index * step) * 10) / 10, Math.round((height - 3 - clampPercent(point.lower) / 100 * (height - 6)) * 10) / 10];
+        const line = points.map((point, index) => at(point, index).join(',')).join(' '), [x, y] = at(points[points.length - 1], points.length - 1);
+        return svgNode('svg', { viewBox: '0 0 ' + width + ' ' + height, class: 'nf-chart nf-chart-spark', role: 'img', 'aria-label': label }, [
+            svgNode('polyline', { points: line, fill: 'none', stroke: CHART_TONES.solid, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
+            svgNode('circle', { cx: x, cy: y, r: 3, fill: CHART_TONES.ink })
+        ]);
+    }
     function draw(doc, spec) {
         if (typeof spec === 'string') return doc.createTextNode ? doc.createTextNode(spec) : spec;
         const element = typeof doc.createElementNS === 'function' ? doc.createElementNS('http://www.w3.org/2000/svg', spec.tag) : doc.createElement(spec.tag);
@@ -386,6 +396,37 @@
         let relatedFor = null;
         let openPanel = null, panelTicket = null, changesFor = null, pendingDomain = null;
         const liveClient = typeof client.amend === 'function' && typeof client.live === 'function';
+        // #948 extras: when each current answer was last changed or confirmed, and the
+        // daily score trend, read once per load of the shown assessment, so Refresh
+        // reads them again. Display only.
+        const YEAR = 365 * 24 * 60 * 60 * 1000;
+        let extras = { forId: null, token: null, ages: null, points: null };
+        function loadExtras(token) {
+            if (!liveOverview || !liveClient || !detail || !currentGrid() || extras.forId === detail.assessmentId && extras.token === token) return;
+            const id = detail.assessmentId, mine = extras = { forId: id, token, ages: null, points: null };
+            Promise.allSettled([client.live({ view: 'current' }), client.live({ view: 'trend' })]).then(([now, trend]) => {
+                if (!live(token) || extras !== mine) return;
+                if (now.status === 'fulfilled' && now.value?.current?.assessmentId === id) mine.ages = now.value.answeredAt;
+                if (trend.status === 'fulfilled' && Array.isArray(trend.value?.points)) mine.points = trend.value.points;
+                if (mine.ages || mine.points) render();
+            });
+        }
+        const ageOf = itemId => extras.forId === detail?.assessmentId && extras.ages ? extras.ages[itemId] || null : null;
+        async function stillTrue(assessmentId, itemIds) {
+            if (typeof client.confirm !== 'function') return false;
+            try { await client.confirm(assessmentId, { itemIds }); } catch (error) {
+                // The panel shows the newer answers on a conflict and says so at the daily limit.
+                if (error?.code === 'ncsc_quota_exceeded') return 'limit';
+                if (['ncsc_state_conflict', 'ncsc_revision_conflict'].includes(error?.code)) return 'conflict';
+                return false;
+            }
+            // The confirmation is saved; refreshing the dates is best effort.
+            try {
+                const now = await client.live({ view: 'current' });
+                if (live() && extras.forId === assessmentId && now?.current?.assessmentId === assessmentId) { extras.ages = now.answeredAt; render(); }
+            } catch (_) { /* the dates show on the next load */ }
+            return true;
+        }
         function canOpen(draft) {
             if (typeof options.openCategory === 'function') return true;
             return draft ? typeof options.openCyber === 'function' : Boolean(categoryPanel && liveClient);
@@ -412,6 +453,13 @@
                 isCurrent: () => live() && panelTicket === ticket && Boolean(detail) && detail.assessmentId === source.assessmentId,
                 ...(planGap ? { planGap } : {}),
                 ...(contactControl ? { contactControl, reportGate: options.reportDetails?.gate } : {}),
+                lastChanged: (base, itemId) => {
+                    const at = base.assessmentId === source.assessmentId ? ageOf(itemId) : null;
+                    return at ? { dateLabel: displayDate(at) } : null;
+                },
+                // The panel names the assessment it currently shows, which an autosave advances.
+                ...(typeof client.confirm === 'function' ? { stillTrue: (itemIds, baseId) =>
+                    stillTrue(typeof baseId === 'string' && baseId ? baseId : source.assessmentId, itemIds) } : {}),
                 onClose(saved) {
                     if (panelTicket === ticket) { panelTicket = null; openPanel = null; }
                     // A changed answer seals a newer assessment: show the current one again.
@@ -465,6 +513,10 @@
                 const value = low === high ? low + '%' : low + '–' + high + '%';
                 lead.append(draw(doc, gaugeSpec(low, high, value + ' reported in place')), node('strong', 'picture-large', value));
             } else lead.append(node('p', '', 'Not enough answers to estimate yet.'));
+            const points = !draft && extras.forId === detail.assessmentId ? extras.points : null;
+            if (points && points.length >= 2) {
+                lead.append(draw(doc, sparkSpec(points, 'Score over time, ' + points[0].lower + '% to ' + points[points.length - 1].lower + '%')));
+            }
             lead.append(node('p', '', draft ? detail.responses.length + ' of ' + profile.questions.length +
                 ' answered. Based on these answers only.' : 'Latest submitted assessment · ' + displayDate(detail.updatedAt)));
             section.append(lead);
@@ -477,6 +529,9 @@
                 if (group.lowerPercentTenths !== null && group.upperPercentTenths !== null) {
                     const low = group.lowerPercentTenths / 10, high = group.upperPercentTenths / 10;
                     card.append(draw(doc, ringSpec(low, high, domain.title + ', ' + low + '% in place, up to ' + high + '%', low + '%')));
+                }
+                if (!draft && [...ids].some(itemId => { const at = ageOf(itemId); return at && Date.now() - Date.parse(at) > YEAR; })) {
+                    card.append(node('p', 'picture-stale', 'Check this still holds'));
                 }
                 if (draft && !group.answered) card.append(node('p', '', 'No answers yet'));
                 else {
@@ -1227,7 +1282,7 @@
             const showGrid = currentGrid();
             if (showGrid) {
                 const grid = categoryGrid(result, false);
-                root.append(grid);
+                root.append(grid); loadExtras(epoch);
                 // Only beside the assessment those changes produced.
                 if (relatedOutcomes && relatedFor === detail.assessmentId) root.append(relatedHost);
                 placeChanges();
