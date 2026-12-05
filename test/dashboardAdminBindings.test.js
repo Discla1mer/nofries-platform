@@ -609,6 +609,7 @@ function starterFactory(h, provider, added) {
             verify: async () => { throw new Error('unused'); }, recheck: async () => { throw new Error('unused'); } },
         readCustomer: async () => null, container: h.sourceContainer,
         legacyRecords: { readSubject: async () => null, readTerms: async () => { throw downstream; } },
+        readShortTerms: async () => { throw downstream; },
         starterRecords: { readSubject: async () => null }, graph: {}, invitations: {}, sendMemberInvitation: async () => {},
         ...(provider === 'external' ? { external: { identityPolicy: h.dashboard.identityPolicy, providerKey: added.proof.providerKey } } : {}) });
     return { starter, downstream };

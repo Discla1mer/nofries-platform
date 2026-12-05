@@ -218,7 +218,7 @@ function registerConsultantReaderCompatibility() {
                 '0038_consultant_assignments.sql', '0039_funnel_campaign_daily_counts.sql',
                 '0040_customer_activity_and_privacy_requests.sql', '0041_assessment_successions.sql',
                 '0042_answer_events.sql', '0043_monthly_status_email.sql',
-                '0044_applicability_reviews.sql'
+                '0044_applicability_reviews.sql', '0045_short_dashboard_agreement.sql'
             ]));
         });
         for (const stage of ['before_claim', 'incomplete_claim', 'committed_claim']) api.test(`${stage}: normal enabled reader exposes saved own details and never completes a new-policy lifecycle`, async () => atFixtureTime(async () => {
