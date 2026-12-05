@@ -3,12 +3,13 @@
 const { types } = require('node:util');
 const { apiSecurityHeaders } = require('./securityHeaders');
 const { TenantRequestContextError } = require('./appLifecycle/tenantRequestContext');
+const { renderSubmittedAssessmentReportHtml } = require('./reporting/boardReportPreview');
 const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage,
     normaliseNcscApplicabilityDecision, normaliseNcscSelector } = require('./ncscAssessmentService');
 
 const PUBLIC_ERRORS = Object.freeze({
     ncsc_input_invalid: 400, ncsc_selected_scope_unsupported: 400, ncsc_access_denied: 403,
-    ncsc_not_found: 404, ncsc_method_not_allowed: 405, ncsc_request_too_large: 413,
+    ncsc_not_found: 404, ncsc_report_unavailable: 404, ncsc_method_not_allowed: 405, ncsc_request_too_large: 413,
     ncsc_revision_conflict: 409, ncsc_idempotency_conflict: 409, ncsc_state_conflict: 409,
     ncsc_quota_exceeded: 409, ncsc_submission_unavailable: 409, ncsc_unavailable: 503, ncsc_outcome_ambiguous: 503
 });
@@ -40,11 +41,28 @@ function errorResponse(error) {
         ? error.code : 'ncsc_unavailable';
     return response(PUBLIC_ERRORS[code], { code });
 }
-function routeSelection(relativeRoute, amendEnabled, reviewEnabled) {
+// #1041: the signed-in reader's own submitted assessment as a standalone HTML
+// attachment. Inline styles only; the sandbox blocks scripts, forms and links.
+function reportResponse(result, now) {
+    const detail = result && result.schemaVersion === 1 ? result.assessment : null;
+    if (!detail || !detail.submission || !detail.submission.evaluation) throw new NcscAssessmentError('ncsc_report_unavailable', 404);
+    const generatedAt = new Date(now()).toISOString();
+    const html = renderSubmittedAssessmentReportHtml(detail.submission.evaluation, { generatedAt });
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit', day: '2-digit' })
+        .format(new Date(generatedAt));
+    return Object.freeze({ status: 200, body: html, isRaw: true, headers: Object.freeze(apiSecurityHeaders({
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Disposition': `attachment; filename="no-fries-assessment-report-${day}.html"`,
+        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+        'Cache-Control': 'private, no-store, max-age=0', 'Cross-Origin-Resource-Policy': 'same-origin' })) });
+}
+function routeSelection(relativeRoute, amendEnabled, reviewEnabled, reportEnabled) {
     if (relativeRoute === '') return { kind: 'collection', allow: 'GET, POST' };
     if (typeof relativeRoute !== 'string' || relativeRoute.length > 134) return null; // a 120-character id plus '/applicability'
-    const match = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,119})(?:\/(save|submit|amend|confirm|applicability))?$/.exec(relativeRoute);
-    if (!match || (['amend', 'confirm'].includes(match[2]) && !amendEnabled) || (match[2] === 'applicability' && !reviewEnabled)) return null;
+    const match = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,119})(?:\/(save|submit|amend|confirm|applicability|report))?$/.exec(relativeRoute);
+    if (!match || (['amend', 'confirm'].includes(match[2]) && !amendEnabled) || (match[2] === 'applicability' && !reviewEnabled) ||
+        (match[2] === 'report' && !reportEnabled)) return null;
+    if (match[2] === 'report') return { assessmentId: match[1], kind: 'report', allow: 'GET' };
     // #1008: GET lists the Not applicable answers and their reviews; POST records one decision.
     if (match[2] === 'applicability') return { assessmentId: match[1], kind: 'applicability', allow: 'GET, POST' };
     return { assessmentId: match[1], kind: match[2] || 'item', allow: match[2] ? 'POST' : 'GET' };
@@ -93,8 +111,10 @@ function mutationCommand(request, selected) {
  * environment, session or permissive mutation policy is installed here.
  */
 function createNcscAssessmentHandlers(adapters) {
-    const { service, guardMutation, amendEnabled = false, reviewEnabled = false } = record(adapters, ['service', 'guardMutation'], ['amendEnabled', 'reviewEnabled']);
+    const { service, guardMutation, amendEnabled = false, reviewEnabled = false, reportEnabled = false, now = Date.now } =
+        record(adapters, ['service', 'guardMutation'], ['amendEnabled', 'reviewEnabled', 'reportEnabled', 'now']);
     if (!service || typeof guardMutation !== 'function' || typeof amendEnabled !== 'boolean' || typeof reviewEnabled !== 'boolean' ||
+        typeof reportEnabled !== 'boolean' || typeof now !== 'function' ||
         (reviewEnabled && (typeof service.applicability !== 'function' || typeof service.decideApplicability !== 'function')) ||
         ['list', 'read', 'execute'].some(key => typeof service[key] !== 'function') ||
         (amendEnabled && typeof service.amend !== 'function')) invalid();
@@ -104,7 +124,7 @@ function createNcscAssessmentHandlers(adapters) {
     const live = amendEnabled && typeof service.live === 'function' ? service.live.bind(service) : null;
     return Object.freeze({
         async handleRequest(request, relativeRoute) {
-            const selected = routeSelection(relativeRoute, amendEnabled, reviewEnabled);
+            const selected = routeSelection(relativeRoute, amendEnabled, reviewEnabled, reportEnabled);
             if (!selected) return response(404, { code: 'ncsc_not_found' });
             try {
                 const method = requestField(request, 'method');
@@ -143,7 +163,9 @@ function createNcscAssessmentHandlers(adapters) {
                 if (selected.kind === 'applicability') {
                     return response(200, await service.applicability(request, normaliseNcscSelector({ assessmentId: selected.assessmentId })));
                 }
-                return response(200, await read(request, normaliseNcscSelector({ assessmentId: selected.assessmentId })));
+                const detail = await read(request, normaliseNcscSelector({ assessmentId: selected.assessmentId }));
+                if (selected.kind === 'report') return reportResponse(detail, now);
+                return response(200, detail);
             } catch (error) { return errorResponse(error); }
         }
     });
