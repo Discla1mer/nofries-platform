@@ -8,13 +8,13 @@ module.exports = async function checkLaunchOffer(browser, base) {
         const page = await context.newPage();
         await page.route('**/*', route => new URL(route.request().url()).origin === base &&
             route.request().method() === 'GET' ? route.continue() : route.abort());
-        // The homepage no longer links to the offer (#951); the pricing page still does.
+        // Neither the homepage nor the pricing page links to the offer any more (#951);
+        // the /offer page itself stays reachable for existing links.
         await page.goto(base + '/');
         assert.equal(await page.getByRole('link', { name: 'Special Launch Offer' }).count(), 0);
         await page.goto(base + '/pricing.html');
-        const link = page.getByRole('link', { name: 'See the offer' });
-        await link.focus(); await page.keyboard.press('Enter');
-        await page.waitForURL(base + '/offer');
+        assert.equal(await page.getByRole('link', { name: 'See the offer' }).count(), 0);
+        await page.goto(base + '/offer');
         await page.getByRole('heading', { level: 1 }).waitFor();
         assert.equal(await page.locator('.ad-price').innerText(), 'NZ$30.04 + GST per computer per month');
         assert.ok(await page.getByText(/NZ\$100 per 30 minutes/).isVisible());
@@ -29,6 +29,6 @@ module.exports = async function checkLaunchOffer(browser, base) {
         await page.keyboard.press('Enter');
         await page.waitForURL(base + '/contact.html');
         await page.getByRole('heading', {level: 1}).waitFor();
-        console.log('PASS: pricing page to /offer at 375px; conditional offer pricing, skip link and contact keyboard path.');
+        console.log('PASS: /offer at 375px (unlinked from pricing); conditional offer pricing, skip link and contact keyboard path.');
     } finally { await context.close(); }
 };
