@@ -34,7 +34,8 @@ function eventDetails(command) {
     if (command.type === 'block' || command.type === 'reopen') return { reason: payload.reason };
     if (command.type === 'complete') return { note: payload.note, evidenceReference: payload.evidenceReference,
         evidenceVerification: 'not_verified', durableLinkStatus: 'not_established',
-        ...(Object.hasOwn(payload, 'nextReviewDate') ? { nextReviewDate: payload.nextReviewDate } : {}) };
+        ...(Object.hasOwn(payload, 'nextReviewDate') ? { nextReviewDate: payload.nextReviewDate } : {}),
+        ...(Object.hasOwn(payload, 'review') ? { review: payload.review } : {}) };
     return {};
 }
 // ownerLabel appears only on label-owned rows, matching the domain view.
@@ -69,7 +70,9 @@ function projectImprovementActionList(stateInput, optionsInput) {
         rationale: { kind: action.kind, response: action.response, responseOrigin: action.responseOrigin,
             suggestedAction: action.suggestedAction },
         completion: action.completion === null ? null : { at: action.completion.completedAt, note: action.completion.note,
-            ...(Object.hasOwn(action.completion, 'nextReviewDate') ? { nextReviewDate: action.completion.nextReviewDate } : {}) },
+            ...(Object.hasOwn(action.completion, 'nextReviewDate') ? { nextReviewDate: action.completion.nextReviewDate } : {}),
+            ...(Object.hasOwn(action.completion, 'lastReview') ? { lastReviewedAt: action.completion.lastReview.reviewedAt,
+                lastReviewNote: action.completion.lastReview.note } : {}) },
         evidence: { assessmentState: action.evidenceState,
             completionReference: action.completion?.evidenceReference ?? null,
             completionVerification: action.completion === null ? 'not_recorded' : 'not_verified',
