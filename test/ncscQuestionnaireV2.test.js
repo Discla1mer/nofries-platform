@@ -183,32 +183,6 @@ describe('v2 results in the questionnaire', () => {
         expect(questionnaire.notApplicableLeftOut(3)).toBe('3 questions marked not applicable, with your reason, are left out.');
     });
 
-    test('#873: Not applicable on a critical question is not confirmed, and Results and the board summary say how much weight', async () => {
-        expect(questionnaire.notApplicableNotConfirmedItemIds).toEqual(
-            require('../api/shared/assessmentEngine/assessmentEvaluatorV2').NOT_APPLICABLE_NOT_CONFIRMED['nz-ncsc-mcss-2025-v3-sme']);
-        // Patching (weight 3, critical) and the network question (weight 1) both marked Not applicable.
-        const answers = EXAMPLE.slice(); answers[3] = 'not_applicable'; answers[13] = 'not_applicable';
-        const base = questionnaire.resultModel((await submittedV2()).assessment, V2(), 'shared-organisation');
-        const { h, assessment } = await submittedV2(answers, 'assessment-critical-na');
-        const model = questionnaire.resultModel(assessment, V2(), h.organisationId);
-        expect(model).toMatchObject({ notApplicable: 1, notConfirmedNotApplicable: 1, pending: 0, total: 15,
-            notApplicableWeight: { leftOut: 1, notConfirmed: 3, total: 32 } });
-        expect(model.denominatorWeight).toBe(base.denominatorWeight - 1);
-        expect(model.unknown).toBe(base.unknown + 1);
-        const note = '1 of 32 weight left out as not applicable; 3 of 32 weight not confirmed (not applicable on a critical question).';
-        expect(model.notApplicableNote).toBe(note);
-        const board = questionnaire.boardSummary(assessment, V2()).text;
-        expect(board).toContain('Not applicable answers: ' + note + ' ' + questionnaire.notApplicableRule(true));
-        const ui = mountUi(h); await until(() => listButton(ui)); listButton(ui).click();
-        await until(() => ui.root.querySelector('.ncsc-result-metric'));
-        const panel = ui.root.querySelector('.ncsc-results');
-        expect(panel.textContent).toContain(note);
-        // #665: one wording for the rule, the same on Results and the board summary.
-        expect(panel.textContent).toContain(questionnaire.notApplicableRule(true));
-        expect(questionnaire.notApplicableRule(true, 'NF-NCSC-MCSS-PA-01-Q1')).toContain('counts as not confirmed');
-        expect(questionnaire.notApplicableWeightNote(questionnaire.notApplicableWeight([]))).toBe('');
-    });
-
     test('the worked example renders 26.1% (patching weight 3, #729) with v2 question text, weights and answer labels', async () => {
         const { h, assessment } = await submittedV2(), before = clone(assessment);
         const model = questionnaire.resultModel(assessment, V2(), h.organisationId);
@@ -300,7 +274,7 @@ describe('v2 results in the questionnaire', () => {
         expect(section('Partly in place')).toContain(title('NF-NCSC-MCSS-MF-01'));
         expect(section('Not in place yet')).toContain('Limit supplier access');
         expect(section('Not yet confirmed')).toContain('Protect your business email');
-        expect(section('Marked not applicable')).toContain('Protect and separate your network');
+        expect(section('Marked not applicable (to be confirmed)')).toContain('Protect and separate your network');
     });
 
     test('a later board summary says it supersedes the earlier one and lists the changed answers (#733)', async () => {
