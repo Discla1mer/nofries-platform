@@ -82,7 +82,7 @@
         "What does No Fries cover for normal managed IT support?"
       ],
       "expect": {
-        "replyMustInclude": ["day-to-day support", "AI-assisted email helpdesk"],
+        "replyMustInclude": ["day-to-day support", "Self managed"],
         "forbiddenReplyPatterns": [
           "\\b(?:Datto|Kaseya|Autotask|RMM|EDR|MDR|SOC)\\b",
           "\\b(?:agentic|synergy|seamless|revolutionary|game-changing|cutting-edge)\\b"
@@ -181,7 +181,7 @@
           "initial set-up from NZ$750 + GST"
         ],
         "pricing": {
-          "policyId": "managed_it_2026_11_1",
+          "policyId": "managed_it_2026_12_1",
           "status": "indicative",
           "currency": "NZD",
           "gstExclusive": true,
@@ -217,7 +217,7 @@
       "turns": ["What is the difference between Company and Consultant accounts?"],
       "expect": {
         "topic": "account_choice",
-        "replyMustInclude": ["Company for your own organisation", "Consultant for working with clients", "does not grant access", "https://nofries.nz/login"],
+        "replyMustInclude": ["accounts are for businesses", "set up by No Fries staff", "https://nofries.nz/login"],
         "forbiddenReplyPatterns": ["all client organisations", "automatically approved"]
       }
     },
@@ -253,7 +253,7 @@
       "turns": ["What does Protect and Recover include for managed IT?"],
       "expect": {
         "topic": "protection_recovery",
-        "replyMustInclude": ["Secure tier", "Managed tier up", "agreed business hours", "Extra business locations"],
+        "replyMustInclude": ["come with both options", "Fully managed adds", "agreed business hours", "Extra business locations"],
         "forbiddenReplyPatterns": ["guaranteed recovery", "24/7 user support", "automatically included", "zero data loss"]
       }
     },

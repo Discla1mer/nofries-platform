@@ -90,7 +90,7 @@
     const defaultEntry = providers.length === 0 && !externalCustomer;
     if (defaultEntry && entryIntent === 'create') {
         byId('organisation-title').textContent = 'Create your account';
-        byId('organisation-intro').textContent = 'Create an account with your email and password. You will continue to Microsoft’s secure sign-in, then choose Company or Consultant and set up your organisation.';
+        byId('organisation-intro').textContent = 'Create an account with your email and password. You will continue to Microsoft’s secure sign-in, then set up your business.';
     } else if (defaultEntry && entryIntent === 'login') {
         byId('organisation-title').textContent = 'Log in to No Fries';
         byId('organisation-intro').textContent = 'Sign in with your existing email and password. You will continue to Microsoft’s secure sign-in and return to your saved work.';
@@ -106,6 +106,7 @@
     const messages = {
         work_email_invalid: 'Enter a valid email address.',
         account_type_invalid: 'Choose Company or Consultant.',
+        account_type_unavailable: 'New accounts are for businesses. Advisers and consultants: email hello@nofries.nz and we will set you up.',
         organisation_name_invalid: 'Enter your organisation’s name, using up to 120 characters.',
         verification_code_invalid: 'That code is not correct. Check the eight digits and try again.',
         verification_code_expired: 'That code has expired. Request a new code.',
@@ -229,12 +230,17 @@
         if (stepChanged) clearErrors();
         if (value.accountType) selectedType = value.accountType;
         const choosing = value.state === 'verified' && value.nextStep === 'choose_account';
+        // New sign-ups are business (company) accounts only: with no Consultant
+        // choice on the page, the company choice is made for the person.
+        if (choosing && selectedType === null && !byId('organisation-consultant')) selectedType = 'company';
         if (choosing && !localAccountHistory) rememberAccountChoice(selectedType);
         const details = value.state === 'verified' && value.nextStep === 'details_required';
         const continuing = legacySignIn || value.state === 'verified' && ['account_found', 'check_invitation', 'secure_sign_in'].includes(value.nextStep);
         form.hidden = value.state !== 'start'; codeForm.hidden = value.state !== 'awaiting_code';
         byId('organisation-choice').hidden = !choosing || selectedType !== null;
         profileForm.hidden = !choosing || selectedType === null; detailsForm.hidden = !details;
+        // Only one account type to go back to when Consultant is not offered.
+        byId('organisation-back').hidden = !byId('organisation-consultant');
         byId('organisation-verified').hidden = !legacySignIn && (value.state !== 'verified' || choosing || details);
         byId('organisation-verified-title').textContent = legacySignIn ? 'Continue to your account' : 'Email verified';
         byId('organisation-continue').hidden = !continuing;
@@ -388,7 +394,7 @@
             address: byId('representative-address').value, registrationId: byId('representative-registration').value,
             authorityConfirmed: byId('representative-authority').checked });
     });
-    for (const type of ['company', 'consultant']) byId('organisation-' + type).addEventListener('click', () => {
+    for (const type of ['company', 'consultant']) byId('organisation-' + type)?.addEventListener('click', () => {
         if (busy || navigating || !ready || current.nextStep !== 'choose_account') return;
         rememberAccountChoice(type, true); selectedType = type; render(current); focusHeading();
     });

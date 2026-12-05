@@ -25,11 +25,15 @@ describe('protected workspace navigation', () => {
         const html = fs.readFileSync(path.join(root, file), 'utf8');
         const links = navigationLinks(html);
 
-        expect(links.map(({ label, href, hidden }) => [label, href, hidden])).toEqual([
+        // /operator is the dashboard admin portal; the older Sales and Service
+        // desk pages keep their own menu, which still leads back to it.
+        expect(links.map(({ label, href, hidden }) => [label, href, hidden])).toEqual(page === 'operator' ? [
+            ['Admin', '/operator', false],
+            ['Identity lookup', '/dashboard-admin/entry', true]
+        ] : [
             ['Work', '/operator', false],
             ['Sales', '/scoping', false],
-            ['Service desk', '/support', false],
-            ...(page === 'operator' ? [['Dashboard administration', '/dashboard-admin/entry', true]] : [])
+            ['Service desk', '/support', false]
         ]);
         expect(links.filter((link) => link.current)).toEqual([
             expect.objectContaining({ href: currentHref })

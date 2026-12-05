@@ -473,7 +473,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 [scope.tenantId])).rows;
         }
 
-        test('#948 amend seals a successor with the earlier scope and answers plus the change, charges one run and links it', async () => {
+        test('#948 amend seals a successor with the earlier scope and answers plus the change, uses no run and links it', async () => {
             const example = await seed({ capacity: 5 }); await submitted(example);
             const change = [{ itemId: FIRST, optionId: 'no', rationale: null }];
             const result = await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-a2', 2, 'amend-1', change));
@@ -485,7 +485,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             expect(answers.size).toBe(allResponses().length);
             expect(result.assessment.submission.evaluation).toBeTruthy();
             expect(await successions(example.scope)).toEqual([{ assessment_id: 'assessment-a2', supersedes_assessment_id: 'assessment-a', recorded_by: SUBJECT }]);
-            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(2);
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(1);
             const rows = await assessmentRows(example.scope);
             expect(rows.dashboard_ncsc_assessment_receipts).toHaveLength(6);
             // The earlier assessment is unchanged and still readable.
@@ -507,14 +507,27 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             const first = await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-r', 2, 'amend-r', change));
             const again = await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-r', 2, 'amend-r', change));
             expect(again).toEqual(first);
-            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(2);
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(1);
             expect(await successions(example.scope)).toHaveLength(1);
             const racers = await Promise.all(['left', 'right'].map(side => capture(repository.amendNcscAssessment(example.context,
                 amendCommand('assessment-r', `assessment-${side}`, 2, `amend-${side}`, [{ itemId: SECOND, optionId: 'no', rationale: null }])))));
             expect(racers.filter(row => row.ok)).toHaveLength(1);
             expect(['ncsc_state_conflict', 'ncsc_revision_conflict']).toContain(racers.find(row => !row.ok).error.code);
             expect(await successions(example.scope)).toHaveLength(2);
-            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(3);
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(1);
+        });
+
+        test('#948 the live assessment stays editable when the submission limit is used up', async () => {
+            const example = await seed({ capacity: 1 }); await submitted(example);
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(1);
+            const change = [{ itemId: FIRST, optionId: 'no', rationale: null }];
+            const first = await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-q', 2, 'amend-q', change));
+            expect(first.assessment).toMatchObject({ assessmentId: 'assessment-q', status: 'submitted' });
+            expect(await repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-q', 2, 'amend-q', change))).toEqual(first);
+            const rows = await assessmentRows(example.scope);
+            const sealed = rows.dashboard_ncsc_assessment_receipts.find(row => row.idempotency_key === 'amend-q.u');
+            expect(sealed.payload.quota).toBeNull();
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(1);
         });
 
         test('#948 amend copies answers larger than one save request in bounded saves', async () => {

@@ -25,8 +25,8 @@ const CURRENT_COMMERCIAL_POLICY = Object.freeze({
     serviceName: MANAGED_IT_POLICY.customerFacingServiceName
 });
 
-// The managed-IT service now has three tiers (Essentials/Managed/Secure). A
-// proposal written at any published tier's per-user rate is current, so the
+// The managed-IT service has two options (Self managed/Fully managed). A
+// proposal written at any published option's per-user rate is current, so the
 // commercial-policy check accepts the whole set rather than only the mirrored
 // recommended rate in CURRENT_PROPOSAL_PRICING.perUserMonthly.
 const CURRENT_TIER_PER_USER_RATES = Object.freeze(
@@ -213,8 +213,11 @@ function validateProposalDraft(input = {}) {
     if (!commercial.confirmed) {
         add('commercial_confirmation_required', 'Commercial summary', 'Confirm the quantities and commercial figures before approval.', true);
     }
+    const minimumTermMonths = MANAGED_IT_POLICY.pricing.minimumTermMonths;
     if (!commercial.termMonths) {
         add('term_not_recorded', 'Commercial summary', 'Record the proposed agreement term before issuing the final agreement.', false);
+    } else if (Number.isInteger(minimumTermMonths) && commercial.termMonths < minimumTermMonths) {
+        add('term_below_minimum', 'Commercial summary', `The agreement term must be at least ${minimumTermMonths} months under the current policy.`, true);
     }
     if (!commercial.plannedStart) {
         add('start_date_not_recorded', 'Commercial summary', 'Record the planned service start date when agreed.', false);

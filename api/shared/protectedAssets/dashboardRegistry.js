@@ -22,11 +22,11 @@
     }));
     const services = Object.freeze([
         ['fractional_advisory', 'Fractional CIO, CTO and CISO', 'Direction and decisions within an agreed assignment.'],
-        ['managed_endpoint', 'IRMM / RMM monitoring', 'Monitoring for explicitly covered devices and sites.'],
+        ['managed_endpoint', 'Patching and monitoring (RMM)', 'Updates and monitoring for explicitly covered devices and sites.'],
         ['endpoint_security', 'MDR / endpoint security', 'Security coverage and escalation must be verified separately.'],
-        ['tier1_support', 'Tier 1 support', 'Support hours and response commitments follow the signed scope.'],
+        ['tier1_support', 'Remote break-fix and support', 'Support hours and response commitments follow the signed scope.'],
         ['managed_it_core', 'Managed IT', 'A service package, not automatic access to its components.'],
-        ['work_file_backup', 'Work-file backup', 'Recovery scope and protected data must be agreed.'],
+        ['work_file_backup', 'Backups', 'Recovery scope and protected data must be agreed.'],
         ['microsoft_365_admin', 'Microsoft 365 administration', 'Your tenant and licences remain customer-owned.'],
         ['google_workspace_admin', 'Google Workspace administration', 'Your tenant and licences remain customer-owned.'],
         ['supplier_coordination', 'Supplier coordination', 'Supplier actions require explicit customer authority.'],

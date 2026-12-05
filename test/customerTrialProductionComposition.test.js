@@ -312,3 +312,22 @@ test('rollback stops new offers while the legacy selector still serves already-c
     assert.equal(JSON.stringify(t.f.state.account), original);
     assert.equal(t.f.account.planId, THREE_MONTH_PLAN_ID); assert.equal(approvedStarterPlan().planId, LEGACY_PLAN_ID);
 });
+
+test('managed sign-up is business-only by default: a new consultant setup is refused before anything is saved', async () => {
+    const h = customerProductionHarness({ starter: true, external: true, consultantSignup: false });
+    const login = await h.loginExternal(); assert.equal(login.response.status, 303);
+    const state = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', login.cookie);
+    assert.equal(state.body.state.status, 'setup_details');
+    const details = { name: 'Synthetic Representative', role: 'Owner', address: 'Synthetic address', registrationId: '', authorityConfirmed: true };
+    const records = h.getContainer('external-starter-authority').records;
+    const before = [...records.keys()].sort();
+    const refused = await h.sameOrigin(request(h.app).post('/api/external-customer-signup/setup'))
+        .set('Cookie', login.cookie).set('X-CSRF-Token', state.body.csrfToken)
+        .send({ accountType: 'consultant', organisationName: 'Synthetic consultancy', details });
+    assert.equal(refused.status, 403);
+    assert.deepEqual([...records.keys()].sort(), before);
+    const company = await h.sameOrigin(request(h.app).post('/api/external-customer-signup/setup'))
+        .set('Cookie', login.cookie).set('X-CSRF-Token', state.body.csrfToken)
+        .send({ accountType: 'company', organisationName: 'Synthetic business', details });
+    assert.equal(company.status, 200); assert.equal(company.body.state.status, 'continue_authentication');
+});

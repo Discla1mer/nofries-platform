@@ -62,9 +62,9 @@ async function run(body, runTurnResult) {
 }
 
 describe('prospect chat tier-aware pricing', () => {
-    test('quotes the visitor-selected Essentials tier when the agent gave no price', async () => {
+    test('quotes the visitor-selected Self managed option when the agent gave no price', async () => {
         const { response, events, runTurn } = await run(
-            { message: 'what is the price', tier: 'essentials' },
+            { message: 'what is the price', tier: 'self_managed' },
             {
                 text: 'Happy to help — here is some detail on our managed IT service.',
                 runtime: { mode: 'openai', label: 'Live assistant', liveModel: true, reason: '' },
@@ -75,17 +75,17 @@ describe('prospect chat tier-aware pricing', () => {
         );
 
         expect(response.status).toBe(200);
-        expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({ tier: 'essentials' }));
+        expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({ tier: 'self_managed' }));
         const done = events.find((event) => event.event === 'done').data;
-        expect(done.text).toContain('On the Essentials plan');
-        expect(done.text).toContain('NZ$118 + GST per month');
+        expect(done.text).toContain('On the Self managed plan');
+        expect(done.text).toContain('NZ$78 + GST per month');
         expect(done.text).not.toContain('$198');
     });
 
-    test('corrects a reply that already quotes the wrong (Managed) tier amount', async () => {
-        const stale = 'On the Managed plan, based on 2 users, 2 devices and 1 location, the current No Fries estimate is NZ$198 + GST per month (NZ$99 + GST per user), with initial set-up from NZ$750 + GST.';
+    test('corrects a reply that already quotes the wrong (Fully managed) option amount', async () => {
+        const stale = 'On the Fully managed plan, based on 2 users, 2 devices and 1 location, the current No Fries estimate is NZ$198 + GST per month (NZ$99 + GST per user), with initial set-up from NZ$750 + GST.';
         const { response, events } = await run(
-            { message: 'what is the price', tier: 'essentials' },
+            { message: 'what is the price', tier: 'self_managed' },
             {
                 text: stale,
                 runtime: { mode: 'openai', label: 'Live assistant', liveModel: true, reason: '' },
@@ -97,8 +97,8 @@ describe('prospect chat tier-aware pricing', () => {
 
         expect(response.status).toBe(200);
         const done = events.find((event) => event.event === 'done').data;
-        expect(done.text).toContain('On the Essentials plan');
-        expect(done.text).toContain('NZ$118 + GST per month');
+        expect(done.text).toContain('On the Self managed plan');
+        expect(done.text).toContain('NZ$78 + GST per month');
         expect(done.text).not.toContain('NZ$198 + GST per month');
     });
 
@@ -110,7 +110,7 @@ describe('prospect chat tier-aware pricing', () => {
                 runtime: { mode: 'openai', label: 'Live assistant', liveModel: true, reason: '' },
                 model: 'gpt-5.6-luna',
                 conversation: { id: 'conversation_1', messages: [] },
-                organisation: { context: twoUserContext({ commercial: { selectedTier: 'secure' } }) }
+                organisation: { context: twoUserContext({ commercial: { selectedTier: 'self_managed' } }) }
             }
         );
 
@@ -118,7 +118,7 @@ describe('prospect chat tier-aware pricing', () => {
         expect(runTurn).toHaveBeenCalledWith(expect.objectContaining({ tier: '' }));
         expect(lifecycleService.recordProspectSelectedTier).not.toHaveBeenCalled();
         const done = events.find((event) => event.event === 'done').data;
-        expect(done.text).toContain('On the Secure plan');
-        expect(done.text).toContain('NZ$278 + GST per month');
+        expect(done.text).toContain('On the Self managed plan');
+        expect(done.text).toContain('NZ$78 + GST per month');
     });
 });

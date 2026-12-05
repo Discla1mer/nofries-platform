@@ -63,7 +63,7 @@ testCase('on-site work is offered by arrangement and is not listed as an exclusi
 testCase('the public page and policy name no individual person', () => {
     assert.doesNotMatch(html, /\bJoel\b|\bfounder\b/i);
     assert.doesNotMatch(JSON.stringify(MANAGED_IT_POLICY), /\bJoel\b|\bfounder\b/i);
-    assert.match(text(html), /AI-assisted email helpdesk, with a person approving every change before it is made/);
+    assert.match(text(html), /Endpoint security with managed detection and response/);
 });
 
 testCase('separate service-page links survive the dashboard-focused homepage and removed Luna promotion', () => {
@@ -96,8 +96,8 @@ testCase('the enquiry actions link to the contact form and verified contact path
 testCase('hours, backup and on-site wording agree across the page', () => {
     const page = text(html);
     assert.match(page, /during NZ business hours, Monday to Friday\./);
-    assert.match(page, /Microsoft 365 backup is included in Managed and Secure, and available as an add-on for Essentials\./);
-    assert.match(text(pricing), /Microsoft 365 backup is available as an add-on, quoted on request\./);
+    assert.match(page, /Endpoint security with managed detection and response \(MDR\), patching tools and endpoint backup come with both options\./);
+    assert.match(text(pricing), /Support is remote, on a 12-month minimum term\./);
     assert.doesNotMatch(page, /agreed business hours/);
     assert.doesNotMatch(page, /\bme\b/);
 });
@@ -121,7 +121,7 @@ testCase('dashboard access and planned automation are stated without new service
     assert.doesNotMatch(text(html), /24\/7|guaranteed|unlimited|certified|response time|service-level agreement/i);
 });
 
-testCase('the plans and pricing section renders the three tiers with GST-exclusive copy and a recommended badge', () => {
+testCase('the plans and pricing section renders the two options with GST-exclusive copy and a recommended badge', () => {
     const plansText = text(pricing);
     const policyTiers = MANAGED_IT_POLICY.pricing.tiers;
     for (const tier of policyTiers) {
@@ -132,14 +132,15 @@ testCase('the plans and pricing section renders the three tiers with GST-exclusi
             assert.ok((plansText + text(html)).includes(feature), `missing tier feature: ${feature}`);
         }
     }
-    // Managed is the recommended tier and carries a visible badge.
-    assert.match(pricing, /<li class="managed-it-tier is-recommended" data-tier="managed">/);
+    // Fully managed is the recommended option and carries a visible badge.
+    assert.match(pricing, /<li class="managed-it-tier is-recommended" data-tier="fully_managed">/);
     assert.match(pricing, /class="managed-it-tier-badge">Recommended</);
-    // Managed and Secure inherit from the tier below them.
-    assert.match(plansText, /Everything in Essentials, plus:/);
-    assert.match(plansText, /Everything in Managed, plus:/);
+    // Fully managed builds on Self managed.
+    assert.match(plansText, /Everything in Self managed, plus:/);
+    assert.equal(policyTiers.length, 2);
+    assert.doesNotMatch(pricing, /Essentials|data-tier="secure"|id="endpoint-offer"|href="\/offer"/);
     // Add-on note keeps every price GST-qualified.
-    assert.match(plansText, /Set-up from NZ\$750 \+ GST\. Extra computers NZ\$20 \+ GST each per month, extra locations NZ\$125 \+ GST each per month\./);
+    assert.match(plansText, /Set-up from NZ\$750 \+ GST\. Extra computers NZ\$20 \+ GST each per month, extra locations NZ\$125 \+ GST each per month\. Support is remote, on a 12-month minimum term\./);
     // Every NZ$ figure on the page is immediately followed by "+ GST".
     for (const match of pricing.matchAll(/NZ\$\d[\d,]*(?:\.\d+)?/g)) {
         const after = text(pricing.slice(match.index, match.index + match[0].length + 60));
@@ -154,4 +155,14 @@ testCase('viewing the source page introduces no form, independent bot or backgro
     assert.match(html, /href="\/managed-it\.css"/);
     const styles = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(match => match[1]);
     assert.deepEqual(styles, ['/style.css', '/home.css', '/managed-it.css']);
+});
+
+testCase('organisations can request MDR, patching, backups or remote break-fix on their own (#986)', () => {
+    const section = html.match(/<section[^>]*id="just-the-help"[\s\S]*?<\/section>/)[0];
+    assert.match(text(section), /Just the help you need\./);
+    assert.deepEqual([...section.matchAll(/href="\/contact\.html\?service=([a-z0-9_]+)"/g)].map(match => match[1]),
+        ['endpoint_security', 'managed_endpoint', 'work_file_backup', 'tier1_support']);
+    assert.match(section, /href="\/dashboard#services">Open Services<\/a>/);
+    assert.match(text(section), /confirmed with you before anything is installed/);
+    assert.match(html, /<a class="text-link" href="#just-the-help">/);
 });

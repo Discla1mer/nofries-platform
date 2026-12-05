@@ -134,9 +134,8 @@ describe('bundled service-plan API', () => {
     });
 
     test.each([
-        ['essentials', 118, 59],
-        ['managed', 198, 99],
-        ['secure', 278, 139]
+        ['self_managed', 78, 39],
+        ['fully_managed', 198, 99]
     ])('prices the full flow at the %s tier for two users', async (tier, monthly, perUser) => {
         const bootstrap = (await request(app).get('/api/sales/bootstrap')).body;
         const customerResponse = await request(app)
@@ -274,7 +273,7 @@ describe('bundled service-plan API', () => {
                 expectedRevision: detail.body.revision,
                 counts: { users: 2, endpoints: 4, locations: 2 },
                 components,
-                tier: 'managed',
+                tier: 'fully_managed',
                 owner: 'Test Owner',
                 consultantRationale: 'A single managed service fits the stated need.',
                 nextAction: 'Review the draft proposal.'

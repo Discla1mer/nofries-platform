@@ -389,7 +389,7 @@ function createPostgresDashboardRepository(options) {
     }
     // One NCSC write inside the caller's transaction. `options.createContext`
     // pins a new assessment's profile (an amendment keeps its source's profile);
-    // `options.amended` marks the sealed step of an amendment for emails.
+    // `options.amended` marks the sealed step of an amendment (emails; no quota use).
     async function writeNcsc(tx, context, command, intent, reconcile, options = {}) {
         const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
         ncscAccess(snapshot, context, 'assessment.write', now());
@@ -399,8 +399,9 @@ function createPostgresDashboardRepository(options) {
             receiptRow ? [receiptRow.result_revision, command.expectedRevision] : [], snapshot.tenantAggregate);
         const at = now(), decision = ncscAccess(snapshot, context, 'assessment.write', at);
         if (receiptRow) {
-            const original = ncscStore.validateReceipt(receiptRow, intent, command.idempotencyKey, history, snapshot.tenantAggregate);
-            validateQuotaEvidence(original, snapshot);
+            const original = ncscStore.validateReceipt(receiptRow, intent, command.idempotencyKey, history, snapshot.tenantAggregate,
+                { amended: options.amended === true });
+            if (original.quota !== null) validateQuotaEvidence(original, snapshot);
             assertReceiptIncluded(snapshot, { resultRevisions: original.resultAuthority,
                 reserved: original.quota !== null, usage: original.quota?.after ?? null });
             ncscAccess(snapshot, context, 'assessment.write', now());
@@ -415,7 +416,10 @@ function createPostgresDashboardRepository(options) {
         // Every write needs the product to list the assessment's own profile.
         if (!listsNcscProfile(decision.frameworks, storedProfileRef(version.envelope.state.profileRef))) ncscFail('ncsc_access_denied', 403);
         await ncscStore.assertPersistableCandidate(tx, version);
-        const quota = command.action === 'submit' ? await selectQuota(snapshot, context, command, decision, version, at) : null;
+        // The live assessment is edited in place: an amendment's sealed step
+        // records no assessment_runs use (only a first submission counts).
+        const quota = command.action === 'submit' && options.amended !== true
+            ? await selectQuota(snapshot, context, command, decision, version, at) : null;
         // Policy I/O must not let elapsed identity, membership or product
         // authority reach the first assessment write.
         ncscAccess(snapshot, context, 'assessment.write', now());
@@ -459,7 +463,7 @@ function createPostgresDashboardRepository(options) {
     }
     // #948 live assessment. In one transaction: seal a new assessment with the
     // superseded one's scope, profile and answers plus the changes (create, save
-    // and submit, each with its own receipt and the usual quota and audit), then
+    // and submit, each with its own receipt and its audit event but no quota use), then
     // record the succession. A retry with the same key replays the receipts; a
     // superseded source returns 409 so the caller re-reads the current one.
     async function amendNcscAssessment(contextInput, input) {

@@ -25,11 +25,11 @@ const NOFRIES_PUBLIC_KNOWLEDGE = deepFreeze({
         },
         accountChoice: {
             availability: 'available',
-            summary: 'Choose Company for your own organisation, or Consultant for working with clients. Each organisation workspace has its own access checks; choosing Consultant does not grant access to another organisation. Follow the account page to complete setup and review terms; access depends on your organisation\'s status and permissions.'
+            summary: 'New No Fries accounts are for businesses assessing their own organisation. Advisers and consultants who work with clients are set up by No Fries staff: email hello@nofries.nz. Each organisation workspace has its own access checks. Follow the account page to complete setup and review terms; access depends on your organisation\'s status and permissions.'
         },
         accountEntry: {
             availability: 'existing_workflow',
-            summary: 'Start at the No Fries account page. Sign in to your existing account using the same email linked to your workspace or invitation. For a new account, follow the setup options shown, choose Company or Consultant and review the terms. Account creation alone does not activate organisation access; setup or access may still be unavailable or pending.'
+            summary: 'Start at the No Fries account page. Sign in to your existing account using the same email linked to your workspace or invitation. For a new account, follow the setup options shown, add your business name and review the terms. Account creation alone does not activate organisation access; setup or access may still be unavailable or pending.'
         },
         signInRecovery: {
             availability: 'existing_workflow',
@@ -115,7 +115,7 @@ function prospectPublicKnowledgePrompt() {
 
 function publicHelpFallbackReply() {
     const { links, capabilities } = NOFRIES_PUBLIC_KNOWLEDGE;
-    return publicReply('public_help', `Ask me about No Fries Dashboard, Company or Consultant accounts, or assessments. ${capabilities.assistanceLimits.summary} Dashboard: ${links.dashboard} Privacy: ${links.privacy}`);
+    return publicReply('public_help', `Ask me about No Fries Dashboard, business accounts, or assessments. ${capabilities.assistanceLimits.summary} Dashboard: ${links.dashboard} Privacy: ${links.privacy}`);
 }
 
 // A deliberately narrow public FAQ, not an intent classifier or permission check.
@@ -270,11 +270,11 @@ function hasDiscoveryOrContactInput(text) {
 }
 
 function managedItScopeSummary() {
-    return `${MANAGED_IT_POLICY.customerFacingServiceName} provides day-to-day support within this agreed scope: ${MANAGED_IT_POLICY.includedServices.join('; ')}. Agreed separately: ${MANAGED_IT_POLICY.exclusions.join('; ')}.`;
+    return `${MANAGED_IT_POLICY.customerFacingServiceName} comes in two options. Both include: ${MANAGED_IT_POLICY.includedServices.join('; ')}. Self managed: your team runs day-to-day IT with these tools. Fully managed adds helpdesk tickets, remote break-fix and day-to-day support during NZ business hours, Monday to Friday. Agreed separately: ${MANAGED_IT_POLICY.exclusions.join('; ')}.`;
 }
 
 function managedItOptionsSummary() {
-    return `Security hardening and security alert handling are part of the Secure tier, and Microsoft 365 backup is included from the Managed tier up — they come with the plan you choose, not as bolt-on extras. The genuine optional add-ons, priced on top of your per-user plan, are: ${MANAGED_IT_POLICY.optionalServices.join('; ')}. Support is during agreed business hours, and no recovery time or outcome is promised through this chat.`;
+    return `Endpoint security with managed detection and response, patching tools and endpoint backup come with both options; Fully managed adds tickets, remote break-fix, support and security alerts acted on. The genuine optional add-ons, priced on top of your per-user plan, are: ${MANAGED_IT_POLICY.optionalServices.join('; ')}. Support is during agreed business hours, and no recovery time or outcome is promised through this chat.`;
 }
 
 function publicReply(topic, text) {

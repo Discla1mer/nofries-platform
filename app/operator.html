@@ -6,8 +6,8 @@
     <meta name="robots" content="noindex, nofollow">
     <!-- Same-origin sign-out form: an origin-only referrer keeps its POST Origin real, not "null". -->
     <meta name="referrer" content="strict-origin">
-    <title>No Fries | Work</title>
-    <meta name="description" content="Private No Fries customer workflow, exception, approval and activity console.">
+    <title>No Fries | Admin</title>
+    <meta name="description" content="Private No Fries dashboard administration: customer accounts, account tools and contact requests.">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/assets/operator.css">
     <script src="/js/operator-loader.js" defer></script>
@@ -15,17 +15,15 @@
     <script src="/api/dashboard-admin/entry.js" defer></script>
 </head>
 <body data-page="operator" class="operator-loading">
-    <a class="skip-link" href="#operatorMain">Skip to work requiring attention</a>
+    <a class="skip-link" href="#operatorMain">Skip to customer accounts</a>
     <header class="operator-header">
-        <a class="operator-brand" href="/operator" aria-label="No Fries staff workspace">
+        <a class="operator-brand" href="/operator" aria-label="No Fries admin">
             <img src="/images/nofrieslogo.png" width="46" height="46" alt="No Fries logo">
-            <span><strong>No Fries</strong><small>Work</small></span>
+            <span><strong>No Fries</strong><small>Admin</small></span>
         </a>
         <nav aria-label="Private workspace navigation">
-            <a href="/operator" aria-current="page">Work</a>
-            <a href="/scoping">Sales</a>
-            <a href="/support">Service desk</a>
-            <a id="dashboardAdminNavigation" href="/dashboard-admin/entry" hidden>Dashboard administration</a>
+            <a href="/operator" aria-current="page">Admin</a>
+            <a id="dashboardAdminNavigation" href="/dashboard-admin/entry" hidden>Identity lookup</a>
             <form class="sign-out-form" action="/api/auth/logout" method="post">
                 <input type="hidden" name="returnTo" value="/">
                 <button class="sign-out-button" type="submit">Sign out</button>
@@ -33,108 +31,136 @@
         </nav>
     </header>
 
-    <main id="operatorMain">
-        <section class="operator-loading-panel" id="loadingPanel" aria-live="polite">
-            <p class="eyebrow">Protected workspace</p>
-            <h1>Loading work that needs attention</h1>
-            <p id="loadingStatus">Checking your Microsoft identity, tenant and role.</p>
-        </section>
-        <section id="accountListPanel" aria-labelledby="accountListHeading" hidden>
-            <h2 id="accountListHeading">Customer accounts</h2>
-            <p>Every customer account, newest first. Open shows its dashboard access. Reset and Delete ask you to confirm first and cannot be undone.</p>
-            <button id="accountListLoad" type="button">Refresh list</button>
-            <p id="accountListStatus" role="status" aria-live="polite" aria-atomic="true"></p>
-            <div id="accountListBulk" class="account-bulk" hidden>
-                <label for="accountListFilter">Filter</label>
-                <input id="accountListFilter" type="search" maxlength="254" autocomplete="off" spellcheck="false" placeholder="Email or organisation">
-                <label class="account-bulk-all"><input id="accountListSelectAll" type="checkbox"> Select all shown</label>
-                <span id="accountListSelected" role="status" aria-live="polite"></span>
-                <button id="accountListBulkReset" type="button" disabled>Reset selected</button>
-                <button id="accountListBulkDelete" type="button" class="danger" disabled>Delete selected</button>
-                <button id="accountListBulkStop" type="button" hidden>Stop after this one</button>
-            </div>
-            <div id="accountListResults" role="region" aria-label="Signups" tabindex="0" aria-busy="false"></div>
-        </section>
-        <section id="contactRequestsPanel" aria-labelledby="contactRequestsHeading" hidden>
-            <h2 id="contactRequestsHeading">Contact requests</h2>
-            <p>Customers who asked No Fries to contact them from the dashboard in the last 90 days, newest first. Read only.</p>
-            <button id="contactRequestsLoad" type="button">Load contact requests</button>
-            <p id="contactRequestsStatus" role="status" aria-live="polite" aria-atomic="true"></p>
-            <div id="contactRequestsResults" role="region" aria-label="Contact requests" tabindex="0" aria-busy="false"></div>
-        </section>
-        <section id="accountLookupPanel" aria-labelledby="accountLookupHeading" hidden>
-            <h2 id="accountLookupHeading">Account lookup</h2>
-            <p>Find a customer's sign-in authority and starter account records by email. Searches every customer store; the email is sent only in this page's request body.</p>
-            <form id="accountLookupForm">
-                <label for="accountLookupEmail">Customer email</label>
-                <input id="accountLookupEmail" type="email" required maxlength="254" autocomplete="off" spellcheck="false">
-                <button type="submit">Look up account</button>
-            </form>
-            <p id="accountLookupStatus" role="status" aria-live="polite" aria-atomic="true"></p>
-            <div id="accountLookupResults" role="region" aria-label="Account lookup results" tabindex="0" aria-busy="false"></div>
-        </section>
-        <div id="operatorRoot" hidden></div>
-        <section id="accountActionsPanel" class="operator-loading-panel" hidden aria-labelledby="accountActionsHeading">
-            <h2 id="accountActionsHeading">Suspend or restore dashboard access</h2>
-            <p>Select an account from lookup and read its dashboard access. Approve the change by typing the account email, then apply it. Approval lasts 15 minutes in this staff session. Suspension blocks only that organisation's dashboard membership; no data is deleted.</p>
-            <p id="accountActionsSummary" aria-live="polite"></p>
-            <form id="accountActionsForm" autocomplete="off">
-                <label>Account email <input id="accountActionsEmail" type="email" readonly required maxlength="254"></label>
-                <label>Type the account email to confirm <input id="accountActionsConfirmation" type="email" required maxlength="254" autocomplete="off"></label>
-                <button id="accountActionsApprove" type="submit" disabled>Approve</button>
-                <button id="accountActionsApply" type="button" disabled>Apply</button>
-            </form>
-            <p id="accountActionsStatus" role="status" aria-live="polite"></p>
-        </section>
-        <section id="frameworkAccessPanel" class="operator-loading-panel" hidden aria-labelledby="frameworkAccessHeading">
-            <h2 id="frameworkAccessHeading">Paid assessment access</h2>
-            <p id="frameworkAccessTarget">Choose Show dashboard access for the intended organisation.</p>
-            <form id="frameworkAccessForm" autocomplete="off">
-                <label>Assessment <select name="profile" required>
-                    <option value="">Choose an assessment</option>
-                    <option value="nist">NIST CSF 2.0 (2026-09-08.1)</option>
-                    <option value="iso">ISO 27001 readiness self-assessment (2026-11-19.1)</option>
-                </select></label>
-                <label>Action <select name="action" required><option value="">Choose an action</option><option value="grant">Grant</option><option value="revoke">Revoke</option></select></label>
-                <label>Reason for the staff record <input name="reason" required maxlength="240"></label>
-                <label>Type the account email to confirm <input name="email" type="email" autocomplete="off" required maxlength="254"></label>
-                <button type="submit">Approve change</button>
-                <button type="button" id="frameworkAccessApply" disabled>Apply approved change</button>
-            </form>
-            <p id="frameworkAccessStatus" role="status" aria-live="polite"></p>
-        </section>
-        <section id="consultantAssignmentPanel" class="operator-loading-panel" hidden aria-labelledby="consultantAssignmentHeading">
-            <h2 id="consultantAssignmentHeading">No Fries consultant</h2>
-            <p id="consultantAssignmentTarget">Choose Show dashboard access for the intended company.</p>
-            <form id="consultantAssignmentForm" autocomplete="off">
-                <label>Action <select name="action" required><option value="">Choose an action</option><option value="assign">Assign</option><option value="unassign">Unassign</option></select></label>
-                <label>Consultant account email <input name="consultantEmail" type="email" autocomplete="off" required maxlength="254" spellcheck="false"></label>
-                <label>Name the customer sees <input name="displayName" required maxlength="80" spellcheck="false"></label>
-                <label>Reason <select name="reasonCode" required><option value="">Choose a reason</option><option value="customer_request">The customer asked</option><option value="onboarding">Onboarding</option><option value="support">Support</option></select></label>
-                <label>Type the company account email to confirm <input name="email" type="email" autocomplete="off" required maxlength="254"></label>
-                <button type="submit">Approve change</button>
-                <button type="button" id="consultantAssignmentApply" disabled>Apply approved change</button>
-            </form>
-            <p id="consultantAssignmentStatus" role="status" aria-live="polite"></p>
-        </section>
-        <section id="accountWipePanel" class="operator-loading-panel" hidden aria-labelledby="accountWipeHeading">
-            <h2 id="accountWipeHeading">Reset or delete account</h2>
-            <p>Reset clears the selected account's assessments, evidence and improvement plans and keeps its sign-in, email and organisations. Delete removes the account, its email and all its data, including its External ID sign-in user. Neither can be undone. Approve by typing the account email and the action word; the approval lasts 15 minutes in this staff session and works once.</p>
-            <p id="accountWipeSummary" aria-live="polite"></p>
-            <form id="accountWipeForm" autocomplete="off">
-                <button id="accountWipeReset" type="button" aria-pressed="false" disabled>Reset</button>
-                <button id="accountWipeDelete" type="button" aria-pressed="false" disabled>Delete</button>
-                <label>Type the account email <input id="accountWipeEmail" type="email" required maxlength="254" autocomplete="off" spellcheck="false" disabled></label>
-                <label>Type <span id="accountWipeWordHint">RESET or DELETE</span> <input id="accountWipeWord" type="text" required maxlength="6" autocomplete="off" spellcheck="false" disabled></label>
-                <label>Reason <select id="accountWipeReason" required disabled><option value="">Choose a reason</option><option value="test_account">Test account</option><option value="customer_request">The customer asked</option><option value="retention_rule">Published retention rule</option></select></label>
-                <button id="accountWipeApprove" type="submit" disabled>Approve</button>
-                <button id="accountWipeApply" type="button" disabled>Apply</button>
-            </form>
-            <p><label>Reset or delete by email (for an account lookup cannot select, or to finish a partial delete) <input id="accountWipeResumeEmail" type="email" maxlength="254" autocomplete="off" spellcheck="false"></label>
-                <button id="accountWipeResume" type="button">Use this email</button></p>
-            <p id="accountWipeStatus" role="status" aria-live="polite"></p>
-        </section>
-    </main>
+    <div class="admin-shell">
+        <nav class="admin-menu" id="adminMenu" aria-label="Admin sections" hidden>
+            <a href="#accountListPanel">Customer accounts</a>
+            <a href="#accountLookupPanel">Find an account</a>
+            <a href="#accountToolsPanel">Account tools</a>
+            <a href="#contactRequestsPanel" id="adminMenuContact" hidden>Contact requests</a>
+        </nav>
+        <main id="operatorMain">
+            <section class="operator-loading-panel" id="loadingPanel" aria-live="polite">
+                <p class="eyebrow">No Fries admin</p>
+                <h1>Opening admin</h1>
+                <p id="loadingStatus">Checking your staff sign-in.</p>
+            </section>
+            <section id="adminOverview" class="admin-overview" aria-labelledby="adminOverviewHeading" hidden>
+                <p class="eyebrow">Dashboard administration</p>
+                <h1 id="adminOverviewHeading">Admin</h1>
+                <ul class="admin-stats" aria-label="Customer accounts at a glance">
+                    <li><strong id="adminStat-total">—</strong><span>Accounts</span></li>
+                    <li><strong id="adminStat-company">—</strong><span>Companies</span></li>
+                    <li><strong id="adminStat-consultant">—</strong><span>Consultants</span></li>
+                    <li><strong id="adminStat-activated">—</strong><span>Activated</span></li>
+                    <li><strong id="adminStat-unfinished">—</strong><span>Unfinished sign-ups</span></li>
+                </ul>
+            </section>
+            <section id="accountListPanel" class="admin-card" aria-labelledby="accountListHeading" hidden>
+                <div class="admin-card-head">
+                    <h2 id="accountListHeading">Customer accounts</h2>
+                    <button id="accountListLoad" type="button">Refresh list</button>
+                </div>
+                <p class="admin-help">Newest first. Tick up to 25 accounts to reset or delete them together. Reset and delete cannot be undone.</p>
+                <p id="accountListStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+                <div id="accountListBulk" class="account-bulk" hidden>
+                    <label for="accountListFilter">Filter</label>
+                    <input id="accountListFilter" type="search" maxlength="254" autocomplete="off" spellcheck="false" placeholder="Email or organisation">
+                    <label class="account-bulk-all"><input id="accountListSelectAll" type="checkbox"> Select shown (up to 25)</label>
+                    <span id="accountListSelected" role="status" aria-live="polite"></span>
+                    <button id="accountListBulkReset" type="button" disabled>Reset selected</button>
+                    <button id="accountListBulkDelete" type="button" class="danger" disabled>Delete selected</button>
+                    <button id="accountListBulkStop" type="button" hidden>Stop after this one</button>
+                </div>
+                <div id="accountListResults" role="region" aria-label="Customer accounts" tabindex="0" aria-busy="false"></div>
+            </section>
+            <section id="accountLookupPanel" class="admin-card" aria-labelledby="accountLookupHeading" hidden>
+                <h2 id="accountLookupHeading">Find an account</h2>
+                <p class="admin-help">Look up an account by email, then choose Select account to use the account tools below.</p>
+                <form id="accountLookupForm">
+                    <label for="accountLookupEmail">Customer email</label>
+                    <input id="accountLookupEmail" type="email" required maxlength="254" autocomplete="off" spellcheck="false">
+                    <button type="submit">Look up account</button>
+                </form>
+                <p id="accountLookupStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+                <div id="accountLookupResults" role="region" aria-label="Account lookup results" tabindex="0" aria-busy="false"></div>
+            </section>
+            <section id="accountToolsPanel" class="admin-tools" aria-labelledby="accountToolsHeading" hidden>
+                <h2 id="accountToolsHeading">Account tools</h2>
+                <p class="admin-help">Each tool acts on the account selected in Find an account, and asks you to confirm by typing its email.</p>
+                <div class="admin-tool-grid">
+                    <section id="accountActionsPanel" class="admin-card" hidden aria-labelledby="accountActionsHeading">
+                        <h3 id="accountActionsHeading">Suspend or restore</h3>
+                        <p class="admin-help">Suspend blocks this organisation's dashboard access and keeps all data. Restore undoes it. Approval lasts 15 minutes.</p>
+                        <p id="accountActionsSummary" aria-live="polite"></p>
+                        <form id="accountActionsForm" autocomplete="off">
+                            <label>Account email <input id="accountActionsEmail" type="email" readonly required maxlength="254"></label>
+                            <label>Type the account email to confirm <input id="accountActionsConfirmation" type="email" required maxlength="254" autocomplete="off"></label>
+                            <button id="accountActionsApprove" type="submit" disabled>Approve</button>
+                            <button id="accountActionsApply" type="button" disabled>Apply</button>
+                        </form>
+                        <p id="accountActionsStatus" role="status" aria-live="polite"></p>
+                    </section>
+                    <section id="frameworkAccessPanel" class="admin-card" hidden aria-labelledby="frameworkAccessHeading">
+                        <h3 id="frameworkAccessHeading">Paid assessment access</h3>
+                        <p id="frameworkAccessTarget">Choose Show dashboard access for the intended organisation.</p>
+                        <form id="frameworkAccessForm" autocomplete="off">
+                            <label>Assessment <select name="profile" required>
+                                <option value="">Choose an assessment</option>
+                                <option value="nist">NIST CSF 2.0 (2026-09-08.1)</option>
+                                <option value="iso">ISO 27001 readiness self-assessment (2026-11-19.1)</option>
+                            </select></label>
+                            <label>Action <select name="action" required><option value="">Choose an action</option><option value="grant">Grant</option><option value="revoke">Revoke</option></select></label>
+                            <label>Reason for the staff record <input name="reason" required maxlength="240"></label>
+                            <label>Type the account email to confirm <input name="email" type="email" autocomplete="off" required maxlength="254"></label>
+                            <button type="submit">Approve change</button>
+                            <button type="button" id="frameworkAccessApply" disabled>Apply approved change</button>
+                        </form>
+                        <p id="frameworkAccessStatus" role="status" aria-live="polite"></p>
+                    </section>
+                    <section id="consultantAssignmentPanel" class="admin-card" hidden aria-labelledby="consultantAssignmentHeading">
+                        <h3 id="consultantAssignmentHeading">No Fries consultant</h3>
+                        <p id="consultantAssignmentTarget">Choose Show dashboard access for the intended company.</p>
+                        <form id="consultantAssignmentForm" autocomplete="off">
+                            <label>Action <select name="action" required><option value="">Choose an action</option><option value="assign">Assign</option><option value="unassign">Unassign</option></select></label>
+                            <label>Consultant account email <input name="consultantEmail" type="email" autocomplete="off" required maxlength="254" spellcheck="false"></label>
+                            <label>Name the customer sees <input name="displayName" required maxlength="80" spellcheck="false"></label>
+                            <label>Reason <select name="reasonCode" required><option value="">Choose a reason</option><option value="customer_request">The customer asked</option><option value="onboarding">Onboarding</option><option value="support">Support</option></select></label>
+                            <label>Type the company account email to confirm <input name="email" type="email" autocomplete="off" required maxlength="254"></label>
+                            <button type="submit">Approve change</button>
+                            <button type="button" id="consultantAssignmentApply" disabled>Apply approved change</button>
+                        </form>
+                        <p id="consultantAssignmentStatus" role="status" aria-live="polite"></p>
+                    </section>
+                    <section id="accountWipePanel" class="admin-card" hidden aria-labelledby="accountWipeHeading">
+                        <h3 id="accountWipeHeading">Reset or delete</h3>
+                        <p class="admin-help">Reset clears assessments, evidence and improvement plans and keeps the sign-in. Delete removes the account, its email, all its data and its sign-in user. Neither can be undone.</p>
+                        <p id="accountWipeSummary" aria-live="polite"></p>
+                        <form id="accountWipeForm" autocomplete="off">
+                            <button id="accountWipeReset" type="button" aria-pressed="false" disabled>Reset</button>
+                            <button id="accountWipeDelete" type="button" aria-pressed="false" disabled>Delete</button>
+                            <label>Type the account email <input id="accountWipeEmail" type="email" required maxlength="254" autocomplete="off" spellcheck="false" disabled></label>
+                            <label>Type <span id="accountWipeWordHint">RESET or DELETE</span> <input id="accountWipeWord" type="text" required maxlength="6" autocomplete="off" spellcheck="false" disabled></label>
+                            <label>Reason <select id="accountWipeReason" required disabled><option value="">Choose a reason</option><option value="test_account">Test account</option><option value="customer_request">The customer asked</option><option value="retention_rule">Published retention rule</option></select></label>
+                            <button id="accountWipeApprove" type="submit" disabled>Approve</button>
+                            <button id="accountWipeApply" type="button" disabled>Apply</button>
+                        </form>
+                        <p><label>Reset or delete by email (to finish a delete that stopped partway) <input id="accountWipeResumeEmail" type="email" maxlength="254" autocomplete="off" spellcheck="false"></label>
+                            <button id="accountWipeResume" type="button">Use this email</button></p>
+                        <p id="accountWipeStatus" role="status" aria-live="polite"></p>
+                    </section>
+                </div>
+            </section>
+            <section id="contactRequestsPanel" class="admin-card" aria-labelledby="contactRequestsHeading" hidden>
+                <div class="admin-card-head">
+                    <h2 id="contactRequestsHeading">Contact requests</h2>
+                    <button id="contactRequestsLoad" type="button">Load contact requests</button>
+                </div>
+                <p class="admin-help">Customers who asked No Fries to contact them from the dashboard in the last 90 days, newest first.</p>
+                <p id="contactRequestsStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+                <div id="contactRequestsResults" role="region" aria-label="Contact requests" tabindex="0" aria-busy="false"></div>
+            </section>
+        </main>
+    </div>
     <div class="operator-toast" id="operatorToast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

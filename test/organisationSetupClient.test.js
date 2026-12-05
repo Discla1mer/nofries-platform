@@ -5,7 +5,7 @@ const path = require('node:path');
 const { createDom } = require('./fixtures/dashboardDom');
 const source = fs.readFileSync(path.join(__dirname, '../js/organisation-setup.js'), 'utf8');
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-function fixture({ external = false, search = '', hash = '', beacon, navigator } = {}) {
+function fixture({ external = false, search = '', hash = '', beacon, navigator, businessOnly = false } = {}) {
     const { document, window } = createDom();
     if (beacon) window.fetch = beacon;
     if (navigator) window.navigator = navigator;
@@ -25,8 +25,9 @@ function fixture({ external = false, search = '', hash = '', beacon, navigator }
     const representativeNames = ['representative-name', 'representative-role', 'representative-address', 'representative-registration', 'representative-authority'];
     const names = ['signup-code-notice', 'form', 'code-form', 'profile-form', 'details-form', 'verified', 'verified-title', 'status', 'email-hint', 'verified-name', 'name', 'email', 'code', 'restart', 'refresh', 'continue', 'choice', 'company', 'consultant', 'back', 'title', 'intro', 'name-label', 'switch', 'leave', 'returning', 'returning-sign-in', 'errors', 'verify', 'details-summary', 'name-count', 'step-email', 'step-code', 'step-account', 'step-signin', 'step-organisation', ...representativeNames, ...['email', 'name', 'code', ...representativeNames].map(name => name + '-error')];
     const nodes = Object.fromEntries(names.map(name => [name, document.createElement(name.includes('form') ? 'form' : ['name','email','code', ...representativeNames].includes(name) ? 'input' : 'div')]));
+    if (businessOnly) delete nodes.consultant;
     document.getElementById = id => nodes[id.replace('organisation-', '')];
-    document.querySelectorAll = () => [nodes.name, nodes.email, nodes.code, nodes.restart, nodes.refresh, nodes.company, nodes.consultant, nodes.back, nodes.leave, ...representativeNames.map(name => nodes[name])];
+    document.querySelectorAll = () => [nodes.name, nodes.email, nodes.code, nodes.restart, nodes.refresh, nodes.company, nodes.consultant, nodes.back, nodes.leave, ...representativeNames.map(name => nodes[name])].filter(Boolean);
     nodes.verified.hidden = true; nodes['code-form'].hidden = true; nodes.returning.hidden = true;
     nodes.form.reportValidity = () => true; nodes['profile-form'].reportValidity = () => true;
     nodes.form.reset = () => { nodes.email.value = ''; }; nodes['profile-form'].reset = () => { nodes.name.value = ''; }; nodes['code-form'].reportValidity = () => true;
@@ -412,6 +413,20 @@ test('only a cookie-bound server continuation exposes account setup without clai
     expect(h.requests.every(r => r.options.method === 'GET')).toBe(true);
 });
 
+test('with no Consultant choice on the page, a verified new sign-up goes straight to naming the business', async () => {
+    const h = fixture({ businessOnly: true });
+    await h.reply(0, 200, { state: 'verified', accountType: null, organisationName: null, accessGranted: false, nextStep: 'choose_account' });
+    expect(h.nodes.choice.hidden).toBe(true);
+    expect(h.nodes['profile-form'].hidden).toBe(false);
+    expect(h.nodes.back.hidden).toBe(true);
+    expect(h.nodes.title.textContent).toBe('Name your organisation');
+    h.nodes.name.value = 'Example Business'; h.submit('profile-form');
+    const sent = h.requests.at(-1);
+    expect(sent.url).toBe('/api/organisation-setup/choose');
+    expect(JSON.parse(sent.options.body)).toEqual({ accountType: 'company', organisationName: 'Example Business' });
+    h.lifecycle('pagehide');
+});
+
 test.each(['company', 'consultant'])('email comes before the new %s account choice', async type => {
     const h = fixture(); await h.reply(0, 200, { state: 'start' });
     expect(h.nodes.form.hidden).toBe(false); expect(h.nodes.choice.hidden).toBe(true);
@@ -744,6 +759,24 @@ test.each([undefined, 'false', 'true', 'https://foreign.example'])('returning si
     h.lifecycle('pagehide');
 });
 
+test('production sign-up is business-only by default: a new consultant choice is refused', async () => {
+    const request = require('supertest');
+    const { customerProductionHarness } = require('./helpers/customerProductionHarness');
+    const production = customerProductionHarness({ organisationSetup: true, customerSignup: false, consultantSignup: false });
+    const start = await production.sameOrigin(request(production.app).post('/api/organisation-setup/request')).send({ email: 'person@gmail.com' });
+    expect(start.status).toBe(202);
+    const cookie = start.headers['set-cookie'][0].split(';')[0], requestId = start.body.requestId;
+    const code = production.state.delivered[0].text.match(/\b[0-9]{8}\b/)[0];
+    const verified = await production.sameOrigin(request(production.app).post('/api/organisation-setup/verify')
+        .set('Cookie', cookie).set('X-NoFries-Setup-Request', requestId)).send({ code });
+    expect(verified.body.nextStep).toBe('choose_account');
+    const choose = accountType => production.sameOrigin(request(production.app).post('/api/organisation-setup/choose')
+        .set('Cookie', cookie).set('X-NoFries-Setup-Request', requestId)).send({ accountType, organisationName: 'New organisation' });
+    const refused = await choose('consultant');
+    expect(refused.status).toBe(403); expect(refused.body).toEqual({ code: 'account_type_unavailable' });
+    expect((await choose('company')).status).toBe(200);
+});
+
 test.each([
     ['company', false], ['consultant', false], ['company', true], ['consultant', true]
 ])('verification-only production configuration preserves %s setup (saved choice=%s)', async (accountType, savedChoice) => {
@@ -815,7 +848,7 @@ test('create intent on the public entry shows the external setup journey before 
     expect(h.nodes.title.textContent).toBe('Create your account');
     expect(h.nodes.intro.textContent).toContain('email and password');
     expect(h.nodes.intro.textContent).toContain('Microsoft’s secure sign-in');
-    expect(h.nodes.intro.textContent).toContain('Company or Consultant');
+    expect(h.nodes.intro.textContent).toContain('set up your business');
     expect(h.nodes.form.hidden).toBe(true);
     await h.reply(0, 200, { state: 'start' }, true, { 'x-nofries-customer-entry': 'external' });
     expect(h.window.location.replace).toHaveBeenCalledWith('/signup?provider=external&intent=create');

@@ -333,7 +333,7 @@ test.each(['dynamic', 'hosted'].flatMap(kind => ['login', 'create'].map(intent =
                 expect(page.replace).not.toHaveBeenCalled();
                 expect(page.assign).not.toHaveBeenCalled();
                 expect(page.root.textContent).toContain('Microsoft’s secure sign-in page');
-                expect(page.root.textContent).toContain('Company to assess your own organisation');
+                expect(page.root.textContent).toContain('add your business name');
                 // Round 2: say what the Microsoft-hosted pages look like, after the button.
                 const guide = page.root.querySelector('section');
                 expect(guide.querySelector('h2').textContent).toBe('What happens on the Microsoft pages');
