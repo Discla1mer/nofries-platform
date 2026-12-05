@@ -90,3 +90,11 @@ test('public pages describe the free dashboard and reply times the same way', ()
     expect(text).toContain('Paid check support is by email during New Zealand business hours. We reply to support requests within two business days.');
     expect(text).toContain('New enquiries through Contact usually get a reply within one business day.');
 });
+
+test('narrow phones stack each estimator plan name above its amount (#1076)', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'managed-it.css'), 'utf8');
+    const narrow = css.match(/@media \(max-width: 480px\) \{([\s\S]*?)\n\}/)[1];
+    expect(narrow).toMatch(/\.it-estimate-bars li \{ grid-template-columns: 1fr;/);
+    expect(narrow).toMatch(/\.it-estimate-track \{ grid-row: 3; \}/);
+    expect(css).toMatch(/\.it-estimate-name \{ overflow-wrap: normal; word-break: normal; \}/);
+});
