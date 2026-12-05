@@ -53,6 +53,7 @@ function createPostgresDashboardRepository(options) {
     }
     // Lifecycle email enqueue at submit (#151), sampled once per composition.
     const lifecycleEmail = outbox.lifecycleEmailEnqueueEnabled();
+    const lifecycleReminders = outbox.lifecycleRemindersEnabled();
 
     function now() { return instant(clock()); }
     const bootstrap = createBootstrapOperations({ clock, authoriseAdministration });
@@ -387,7 +388,9 @@ function createPostgresDashboardRepository(options) {
         if (!amended) await outbox.enqueue(tx, { ...scope, type: 'result_summary', dedupeKey: version.revisionSha256, notBefore: at,
             params: { assessmentId: e.assessmentId, gapCount: counts.no + counts.partial } });
         // Keyed by revision, never by assessment: a cancelled row keeps its key.
-        await outbox.enqueue(tx, { ...scope, type: 'reassess_reminder', dedupeKey: version.revisionSha256,
+        // A reminder, so only while NOFRIES_LIFECYCLE_REMINDERS_ENABLED is on (#632);
+        // the cancel above always runs.
+        if (lifecycleReminders) await outbox.enqueue(tx, { ...scope, type: 'reassess_reminder', dedupeKey: version.revisionSha256,
             notBefore: new Date(Date.parse(at) + 90 * 86400000).toISOString(), params: {} });
     }
     // One NCSC write inside the caller's transaction. `options.createContext`

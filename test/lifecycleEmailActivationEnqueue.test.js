@@ -6,7 +6,7 @@ const { enqueueActivationEmails } = require('../api/shared/lifecycleEmail/activa
 const ACCOUNT = '20000000-0000-4000-8000-000000000001';
 const scope = { tenantId: 'tenant-a', organisationId: 'organisation-a', accountId: ACCOUNT };
 const AT = '2026-11-13T09:00:00.000Z';
-const ON = { NOFRIES_LIFECYCLE_EMAIL_ENQUEUE_ENABLED: 'true' };
+const ON = { NOFRIES_LIFECYCLE_EMAIL_ENQUEUE_ENABLED: 'true', NOFRIES_LIFECYCLE_REMINDERS_ENABLED: 'true' };
 
 // An outbox double that honours the 0021 dedupe key and the cancel filter.
 function outboxDouble() {
@@ -49,6 +49,13 @@ describe('lifecycle email enqueue at activation (#151)', () => {
         expect(db.calls.every(call => /ON CONFLICT \(account_id, organisation_id, email_type, dedupe_key\) DO NOTHING/.test(call.sql))).toBe(true);
         // Only identifiers and timestamps leave the activation; never an address or name.
         expect(JSON.stringify(db.calls.map(call => call.args))).not.toMatch(/@|\s/);
+    });
+
+    test.each([undefined, '', 'TRUE', '1', 'true '])('reminders flag %p queues the welcome but no nudge (#632)', async value => {
+        const db = outboxDouble();
+        expect(await enqueueActivationEmails(db, { ...scope, activatedAt: AT },
+            { ...ON, NOFRIES_LIFECYCLE_REMINDERS_ENABLED: value })).toBe(true);
+        expect(db.rows.map(row => row.type)).toEqual(['welcome']);
     });
 
     test('a retried activation, even at a later instant, writes nothing more', async () => {
