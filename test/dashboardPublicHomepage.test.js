@@ -210,3 +210,9 @@ test('screenshot marks keep tooltips on screen, show on tap and have a 44px hit 
     assert.match(html, /<img src="\/images\/home\/overview\.webp" width="1320" height="721" alt="Sketch of the demo dashboard on three paper cards: 38\.6% reported implementation, 14 of 16 questions answered/);
     assert.match(css, /\.homepage-shot-frame \{ position: relative; overflow: visible; \}/);
 });
+
+test('the invoice scam check is offered in the hero, not only the footer (#1075)', () => {
+    const hero = html.match(/<section class="gateway-welcome homepage-hero"[\s\S]*?<\/section>/)[0];
+    assert.match(hero, /<p class="homepage-scam-check">Checking changed bank details\? <a href="\/invoice-scams">Do the invoice scam check first<\/a>\.<\/p>/);
+    assert.ok(hero.indexOf('homepage-scam-check') > hero.indexOf('homepageEnquiry'));
+});
