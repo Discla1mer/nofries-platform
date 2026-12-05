@@ -23,7 +23,8 @@ const UPSERT_SQL = `INSERT INTO nofries.email_preferences (account_id, email_typ
     SET unsubscribed_at = COALESCE(email_preferences.unsubscribed_at, clock_timestamp()), source = 'link'
     WHERE email_preferences.unsubscribed_at IS NULL OR email_preferences.source <> 'link'`;
 const TYPE_LABELS = Object.freeze({ welcome: 'welcome emails', result_summary: 'result summary emails',
-    nudge_unfinished: 'reminders to finish an assessment', reassess_reminder: 'reminders to reassess' });
+    nudge_unfinished: 'reminders to finish an assessment', reassess_reminder: 'reminders to reassess',
+    monthly_status: 'monthly check-in emails' });
 // Own small limiters, like /api/telemetry: they neither spend nor are starved
 // by the shared signup and enquiry budget.
 // - Failed token checks are limited per client (IPv6 clients share their /64).
