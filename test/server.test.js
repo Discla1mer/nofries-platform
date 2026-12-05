@@ -304,7 +304,9 @@ describe('dormant dashboard document', () => {
             bootstrap: ['GET'], 'app.js': ['GET'], 'dashboard.css': ['GET'],
             'modules/overview': ['GET'], 'modules/ai_governance': ['GET'], 'modules/cyber_security': ['GET'],
             'modules/it_optimisation': ['GET'], 'modules/improvement_plan': ['GET'], 'modules/evidence': ['GET'],
-            'modules/board_reports': ['GET'], 'modules/services': ['GET']
+            'modules/board_reports': ['GET'], 'modules/services': ['GET'],
+            // #1000 evidence status, upload and download.
+            evidence: ['GET'], 'evidence/*': ['GET', 'POST']
         };
         const catchall = config.routes.findIndex(route => route.route === '/api/*');
         expect(catchall).toBeGreaterThan(0);

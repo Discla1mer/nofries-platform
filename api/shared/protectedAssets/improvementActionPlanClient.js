@@ -19,6 +19,32 @@
         complete: 'Record completion', reopen: 'Reopen action' };
     const OWNER_LABEL_HELP = 'Enter the owner’s name in 1 to 80 characters. Use a name rather than an email address, ' +
         'and not the words “all” or “unassigned”.';
+    // #1000 evidence files: offered only when the host says the server accepts uploads.
+    const EVIDENCE_TYPES = Object.freeze({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain' });
+    const EVIDENCE_MAX_BYTES = 10485760;
+    const EVIDENCE_KINDS = Object.freeze([['none', 'No', 'Internal', []], ['personal', 'Yes', 'Confidential', ['personal']],
+        ['sensitive', 'Yes, sensitive (health, financial or identity documents)', 'Restricted', ['personal', 'high-risk-personal']]]);
+    const EVIDENCE_TYPE_HELP = 'That type of file cannot be attached. Use a PDF, PNG, JPEG, Word (.docx), Excel (.xlsx) or text (.txt) file.';
+    const EVIDENCE_SIZE_HELP = 'That file is larger than 10 MB. Make it smaller or attach a different file.';
+    // Extension first; a browser-reported type must agree when one is given.
+    function evidenceFileType(file) {
+        const name = file && typeof file.name === 'string' ? file.name : '';
+        const match = /\.([A-Za-z0-9]{1,5})$/.exec(name), ext = match ? match[1].toLowerCase() : '';
+        const type = Object.hasOwn(EVIDENCE_TYPES, ext) ? EVIDENCE_TYPES[ext] : null;
+        return type && (!file.type || file.type === type) ? type : null;
+    }
+    function evidenceSize(bytes) {
+        return bytes < 1024 ? bytes + ' bytes' : bytes < 1048576 ? Math.ceil(bytes / 1024) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB';
+    }
+    // Only the current state of the exact referenced file; anything else stays a plain reference.
+    function evidenceState(result, reference) {
+        const value = result && result.status === 200 ? result.value : null, evidence = value && value.schemaVersion === 1 ? value.evidence : null;
+        if (!evidence || evidence.artefactId !== reference || !Array.isArray(evidence.versions) || !evidence.versions.length) return null;
+        const last = evidence.versions[evidence.versions.length - 1], state = last && last.quarantine && last.quarantine.state;
+        return ['quarantined', 'clean', 'malicious'].includes(state) ? state : null;
+    }
     function invalid() { throw new Error('improvement_client_invalid'); }
     function fields(value, names) {
         if (!value || typeof value !== 'object' || Array.isArray(value) || isProxy(value) ||
@@ -215,6 +241,8 @@
         let target = actionTarget(options.initialTarget);
         let ownerFormTarget = options.openOwnerForm === true ? target : null;
         const request = options.request, isCurrent = options.isCurrent, newId = options.newId, doc = root.ownerDocument;
+        const evidenceUploads = options.evidenceUploads === true && typeof options.uploadEvidence === 'function' &&
+            typeof options.readEvidence === 'function' && typeof options.downloadEvidence === 'function';
         // Reported only after a response has passed this client's validation.
         // A display hint for the host ("Information as at"); it grants nothing.
         const accepted = () => { if (options.onAccepted) { try { options.onAccepted(); } catch (_) { /* Display only. */ } } };
@@ -252,7 +280,35 @@
             const item = button('Assign', () => { if (isMounted()) rowAssign(id); }, true);
             item.setAttribute('aria-label', 'Assign: ' + name); item.hidden = true; return item;
         }, ...(controlTitles ? { controlTitles } : {}),
-            ...(itemFollowUps ? { itemFollowUps } : {}), ...(currentOwner ? { currentOwner } : {}) });
+            ...(itemFollowUps ? { itemFollowUps } : {}), ...(currentOwner ? { currentOwner } : {}),
+            ...(evidenceUploads ? { evidenceStatus } : {}) });
+        // Status of an uploaded file named by a completion reference. A failed or
+        // denied read leaves the reference shown as plain text, as before.
+        function evidenceStatus(reference, isMounted) {
+            const holder = node('p'); holder.className = 'improvement-evidence-status'; holder.hidden = true;
+            (async function () {
+                let result = null;
+                try { result = await options.readEvidence(reference); } catch (_) { return; }
+                if (!isMounted() || !active()) return;
+                const state = evidenceState(result, reference);
+                if (state === 'quarantined') holder.textContent = 'Attached file: being checked for malware. Refresh later to download it.';
+                else if (state === 'malicious') holder.textContent = 'Attached file: blocked. Our malware scan flagged this file, so it cannot be downloaded.';
+                else if (state === 'clean') {
+                    holder.textContent = 'Attached file: checked, no malware found. ';
+                    const note = node('span');
+                    const download = button('Download file', async function () {
+                        download.disabled = true; note.textContent = '';
+                        let saved = false;
+                        try { saved = await options.downloadEvidence(reference) === true; } catch (_) { saved = false; }
+                        if (!isMounted() || !active()) return;
+                        download.disabled = false; if (!saved) note.textContent = ' The file could not be downloaded. Try again shortly.';
+                    });
+                    holder.append(download, note);
+                } else return;
+                holder.hidden = false;
+            }());
+            return holder;
+        }
         const readLatest = !initialSource && typeof options.latestSource === 'function' ? options.latestSource : null;
         let latest = null, pageAsOf = null;
         const day = value => typeof view.calendarDay === 'function' ? view.calendarDay(value) : value || 'Not set';
@@ -401,7 +457,8 @@
             if (draftForm) {
                 const locked = busy || !!pending || staleDraft || !editor;
                 Object.values(draftForm.inputs).forEach(input => { input.disabled = locked; });
-                draftForm.save.disabled = locked; draftForm.cancel.disabled = busy || !!pending;
+                draftForm.extra.controls.forEach(control => { control.disabled = locked || draftForm.extra.uploading; });
+                draftForm.save.disabled = locked || draftForm.extra.uploading; draftForm.cancel.disabled = busy || !!pending;
             }
         }
         function openDraft(choice) {
@@ -415,7 +472,7 @@
             // Custom messages replace the browser's native bubble, which does not
             // explain a blank field and can block submit without an inline error.
             form.noValidate = true;
-            const inputs = {}, feedback = {};
+            const inputs = {}, feedback = {}, extra = { controls: [], uploading: false };
             function input(name, label, kind, maximum, initial) {
                 const container = node('label', label), field = node(kind === 'textarea' ? 'textarea' : 'input');
                 if (kind !== 'textarea') field.type = kind;
@@ -435,6 +492,7 @@
             else if (type === 'reopen') input('reason', 'Reopen reason', 'textarea', 1000);
             else if (type === 'complete') {
                 input('note', 'Completion note', 'textarea', 1000); input('evidenceReference', 'Where the proof is kept (required)', 'text', 180);
+                if (evidenceUploads) attachEvidence(form, inputs.evidenceReference, extra);
                 input('nextReviewDate', 'Next review date (optional)', 'date'); inputs.nextReviewDate.required = false;
                 inputs.nextReviewDate.min = model.asOf.slice(0, 10);
                 form.append(node('p', 'Choose today or a later date to review the completed work and evidence. This records a date, not a reminder or verification.'));
@@ -443,8 +501,70 @@
             const save = node('button', SAVE_LABELS[choice]); save.type = 'submit'; save.className = 'dashboard-button';
             const cancel = button('Cancel changes', cancelDraft); form.append(save, cancel);
             form.addEventListener('submit', function (event) { event.preventDefault(); submitDraft(); });
-            draftForm = { element: form, inputs, feedback, save, cancel }; editorPanel.append(form); render();
+            draftForm = { element: form, inputs, feedback, save, cancel, extra }; editorPanel.append(form); render();
             (Object.values(inputs)[0] || save).focus(); return true;
+        }
+        // The upload returns an opaque evidence ID that becomes the existing
+        // completion reference. Nothing else in the complete command changes.
+        function attachEvidence(form, reference, extra) {
+            const box = node('fieldset'); box.className = 'improvement-evidence-upload';
+            box.append(node('legend', 'Or attach the proof as a file'),
+                node('p', 'PDF, PNG, JPEG, Word (.docx), Excel (.xlsx) or text (.txt) files up to 10 MB. Each file is checked for malware before anyone can download it.'));
+            const fileLabel = node('label', 'File to attach'), file = node('input');
+            file.type = 'file'; file.setAttribute('aria-label', 'File to attach');
+            file.accept = Object.keys(EVIDENCE_TYPES).map(ext => '.' + ext).join(','); fileLabel.append(file);
+            const question = node('fieldset'), group = 'improvement-evidence-personal-' + ++fieldFeedbackSequence;
+            question.append(node('legend', 'Does this file contain personal information?'));
+            const choices = EVIDENCE_KINDS.map(([value, label]) => {
+                const choice = node('label', label), radio = node('input');
+                radio.type = 'radio'; radio.name = group; radio.value = value; radio.setAttribute('aria-label', label);
+                choice.prepend(radio); question.append(choice); return radio;
+            });
+            const status = node('p'); status.setAttribute('role', 'status');
+            const attached = node('p'); attached.hidden = true;
+            const upload = button('Upload file', uploadFile), remove = button('Remove file', removeFile); remove.hidden = true;
+            extra.controls.push(file, ...choices, upload, remove);
+            box.append(fileLabel, question, upload, attached, remove, status); form.append(box);
+            const say = text => { status.textContent = text; return false; };
+            function removeFile() {
+                if (!active() || !draftForm || draftForm.extra !== extra || extra.uploading) return;
+                reference.value = ''; reference.readOnly = false; reference.parentElement.hidden = false;
+                attached.hidden = true; attached.textContent = ''; remove.hidden = true; upload.hidden = false;
+                fileLabel.hidden = false; question.hidden = false; say('File removed. Attach another file or say where the proof is kept.');
+                reference.focus();
+            }
+            async function uploadFile() {
+                if (!active() || !draftForm || draftForm.extra !== extra || extra.uploading) return false;
+                const chosen = file.files && file.files[0];
+                if (!chosen) return say('Choose a file to attach first.');
+                const type = evidenceFileType(chosen);
+                if (!type) return say(EVIDENCE_TYPE_HELP);
+                if (!Number.isSafeInteger(chosen.size) || chosen.size <= 0) return say('That file is empty. Choose another file.');
+                if (chosen.size > EVIDENCE_MAX_BYTES) return say(EVIDENCE_SIZE_HELP);
+                const picked = EVIDENCE_KINDS.find(kind => choices.some(radio => radio.checked && radio.value === kind[0]));
+                if (!picked) return say('Say whether the file contains personal information, then upload it again.');
+                const query = 'level=' + picked[2] + (picked[3].length ? '&tags=' + encodeURIComponent(picked[3].join(',')) : '');
+                extra.uploading = true; say('Uploading ' + chosen.name + '…'); render();
+                let result = null;
+                try { result = await options.uploadEvidence('/api/dashboard/evidence/upload?' + query, chosen, type); } catch (_) { result = null; }
+                extra.uploading = false;
+                if (!active() || !draftForm || draftForm.extra !== extra) return false;
+                const evidence = result && result.status === 201 && result.value && result.value.schemaVersion === 1 ? result.value.evidence : null;
+                let id = null;
+                try { if (evidence && typeof evidence.artefactId === 'string') { actionField('evidenceReference', evidence.artefactId); id = evidence.artefactId; } }
+                catch (_) { id = null; }
+                const code = result && result.value && typeof result.value.code === 'string' ? result.value.code : '';
+                if (id) {
+                    reference.value = id; reference.readOnly = true; reference.parentElement.hidden = true;
+                    attached.textContent = 'Attached: ' + chosen.name + ' (' + evidenceSize(chosen.size) + ').'; attached.hidden = false;
+                    remove.hidden = false; upload.hidden = true; fileLabel.hidden = true; question.hidden = true; file.value = '';
+                    say('File uploaded. It will be checked for malware before anyone can download it.');
+                } else say(result?.status === 413 || code === 'evidence_upload_too_large' ? EVIDENCE_SIZE_HELP :
+                    result?.status === 415 || code === 'evidence_upload_type_invalid' ? EVIDENCE_TYPE_HELP :
+                        result?.status === 403 ? 'You do not have access to attach files for this organisation. Say where the proof is kept instead.' :
+                            'The file could not be uploaded. Try again, or say where the proof is kept instead.');
+                render(); return !!id;
+            }
         }
         function removeDraft() {
             if (draftForm) draftForm.element.remove(); draftForm = null; draft = null; staleDraft = false;

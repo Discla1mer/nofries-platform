@@ -28,7 +28,8 @@ const TYPES = Object.freeze([
     { type: 'welcome', label: 'Welcome email', detail: 'Sent once, when your account was set up.', toggle: false },
     { type: 'result_summary', label: 'Result summaries', detail: 'A summary after you submit an assessment.', toggle: true },
     { type: 'nudge_unfinished', label: 'Reminders to finish an assessment', detail: 'A reminder if an assessment is left unfinished.', toggle: true },
-    { type: 'reassess_reminder', label: 'Reminders to reassess', detail: 'A reminder when it is time to check again.', toggle: true }
+    { type: 'reassess_reminder', label: 'Reminders to reassess', detail: 'A reminder when it is time to check again.', toggle: true },
+    { type: 'monthly_status', label: 'Monthly check-ins', detail: 'A short monthly reminder to review your cyber security.', toggle: true }
 ]);
 const { TOGGLE_TYPES } = require('./emailSettingsStore');
 

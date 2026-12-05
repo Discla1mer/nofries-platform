@@ -220,6 +220,46 @@ describe('mounted retained Improvement Plan', () => {
         return { schemaVersion: 1, scope: { tenantId: fixture().scope.tenantId,
             organisationId: model.context.organisationId }, asOf: NOW, plans: [], nextAfterPlanId: null };
     }
+    // #1000: evidence file helpers reach the plan client only when the session offers uploads.
+    async function evidenceReady(h, session) {
+        await flush(); await h.reply(0, 200, session); await h.reply(1, 200, listing());
+        const model = JSON.parse(JSON.stringify(projection()));
+        model.modules.find(item => item.key === 'improvement_plan').state = 'ready';
+        await h.reply(2, 200, model); h.load(0); h.load(1); await flush();
+        await h.reply(3, 200, session); await h.reply(4, 200, empty(model));
+        expect(h.improvementMounts).toHaveLength(1); return h.improvementMounts[0].input;
+    }
+    test('#1000: without evidenceUploadsAvailable the plan client gets no evidence helpers', async () => {
+        const h = harness({ improvement: true, hash: '#improvement-plan' });
+        const input = await evidenceReady(h, state(A, GA, { purpose: 'customer' }));
+        expect(input.evidenceUploads).toBeUndefined(); expect(input.uploadEvidence).toBeUndefined();
+        expect(input.readEvidence).toBeUndefined(); expect(input.downloadEvidence).toBeUndefined();
+    });
+    test('#1000: evidenceUploadsAvailable sends the raw file with the current generation and reads status as JSON', async () => {
+        const h = harness({ improvement: true, hash: '#improvement-plan' });
+        const input = await evidenceReady(h, state(A, GA, { purpose: 'customer', evidenceUploadsAvailable: true }));
+        expect(input.evidenceUploads).toBe(true);
+        const file = { name: 'proof.pdf', size: 4, type: 'application/pdf' }, count = h.requests.length;
+        const uploaded = input.uploadEvidence('/api/dashboard/evidence/upload?level=Internal', file, 'application/pdf'); await flush();
+        const sent = h.requests[count];
+        expect(sent.url).toBe('/api/dashboard/evidence/upload?level=Internal');
+        expect(sent.init).toMatchObject({ method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error', body: file });
+        expect(sent.init.headers).toEqual({ Accept: 'application/json', 'Content-Type': 'application/pdf', 'X-NoFries-Dashboard-Generation': GA });
+        await h.reply(count, 201, { schemaVersion: 1, evidence: { artefactId: 'evidence-1' } });
+        expect(await uploaded).toEqual({ status: 201, value: { schemaVersion: 1, evidence: { artefactId: 'evidence-1' } } });
+        await expect(input.uploadEvidence('/api/dashboard/other', file, 'application/pdf')).rejects.toThrow();
+        const read = input.readEvidence('evidence:1 a'); await flush();
+        expect(h.requests[count + 1].url).toBe('/api/dashboard/evidence?artefactId=evidence%3A1%20a');
+        expect(h.requests[count + 1].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+        await h.reply(count + 1, 403, { code: 'evidence_access_denied' });
+        expect(await read).toEqual({ status: 403, value: { code: 'evidence_access_denied' } });
+        expect(h.status).not.toBe('error');
+    });
+    test('#1000: evidenceUploadsAvailable is refused outside a customer session', async () => {
+        const h = harness({ improvement: true, hash: '#improvement-plan' });
+        await flush(); await h.reply(0, 200, state(A, GA, { evidenceUploadsAvailable: true }));
+        expect(h.requests).toHaveLength(1);
+    });
     test('the genuine mounted client uses the selected generation and persisted index without Cyber access', async () => {
         const h = harness({ improvement: true, hash: '#improvement-plan' }), model = await ready(h);
         expect(h.requests[3].url).toBe('/api/dashboard/session'); await h.reply(3, 200, state());

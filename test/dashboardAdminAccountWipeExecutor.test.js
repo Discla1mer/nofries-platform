@@ -13,7 +13,7 @@ const signal = () => new AbortController().signal;
 function inventory(overrides = {}) {
     return { account: { accountId: uid(10) }, subjectKey: SUBJECT, tenantIds: [uid(20), uid(21)], ...overrides };
 }
-function harness({ kind = 'external_starter', found = inventory(), identity = true, legacy = false, role = true, auditFails = [], markers = null, auditStalls = [], probe = null } = {}) {
+function harness({ kind = 'external_starter', found = inventory(), identity = true, legacy = false, role = true, auditFails = [], markers = null, auditStalls = [], probe = null, evidence = null } = {}) {
     const calls = [], records = [];
     let clock = Date.parse('2026-11-15T01:00:00.000Z'), ids = 0, current = found;
     const storage = {
@@ -33,6 +33,7 @@ function harness({ kind = 'external_starter', found = inventory(), identity = tr
         audit: async event => { if (auditStalls.includes(event.phase)) return new Promise(() => {}); if (auditFails.includes(event.phase)) throw new Error('down'); records.push(event); },
         auditTimeoutMs: 30, log: () => {},
         targetDigest: email => email === EMAIL ? DIGEST : 'd'.repeat(64), retryMarkers: markers,
+        ...(evidence ? { evidenceFiles: { deleteTenant: jest.fn(async tenantId => { calls.push(['evidence', tenantId]); return evidence(tenantId); }) } } : {}),
         now: () => clock, newId: () => uid(500 + ++ids)
     });
     return { executor, storage, repository, remover, calls, records, tick: ms => { clock += ms; }, set: value => { current = value; } };
@@ -705,5 +706,50 @@ describe('automatic finish of a delete that stopped partway (finish: true)', () 
         await expect(h.executor.approve(approval('delete', { finish: true }), signal())).rejects.toMatchObject({ code: 'account_wipe_target_changed' });
         await expect(h.executor.approve(approval('reset', { finish: true }), signal())).rejects.toMatchObject({ code: 'account_wipe_input_invalid' });
         expect(h.repository.delete).not.toHaveBeenCalled();
+    });
+});
+
+describe('evidence files (#1001)', () => {
+    const files = () => ({ blobs: 2, versions: 2 });
+    test('delete removes each organisation\'s evidence files after the database and before the Blob records', async () => {
+        const h = harness({ evidence: files });
+        const { approvalId } = await h.executor.approve(approval('delete'), signal());
+        h.calls.length = 0;
+        const result = await h.executor.execute(apply(approvalId), signal());
+        expect(order(h.calls)).toEqual(['delete', 'evidence', 'evidence', 'storage', 'identity']);
+        expect(h.calls.filter(([name]) => name === 'evidence').map(([, id]) => id)).toEqual([uid(20), uid(21)]);
+        expect(result).toMatchObject({ outcome: 'succeeded', stages: { database: 'done', evidence: 'done', storage: 'done', identity: 'done' },
+            counts: { databaseRows: 5, blobs: 7, versions: 3, evidenceFiles: 4, evidenceVersions: 4 } });
+    });
+    test('reset removes evidence files after the database rows and keeps sign-in records', async () => {
+        const h = harness({ evidence: files });
+        const { approvalId } = await h.executor.approve(approval('reset'), signal());
+        h.calls.length = 0;
+        const result = await h.executor.execute(apply(approvalId), signal());
+        expect(order(h.calls)).toEqual(['reset', 'evidence', 'evidence']);
+        expect(result).toMatchObject({ outcome: 'succeeded', stages: { database: 'done', evidence: 'done' }, counts: { evidenceFiles: 4 } });
+        expect(h.storage.delete).not.toHaveBeenCalled();
+    });
+    test('an evidence failure is partial, keeps the Blob records, and a retry finishes', async () => {
+        let fail = true;
+        const h = harness({ evidence: () => { if (fail) throw new Error('storage down'); return files(); } });
+        let { approvalId } = await h.executor.approve(approval('delete'), signal());
+        const first = await h.executor.execute(apply(approvalId), signal());
+        expect(first).toMatchObject({ outcome: 'partial', failedStage: 'evidence', stages: { database: 'done', evidence: 'failed', storage: 'pending' } });
+        expect(h.storage.delete).not.toHaveBeenCalled();
+        fail = false;
+        ({ approvalId } = await h.executor.approve(approval('delete'), signal()));
+        const second = await h.executor.execute(apply(approvalId), signal());
+        expect(second).toMatchObject({ outcome: 'succeeded', stages: { evidence: 'done', storage: 'done' } });
+    });
+    test('without evidence files configured the stages are unchanged', async () => {
+        const h = harness();
+        const { approvalId } = await h.executor.approve(approval('reset'), signal());
+        expect((await h.executor.execute(apply(approvalId), signal())).stages).toEqual({ database: 'done' });
+    });
+    test('an evidence port without deleteTenant refuses to build', () => {
+        expect(() => createAccountWipeExecutor({ sources: [{ kind: 'external_starter', storage: { inventory() {}, delete() {} } }],
+            repository: { reset() {}, delete() {} }, legacyIndexConfigured: false, ensureRole() {}, audit() {}, targetDigest() {},
+            evidenceFiles: {} })).toThrow(expect.objectContaining({ code: 'account_wipe_configuration_invalid' }));
     });
 });

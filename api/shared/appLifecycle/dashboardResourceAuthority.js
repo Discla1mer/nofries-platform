@@ -48,10 +48,11 @@ function normalRole(member, permission) {
 // Trusted internal policy facts, as for resolveNcscAccess. Public service and
 // repository boundaries require the branded context; the request guard rebuilds
 // these facts only from its captured identity and locked current authority.
-function resolveEvidenceAccess(snapshot, context, at) {
+// Reading uses evidence.read; uploading a file (#999) needs evidence.link.
+function resolveEvidenceAccess(snapshot, context, at, permission = 'evidence.read') {
     try {
-        if (at < context.resolvedAt) throw new Error();
-        const scope = context.scope, subjectKey = context.identity.subjectKey, permission = 'evidence.read';
+        if (at < context.resolvedAt || !['evidence.read', 'evidence.link'].includes(permission)) throw new Error();
+        const scope = context.scope, subjectKey = context.identity.subjectKey;
         const member = resolveActiveMembership(snapshot.membershipState, snapshot.tenantAggregate, { ...scope, subjectKey }, at);
         const assignment = normalRole(member, permission) ? null : selectAdvisor(snapshot, member, 'evidence', permission, at);
         const permissionDecision = resolvePortalPermission(snapshot.membershipState, snapshot.tenantAggregate,

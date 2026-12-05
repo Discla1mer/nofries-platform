@@ -10,14 +10,14 @@ const { renderTemplate } = require('./templates');
 const { createResendClient } = require('./resendClient');
 const { createUnsubscribeToken, unsubscribeConfigured } = require('./unsubscribeToken');
 
-const TYPES = Object.freeze(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder']);
+const TYPES = Object.freeze(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder', 'monthly_status']);
 // The Unsolicited Electronic Messages Act 2007 requires a working unsubscribe
 // facility. Without NOFRIES_EMAIL_UNSUBSCRIBE_SECRET there are no signed links,
 // so the non-transactional types are never claimed, even when allow-listed, and
 // their rows stay pending. They also stay pending until
 // NOFRIES_LIFECYCLE_REMINDERS_ENABLED is exactly 'true' (#632), the same switch
 // that queues them, so turning reminders on or off is one setting.
-const AWAITING_UNSUBSCRIBE = Object.freeze(['nudge_unfinished', 'reassess_reminder']);
+const AWAITING_UNSUBSCRIBE = Object.freeze(['nudge_unfinished', 'reassess_reminder', 'monthly_status']);
 const BATCH = 20;
 const INTERVAL_MS = 5 * 60 * 1000;
 const BACKOFF_MS = Object.freeze([5 * 60e3, 30 * 60e3, 2 * 3600e3, 8 * 3600e3, 24 * 3600e3]);

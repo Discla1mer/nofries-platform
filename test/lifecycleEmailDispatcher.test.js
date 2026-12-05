@@ -100,7 +100,7 @@ describe('lifecycle email dispatcher', () => {
     });
 
     test('the allow-list filters the claim; an empty or invalid list claims nothing', async () => {
-        expect([...allowedTypes({})].sort()).toEqual(['nudge_unfinished', 'reassess_reminder', 'result_summary', 'welcome']);
+        expect([...allowedTypes({})].sort()).toEqual(['monthly_status', 'nudge_unfinished', 'reassess_reminder', 'result_summary', 'welcome']);
         expect([...allowedTypes({ NOFRIES_LIFECYCLE_EMAIL_TYPES: ' welcome , result_summary' })]).toEqual(['welcome', 'result_summary']);
         for (const types of ['', ' ', 'welcome,bogus', 'welcome,']) {
             const h = harness({ env: { ...ON, NOFRIES_LIFECYCLE_EMAIL_TYPES: types } });
@@ -113,7 +113,7 @@ describe('lifecycle email dispatcher', () => {
 
     test('without the unsubscribe secret, nudge and reassess types are never claimed, even when allow-listed', async () => {
         expect(sendableTypes({})).toEqual(['welcome', 'result_summary']);
-        const h = harness({ env: { ...ON, NOFRIES_LIFECYCLE_EMAIL_TYPES: 'nudge_unfinished,reassess_reminder' } });
+        const h = harness({ env: { ...ON, NOFRIES_LIFECYCLE_EMAIL_TYPES: 'nudge_unfinished,reassess_reminder,monthly_status' } });
         expect(await h.dispatcher.runOnce()).toEqual({ claimed: 0 }); expect(h.pool.connect).not.toHaveBeenCalled();
     });
 
@@ -123,7 +123,7 @@ describe('lifecycle email dispatcher', () => {
             NOFRIES_LIFECYCLE_REMINDERS_ENABLED: 'true' };
 
         test('every allowed type is sendable, including nudge and reassess', () => {
-            expect(sendableTypes(SIGNED)).toEqual(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder']);
+            expect(sendableTypes(SIGNED)).toEqual(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder', 'monthly_status']);
             expect(sendableTypes({ ...SIGNED, NOFRIES_EMAIL_UNSUBSCRIBE_SECRET: 'short' })).toEqual(['welcome', 'result_summary']);
         });
 

@@ -7,7 +7,7 @@
 const crypto = require('node:crypto');
 const { TEMPLATE_VERSIONS } = require('./templateVersions');
 
-const TYPES = Object.freeze(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder']);
+const TYPES = Object.freeze(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder', 'monthly_status']);
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PARAM_KEYS = ['assessmentId', 'gapCount'];
