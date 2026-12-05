@@ -1410,7 +1410,7 @@ body[data-page="dashboard-home"]:has(#gatewayPublic[hidden]) .site-header > .hom
     #gatewayPublic .homepage-intro { display: flex; flex-direction: column; }
     .site-header > .homepage-lockup { font-size: clamp(2.6rem, 14vw, 3.4rem); }
     #gatewayPublic .homepage-intro h1.homepage-headline { margin-bottom: 16px; }
-    #gatewayPublic .homepage-intro > :is(.homepage-lead, .homepage-reassurance, #homepageEnquiry) { order: 1; }
+    #gatewayPublic .homepage-intro > :is(.homepage-lead, .homepage-reassurance, #homepageEnquiry, .homepage-scam-check) { order: 1; }
     #gatewayPublic .homepage-intro > .homepage-lead { margin-top: 20px; }
     #gatewayPublic .homepage-intro > #homepageLead.homepage-campaign-lead { order: 0; margin: 0 0 20px; }
     .homepage-actions { margin-top: 0; }
@@ -1636,7 +1636,9 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
 @media (min-width: 1181px) { .homepage-shot { margin-right: -40px; } }
 .homepage-shot-frame { position: relative; overflow: visible; }
 .homepage-shot-frame img { display: block; width: 100%; height: auto; }
-#homepageEnquiry a, #homepage-changelog a { color: var(--green); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+/* #1076 (Fry persona test): the invoice scam check sat only in the footer, ~2,900px down on a phone. */
+.homepage-scam-check { max-width: 46ch; margin: 18px 0 0; padding: 10px 14px; background: var(--paper); border: 1px solid var(--line); border-left: 5px solid var(--yellow); border-radius: var(--radius-small, 8px); color: #261f17; font-weight: 500; }
+#homepageEnquiry a, .homepage-scam-check a, #homepage-changelog a { color: var(--green); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 #homepage-changelog { margin: 22px 0; color: var(--ink-soft); }
 /* Homepage footer: the company line, then every link on one tidy row instead of three ragged columns. */
 @media (min-width: 701px) {
