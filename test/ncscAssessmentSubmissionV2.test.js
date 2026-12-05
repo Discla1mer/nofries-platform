@@ -87,6 +87,12 @@ describe('retained submissions by stored profile', () => {
         expect(validateNcscSupportingRecords(retained).submission).toEqual({ input, evaluation });
         const changed = copy(retained); changed.submission.evaluation.attainment.lowerCreditUnits = 3100;
         invalid(() => validateNcscSupportingRecords(changed));
+        // #873: a result sealed under the replaced evaluator is not re-labelled or
+        // accepted; it fails closed until the release owner resets the account.
+        const sealedBefore = copy(retained);
+        Object.assign(sealedBefore.submission.evaluation.provenance, { evaluatorVersion: '2026-11-28.1',
+            evaluatorSourceSha256: 'feeb3111e82228e6c5fa7e7a750ee6a542d8d9bdaad5da760310c4f0a7f06a61' });
+        invalid(() => validateNcscSupportingRecords(sealedBefore));
     });
 
     test('an accepted-profile assessment keeps the original evaluator and contract', () => {
