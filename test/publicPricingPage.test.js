@@ -18,7 +18,7 @@ test('the pricing page leads with Managed IT, then the dashboard checks', () => 
 
 test('every non-zero price says + GST', () => {
     const prices = [...text.matchAll(/NZ\$(\d[\d,]*(?:\.\d+)?)(.{0,6})/g)];
-    expect([...new Set(prices.map(match => match[1]))]).toEqual(['39', '99', '750', '20', '125', '9.90', '0']);
+    expect([...new Set(prices.map(match => match[1]))]).toEqual(['39', '9.90', '99', '750', '20', '125', '0']);
     for (const [whole, amount, after] of prices) {
         if (amount !== '0') expect([whole, after.startsWith(' + GST')]).toEqual([whole, true]);
     }
@@ -89,4 +89,13 @@ test('public pages describe the free dashboard and reply times the same way', ()
     expect(read('contact.html')).toContain('We reply to new enquiries from hello@nofries.nz, usually within one business day.');
     expect(text).toContain('Paid check support is by email during New Zealand business hours. We reply to support requests within two business days.');
     expect(text).toContain('New enquiries through Contact usually get a reply within one business day.');
+});
+
+test('both price lines are named at the top and jump to their sections (phone finding, 5 Dec 2026)', () => {
+    const intro = html.match(/<header class="public-roadmap-intro">[\s\S]*?<\/header>/)[0];
+    const jump = intro.match(/<nav class="pricing-jump" aria-label="Prices on this page">[\s\S]*?<\/nav>/)[0];
+    expect([...jump.matchAll(/href="([^"]+)"/g)].map(match => match[1])).toEqual(['#pricing-managed-it', '#pricing-checks']);
+    expect(jump).toMatch(/Managed IT<\/span> <span class="pricing-jump-price">from NZ\$39 \+ GST/);
+    expect(jump).toMatch(/Dashboard checks<\/span> <span class="pricing-jump-price">Free/);
+    expect(jump).toMatch(/NZ\$9\.90 \+ GST a month/);
 });
