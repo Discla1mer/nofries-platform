@@ -56,7 +56,10 @@ function normaliseImprovementCommand(input) {
             } else if (row.type === 'start') fields(row.payload, []);
             else if (row.type === 'block' || row.type === 'reopen') note(fields(row.payload, ['reason']).reason);
             else if (row.type === 'complete') {
-                const payload = fields(row.payload, ['note', 'evidenceReference', ...(Object.hasOwn(row.payload || {}, 'nextReviewDate') ? ['nextReviewDate'] : [])]);
+                const review = Object.hasOwn(row.payload || {}, 'review');
+                const payload = fields(row.payload, ['note', 'evidenceReference',
+                    ...(review || Object.hasOwn(row.payload || {}, 'nextReviewDate') ? ['nextReviewDate'] : []), ...(review ? ['review'] : [])]);
+                if (review && payload.review !== 'confirmed') fail();
                 note(payload.note);
                 if (Object.hasOwn(payload, 'nextReviewDate')) date(payload.nextReviewDate);
                 normaliseEvidenceSelector({ tenantId: 'selector', organisationId: 'selector', artefactId: payload.evidenceReference });

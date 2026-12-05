@@ -18,7 +18,7 @@ const COMMAND = Object.freeze({ planId: 'plan-a', type: 'generate', operationId:
         assessmentRevisionSha256: 'b'.repeat(64) } });
 let serial = 0;
 
-function harness({ enabled = true } = {}) {
+function harness({ enabled = true, reviews = false } = {}) {
     const origin = `https://improvement-${++serial}.invalid`, state = { bytes: 1, sequence: 100, now: NOW };
     const env = { NOFRIES_REQUIRE_AUTH: 'true', NOFRIES_PUBLIC_URL: origin,
         NOFRIES_ENTRA_TENANT_ID: uid(1), NOFRIES_ENTRA_CLIENT_ID: uid(2),
@@ -58,7 +58,7 @@ function harness({ enabled = true } = {}) {
         historyBudget: { maxRecords: 4096, maxBytes: 67108864, maxDurationMs: 60000 },
         newId: () => uid(++state.sequence), newOperationId: () => uid(++state.sequence),
         newGenerationToken: () => crypto.createHash('sha256').update(String(++state.sequence)).digest('hex'),
-        ...(enabled ? { improvementEnabled: true } : {})
+        ...(enabled ? { improvementEnabled: true } : {}), ...(reviews ? { evidenceReviewsEnabled: true } : {})
     };
     const app = createNoFriesApp({ dashboard: configuration });
     const sameOrigin = call => call.set('Origin', origin).set('Sec-Fetch-Site', 'same-origin');
@@ -327,4 +327,24 @@ test.each(['list', 'editor'])('%s rejects duplicate generation headers on an act
         });
         expect(result).toEqual({ status: 403, body: { code: 'dashboard_access_denied' } }); noPrivateWork(h);
     } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+const REVIEW = Object.freeze({ planId: 'plan-a', type: 'complete', operationId: 'review-a', expectedRevision: 3,
+    actionId: 'action-a', payload: { note: 'Still in place.', evidenceReference: 'IT-204', nextReviewDate: '2027-03-01',
+        review: 'confirmed' } });
+test('a recurring review is refused before native work while its setting is off', async () => {
+    const h = harness(), cookie = await h.login();
+    closed(await h.sameOrigin(request(h.app).post('/api/dashboard/improvement/execute')).set('Cookie', cookie)
+        .set('X-NoFries-Dashboard-Generation', GENERATION).send(REVIEW), 400, 'improvement_input_invalid');
+    noPrivateWork(h);
+});
+test('a recurring review reaches the actual binder once its setting is on', async () => {
+    const h = harness({ reviews: true }), cookie = await h.login();
+    closed(await h.sameOrigin(request(h.app).post('/api/dashboard/improvement/execute')).set('Cookie', cookie)
+        .set('X-NoFries-Dashboard-Generation', GENERATION).send(REVIEW), 503, 'improvement_unavailable');
+    expect(h.pool.connect).toHaveBeenCalledTimes(1);
+});
+test.each([false, null, 'true', 1])('rejects explicit evidenceReviewsEnabled=%p', value => {
+    const h = harness();
+    expect(() => require('../server').createNoFriesApp({ dashboard: { ...h.configuration, evidenceReviewsEnabled: value } })).toThrow();
 });

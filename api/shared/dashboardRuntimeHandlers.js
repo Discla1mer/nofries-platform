@@ -215,7 +215,7 @@ function createDashboardRuntimeHandlers(configuration) {
     const ambiguousErrors = new WeakSet(), ambiguousResponses = new WeakSet();
     let supplied, authOptions, options, clock, budget, browser, operator, runtime, logout, resources, ncscQuota = null, customerBrowser = null, customerSession = null, customerLogout = null, activationBinding = null;
     let paidFrameworksEnabled = false;
-    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false, liveAssessmentEnabled = false, naReviewEnabled = false, assessmentReportEnabled = false, evidenceContent = null;
+    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false, liveAssessmentEnabled = false, naReviewEnabled = false, assessmentReportEnabled = false, evidenceReviewsEnabled = false, evidenceContent = null;
     let activationPort = null, adminSubjects = new Set(), customerIdentityProvider, improvementEnabled = false, contactRequestsEnabled = false, contactRequestEmail = null;
     let externalBrowser = null, externalSession = null, externalLogout = null, externalBinding = null, externalAuth = null;
 
@@ -291,7 +291,7 @@ function createDashboardRuntimeHandlers(configuration) {
     }
     try {
         const configurationKeys = dataKeys(configuration);
-        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'naReviewEnabled', 'assessmentReportEnabled', 'evidenceUploads', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
+        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'naReviewEnabled', 'assessmentReportEnabled', 'evidenceReviewsEnabled', 'evidenceUploads', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
         if (configurationKeys.includes('paidFrameworksEnabled')) {
             if (configuration.paidFrameworksEnabled !== true) throw unavailable();
             paidFrameworksEnabled = true;
@@ -340,6 +340,10 @@ function createDashboardRuntimeHandlers(configuration) {
         if (configurationKeys.includes('naReviewEnabled')) {
             if (configuration.naReviewEnabled !== true) throw unavailable();
             naReviewEnabled = true;
+        }
+        if (configurationKeys.includes('evidenceReviewsEnabled')) {
+            if (configuration.evidenceReviewsEnabled !== true) throw unavailable();
+            evidenceReviewsEnabled = true;
         }
         // Downloadable assessment report (#1041): exactly true routes GET .../<id>/report.
         if (configurationKeys.includes('assessmentReportEnabled')) {
@@ -1149,6 +1153,9 @@ function createDashboardRuntimeHandlers(configuration) {
             return response(200, await bounded(async () => {
                 const execute = selected.improvementRoute === 'execute';
                 const selection = execute ? normaliseImprovementCommand(command) : selected.improvementSelector;
+                // Recurring evidence reviews stay off until their setting is on.
+                if (execute && !evidenceReviewsEnabled && selection.type === 'complete' &&
+                    Object.hasOwn(selection.payload, 'review')) throw new ImprovementPlanServiceError('improvement_input_invalid', 400);
                 let bound;
                 try { bound = await resources.forRequest(privateRequest, { expectedGeneration }); }
                 catch (error) {
