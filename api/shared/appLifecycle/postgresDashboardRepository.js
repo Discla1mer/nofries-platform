@@ -54,6 +54,8 @@ function createPostgresDashboardRepository(options) {
     // Lifecycle email enqueue at submit (#151), sampled once per composition.
     const lifecycleEmail = outbox.lifecycleEmailEnqueueEnabled();
     const lifecycleReminders = outbox.lifecycleRemindersEnabled();
+    // #1008 step 2: reviewed Not applicable answers count when an assessment is amended.
+    const naReviewScoring = review.applicabilityReviewEnabled();
 
     function now() { return instant(clock()); }
     const bootstrap = createBootstrapOperations({ clock, authoriseAdministration });
@@ -395,7 +397,8 @@ function createPostgresDashboardRepository(options) {
     }
     // One NCSC write inside the caller's transaction. `options.createContext`
     // pins a new assessment's profile (an amendment keeps its source's profile);
-    // `options.amended` marks the sealed step of an amendment (emails; no quota use).
+    // `options.amended` marks the sealed step of an amendment (emails; no quota use);
+    // `options.applicabilityDecisions` are the reviewed approvals its seal is scored with.
     async function writeNcsc(tx, context, command, intent, reconcile, options = {}) {
         const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
         ncscAccess(snapshot, context, 'assessment.write', now());
@@ -418,7 +421,7 @@ function createPostgresDashboardRepository(options) {
         if (command.action !== 'create' && !head) ncscFail('ncsc_not_found', 404);
         const version = ncscStore.makeVersion(intent, command.idempotencyKey,
             head ? history.get(head.revision) : null, snapshot.tenantAggregate, at,
-            options.createContext || createProfileContext(decision.frameworks));
+            options.createContext || createProfileContext(decision.frameworks), options.applicabilityDecisions || []);
         // Every write needs the product to list the assessment's own profile.
         if (!listsNcscProfile(decision.frameworks, storedProfileRef(version.envelope.state.profileRef))) ncscFail('ncsc_access_denied', 403);
         await ncscStore.assertPersistableCandidate(tx, version);
@@ -508,6 +511,19 @@ function createPostgresDashboardRepository(options) {
                 answers.set(change.itemId, change);
             }
             if (!changedItems.length) ncscFail('ncsc_input_invalid', 400);
+            // #1008 step 2: reviews decided before now carry into the seal. A rejected
+            // Not applicable answer kept with the same reason blocks it; an approved one
+            // is scored as approved Not applicable.
+            let applicabilityDecisions = [];
+            if (naReviewScoring && !replay) {
+                const before = now();
+                const carried = review.carriedReviews(amend.supersedesAssessmentId,
+                    review.claimedNotApplicable(source.envelope, profileContext.questionIds),
+                    await reviewRows(tx, context.scope, amend.supersedesAssessmentId, before), answers, before,
+                    profileContext.approvesNotApplicable === true);
+                if (carried.rejected.length) ncscFail('ncsc_not_applicable_rejected', 409);
+                applicabilityDecisions = carried.decisions;
+            }
             const responses = [...answers.values()].sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
             // Copied answers can exceed one save request's size (they may have been
             // saved in several requests), so they are saved in bounded, deterministic
@@ -529,7 +545,7 @@ function createPostgresDashboardRepository(options) {
                 const command = normaliseNcscCommand({ assessmentId: amend.assessmentId, action: step.action,
                     idempotencyKey: amend.idempotencyKey + step.key, expectedRevision: step.expectedRevision, payload: step.payload });
                 result = await writeNcsc(tx, context, command, ncscStore.stableIntent(context, command), reconcile,
-                    { createContext: profileContext, amended: true });
+                    { createContext: profileContext, amended: true, ...(step.action === 'submit' ? { applicabilityDecisions } : {}) });
             }
             if (!replay) {
                 const inserted = await tx.query(`INSERT INTO nofries.dashboard_assessment_successions
@@ -728,11 +744,13 @@ function createPostgresDashboardRepository(options) {
         if (!profile) ncscFail();
         return { claims: review.claimedNotApplicable(version.envelope, profile.questionIds), profileRef: profile.profileRef };
     }
-    async function reviewRows(tx, scope, assessmentId) {
-        // The latest decision per item, chosen before the bound, so retained history never hides it.
+    async function reviewRows(tx, scope, assessmentId, before = null) {
+        // The latest decision per item (made before `before`, when given), chosen
+        // before the bound, so retained history never hides it.
         const found = await tx.query(`SELECT DISTINCT ON (item_id) item_id, rationale_sha256, decision, decided_at, decided_by
             FROM nofries.dashboard_applicability_reviews WHERE tenant_id = $1 AND organisation_id = $2 AND module_id = $3
-            AND assessment_id = $4 ORDER BY item_id, decided_at DESC LIMIT 1000`, [scope.tenantId, scope.organisationId, NCSC_MODULE, assessmentId]);
+            AND assessment_id = $4 AND ($5::timestamptz IS NULL OR decided_at < $5::timestamptz)
+            ORDER BY item_id, decided_at DESC LIMIT 1000`, [scope.tenantId, scope.organisationId, NCSC_MODULE, assessmentId, before]);
         return found.rows.map(row => ({ itemId: identifier(row.item_id), rationaleSha256: row.rationale_sha256, decision: row.decision,
             decidedAt: new Date(row.decided_at).toISOString(), decidedBy: subject(row.decided_by) }));
     }

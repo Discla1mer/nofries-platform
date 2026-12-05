@@ -685,6 +685,62 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 { item_id: NETWORK, decision: 'approved', decided_by: SUBJECT }]);
         });
 
+        test('#1008 step 2: with the review flag on, an amend scores approved Not applicable answers and a rejected one blocks it', () => withV2Flag(async () => {
+            const flag = process.env.NOFRIES_NA_REVIEW_ENABLED;
+            process.env.NOFRIES_NA_REVIEW_ENABLED = 'true';
+            // The database stamps reviews with its own clock, so this case runs on real time.
+            clock.set(new Date().toISOString());
+            try {
+                const both = bothProfiles(), example = await seed({ capacity: 5, profileRefs: both.profileRefs });
+                const NETWORK = 'NF-NCSC-CC-NS-01-Q1', SUPPORT = 'NF-NCSC-CC-SU-01-Q1', PATCHING = 'NF-NCSC-MCSS-PA-01-Q1';
+                const reason = { text: 'Synthetic: outside the declared scope.' };
+                const responses = both.NCSC_V2_CONTEXT.questionIds.map(itemId => [NETWORK, SUPPORT, PATCHING].includes(itemId)
+                    ? { itemId, optionId: 'not_applicable', rationale: reason } : { itemId, optionId: 'unknown', rationale: null });
+                await both.submitOn(example, both.NCSC_V2_CONTEXT, 'assessment-a', responses);
+                const decide = (itemId, decision) => both.echo.decideNcscApplicability(example.context, { assessmentId: 'assessment-a', itemId, decision });
+                const approved = await decide(NETWORK, 'approved');
+                await decide(SUPPORT, 'approved');
+                await decide(PATCHING, 'rejected');
+                // Reviews are stamped by the database clock; the seal comes after them.
+                clock.set(new Date(Date.now() + 60000).toISOString());
+                const context = await createContext(example.scope, clock);
+                const before = await assessmentRows(example.scope);
+                const amend = (key, changes) => both.echo.amendNcscAssessment(context, amendCommand('assessment-a', 'assessment-a2', 2, key, changes));
+                // Kept with the reason a reviewer rejected, the answer blocks the change, and nothing is written.
+                await expect(amend('blocked', [{ itemId: NETWORK, optionId: 'unknown', rationale: null }]))
+                    .rejects.toMatchObject({ code: 'ncsc_not_applicable_rejected', statusCode: 409 });
+                expect(await assessmentRows(example.scope)).toEqual(before);
+                expect(await successions(example.scope)).toEqual([]);
+                // Answer the rejected one and give SUPPORT a new reason: NETWORK stays approved, SUPPORT is a new claim.
+                const changes = [{ itemId: PATCHING, optionId: 'unknown', rationale: null },
+                    { itemId: SUPPORT, optionId: 'not_applicable', rationale: { text: 'Synthetic: a different reason.' } }];
+                const result = await amend('sealed', changes);
+                const atoms = new Map(result.assessment.submission.evaluation.atoms.map(atom => [atom.itemId, atom]));
+                expect(atoms.get(NETWORK)).toMatchObject({ responseOrigin: 'approved_not_applicable', applicable: false });
+                expect(atoms.get(SUPPORT)).toMatchObject({ responseOrigin: 'claimed_not_applicable', applicable: true });
+                expect(result.assessment.submission.evaluation.countsCompletion).toMatchObject({ approvedNotApplicableAtoms: 1, claimedNotApplicableAtoms: 1 });
+                const stored = (await ownerPool.query(`SELECT payload FROM nofries.dashboard_ncsc_assessment_revisions
+                    WHERE tenant_id=$1 AND assessment_id='assessment-a2' AND revision=2`, [example.scope.tenantId])).rows[0].payload;
+                expect(stored.applicabilityDecisions).toEqual([{ itemId: NETWORK, reviewedAssessmentId: 'assessment-a',
+                    reviewedRationaleSha256: expect.stringMatching(/^[a-f0-9]{64}$/), decidedBy: SUBJECT, decidedAt: approved.decidedAt }]);
+                // Re-read and replay verify the sealed result from the stored version; the source result is unchanged.
+                expect((await both.echo.readNcscAssessment(context, { assessmentId: 'assessment-a2' })).assessment).toEqual(result.assessment);
+                expect(await amend('sealed', changes)).toEqual(result);
+                expect((await both.echo.readNcscAssessment(context, { assessmentId: 'assessment-a' })).assessment.submission.evaluation
+                    .countsCompletion).toMatchObject({ approvedNotApplicableAtoms: 0, claimedNotApplicableAtoms: 3 });
+                // With the flag off, the same reviews change nothing: no approval and no block.
+                delete process.env.NOFRIES_NA_REVIEW_ENABLED;
+                const off = makeRepository(database, { ...adapters, resolveSubmissionQuota: selection => ({
+                    ...adapters.resolveSubmissionQuota(selection), profileRef: clone(selection.profileRef) }) });
+                const plain = await off.amendNcscAssessment(context, amendCommand('assessment-a2', 'assessment-a3', 2, 'flag-off',
+                    [{ itemId: 'NF-NCSC-MCSS-RM-01-Q1', optionId: 'no', rationale: null }]));
+                expect(plain.assessment.submission.evaluation.countsCompletion).toMatchObject({ approvedNotApplicableAtoms: 0, claimedNotApplicableAtoms: 2 });
+                const offStored = (await ownerPool.query(`SELECT payload FROM nofries.dashboard_ncsc_assessment_revisions
+                    WHERE tenant_id=$1 AND assessment_id='assessment-a3' AND revision=2`, [example.scope.tenantId])).rows[0].payload;
+                expect(Object.hasOwn(offStored, 'applicabilityDecisions')).toBe(false);
+            } finally { if (flag === undefined) delete process.env.NOFRIES_NA_REVIEW_ENABLED; else process.env.NOFRIES_NA_REVIEW_ENABLED = flag; }
+        }));
+
         test('#948 extras: another profile\'s later result on the same day does not hide that day from the trend', () => withV2Flag(async () => {
             const both = bothProfiles();
             const example = await seed({ capacity: 5, profileRefs: both.profileRefs });

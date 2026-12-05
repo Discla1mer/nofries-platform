@@ -52,7 +52,10 @@ function stableIntent(context, input) {
 
 // A new assessment uses `createContext`; every later version uses the profile
 // its first version stored. Nothing moves an assessment between profiles.
-function makeVersion(intent, idempotencyKey, previous, tenantAggregate, at, createContext = ACCEPTED_NCSC_CONTEXT) {
+// `applicabilityDecisions` (#1008 step 2) are the reviewed approvals a submit is
+// scored with; a rebuild takes them from the stored version it checks.
+function makeVersion(intent, idempotencyKey, previous, tenantAggregate, at, createContext = ACCEPTED_NCSC_CONTEXT,
+    applicabilityDecisions = []) {
     instant(at);
     const scope = scopeOf(intent), action = intent.action;
     if (action === 'create' ? previous !== null : previous === null) fail('ncsc_state_conflict', 409);
@@ -111,6 +114,8 @@ function makeVersion(intent, idempotencyKey, previous, tenantAggregate, at, crea
     }
     let envelope = { schemaVersion: 1, ...scope, revision: state.revision, state,
         scopePopulation, rationales, evidence, risk, submission: null };
+    if (!Array.isArray(applicabilityDecisions) || (applicabilityDecisions.length && action !== 'submit')) fail();
+    if (applicabilityDecisions.length) envelope.applicabilityDecisions = applicabilityDecisions;
     assertCandidateSize(envelope);
     if (action === 'submit') {
         envelope.submission = buildNcscSubmission(envelope);
@@ -203,7 +208,10 @@ function validateTransition(previous, current, aggregate) {
     const intent = { ...scopeOf(current.envelope), actorSubjectKey: state.updatedBy,
         action, expectedRevision: previous?.envelope.revision ?? null, payload };
     let reconstructed;
-    try { reconstructed = makeVersion(intent, 'lineage-validation', previous, aggregate, state.updatedAt, profileContext); }
+    try {
+        reconstructed = makeVersion(intent, 'lineage-validation', previous, aggregate, state.updatedAt, profileContext,
+            current.envelope.applicabilityDecisions || []);
+    }
     catch { fail(); }
     if (!same(reconstructed.envelope, current.envelope) || reconstructed.revisionSha256 !== current.revisionSha256) fail();
 }
@@ -326,7 +334,8 @@ function validateReceipt(row, intent, key, history, aggregate, options = {}) {
     if (intent.action !== 'create' && !predecessor) fail();
     let reconstructed;
     try { reconstructed = makeVersion(intent, key, predecessor, aggregate, receipt.executionAt,
-        readableNcscProfileContext(resultVersion.envelope.state.profileRef)); } catch { fail(); }
+        readableNcscProfileContext(resultVersion.envelope.state.profileRef),
+        resultVersion.envelope.applicabilityDecisions || []); } catch { fail(); }
     if (reconstructed.revisionSha256 !== receipt.versionSha256 ||
         !same(reconstructed.envelope, resultVersion.envelope) || !same(reconstructed.command, receipt.command) ||
         !same(publicResult(intent.action, reconstructed), receipt.result)) fail();

@@ -1272,7 +1272,7 @@
             value.textContent = model.lowerDisplay + ' in place';
             card.replaceChildren(card.querySelector('h3'), value,
                 node('p', 'picture-metric-upper', 'Up to ' + model.upperDisplay + ' once answers are confirmed.'),
-                ...(model.notApplicable && v2Profile(selectedMetadata()) ? [node('p', '', questionnaire.notApplicableLeftOut(model.notApplicable))] : []));
+                ...(model.notApplicable && v2Profile(selectedMetadata()) ? [node('p', '', questionnaire.notApplicableLeftOut(model.notApplicable, model.notApplicableConfirmed))] : []));
         }
         function renderResult(result) {
             const token = epoch, assessment = selected;
@@ -1305,7 +1305,7 @@
             // v2 (#632, #873 Not applicable rule): claimed not-applicable answers are left out,
             // except on critical questions, where they are not confirmed. Say how much weight.
             const naWeightNote = questionnaire.notApplicableWeightNote(result.notApplicableWeight);
-            const naNote = (result.notApplicable ? ' ' + questionnaire.notApplicableLeftOut(result.notApplicable) : '') + (naWeightNote ? ' ' + naWeightNote : '');
+            const naNote = (result.notApplicable ? ' ' + questionnaire.notApplicableLeftOut(result.notApplicable, result.notApplicableConfirmed) : '') + (naWeightNote ? ' ' + naWeightNote : '');
             const rangeHelp = v2Profile(selectedMetadata())
                 ? 'The lower figure is what you reported as in place. The higher figure adds answers you marked I don\'t know.' + naNote
                 : 'The lower figure is what you reported as in place. The higher figure includes unknown answers and answers marked not applicable, to confirm.';

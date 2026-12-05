@@ -5,6 +5,7 @@ const { types } = require('node:util');
 const { normaliseAssessmentState } = require('./assessmentDomain');
 const { MODULE_ID } = require('../assessmentEngine/ncscAssessmentEvaluator');
 const { ACCEPTED_NCSC_CONTEXT, ncscProfileContext } = require('../assessmentEngine/ncscProfileSet');
+const { NOT_APPROVABLE_ITEM_IDS } = require('./applicabilityReview');
 
 // New assessments still use the accepted profile. A retained assessment is read
 // and scored with the profile and evaluator named by its own stored reference.
@@ -14,6 +15,11 @@ const OWNER_FIELDS = ['tenantId', 'organisationId', 'assessmentId'];
 const RECORD_FIELDS = ['schemaVersion', ...OWNER_FIELDS, 'recordedRevision', 'recordedAt'];
 const VERSION_FIELDS = ['schemaVersion', ...OWNER_FIELDS, 'revision', 'state',
     'scopePopulation', 'rationales', 'evidence', 'risk', 'submission'];
+// #1008 step 2: a sealed version may also name the reviewed Not applicable
+// approvals it was scored with. Versions without them keep the exact old shape.
+const DECISION_FIELDS = ['itemId', 'reviewedAssessmentId', 'reviewedRationaleSha256', 'decidedBy', 'decidedAt'];
+const SUBJECT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const HASH_KINDS = new Set(['scope', 'rationale', 'evidence', 'risk', 'version', 'intent', 'receipt', 'policy', 'result']);
 const MAX_VERSION_BYTES = 256 * 1024;
 
@@ -44,7 +50,7 @@ function hashNcscRecord(kind, core) {
  */
 function validateNcscSupportingRecords(input) {
     const envelope = inspectJson(input, MAX_VERSION_BYTES).copy;
-    exact(envelope, VERSION_FIELDS);
+    exact(envelope, Object.hasOwn(envelope, 'applicabilityDecisions') ? [...VERSION_FIELDS, 'applicabilityDecisions'] : VERSION_FIELDS);
     if (envelope.schemaVersion !== 1 || !Number.isSafeInteger(envelope.revision) ||
         envelope.revision < 0 || envelope.revision > 128) invalid();
     const context = ncscProfileContext(envelope.state && envelope.state.profileRef);
@@ -99,11 +105,35 @@ function validateNcscSupportingRecords(input) {
             else context.calculateRiskContextSnapshotSha256(record.entries);
         } catch { invalid(); }
     }
+    if (Object.hasOwn(envelope, 'applicabilityDecisions')) validateDecisions(envelope, context, claims);
     if (envelope.submission !== null) {
         exact(envelope.submission, ['input', 'evaluation']);
         if (state.status !== 'submitted' || !same(envelope.submission, constructSubmission(envelope, context))) invalid();
     }
     return freeze(envelope);
+}
+
+// Each named approval is for a Not applicable answer of this sealed version that
+// may be approved, on a profile that scores approvals, decided before the seal.
+function validateDecisions(envelope, context, claims) {
+    const decisions = envelope.applicabilityDecisions, state = envelope.state;
+    if (!context.approvesNotApplicable || state.status !== 'submitted' || !state.submission ||
+        !Array.isArray(decisions) || !decisions.length || decisions.length > claims.length) invalid();
+    const claimed = new Set(claims.map(response => response.itemId));
+    let previousItemId = null;
+    for (const decision of decisions) {
+        exact(decision, DECISION_FIELDS);
+        if (!claimed.has(decision.itemId) || NOT_APPROVABLE_ITEM_IDS.includes(decision.itemId) ||
+            (previousItemId !== null && previousItemId >= decision.itemId) ||
+            typeof decision.reviewedAssessmentId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(decision.reviewedAssessmentId) ||
+            decision.reviewedAssessmentId === envelope.assessmentId ||
+            typeof decision.reviewedRationaleSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(decision.reviewedRationaleSha256) ||
+            typeof decision.decidedBy !== 'string' || !SUBJECT.test(decision.decidedBy) ||
+            typeof decision.decidedAt !== 'string' || !INSTANT.test(decision.decidedAt) ||
+            new Date(decision.decidedAt).toISOString() !== decision.decidedAt ||
+            !(decision.decidedAt < state.submission.submittedAt)) invalid();
+        previousItemId = decision.itemId;
+    }
 }
 
 function buildNcscSubmission(envelopeInput) {
@@ -122,6 +152,7 @@ function buildNcscSubmission(envelopeInput) {
 
 function constructSubmission(envelope, context) {
     const { state } = envelope;
+    const approved = new Map((envelope.applicabilityDecisions || []).map(row => [row.itemId, row]));
     const responses = new Map(state.responses.map(response => [response.itemId, response]));
     const evidence = new Map(envelope.evidence.entries.map(entry => [entry.itemId, entry]));
     const risk = new Map(envelope.risk.entries.map(entry => [entry.itemId, entry]));
@@ -136,17 +167,41 @@ function constructSubmission(envelope, context) {
             sha256: context.calculateRiskContextSnapshotSha256(envelope.risk.entries) },
         atomInputs: context.profile.questions.map(question => {
             const response = responses.get(question.id), evidenceEntry = evidence.get(question.id), riskEntry = risk.get(question.id);
+            const decision = approved.get(question.id);
             return { itemId: question.id, response: { optionId: response.optionId },
                 evidenceState: evidenceEntry.evidenceState, statedImpact: riskEntry.statedImpact,
                 priorityOverlay: riskEntry.priorityOverlay,
                 ...(response.applicabilityRationaleSha256 === null ? {} :
-                    { applicabilityClaim: { rationaleSha256: response.applicabilityRationaleSha256 } }) };
+                    { applicabilityClaim: { rationaleSha256: response.applicabilityRationaleSha256 } }),
+                ...(decision ? { applicabilityDecision: decisionRecord(envelope, context, state, decision,
+                    response.applicabilityRationaleSha256) } : {}) };
         }) });
-    // No decision registry is composed here. A rationale remains a pending claim.
+    // Without named approvals no decision registry is composed, and a rationale
+    // remains a pending claim. With them, the registry holds exactly those records.
+    const records = input.atomInputs.filter(atom => atom.applicabilityDecision).map(atom => atom.applicabilityDecision);
+    const registry = records.length ? Object.freeze({ getDecision(sha256) {
+        const found = records.find(record => record.decisionSha256 === sha256);
+        if (!found) throw new Error('applicability_decision_unknown');
+        return JSON.parse(JSON.stringify(found));
+    } }) : undefined;
     let evaluation;
-    try { evaluation = context.evaluate(input); }
+    try { evaluation = context.evaluate(input, registry); }
     catch { invalid(); }
     return freeze({ input, evaluation });
+}
+
+// The evaluator's decision record for one carried approval, bound to this sealed
+// revision, its scope and the reason it holds now.
+function decisionRecord(envelope, context, state, decision, rationaleSha256) {
+    const decisionId = 'na-review-' + crypto.createHash('sha256').update(JSON.stringify([decision.reviewedAssessmentId,
+        decision.itemId, decision.reviewedRationaleSha256, decision.decidedBy, decision.decidedAt])).digest('hex');
+    const core = { decisionId, decisionRevision: '1', organisationId: envelope.organisationId, moduleId: MODULE_ID,
+        assessmentId: envelope.assessmentId, assessmentRevision: `rev-${state.submission.revision}`, itemId: decision.itemId,
+        frameworkId: context.profileRef.frameworkId, frameworkVersion: context.profileRef.frameworkVersion,
+        profileId: context.profileRef.profileId, profileVersion: context.profileRef.profileVersion,
+        catalogueSha256: context.profileRef.catalogueSha256, scopePopulationSha256: envelope.scopePopulation.sha256,
+        status: 'approved', rationaleSha256, approvedBy: decision.decidedBy, approvedAt: decision.decidedAt };
+    return { ...core, decisionSha256: context.calculateApplicabilityDecisionSha256(core) };
 }
 
 function validateRecord(record, fields, kind, envelope) {

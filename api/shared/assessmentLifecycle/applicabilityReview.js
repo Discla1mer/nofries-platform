@@ -3,8 +3,10 @@
 // #1008 Review of not applicable answers (storage and API step). An authorised
 // editor approves or rejects each Not applicable answer on a submitted NCSC
 // assessment. A decision names the answer's stored reason (its record digest),
-// so a changed reason needs a new decision. Decisions are records only in this
-// step: scoring and the review screen follow in later steps of #1008.
+// so a changed reason needs a new decision. Step 2 (scoring): when an answer
+// is carried into the next sealed assessment (amend), an approved decision is
+// scored through the evaluator's approved Not applicable path and a rejected one
+// blocks the seal until the answer is changed.
 
 // #873: the five critical questions. Not applicable on these cannot be approved,
 // because no profile explicitly allows it; they can only be rejected.
@@ -35,14 +37,25 @@ function claimedNotApplicable(envelope, questionIds) {
     }).sort((left, right) => order.get(left.itemId) - order.get(right.itemId));
 }
 
-/** The latest decision per answer, applied only while it names the same reason. */
-function projectApplicabilityReview(assessmentId, claims, rows, subjectKey) {
+/** Off unless the environment says exactly `true`; the routes use the same flag. */
+function applicabilityReviewEnabled(env = process.env) {
+    return Boolean(env) && env.NOFRIES_NA_REVIEW_ENABLED === 'true';
+}
+
+function latestDecisions(rows, before = null) {
     const latest = new Map();
     rows.forEach(row => {
         if (!DECISIONS.includes(row.decision) || !SHA256.test(row.rationaleSha256)) conflict();
-        const before = latest.get(row.itemId);
-        if (!before || before.decidedAt < row.decidedAt) latest.set(row.itemId, row);
+        if (before !== null && !(row.decidedAt < before)) return;
+        const earlier = latest.get(row.itemId);
+        if (!earlier || earlier.decidedAt < row.decidedAt) latest.set(row.itemId, row);
     });
+    return latest;
+}
+
+/** The latest decision per answer, applied only while it names the same reason. */
+function projectApplicabilityReview(assessmentId, claims, rows, subjectKey) {
+    const latest = latestDecisions(rows);
     return Object.freeze({ schemaVersion: 1, assessmentId, items: Object.freeze(claims.map(claim => {
         const decided = latest.get(claim.itemId);
         const current = decided && decided.rationaleSha256 === claim.rationaleSha256 ? decided : null;
@@ -64,5 +77,27 @@ function selectDecisionClaim(claims, command) {
     return claim;
 }
 
-module.exports = { ApplicabilityReviewError, DECISIONS, NOT_APPROVABLE_ITEM_IDS, claimedNotApplicable,
-    projectApplicabilityReview, selectDecisionClaim };
+/** Step 2: the reviews of a superseded assessment that carry into its successor's
+ * seal at `submittedAt`. Per answer, the latest decision made before that time
+ * applies only while it names the source's reason and the successor keeps the
+ * same reason text. Returns the approved answers to score as approved Not
+ * applicable (never a critical question; none when `approvals` is false), and
+ * the rejected answers, which must be changed before the seal.
+ */
+function carriedReviews(sourceAssessmentId, claims, rows, answers, submittedAt, approvals) {
+    const latest = latestDecisions(rows, submittedAt), decisions = [], rejected = [];
+    for (const claim of claims) {
+        const row = latest.get(claim.itemId), answer = answers.get(claim.itemId);
+        if (!row || row.rationaleSha256 !== claim.rationaleSha256 || answer?.rationale?.text !== claim.rationale) continue;
+        if (row.decision === 'rejected') rejected.push(claim.itemId);
+        else if (approvals && !NOT_APPROVABLE_ITEM_IDS.includes(claim.itemId)) {
+            decisions.push({ itemId: claim.itemId, reviewedAssessmentId: sourceAssessmentId,
+                reviewedRationaleSha256: claim.rationaleSha256, decidedBy: row.decidedBy, decidedAt: row.decidedAt });
+        }
+    }
+    decisions.sort((a, b) => a.itemId < b.itemId ? -1 : 1);
+    return { decisions, rejected };
+}
+
+module.exports = { ApplicabilityReviewError, DECISIONS, NOT_APPROVABLE_ITEM_IDS, applicabilityReviewEnabled,
+    carriedReviews, claimedNotApplicable, projectApplicabilityReview, selectDecisionClaim };

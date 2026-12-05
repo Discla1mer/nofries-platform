@@ -49,6 +49,11 @@
                     if (error.code === 'ncsc_quota_exceeded') {
                         quotaBlocked = true; status = 'Daily change limit reached. Your changes were not saved.'; return false;
                     }
+                    // #1008: a reviewer rejected a Not applicable answer; it needs a real answer first.
+                    if (error.code === 'ncsc_not_applicable_rejected') {
+                        status = 'A reviewer did not accept a Not applicable answer. Give that question a real answer (Yes, Partial, No or I don\'t know), then save again. Your changes were not saved.';
+                        packet = null; return false;
+                    }
                     if ((error.statusCode ?? error.status) !== 409 ||
                         !['ncsc_state_conflict', 'ncsc_revision_conflict'].includes(error.code)) throw error;
                     const latest = await port.readCurrent(base);
