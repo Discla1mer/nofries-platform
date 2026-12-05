@@ -91,6 +91,14 @@ test('public pages describe the free dashboard and reply times the same way', ()
     expect(text).toContain('New enquiries through Contact usually get a reply within one business day.');
 });
 
+test('narrow phones stack each estimator plan name above its amount (#1076)', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'managed-it.css'), 'utf8');
+    const narrow = css.match(/@media \(max-width: 480px\) \{([\s\S]*?)\n\}/)[1];
+    expect(narrow).toMatch(/\.it-estimate-bars li \{ grid-template-columns: 1fr;/);
+    expect(narrow).toMatch(/\.it-estimate-track \{ grid-row: 3; \}/);
+    expect(css).toMatch(/\.it-estimate-name \{ overflow-wrap: normal; word-break: normal; \}/);
+});
+
 test('both price lines are named at the top and jump to their sections (phone finding, 5 Dec 2026)', () => {
     const intro = html.match(/<header class="public-roadmap-intro">[\s\S]*?<\/header>/)[0];
     const jump = intro.match(/<nav class="pricing-jump" aria-label="Prices on this page">[\s\S]*?<\/nav>/)[0];

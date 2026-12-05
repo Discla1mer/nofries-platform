@@ -574,6 +574,14 @@ body[data-page="dashboard-pricing"] .managed-it-main > section > h2 + p { margin
     .it-estimate-bars li { grid-template-columns: 1fr auto; }
     .it-estimate-track { grid-column: 1 / -1; grid-row: 2; }
 }
+/* #1076 (Fry persona test): at 375px the long monthly amount squeezed the plan
+   name until "managed" broke mid-word. Narrow phones stack name, amount, bar. */
+.it-estimate-name { overflow-wrap: normal; word-break: normal; }
+@media (max-width: 480px) {
+    .it-estimate-bars li { grid-template-columns: 1fr; gap: 4px; }
+    .it-estimate-value { text-align: left; }
+    .it-estimate-track { grid-row: 3; }
+}
 @media (prefers-reduced-motion: reduce) { .it-estimate-fill { transition: none; } }
 
 /* Pricing readability (5 Dec, as dashboard #1061): deep brown-black body text and
