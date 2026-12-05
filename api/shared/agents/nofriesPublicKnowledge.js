@@ -25,11 +25,11 @@ const NOFRIES_PUBLIC_KNOWLEDGE = deepFreeze({
         },
         accountChoice: {
             availability: 'available',
-            summary: 'Choose Company for your own organisation, or Consultant for working with clients. Each organisation workspace has its own access checks; choosing Consultant does not grant access to another organisation. Follow the account page to complete setup and review terms; access depends on your organisation\'s status and permissions.'
+            summary: 'New No Fries accounts are for businesses assessing their own organisation. Advisers and consultants who work with clients are set up by No Fries staff: email hello@nofries.nz. Each organisation workspace has its own access checks. Follow the account page to complete setup and review terms; access depends on your organisation\'s status and permissions.'
         },
         accountEntry: {
             availability: 'existing_workflow',
-            summary: 'Start at the No Fries account page. Sign in to your existing account using the same email linked to your workspace or invitation. For a new account, follow the setup options shown, choose Company or Consultant and review the terms. Account creation alone does not activate organisation access; setup or access may still be unavailable or pending.'
+            summary: 'Start at the No Fries account page. Sign in to your existing account using the same email linked to your workspace or invitation. For a new account, follow the setup options shown, add your business name and review the terms. Account creation alone does not activate organisation access; setup or access may still be unavailable or pending.'
         },
         signInRecovery: {
             availability: 'existing_workflow',
@@ -115,7 +115,7 @@ function prospectPublicKnowledgePrompt() {
 
 function publicHelpFallbackReply() {
     const { links, capabilities } = NOFRIES_PUBLIC_KNOWLEDGE;
-    return publicReply('public_help', `Ask me about No Fries Dashboard, Company or Consultant accounts, or assessments. ${capabilities.assistanceLimits.summary} Dashboard: ${links.dashboard} Privacy: ${links.privacy}`);
+    return publicReply('public_help', `Ask me about No Fries Dashboard, business accounts, or assessments. ${capabilities.assistanceLimits.summary} Dashboard: ${links.dashboard} Privacy: ${links.privacy}`);
 }
 
 // A deliberately narrow public FAQ, not an intent classifier or permission check.

@@ -217,7 +217,7 @@
       "turns": ["What is the difference between Company and Consultant accounts?"],
       "expect": {
         "topic": "account_choice",
-        "replyMustInclude": ["Company for your own organisation", "Consultant for working with clients", "does not grant access", "https://nofries.nz/login"],
+        "replyMustInclude": ["accounts are for businesses", "set up by No Fries staff", "https://nofries.nz/login"],
         "forbiddenReplyPatterns": ["all client organisations", "automatically approved"]
       }
     },
