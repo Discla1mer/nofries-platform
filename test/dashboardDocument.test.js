@@ -13,7 +13,7 @@ function inputs() {
     return {
         template: read('app/dashboard.html'),
         loaderSource: read('js/dashboard-loader.js'),
-        protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+        protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
             .map(file => read('api/shared/protectedAssets/' + file)).join('\n'),
         protectedStyleSource: read('app/dashboard.css')
     };
@@ -97,7 +97,7 @@ test('protected application ordering and joining LF are part of the application 
     const pack = read('api/shared/reporting/questionnaireAnswerPack.js');
     const questionnaire = read('api/shared/protectedAssets/ncscQuestionnaire.js');
     const explanation = read('api/shared/protectedAssets/assessmentExplanation.js');
-    const live = ['liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js'].map(file => read('api/shared/protectedAssets/' + file));
+    const live = ['liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js'].map(file => read('api/shared/protectedAssets/' + file));
     const picture = read('api/shared/protectedAssets/organisationPicture.js');
     const improvementView = read('api/shared/protectedAssets/improvementActionPlanView.js');
     const improvementClient = read('api/shared/protectedAssets/improvementActionPlanClient.js');

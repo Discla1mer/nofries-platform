@@ -18,7 +18,9 @@ const { createNcscFrameworkProfileV2 } = require('./ncscFrameworkProfileV2');
 const REF_FIELDS = Object.freeze(['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion',
     'catalogueSha256', 'sourceCatalogueSha256']);
 
-function context(profile, engine, evaluatorSourceSha256, evaluate) {
+// #1008 step 2: only the v2 profile scores reviewed Not applicable answers as
+// approved; the accepted profile keeps its rule that no review changes them.
+function context(profile, engine, evaluatorSourceSha256, evaluate, approvesNotApplicable = false) {
     const registry = createFrameworkRegistry([profile]);
     const profileRef = Object.freeze({ frameworkId: profile.framework.id, frameworkVersion: profile.framework.version,
         profileId: profile.profile.id, profileVersion: profile.profile.version,
@@ -30,8 +32,11 @@ function context(profile, engine, evaluatorSourceSha256, evaluate) {
         evaluatorSourceSha256,
         calculateEvidenceSnapshotSha256: engine.calculateEvidenceSnapshotSha256,
         calculateRiskContextSnapshotSha256: engine.calculateRiskContextSnapshotSha256,
-        evaluate: evaluate || (input => {
-            const result = engine.evaluateAssessment(input, { registry });
+        calculateApplicabilityDecisionSha256: engine.calculateApplicabilityDecisionSha256, approvesNotApplicable,
+        // A trusted decision registry is passed only when a sealed envelope names reviewed decisions.
+        evaluate: evaluate || ((input, applicabilityDecisionRegistry) => {
+            const result = engine.evaluateAssessment(input, applicabilityDecisionRegistry
+                ? { registry, applicabilityDecisionRegistry } : { registry });
             if (result.provenance.moduleId !== MODULE_ID) {
                 throw new engine.AssessmentEvaluationError('ncsc_module_unsupported', '$.moduleId');
             }
@@ -41,7 +46,7 @@ function context(profile, engine, evaluatorSourceSha256, evaluate) {
 
 const ACCEPTED_NCSC_CONTEXT = context(createAcceptedNcscFrameworkProfile(), v1Engine,
     ASSESSMENT_EVALUATOR_SOURCE_SHA256, input => evaluateAcceptedNcscAssessment(input));
-const NCSC_V2_CONTEXT = context(createNcscFrameworkProfileV2(), v2Engine, ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256);
+const NCSC_V2_CONTEXT = context(createNcscFrameworkProfileV2(), v2Engine, ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256, null, true);
 const CONTEXTS = Object.freeze([ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT]);
 if (REF_FIELDS.some(field => ACCEPTED_NCSC_CONTEXT.profileRef[field] !== ACCEPTED_PROFILE_REF[field])) {
     throw new Error('Accepted NCSC profile reference does not match its pinned adapter');

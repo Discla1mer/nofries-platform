@@ -2,12 +2,12 @@
     'use strict';
     if (typeof module === 'object' && module.exports) {
         module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'),
-            require('./liveCategoryPanel'), require('./ncscChanges'));
+            require('./liveCategoryPanel'), require('./ncscChanges'), require('./naReviewPanel'));
     } else {
         root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation,
-            root.NoFriesCategoryPanel, root.NoFriesNcscChanges);
+            root.NoFriesCategoryPanel, root.NoFriesNcscChanges, root.NoFriesNaReview);
     }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges, naReview) {
     'use strict';
     const mounted = new WeakMap();
     const PROFILE_FIELDS = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
@@ -494,6 +494,21 @@
             const handle = ncscChanges.mount(changesHost, { session: liveSession, client, metadata: selectedMetadata(),
                 isCurrent: () => live() && Boolean(detail) && detail.assessmentId === shown && currentGrid() });
             if (!handle) changesFor = null;
+        }
+
+        // #1008: the Not applicable review of the shown submitted assessment, read once per load.
+        const reviewHost = node('div', 'picture-na-review');
+        let reviewFor = null;
+        function placeReview() {
+            const gate = options.naReview;
+            if (!naReview || !gate || typeof gate.current !== 'function' || !detail || detail.status !== 'submitted') return;
+            root.append(reviewHost);
+            const key = epoch + ':' + detail.assessmentId;
+            if (reviewFor === key) return;
+            reviewFor = key;
+            const shown = detail.assessmentId;
+            naReview.mount(reviewHost, { session: { naReviewAvailable: true }, client, metadata: selectedMetadata(), assessmentId: shown,
+                editable: gate.editable === true, isCurrent: () => live() && gate.current() === true && Boolean(detail) && detail.assessmentId === shown });
         }
 
         function currentGrid() {
@@ -1287,7 +1302,7 @@
             value.textContent = model.lowerDisplay + ' in place';
             card.replaceChildren(card.querySelector('h3'), value,
                 node('p', 'picture-metric-upper', 'Up to ' + model.upperDisplay + ' once answers are confirmed.'),
-                ...(model.notApplicable && v2Profile(selectedMetadata()) ? [node('p', '', questionnaire.notApplicableLeftOut(model.notApplicable))] : []));
+                ...(model.notApplicable && v2Profile(selectedMetadata()) ? [node('p', '', questionnaire.notApplicableLeftOut(model.notApplicable, model.notApplicableConfirmed))] : []));
         }
         function renderResult(result) {
             const token = epoch, assessment = selected;
@@ -1310,6 +1325,7 @@
                 }
             }
             root.append(gapSection(result));
+            placeReview();
             const metrics = node('div', 'picture-metrics');
             function metric(label, value, copyText, primary) {
                 const card = node('section', primary ? 'picture-metric picture-primary' : 'picture-metric');
@@ -1320,7 +1336,7 @@
             // v2 (#632, #873 Not applicable rule): claimed not-applicable answers are left out,
             // except on critical questions, where they are not confirmed. Say how much weight.
             const naWeightNote = questionnaire.notApplicableWeightNote(result.notApplicableWeight);
-            const naNote = (result.notApplicable ? ' ' + questionnaire.notApplicableLeftOut(result.notApplicable) : '') + (naWeightNote ? ' ' + naWeightNote : '');
+            const naNote = (result.notApplicable ? ' ' + questionnaire.notApplicableLeftOut(result.notApplicable, result.notApplicableConfirmed) : '') + (naWeightNote ? ' ' + naWeightNote : '');
             const rangeHelp = v2Profile(selectedMetadata())
                 ? 'The lower figure is what you reported as in place. The higher figure adds answers you marked I don\'t know.' + naNote
                 : 'The lower figure is what you reported as in place. The higher figure includes unknown answers and answers marked not applicable, to confirm.';

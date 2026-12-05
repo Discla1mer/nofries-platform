@@ -77,3 +77,28 @@ test('quota rejection permits neither automatic nor explicit retry', async () =>
     expect(await batch.flush()).toBe(false); expect(await batch.flush()).toBe(false);
     expect(port.readCurrent).not.toHaveBeenCalled(); expect(port.amendNcscAssessment).toHaveBeenCalledTimes(1);
 });
+
+test('#1008: a reviewer-rejected Not applicable answer may come back as I don\'t know; the editor says so', async () => {
+    const reason = { text: 'Synthetic reason.' };
+    const withNa = { assessmentId: 'source', revision: 2, responses: [response('a', 'no'), response('b', 'not_applicable', reason)] };
+    const port = { isCurrent: () => true, newId: (() => { let n = 0; return () => 'synthetic-' + (++n); })(), accept: () => true, readCurrent: jest.fn(),
+        amendNcscAssessment: jest.fn(async (source, cmd) => ({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: source,
+            assessment: { assessmentId: cmd.assessmentId, revision: 2, responses: [response('a', 'yes'), response('b', 'unknown')] } })) };
+    const batch = create(withNa, port, jest.fn());
+    batch.stage(response('a', 'yes')); expect(await batch.flush()).toBe(true);
+    expect(batch.state().status).toBe('Changes saved. A reviewer did not accept a Not applicable answer, so it is now I don\'t know.');
+    // Any other untouched answer that changes is still refused.
+    port.amendNcscAssessment.mockImplementationOnce(async (source, cmd) => ({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: source,
+        assessment: { assessmentId: cmd.assessmentId, revision: 2, responses: [response('a', 'no'), response('b', 'yes')] } }));
+    batch.stage(response('a', 'no'));
+    expect(await batch.flush()).toBe(false);
+    expect(batch.state().status).toBe('Save could not be confirmed. Retry to check it.');
+});
+
+test('#1008: repeating a rejected reason is refused with a plain message and nothing saved', async () => {
+    const rejected = Object.assign(new Error('rejected'), { statusCode: 409, code: 'ncsc_not_applicable_rejected' });
+    const { batch, port } = setup(); port.amendNcscAssessment.mockRejectedValueOnce(rejected);
+    batch.stage(response('a', 'yes')); expect(await batch.flush()).toBe(false);
+    expect(batch.state().status).toMatch(/^A reviewer did not accept that Not applicable answer\..*Your changes were not saved\.$/);
+    expect(batch.state().edits.size).toBe(1);
+});

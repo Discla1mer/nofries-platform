@@ -80,6 +80,7 @@
                 block('Unresolved answers', result.notApplicableExcluded
                     ? 'The saved result contains ' + result.unknown + ' unresolved answers. ' + result.notApplicable +
                         (result.notApplicable === 1 ? ' answer is' : ' answers are') + ' marked not applicable, with a reason, and left out of the calculation.' +
+                        (result.notApplicableConfirmedText ? ' ' + result.notApplicableConfirmedText : '') +
                         (result.notConfirmedNotApplicable ? ' ' + result.notConfirmedNotApplicable + (result.notConfirmedNotApplicable === 1 ? ' answer is' : ' answers are') +
                             ' marked not applicable on a critical question and counted as not confirmed.' : '')
                     : 'The saved result contains ' + result.unknown + ' unresolved answers, including ' + result.pending +

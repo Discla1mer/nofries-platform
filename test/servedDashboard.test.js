@@ -40,7 +40,7 @@ function application(list = (_req, res) => res.json({ schemaVersion: 1, assessme
         providerAccessGranted: false, metadata: createNcscQuestionnaireMetadata(), presentationMode: 'editable' }));
     app.get('/api/dashboard/ncsc/assessments', list);
     app.get('/api/dashboard/app.js', (_req, res) => res.type('js').send(
-        ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+        ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
             .map(file => fs.readFileSync(path.join(__dirname, '../api/shared/protectedAssets', file), 'utf8')).join('\n')));
     app.get('/api/dashboard/dashboard.css', (_req, res) => res.type('css').send(
         fs.readFileSync(path.join(__dirname, '../app/dashboard.css'), 'utf8')));

@@ -265,7 +265,7 @@ describe('dormant dashboard document', () => {
         expect(first.text).toMatch(/<body data-page="operator-dashboard" data-customer-provider="legacy">/);
         expect(first.text).toContain('id="dashboardSignIn" href="/login?provider=legacy"');
         expect(scripts[0][2]).toBe(loader);
-        const protectedApplication = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+        const protectedApplication = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
             .map(file => fs.readFileSync(path.resolve(__dirname, '../api/shared/protectedAssets', file), 'utf8')).join('\n');
         const protectedStyle = fs.readFileSync(path.resolve(__dirname, '../app/dashboard.css'), 'utf8');
         for (const [id, source] of [['dashboardApplicationIntegrity', protectedApplication], ['dashboardStyleIntegrity', protectedStyle]]) {

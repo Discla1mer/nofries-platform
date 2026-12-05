@@ -270,6 +270,12 @@ describe('mounted retained Improvement Plan', () => {
         await flush(); await h.reply(0, 200, state(A, GA, { evidenceUploadsAvailable: true }));
         expect(h.requests).toHaveLength(1);
     });
+    test.each([[{ naReviewAvailable: true }, 1], [{ naReviewAvailable: 'true', purpose: 'customer' }, 1], [{ naReviewAvailable: true, purpose: 'customer' }, 2]])(
+        '#1008: naReviewAvailable %p is accepted only as true in a customer session', async (extra, count) => {
+            const h = harness({ improvement: true, hash: '#improvement-plan' });
+            await flush(); await h.reply(0, 200, state(A, GA, extra)); await flush();
+            expect(h.requests.length >= 2).toBe(count === 2);
+        });
     test('the genuine mounted client uses the selected generation and persisted index without Cyber access', async () => {
         const h = harness({ improvement: true, hash: '#improvement-plan' }), model = await ready(h);
         expect(h.requests[3].url).toBe('/api/dashboard/session'); await h.reply(3, 200, state());
