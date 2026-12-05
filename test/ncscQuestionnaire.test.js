@@ -1700,7 +1700,9 @@ describe('submitted assessment results', () => {
         expect(panel.textContent).toContain('Not calculated'); expect(panel.textContent).toContain('use Change over time on the Overview');
         expect(panel.querySelectorAll('.ncsc-result-control')).toHaveLength(metadata().controls.length);
         // The four added controls are named as in the Improvement Plan; the framework label is not repeated on each row.
-        const controlNames = panel.querySelectorAll('.ncsc-result-control').map(item => item.querySelector('summary').textContent);
+        // One drop-down per NCSC function; each topic inside it is a headed section, not another drop-down.
+        expect(panel.querySelectorAll('.ncsc-result-control').every(item => item.tagName === 'SECTION')).toBe(true);
+        const controlNames = panel.querySelectorAll('.ncsc-result-control').map(item => item.querySelector('.ncsc-result-control-title').textContent);
         expect(controlNames.filter(name => /Critical Control extension/.test(name))).toEqual([]);
         expect(controlNames.some(name => name.startsWith('Provide and use a password manager — '))).toBe(true);
         expect(metadata().controls.filter(item => item.title.startsWith('No Fries Critical Control extension — '))).toHaveLength(4);
@@ -1722,7 +1724,9 @@ describe('submitted assessment results', () => {
         const reported = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Reported implementation');
         expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46.4% in place');
         expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 60.7% if every answer still to confirm turns out to be in place.');
-        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-result-upper', '']);
+        // The bar sits under the figure; it is drawn from the same text figures and hidden from screen readers.
+        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper', '']);
+        expect(reported.querySelector('.ncsc-meter').getAttribute('aria-hidden')).toBe('true');
         expect(reported.textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
         const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions answered');
         expect(resolved.textContent).toContain('12 of 14'); expect(resolved.textContent).toContain('85.7%');
@@ -3438,13 +3442,16 @@ describe('final submission review step', () => {
         const opened = [];
         const ui = await resumeUi(h, { openImprovement(source) { opened.push(source); return Promise.resolve(true); } });
         try {
-            expect(ui.root.textContent).toContain('Assessment follow-ups (');
-            expect(ui.root.textContent).toContain('Open Improvement Plan to review proposed actions, including evidence to update for Yes answers.');
-            expect(ui.root.textContent).toContain('You can give each item an owner and a due date.');
+            // One plain call to action, not a third copy of the follow-up list in a drop-down.
+            expect(ui.root.textContent).not.toContain('Assessment follow-ups (');
+            expect(ui.root.querySelector('.ncsc-plan-followup').querySelector('details')).toBeNull();
+            expect(ui.root.textContent).toContain('Your Improvement Plan turns each gap into an action and asks for evidence for your Yes answers.');
+            expect(ui.root.textContent).toContain('Give each action an owner and a due date');
             expect(ui.root.textContent).not.toContain('with an owner and a due date for each item');
             expect(ui.root.textContent).not.toContain('improvement plan was built');
             const panel = ui.root.querySelector('.ncsc-results');
-            expect(panel.children.indexOf(panel.querySelector('.ncsc-plan-followup'))).toBeGreaterThan(panel.children.indexOf(panel.querySelector('.ncsc-result-metrics')));
+            expect(panel.children.indexOf(panel.querySelector('.ncsc-plan-followup'))).toBeGreaterThan(panel.children.indexOf(panel.querySelector('.ncsc-scorecard')));
+            expect(panel.children.indexOf(panel.querySelector('.ncsc-scorecard'))).toBeGreaterThan(-1);
             const link = panel.querySelector('.ncsc-plan-followup').querySelector('a');
             expect(link.href).toBe('#improvement-plan');
             link.click();
@@ -3760,16 +3767,16 @@ describe('reconciled persona journey', () => {
             expect(ui.root.querySelector('.ncsc-verdict').textContent).toBe('You have 14 gaps to fix and 0 answers to check.');
             expect(ui.root.textContent).toContain('Suggested follow-ups: 14.');
             const followUps = ui.root.querySelector('.ncsc-next-steps');
-            expect(followUps.tagName.toLowerCase()).toBe('details');
-            expect(followUps.getAttribute('open')).toBeNull();
-            expect(followUps.querySelector('summary').textContent).toBe('Suggested follow-ups');
+            // A plain section, not a drop-down; with no top gaps shown it lists every follow-up.
+            expect(followUps.tagName.toLowerCase()).toBe('section');
+            expect(followUps.querySelector('summary')).toBeNull();
+            expect(followUps.querySelector('h3').textContent).toBe('Suggested follow-ups');
             const sections = Array.from(ui.root.querySelector('.ncsc-results').children);
             expect(sections[1]).toBe(ui.root.querySelector('.ncsc-verdict'));
-            followUps.open = true;
             expect([...followUps.querySelectorAll('li')].filter(item => !item.hidden)).toHaveLength(3);
-            const more = control(ui, 'View all 14 follow-ups'); more.focus(); more.click();
+            const more = control(ui, 'Show all 14 follow-ups'); more.focus(); more.click();
             // The button disappears, so focus moves to the first follow-up it revealed.
-            expect(control(ui, 'View all 14 follow-ups')).toBeUndefined();
+            expect(control(ui, 'Show all 14 follow-ups')).toBeUndefined();
             expect([...followUps.querySelectorAll('li')].filter(item => !item.hidden)).toHaveLength(14);
             expect(ui.document.activeElement).toBe(followUps.querySelectorAll('li')[3]);
             expect(byId(ui, 'ncsc-provider-summary').value).toContain('Partial');
@@ -4009,7 +4016,9 @@ describe('campaign Results next steps', () => {
         const before = clone([...h.versions.values()]), dom = campaignDom(campaign), ui = await resumeUi(h, { dom });
         try {
             const panel = ui.root.querySelector('.ncsc-results');
-            expect(panel.children.slice(1, 3 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', 'ncsc-followup-summary', ...order]);
+            // The score card leads, then the report links; the follow-up summary sits inside the follow-ups.
+            expect(panel.children.slice(1, 3 + order.length).map(node => node.className)).toEqual(['ncsc-scorecard', 'dashboard-group-links', ...order]);
+            expect(panel.querySelector('.ncsc-next-steps').querySelector('.ncsc-followup-summary')).toBeTruthy();
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
             expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
             const reports = panel.querySelector('[aria-label="Result reports"]');
