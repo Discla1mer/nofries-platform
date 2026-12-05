@@ -458,3 +458,72 @@ describe('confirm route and trend view (#948 extras)', () => {
         expect(normaliseNcscLiveSelector(normaliseNcscLiveSelector({ view: 'trend' }))).toEqual({ view: 'trend', before: null });
     });
 });
+
+describe('downloadable assessment report (#1041)', () => {
+    const { evaluateAssessment, serialiseAssessmentEvaluation } = require('../api/shared/assessmentEngine/assessmentEvaluator');
+    const { createFrameworkRegistry } = require('../api/shared/assessmentEngine/frameworkProfileRegistry');
+    const { createAcceptedNcscFrameworkProfile } = require('../api/shared/assessmentEngine/ncscAcceptedFrameworkProfile');
+    const fixture = require('./fixtures/ncscAcceptedEvaluation.json');
+    const evaluation = JSON.parse(serialiseAssessmentEvaluation(evaluateAssessment(JSON.parse(JSON.stringify(fixture.input)),
+        { registry: createFrameworkRegistry([createAcceptedNcscFrameworkProfile()]) })));
+    const NOW = Date.parse('2026-12-05T11:30:00.000Z');
+    const submitted = () => ({ schemaVersion: 1, assessment: { assessmentId: 'assessment-1', status: 'submitted',
+        submission: { revision: 2, submittedAt: evaluation.provenance.scoreAsOf, responseSetSha256: 'a'.repeat(64), evaluation } } });
+    function reportHarness(options = { reportEnabled: true, now: () => NOW }) {
+        const h = harness();
+        h.service.read.mockImplementation(async () => submitted());
+        return { ...h, handlers: createNcscAssessmentHandlers({ service: h.service, guardMutation: h.guardMutation, ...options }) };
+    }
+
+    test('flag off: the report route is unknown and nothing is read', async () => {
+        const h = harness();
+        expectError(await h.handlers.handleRequest({ method: 'GET' }, 'assessment-1/report'), 404, 'ncsc_not_found');
+        expect(h.service.read).not.toHaveBeenCalled();
+    });
+
+    test('flag on: GET returns a sandboxed HTML attachment from the stored evaluation', async () => {
+        const h = reportHarness(), request = { method: 'GET' };
+        const result = await h.handlers.handleRequest(request, 'assessment-1/report');
+        expect(result.status).toBe(200); expect(result.isRaw).toBe(true);
+        expect(h.service.read).toHaveBeenCalledWith(request, { assessmentId: 'assessment-1' });
+        expect(h.guardMutation).not.toHaveBeenCalled();
+        expect(result.headers).toMatchObject({ 'Content-Type': 'text/html; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="no-fries-assessment-report-2026-12-06.html"',
+            'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+            'Cache-Control': 'private, no-store, max-age=0' });
+        expect(result.body).toMatch(/^<!doctype html>/);
+        expect(result.body).toContain('SELF-ASSESSMENT · NOT INDEPENDENTLY VERIFIED');
+        expect(result.body).toContain('2026-12-05T11:30:00.000Z');
+        expect(result.body).not.toMatch(/<script|<a |<form/i);
+    });
+
+    test('an assessment without a submission has no report', async () => {
+        const h = reportHarness();
+        h.service.read.mockImplementation(async () => ({ schemaVersion: 1, assessment: { assessmentId: 'assessment-1', submission: null } }));
+        expectError(await h.handlers.handleRequest({ method: 'GET' }, 'assessment-1/report'), 404, 'ncsc_report_unavailable');
+    });
+
+    test('read refusals pass through as their existing codes', async () => {
+        const h = reportHarness();
+        h.service.read.mockRejectedValueOnce(new TenantRequestContextError('denied'));
+        expectError(await h.handlers.handleRequest({ method: 'GET' }, 'assessment-1/report'), 403, 'ncsc_access_denied');
+        h.service.read.mockRejectedValueOnce(new NcscAssessmentError('ncsc_access_denied', 403));
+        expectError(await h.handlers.handleRequest({ method: 'GET' }, 'assessment-1/report'), 403, 'ncsc_access_denied');
+        h.service.read.mockRejectedValueOnce(new NcscAssessmentError('ncsc_not_found', 404));
+        expectError(await h.handlers.handleRequest({ method: 'GET' }, 'assessment-1/report'), 404, 'ncsc_not_found');
+    });
+
+    test('POST, a query, and a clock before the assessment date all fail closed', async () => {
+        const h = reportHarness();
+        const post = await h.handlers.handleRequest({ method: 'POST', body: {} }, 'assessment-1/report');
+        expect(post.status).toBe(405); expect(post.headers.Allow).toBe('GET');
+        expectError(await h.handlers.handleRequest({ method: 'GET', query: { x: '1' } }, 'assessment-1/report'), 400, 'ncsc_input_invalid');
+        const early = reportHarness({ reportEnabled: true, now: () => Date.parse('2000-01-01T00:00:00.000Z') });
+        expectError(await early.handlers.handleRequest({ method: 'GET' }, 'assessment-1/report'), 503, 'ncsc_unavailable');
+    });
+
+    test.each([['true'], [1], [null]])('rejects a non-boolean reportEnabled %p', value => {
+        const h = harness();
+        expect(() => createNcscAssessmentHandlers({ service: h.service, guardMutation: h.guardMutation, reportEnabled: value })).toThrow();
+    });
+});

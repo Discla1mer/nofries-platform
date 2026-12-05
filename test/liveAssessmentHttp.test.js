@@ -15,7 +15,7 @@ const GENERATION = 'a'.repeat(64);
 const ROUTE = '/api/dashboard/ncsc/assessments/assessment-1/amend';
 let serial = 0;
 
-function harness({ enabled = true, review = false } = {}) {
+function harness({ enabled = true, review = false, report = false } = {}) {
     const origin = `https://live-assessment-${++serial}.invalid`, state = { bytes: 1, sequence: 100, now: NOW };
     const env = { NOFRIES_REQUIRE_AUTH: 'true', NOFRIES_PUBLIC_URL: origin,
         NOFRIES_ENTRA_TENANT_ID: uid(1), NOFRIES_ENTRA_CLIENT_ID: uid(2),
@@ -54,7 +54,8 @@ function harness({ enabled = true, review = false } = {}) {
         newGenerationToken: () => crypto.createHash('sha256').update(String(++state.sequence)).digest('hex'),
         ncsc: { resolveSubmissionQuota: () => { throw new Error('PRIVATE_SYNTHETIC_QUOTA'); } },
         ...(enabled ? { liveAssessmentEnabled: true } : {}),
-        ...(review ? { naReviewEnabled: true } : {})
+        ...(review ? { naReviewEnabled: true } : {}),
+        ...(report ? { assessmentReportEnabled: true } : {})
     };
     const app = createNoFriesApp({ dashboard: configuration });
     const sameOrigin = call => call.set('Origin', origin).set('Sec-Fetch-Site', 'same-origin');
@@ -167,6 +168,27 @@ describe('applicability review route refusals (#1008)', () => {
     test.each([false, null, 'true', 1, {}])('rejects explicit naReviewEnabled=%p', value => {
         const h = harness({ enabled: false });
         expect(() => createNoFriesApp({ dashboard: { ...h.configuration, naReviewEnabled: value } })).toThrow();
+    });
+});
+
+// #1041 downloadable assessment report, behind its own flag.
+describe('assessment report route refusals (#1041)', () => {
+    const route = '/api/dashboard/ncsc/assessments/assessment-1/report';
+    test('flag off: the route is unknown and nothing private runs', async () => {
+        const h = harness();
+        closed(await h.sameOrigin(request(h.app).get(route)), 404, 'dashboard_not_found');
+        noPrivateWork(h);
+    });
+    test('flag on: GET only, authenticated before SQL', async () => {
+        const h = harness({ enabled: false, report: true });
+        const post = await h.sameOrigin(request(h.app).post(route)).send({});
+        expect(post.status).toBe(405); expect(post.headers.allow).toBe('GET');
+        expect((await h.sameOrigin(request(h.app).get(route))).status).toBe(401);
+        expect(h.pool.connect).not.toHaveBeenCalled();
+    });
+    test.each([false, null, 'true', 1, {}])('rejects explicit assessmentReportEnabled=%p', value => {
+        const h = harness({ enabled: false });
+        expect(() => createNoFriesApp({ dashboard: { ...h.configuration, assessmentReportEnabled: value } })).toThrow();
     });
 });
 
