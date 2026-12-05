@@ -14,6 +14,7 @@ const { createPostgresDashboardRuntimeRepository } = require('./appLifecycle/pos
 const { createDashboardResourceRuntime } = require('./dashboardRuntime');
 const { EvidenceMetadataError, normaliseEvidenceMetadataSelector, createEvidenceMetadataService, requireEvidenceContext } = require('./evidenceMetadataService');
 const { EvidenceContentError, readEvidenceUpload } = require('./evidenceLifecycle/evidenceContent');
+const { evidenceDownloadResponse } = require('./evidenceLifecycle/evidenceDownload');
 const { preferredAssessmentId } = require('./protectedAssets/organisationPicture');
 const { createNcscAssessmentService, NcscAssessmentError } = require('./ncscAssessmentService');
 const { createNcscAssessmentHandlers } = require('./ncscAssessmentHandlers');
@@ -1171,6 +1172,8 @@ function createDashboardRuntimeHandlers(configuration) {
             if (original.readableEncoding || original.readableEnded || own(original, 'body') && original.body !== undefined) bad();
             const lengths = original.headers['content-length'];
             const contentLength = lengths === undefined ? null : /^(?:0|[1-9][0-9]{0,8})$/.test(lengths) ? Number(lengths) : bad();
+            // The wire phase lets the request budget timer end a stalled upload.
+            entry.phase = 'wire';
             const upload = await bounded(async () => {
                 try { return await readEvidenceUpload(original, { contentType: types[0], contentLength }); }
                 catch (error) {
@@ -1178,6 +1181,7 @@ function createDashboardRuntimeHandlers(configuration) {
                     throw unavailable();
                 }
             }, 'wire');
+            entry.phase = 'validated-wire';
             const value = await bounded(async () => {
                 const { bound, context } = await evidenceBinding(privateRequest, expectedGeneration);
                 if (typeof bound.evidence.uploadEvidence !== 'function') throw new EvidenceMetadataError();
@@ -1194,15 +1198,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 if (typeof bound.evidence.readEvidenceContent !== 'function') throw new EvidenceMetadataError();
                 return bound.evidence.readEvidenceContent(context, selected.evidenceSelector);
             });
-            const extension = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'text/plain': 'txt',
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' }[value.contentType];
-            if (!extension || !Buffer.isBuffer(value.bytes)) throw unavailable();
-            // Always a download, never rendered: the browser gets no chance to sniff or run it.
-            return freeze({ status: 200, body: value.bytes, isRaw: true, headers: apiSecurityHeaders({
-                'Content-Type': value.contentType, 'Content-Disposition': `attachment; filename="evidence.${extension}"`,
-                'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'",
-                'Cache-Control': 'private, no-store, max-age=0', 'Cross-Origin-Resource-Policy': 'same-origin' }) });
+            return evidenceDownloadResponse(value);
         }
         if (selected.evidenceSelector) {
             const value = await bounded(async () => {

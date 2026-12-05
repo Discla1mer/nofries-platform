@@ -5,6 +5,7 @@ const { IncomingMessage } = require('node:http');
 const { Socket } = require('node:net');
 const { execFileSync } = require('node:child_process');
 const { createDashboardRuntimeHandlers } = require('../api/shared/dashboardRuntimeHandlers');
+const { evidenceDownloadResponse } = require('../api/shared/evidenceLifecycle/evidenceDownload');
 const { BrowserAuthError, clearAuthCookie } = require('../api/shared/browserAuth');
 const { MemoryBrowserSessionStore } = require('../api/shared/browserSessionStore');
 const { projectCurrentRow } = require('../api/shared/appLifecycle/dashboardRuntimeRecords');
@@ -850,6 +851,15 @@ describe('evidence upload and download HTTP boundary (#999)', () => {
             headers: { 'content-type': type, 'x-nofries-dashboard-generation': digest('synthetic generation') }, body })), status, code);
         expect(h.options.pool.connect).not.toHaveBeenCalled(); expect(h.content.put).not.toHaveBeenCalled();
     }));
+    test('a clean file is returned as a sandboxed attachment', () => {
+        const bytes = Buffer.from('%PDF-1.7');
+        const result = evidenceDownloadResponse({ contentType: 'application/pdf', sha256: digest('x'), bytes });
+        expect(result).toMatchObject({ status: 200, isRaw: true, body: bytes });
+        expect(result.headers).toMatchObject({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="evidence.pdf"',
+            'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'", 'Cache-Control': 'private, no-store, max-age=0' });
+        expect(Object.isFrozen(result) && Object.isFrozen(result.headers)).toBe(true);
+        expect(() => evidenceDownloadResponse({ contentType: 'text/html', bytes })).toThrow();
+    });
     test('content download needs a canonical selector before authentication', async () => withExpectedWarning({ route: 'evidence/content', status: 400, code: 'dashboard_input_invalid' }, async () => {
         const h = enabled();
         expectError(await h.build().handleRequest(request({ url: '/api/dashboard/evidence/content?artefactId=a&tenantId=b' })), 400, 'dashboard_input_invalid');
