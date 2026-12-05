@@ -61,6 +61,7 @@ test('the privacy notice covers each place the product collects personal informa
     expect(privacy).toContain('If you fill in a No Fries lead form on Facebook or Instagram');
     // Service emails and anonymous totals.
     expect(privacy).toContain('unsubscribing is permanent');
+    expect(privacy).toContain('eligible for deletion after 90 days, unless we still need to reply to you');
     expect(privacy).toContain('anonymous daily totals');
     // Anchors other pages link to.
     for (const id of ['requests', 'share-links', 'retention', 'indirect-collection']) expect(privacy).toContain(`id="${id}"`);
@@ -106,7 +107,7 @@ test('the privacy notice states New Zealand storage and the Australian sign-in i
 test('the shared summary links section matches what the service stores and counts', () => {
     const section = read('privacy.html').match(/<section id="share-links">([\s\S]*?)<\/section>/);
     expect(section).not.toBeNull();
-    for (const sentence of ['not answers or who answered', 'until it expires (at most a year) or an admin revokes it',
+    for (const sentence of ['does not show answers or who answered', 'work out which are not', 'until it expires (at most a year) or an admin revokes it',
         'We count how often it is opened.', 'removed when the account is reset or deleted']) expect(section[1]).toContain(sentence);
     expect(read('api/shared/shareLinks/sharePage.js')).toContain('Link previews that GET the page do count as views.');
 });
