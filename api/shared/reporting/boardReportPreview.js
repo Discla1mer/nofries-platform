@@ -3,6 +3,13 @@
 const { evaluateAssessment, serialiseAssessmentEvaluation } = require('../assessmentEngine/assessmentEvaluator');
 
 const PREVIEW_CONTRACT_VERSION = 'board-report-preview-v1';
+const SELF_SERVICE_LIMITATIONS = Object.freeze([
+    'Self-assessment report generated from your submitted answers. No Fries has not reviewed, approved or issued it.',
+    'Assessment indicators are not independent certification, formal assurance or a regulatory compliance determination.',
+    'Implementation attainment reflects recorded responses. Evidence coverage is shown separately and does not prove control effectiveness.',
+    'Evidence states describe the recorded answers; this report does not inspect evidence files or independently verify their contents.',
+    'Remediation priority is not calculated. Trend is not assessed; no improvement over time is claimed.'
+]);
 const FIXED_LIMITATIONS = Object.freeze([
     'Internal draft preview. This report has not been approved or issued.',
     'Assessment indicators are not independent certification, formal assurance or a regulatory compliance determination.',
@@ -21,10 +28,15 @@ const EVIDENCE_LABELS = Object.freeze({
  */
 function buildBoardReportPreview(input, evaluatorOptions, presentation) {
     const generatedAt = generationTime(presentation);
-    const evaluation = evaluateAssessment(input, evaluatorOptions);
+    return previewFromEvaluation(evaluateAssessment(input, evaluatorOptions), generatedAt, 'internal_preview');
+}
+
+// #1041: the same projection from a submitted assessment's stored evaluation,
+// which the durable adapter has already validated against its record hashes.
+function previewFromEvaluation(evaluation, generatedAt, audience) {
     if (generatedAt < evaluation.provenance.scoreAsOf) invalidPresentation();
     const counts = evaluation.countsCompletion;
-    const limitations = [...FIXED_LIMITATIONS];
+    const limitations = [...(audience === 'self_service' ? SELF_SERVICE_LIMITATIONS : FIXED_LIMITATIONS)];
     if (counts.unknown > 0) {
         limitations.push(`${counts.unknown} applicable questions remain unresolved. The attainment range includes this uncertainty; its upper bound is not achieved performance.`);
     }
@@ -39,7 +51,7 @@ function buildBoardReportPreview(input, evaluatorOptions, presentation) {
     }
     return freeze({
         schemaVersion: 1, previewContractVersion: PREVIEW_CONTRACT_VERSION,
-        audience: 'internal_preview', status: 'draft', generatedAt,
+        audience, status: audience === 'self_service' ? 'self_assessment' : 'draft', generatedAt,
         provenance: evaluation.provenance,
         sourceEvaluationSha256: evaluation.outputSha256,
         measures: {
@@ -63,7 +75,26 @@ function buildBoardReportPreview(input, evaluatorOptions, presentation) {
 
 /** Re-evaluate from source; never render caller-supplied preview figures. */
 function renderBoardReportPreviewHtml(input, evaluatorOptions, presentation) {
-    const preview = buildBoardReportPreview(input, evaluatorOptions, presentation);
+    return renderPreviewHtml(buildBoardReportPreview(input, evaluatorOptions, presentation));
+}
+
+/** #1041: a customer's own downloadable report from the stored evaluation of a
+ * submitted assessment. Labelled as a self-assessment, never as issued. */
+function renderSubmittedAssessmentReportHtml(evaluation, presentation) {
+    return renderPreviewHtml(previewFromEvaluation(evaluation, generationTime(presentation), 'self_service'));
+}
+
+const COPY = Object.freeze({
+    internal_preview: { title: 'No Fries assessment report — internal preview', badge: 'INTERNAL DRAFT · NOT ISSUED',
+        generated: 'Preview generated (UTC)', scope: 'This preview does not include a reviewed narrative scope or exclusions statement.',
+        footer: 'Prepared by deterministic No Fries source code. Internal preview only; no report has been issued.' },
+    self_service: { title: 'No Fries assessment report', badge: 'SELF-ASSESSMENT · NOT INDEPENDENTLY VERIFIED',
+        generated: 'Report generated (UTC)', scope: 'This report does not include a reviewed narrative scope or exclusions statement.',
+        footer: 'Prepared by deterministic No Fries source code from your submitted answers. No Fries has not reviewed or issued this report.' }
+});
+
+function renderPreviewHtml(preview) {
+    const copy = COPY[preview.audience];
     const { countsCompletion: counts, attainment, evidence } = preview.measures;
     const provenance = preview.provenance;
     const reference = provenance.profileRef;
@@ -82,7 +113,7 @@ function renderBoardReportPreviewHtml(input, evaluatorOptions, presentation) {
         .map(([key, value]) => `<tr><th scope="row">${escapeHtml(key)}</th><td>${escapeHtml(value)}</td></tr>`).join('');
     return `<!doctype html>
 <html lang="en-NZ"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>No Fries assessment report — internal preview</title>
+<title>${escapeHtml(copy.title)}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f5f6;color:#14232b;font:16px/1.55 system-ui,sans-serif}
 main{max-width:1120px;margin:auto;padding:40px 28px 64px}header{border-top:5px solid #16766c;padding-top:24px}
@@ -96,12 +127,12 @@ section{background:white;border:1px solid #d7e1e4;border-radius:8px;margin-top:2
 @media(max-width:420px){.cards{grid-template-columns:1fr}.card h2{min-height:0}.follow-up li{grid-template-columns:1fr;gap:3px}}
 @media print{body{background:white}main{padding:0}.card,section{break-inside:avoid}h2{break-after:avoid}.provenance{font-size:11px}.badge{border:1px solid #c68a23}}
 </style></head><body><main>
-<header><div class="brand">NO FRIES</div><p><span class="badge">INTERNAL DRAFT · NOT ISSUED</span></p>
+<header><div class="brand">NO FRIES</div><p><span class="badge">${escapeHtml(copy.badge)}</span></p>
 <h1>Assessment report</h1><p class="muted">A management view of implementation, supporting evidence and unresolved questions.</p>
 <div class="identity">
 ${identity('Organisation', provenance.organisationId)}${identity('Assessment / revision', `${provenance.assessmentId} / ${provenance.assessmentRevision}`)}
 ${identity('Framework / version', `${reference.frameworkId} / ${reference.frameworkVersion}`)}${identity('Profile / version', `${reference.profileId} / ${reference.profileVersion}`)}
-${identity('Assessment as at (UTC)', provenance.scoreAsOf)}${identity('Preview generated (UTC)', preview.generatedAt)}
+${identity('Assessment as at (UTC)', provenance.scoreAsOf)}${identity(copy.generated, preview.generatedAt)}
 </div></header>
 <div class="status"><p><strong>${counts.completionStatus === 'not_scored' ? 'Not scored' : counts.unknown > 0 ? 'Provisional assessment' : 'Responses complete'}</strong> · ${counts.yes} yes, ${counts.partial} partial, ${counts.no} no, ${counts.unknown} unresolved; ${counts.approvedNotApplicableAtoms} approved exclusions.</p></div>
 <div class="cards">
@@ -115,9 +146,9 @@ ${card('Tested or observed evidence', evidence.testedCoverage.display || 'Not sc
 <thead><tr><th scope="col">Area</th><th scope="col">Response completion</th><th scope="col">Implementation</th><th scope="col">Supporting evidence</th><th scope="col">Unresolved</th></tr></thead><tbody>${domains}</tbody></table></div></section>
 <section aria-labelledby="follow-up-heading"><h2 id="follow-up-heading">Management follow-up</h2><p class="muted">Discussion prompts from the recorded assessment. Categories can overlap; this is not a risk-ranked action plan.</p><ul class="follow-up">${followUp}</ul><p><strong>Risk priority:</strong> Not calculated. <strong>Trend:</strong> Not assessed.</p></section>
 <section aria-labelledby="evidence-heading"><h2 id="evidence-heading">Evidence state</h2><p class="muted">${evidence.providedCoverage.numerator} of ${evidence.denominator} applicable questions have supplied evidence, including attestation. Attestation alone is not supporting documentation or a test.</p><table><thead><tr><th scope="col">Recorded state</th><th scope="col">Questions</th></tr></thead><tbody>${evidenceRows}</tbody></table></section>
-<section aria-labelledby="limitations-heading"><h2 id="limitations-heading">Scope and limitations</h2><p>The scope population is identified by the retained digest in the provenance below. This preview does not include a reviewed narrative scope or exclusions statement.</p><ul class="limitations">${limitations}</ul></section>
+<section aria-labelledby="limitations-heading"><h2 id="limitations-heading">Scope and limitations</h2><p>The scope population is identified by the retained digest in the provenance below. ${escapeHtml(copy.scope)}</p><ul class="limitations">${limitations}</ul></section>
 <section aria-labelledby="provenance-heading"><h2 id="provenance-heading">Reproducibility and provenance</h2><p class="muted">Exact source versions and snapshot identifiers. Digests are reproducibility markers; they do not grant access or approve a report.</p><table class="provenance"><thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead><tbody>${auditRows}</tbody></table></section>
-<footer>Prepared by deterministic No Fries source code. Internal preview only; no report has been issued.</footer>
+<footer>${escapeHtml(copy.footer)}</footer>
 </main></body></html>`;
 }
 
@@ -168,4 +199,5 @@ function flattenProvenance(value, prefix = '') {
     });
 }
 
-module.exports = { PREVIEW_CONTRACT_VERSION, buildBoardReportPreview, renderBoardReportPreviewHtml };
+module.exports = { PREVIEW_CONTRACT_VERSION, buildBoardReportPreview, renderBoardReportPreviewHtml,
+    renderSubmittedAssessmentReportHtml };

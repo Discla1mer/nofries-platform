@@ -213,7 +213,7 @@ function createDashboardRuntimeHandlers(configuration) {
     const ambiguousErrors = new WeakSet(), ambiguousResponses = new WeakSet();
     let supplied, authOptions, options, clock, budget, browser, operator, runtime, logout, resources, ncscQuota = null, customerBrowser = null, customerSession = null, customerLogout = null, activationBinding = null;
     let paidFrameworksEnabled = false;
-    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false, liveAssessmentEnabled = false, naReviewEnabled = false, evidenceReviewsEnabled = false, evidenceContent = null;
+    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false, liveAssessmentEnabled = false, naReviewEnabled = false, assessmentReportEnabled = false, evidenceReviewsEnabled = false, evidenceContent = null;
     let activationPort = null, adminSubjects = new Set(), customerIdentityProvider, improvementEnabled = false, contactRequestsEnabled = false, contactRequestEmail = null;
     let externalBrowser = null, externalSession = null, externalLogout = null, externalBinding = null, externalAuth = null;
 
@@ -289,7 +289,7 @@ function createDashboardRuntimeHandlers(configuration) {
     }
     try {
         const configurationKeys = dataKeys(configuration);
-        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'naReviewEnabled', 'evidenceReviewsEnabled', 'evidenceUploads', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
+        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'naReviewEnabled', 'assessmentReportEnabled', 'evidenceReviewsEnabled', 'evidenceUploads', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
         if (configurationKeys.includes('paidFrameworksEnabled')) {
             if (configuration.paidFrameworksEnabled !== true) throw unavailable();
             paidFrameworksEnabled = true;
@@ -342,6 +342,11 @@ function createDashboardRuntimeHandlers(configuration) {
         if (configurationKeys.includes('evidenceReviewsEnabled')) {
             if (configuration.evidenceReviewsEnabled !== true) throw unavailable();
             evidenceReviewsEnabled = true;
+        }
+        // Downloadable assessment report (#1041): exactly true routes GET .../<id>/report.
+        if (configurationKeys.includes('assessmentReportEnabled')) {
+            if (configuration.assessmentReportEnabled !== true) throw unavailable();
+            assessmentReportEnabled = true;
         }
         if (configurationKeys.includes('activityLogEnabled')) {
             if (configuration.activityLogEnabled !== true) throw unavailable();
@@ -624,7 +629,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 let id;
                 try { id = decodeURIComponent(parts[0]); } catch (_) { fail(404, 'dashboard_not_found'); }
                 if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(id) || encodeURIComponent(id) !== parts[0] ||
-                    parts.length > 2 || parts.length === 2 && !['save', 'submit', ...(liveAssessmentEnabled ? ['amend', 'confirm'] : []), ...(naReviewEnabled ? ['applicability'] : [])].includes(parts[1])) fail(404, 'dashboard_not_found');
+                    parts.length > 2 || parts.length === 2 && !['save', 'submit', ...(liveAssessmentEnabled ? ['amend', 'confirm'] : []), ...(naReviewEnabled ? ['applicability'] : []), ...(assessmentReportEnabled ? ['report'] : [])].includes(parts[1])) fail(404, 'dashboard_not_found');
                 ncscRoute = id + (parts.length === 2 ? '/' + parts[1] : '');
             }
         }
@@ -635,7 +640,7 @@ function createDashboardRuntimeHandlers(configuration) {
         }
         entry.category = profile ? 'organisation-profile' : shares ? 'share-links' : consultants ? 'consultants' : activity ? 'activity' : paid || paidStatusRoute ? 'frameworks' : improvementRoute !== null ? 'improvement' : ncscRoute === null ? route : 'ncsc';
         const allow = paid ? (paid.mutation ? ['POST'] : paid.assessmentId ? ['GET'] : ['GET', 'POST']) : details || profile || shares || consultants ? ['GET', 'POST'] : workQueue || paidStatusRoute || activity ? ['GET'] : contact ? ['POST'] : improvementRoute !== null ? improvementRoute === 'execute' ? ['POST'] : ['GET']
-            : ncscRoute !== null ? (ncscRoute === '' || ncscRoute.endsWith('/applicability') ? ['GET', 'POST'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
+            : ncscRoute !== null ? (ncscRoute === '' || ncscRoute.endsWith('/applicability') ? ['GET', 'POST'] : ncscRoute.endsWith('/report') ? ['GET'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
         if (!allow.includes(snapshot.method)) fail(405, 'dashboard_method_not_allowed', { Allow: allow.join(', ') });
         const directory = { limit: 50, afterBindingId: null };
         let evidenceSelector = null, evidenceUpload = null, evidenceDownload = false;
@@ -1173,7 +1178,8 @@ function createDashboardRuntimeHandlers(configuration) {
                 // Exact-origin policy was checked above on this same immutable
                 // request, before any provider; no caller can supply this guard.
                 const handlers = createNcscAssessmentHandlers({ service, guardMutation: candidate => candidate === privateRequest,
-                    ...(liveAssessmentEnabled ? { amendEnabled: true } : {}), ...(naReviewEnabled ? { reviewEnabled: true } : {}) });
+                    ...(liveAssessmentEnabled ? { amendEnabled: true } : {}), ...(naReviewEnabled ? { reviewEnabled: true } : {}),
+                    ...(assessmentReportEnabled ? { reportEnabled: true, now: () => Date.parse(instant(clock())) } : {}) });
                 return handlers.handleRequest(privateRequest, selected.ncscRoute);
             }, 'ncsc');
             if (value.status >= 400) logFailure('ncsc', value.status, value.body.code);
