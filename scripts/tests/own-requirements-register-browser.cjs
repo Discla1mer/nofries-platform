@@ -10,6 +10,8 @@ const files = {
     '/images/paper-texture.webp': 'image/webp',
     '/assets/fonts/fraunces-latin-opsz-normal.woff2': 'font/woff2',
     '/assets/fonts/fraunces-latin-opsz-italic.woff2': 'font/woff2',
+    '/api/shared/ownRequirements/parseRequirements.js': 'application/javascript',
+    '/api/shared/ownRequirements/reviewScreen.js': 'application/javascript',
     '/api/shared/ownRequirements/requirementsRegister.js': 'application/javascript',
     '/api/shared/ownRequirements/requirementsPage.js': 'application/javascript'
 };
@@ -32,9 +34,9 @@ async function run() {
                     'content-security-policy': "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; form-action 'none'"
                 } });
                 if (url.origin === 'http://requirements.test' && req.method() === 'GET' && !url.search) {
-                    if (url.pathname === '/') return send('text/html', html);
+                    if (url.pathname === '/' || url.pathname === '/import') return send('text/html', html);
                     if (url.pathname === '/mount.js') return send('application/javascript',
-                        'NoFriesRequirementsPage.mountRequirementsPage(document.getElementById("preview"));');
+                        'NoFriesRequirementsPage.mountRequirementsPage(document.getElementById("preview"), {importEnabled: location.pathname === "/import"});');
                     if (Object.hasOwn(files, url.pathname)) return send(files[url.pathname], fs.readFileSync(path.join(root, url.pathname)));
                 }
                 failures.push(req.method() + ' ' + url.pathname);
@@ -91,6 +93,49 @@ async function run() {
             assert.equal(await row.count(), 0);
             assert.deepEqual(failures, []);
             console.log(width + 'px: keyboard, validation, add/edit/cancel, literal text, memory isolation, reflow passed');
+            const importButton = page.getByRole('button', { name: 'Import from text' });
+            assert.equal(await importButton.count(), 0);
+            await page.goto('http://requirements.test/import');
+            await importButton.press('Enter');
+            const paste = input('Requirements to review');
+            assert.ok(await paste.evaluate(e => e === document.activeElement));
+            const preview = page.getByRole('button', { name: 'Preview requirements' });
+            const save = page.getByRole('button', { name: 'Add reviewed requirements' });
+            await paste.fill('1) First check?\n2) Second check?');
+            await preview.press('Enter');
+            assert.ok(await input('Question 1 (source 1)').evaluate(e => e === document.activeElement));
+            await paste.fill('1) Review access?\n2) Test backups?');
+            assert.ok(!(await save.isVisible()));
+            await preview.click();
+            const first = input('Question 1 (source 1)');
+            await first.fill('  ');
+            await input('Source for these questions').fill('Insurance renewal');
+            await save.click();
+            assert.match(await page.getByRole('status').last().textContent(), /Fill in every reviewed question/);
+            await first.fill('Who can access payroll?\nWho approves changes?');
+            await input('Question 2 (source 2)').fill('Can we restore <em>backups</em>?');
+            await screenshot('import-review');
+            await save.press('Enter');
+            assert.equal(await row.count(), 2);
+            assert.equal(await row.nth(1).getByRole('heading').textContent(), 'Can we restore <em>backups</em>?');
+            assert.equal(await row.locator('em').count(), 0);
+            assert.match(await row.first().textContent(), /Insurance renewal.*Not started/);
+            await row.first().getByRole('button', { name: /^Edit Who can access payroll/ }).click();
+            assert.equal(await input('Requirement name').inputValue(), 'Who can access payroll? Who approves changes?');
+            await input('Owner (optional)').fill('Finance lead');
+            await page.getByRole('button', { name: 'Update requirement' }).click();
+            assert.equal(await row.first().getByRole('heading').textContent(), 'Who can access payroll? Who approves changes?');
+            await importButton.press('Enter');
+            await paste.fill('Never added');
+            await preview.press('Enter');
+            await page.getByRole('button', { name: 'Cancel import' }).click();
+            assert.equal(await row.count(), 2);
+            assert.ok(await importButton.evaluate(e => e === document.activeElement));
+            await page.reload();
+            assert.equal(await row.count(), 0);
+            assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
+            assert.deepEqual(failures, []);
+            console.log(width + 'px: default-off, paste, editable review, invalidation, atomic add and cancel passed');
             await page.close();
         }
     } finally { await browser.close(); }

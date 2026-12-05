@@ -1,13 +1,13 @@
 (function (root, build) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = build(require('./requirementsRegister'));
-    else root.NoFriesRequirementsPage = build(root.NoFriesRequirementsRegister);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (content) {
+    if (typeof module === 'object' && module.exports) module.exports = build(require('./requirementsRegister'), require('./reviewScreen'));
+    else root.NoFriesRequirementsPage = build(root.NoFriesRequirementsRegister, root.NoFriesRequirementsReview);
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (content, review) {
     'use strict';
     const { fields, statuses, createRegister } = content;
     let nextView = 0;
     // Deliberately unregistered. A future host must remount when the organisation changes.
-    function mountRequirementsPage(host) {
+    function mountRequirementsPage(host, { importEnabled = false } = {}) {
         const doc = host.ownerDocument, register = createRegister();
         const el = (tag, text, cls) => {
             const node = doc.createElement(tag);
@@ -25,6 +25,7 @@
         const header = el('header', '', 'dashboard-page-heading');
         header.append(el('h1', 'Your requirements'), el('p', 'This list clears when you leave or refresh this page.', 'dashboard-intro'));
         const add = btn('Add a requirement');
+        const importButton = importEnabled === true ? btn('Import from text', true) : null;
         const feedback = el('p', '', 'dashboard-muted');
         feedback.setAttribute('role', 'status');
         const body = el('div');
@@ -51,10 +52,12 @@
             panel.append(rows.length ? list : el('p', 'No requirements added yet.'));
             body.replaceChildren(panel);
             add.hidden = false;
+            if (importButton) importButton.hidden = false;
             if (focusId !== undefined) focusTarget.focus();
         }
         function showEditor(row) {
             add.hidden = true;
+            if (importButton) importButton.hidden = true;
             feedback.textContent = '';
             const form = el('form', '', 'dashboard-panel dashboard-profile-form');
             form.autocomplete = 'off';
@@ -104,7 +107,26 @@
             inputs.name.focus();
         }
         add.addEventListener('click', () => showEditor(null));
-        header.append(add);
+        if (importButton) {
+            importButton.addEventListener('click', () => {
+                add.hidden = importButton.hidden = true;
+                feedback.textContent = '';
+                review.mountRequirementsReview(body, {
+                    onImport(names, source) {
+                        const ids = register.addBatch(names, source);
+                        showList(ids[0]);
+                        feedback.textContent = ids.length === 1 ? '1 requirement added.' : ids.length + ' requirements added.';
+                    },
+                    onCancel() {
+                        showList();
+                        importButton.focus();
+                    }
+                });
+            });
+            const tools = el('div', '', 'dashboard-contact-actions');
+            tools.append(add, importButton);
+            header.append(tools);
+        } else header.append(add);
         page.append(header, feedback, body);
         host.replaceChildren(page);
         showList();

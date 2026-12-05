@@ -12,14 +12,26 @@
     function createRegister() {
         const rows = new Map();
         let nextId = 1;
+        function validate(values) {
+            const name = values.name.trim(), source = values.source.trim(), owner = values.owner.trim();
+            if (!name || !source || !statuses.includes(values.status)) throw new RangeError('Invalid requirement');
+            return { name, source, owner, status: values.status };
+        }
+        function write(values, id = nextId++) {
+            rows.set(id, Object.freeze({ id, ...values }));
+            return id;
+        }
         return {
             save(values, id = null) {
-                const name = values.name.trim(), source = values.source.trim(), owner = values.owner.trim();
-                if (!name || !source || !statuses.includes(values.status)) throw new RangeError('Invalid requirement');
                 if (id !== null && !rows.has(id)) throw new RangeError('Unknown requirement');
-                const key = id === null ? nextId++ : id;
-                rows.set(key, Object.freeze({ id: key, name, source, owner, status: values.status }));
-                return key;
+                return write(validate(values), id ?? undefined);
+            },
+            addBatch(names, source) {
+                const prepared = names.map(name => validate({
+                    name: name.replace(/\s+/gu, ' '),
+                    source, owner: '', status: statuses[0]
+                }));
+                return prepared.map(row => write(row));
             },
             list: () => Array.from(rows.values()),
             clear: () => rows.clear()
