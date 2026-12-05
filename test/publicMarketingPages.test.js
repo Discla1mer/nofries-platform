@@ -25,7 +25,7 @@ test('the roadmap keeps service summaries distinct from planned reports', () => 
     // Owner decision, 4 Dec 2026: the 90 days are about improving the score, not a count of three improvements.
     expect(pricing).toContain('We help you improve your score over the three months.');
     expect(pricing + fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8')).not.toMatch(/three improvements/i);
-    expect(pricing).toContain('the agreed scope needs to say whether No Fries, you or your IT provider makes the change.');
+    expect(pricing).toContain('the agreed scope needs to say whether No Fries or you make the change.');
     expect(pricing).toContain('Hands-on changes by No Fries need to be separately agreed in that scope.');
     expect(roadmap).not.toMatch(/fix three gaps with you|three improvements we own/i);
     expect(roadmap).toContain('a report you can download yourself are not available yet.');
