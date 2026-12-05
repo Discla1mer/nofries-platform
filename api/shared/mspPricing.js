@@ -105,12 +105,11 @@ function estimateManagedItPrice(context = {}) {
         recommendedTierId: STANDARD_PRICE.recommendedTierId,
         reviewReasons,
         assumptions: [
-            'Remote user support during NZ business hours, Monday to Friday',
-            'AI-assisted email helpdesk, with a person approving every change before it is made',
+            'Self managed: No Fries sets up endpoint security with managed detection and response, patching and backup tools, and you run day-to-day IT',
+            'Fully managed adds helpdesk tickets, remote break-fix and day-to-day support during NZ business hours, Monday to Friday',
             'Support for one main work computer per user',
-            'Help with business email and shared work tools where agreed',
-            'Microsoft 365 backup is included from the Managed tier, and available on Essentials as an add-on, quoted on request',
-            'Security hardening and alert handling are included in the Secure tier',
+            '12-month minimum term',
+            'Microsoft 365 backup is quoted on request',
             'Proof every month',
             'On-site work is available by arrangement, quoted separately',
             'Large projects, hardware, supplier charges and extra phone usage are agreed separately'
@@ -129,7 +128,7 @@ function priceReply(estimate) {
             const prefix = index === 0 ? '' : index === STANDARD_PRICE.tiers.length - 1 ? ' and ' : ', ';
             return `${prefix}${tier.name} at NZ$${tier.perUserMonthly.toLocaleString('en-NZ')} + GST${marker}`;
         }).join('');
-        return `I can work out an indicative monthly total once I have ${label}. ${MANAGED_IT_POLICY.customerFacingServiceName} comes in three tiers per user each month: ${tierPhrase}, each including one main work computer per user. Initial set-up starts at NZ$${STANDARD_PRICE.onboardingFrom.toLocaleString('en-NZ')} + GST.`;
+        return `I can work out an indicative monthly total once I have ${label}. ${MANAGED_IT_POLICY.customerFacingServiceName} comes in two options per user each month: ${tierPhrase}, each including one main work computer per user. Initial set-up starts at NZ$${STANDARD_PRICE.onboardingFrom.toLocaleString('en-NZ')} + GST.`;
     }
 
     const review = estimate.reviewReasons && estimate.reviewReasons.length
@@ -140,7 +139,7 @@ function priceReply(estimate) {
     const sorted = [...tiers].sort((a, b) => a.perUserMonthly - b.perUserMonthly);
     const lower = sorted[0];
     const higher = sorted[sorted.length - 1];
-    const planName = selected ? selected.name : 'Managed';
+    const planName = selected ? selected.name : 'Fully managed';
     const perUser = Number.isFinite(estimate.perUser) ? estimate.perUser : (selected ? selected.perUserMonthly : STANDARD_PRICE.perUserMonthly);
     const alternatives = lower && higher && lower.id !== higher.id
         ? ` ${lower.name} is NZ$${lower.perUserMonthly.toLocaleString('en-NZ')} + GST and ${higher.name} is NZ$${higher.perUserMonthly.toLocaleString('en-NZ')} + GST per user if you want less or more cover.`

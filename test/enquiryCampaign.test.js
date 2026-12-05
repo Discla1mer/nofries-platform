@@ -85,13 +85,16 @@ test('the 90-day managed security offer has a fixed topic', () => {
 });
 
 test.each([
-    ['essentials', 'Managed IT Essentials (NZ$59 + GST per user / month)'],
-    ['managed', 'Managed IT Managed (NZ$99 + GST per user / month)'],
-    ['secure', 'Managed IT Secure (NZ$139 + GST per user / month)']
-])('the %s Managed IT tier has a fixed topic and pricing links to it', (tier, label) => {
+    ['self', 'Managed IT Self managed (NZ$39 + GST per user / month)'],
+    ['full', 'Managed IT Fully managed (NZ$99 + GST per user / month)']
+])('the %s Managed IT option has a fixed topic and pricing links to it', (tier, label) => {
     expect(land('?service=managed_it_' + tier).window.enquiryTopic()).toBe(label);
     const pricing = fs.readFileSync(path.join(__dirname, '../pricing.html'), 'utf8');
     expect(pricing).toContain('href="/contact.html?service=managed_it_' + tier + '"');
+});
+
+test.each([['essentials'], ['managed'], ['secure']])('the retired %s tier link lands on the general Managed IT topic', (tier) => {
+    expect(land('?service=managed_it_' + tier).window.enquiryTopic()).toBe('Managed IT');
 });
 
 test.each([

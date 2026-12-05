@@ -678,7 +678,7 @@ function mockReply(organisation, message, tier) {
     const pricingIntent = /\b(?:price|pricing|cost|quote|how much|monthly|per user|setup fee|set-up fee|onboarding fee)\b/.test(lower);
     let answer = '';
     if (/\b(?:what|which).*(?:include|cover|do you do)\b/.test(lower)) {
-        answer = `${MANAGED_IT_POLICY.customerFacingServiceName} starts with day-to-day support during NZ business hours, Monday to Friday, the No Fries dashboard, an AI-assisted email helpdesk with a person approving every change before it is made, Microsoft 365 admin and help with business email and shared work tools, plus a plain-English monthly summary and Proof every month. The Managed tier adds patching, Microsoft 365 backup and dealing with your other IT vendors, and the Secure tier adds security hardening and alerts.`;
+        answer = `${MANAGED_IT_POLICY.customerFacingServiceName} comes in two options. Self managed: No Fries sets up and configures the No Fries dashboard, endpoint security with managed detection and response, patching and remote management tools and endpoint backup, and your team runs day-to-day IT. Fully managed adds helpdesk tickets, remote break-fix and day-to-day support during NZ business hours, Monday to Friday, patching done for you, security alerts acted on, Microsoft 365 admin and a plain-English monthly summary.`;
     } else if (pricingIntent) {
         const selectedTier = resolveSelectedTier(tier);
         const perUser = selectedTier ? selectedTier.perUserMonthly : MANAGED_IT_POLICY.pricing.perUserMonthly;

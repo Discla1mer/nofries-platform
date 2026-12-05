@@ -273,7 +273,7 @@ describe('proposal approval seals', () => {
         expect(exported.status).toBe(200);
         expect(exported.body).toContain('NZ$99 + GST per user each month');
         expect(exported.body).not.toContain('NZ$120 + GST per user each month');
-        expect(exported.body).not.toContain('managed_it_2026_11_1');
+        expect(exported.body).not.toContain('managed_it_2026_12_1');
     });
 
     test('bundled sealed exports render the service identity recorded in each approval snapshot', async () => {
@@ -475,9 +475,9 @@ function proposalFixture(overrides = {}) {
             roadmap: 'now'
         }],
         pricing: {
-            policyId: 'managed_it_2026_11_1',
-            policyVersion: '2026.11.1',
-            policyEffectiveFrom: '2026-11-09',
+            policyId: 'managed_it_2026_12_1',
+            policyVersion: '2026.12.1',
+            policyEffectiveFrom: '2026-12-05',
             serviceName: 'No Fries Managed IT',
             currency: 'NZD',
             gstExclusive: true,
@@ -491,9 +491,9 @@ function proposalFixture(overrides = {}) {
             additionalLocationOnboarding: 250
         },
         commercialPolicy: {
-            policyId: 'managed_it_2026_11_1',
-            policyVersion: '2026.11.1',
-            effectiveFrom: '2026-11-09',
+            policyId: 'managed_it_2026_12_1',
+            policyVersion: '2026.12.1',
+            effectiveFrom: '2026-12-05',
             serviceName: 'No Fries Managed IT'
         },
         commercial: {

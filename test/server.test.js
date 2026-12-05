@@ -464,11 +464,10 @@ describe('No Fries MSP discovery-to-onboarding workspace', () => {
                 includedEndpointsPerUser: 1,
                 onboardingFrom: 750,
                 gstExclusive: true,
-                recommendedTierId: 'managed',
+                recommendedTierId: 'fully_managed',
                 tiers: [
-                    expect.objectContaining({ id: 'essentials', perUserMonthly: 59 }),
-                    expect.objectContaining({ id: 'managed', perUserMonthly: 99, recommended: true }),
-                    expect.objectContaining({ id: 'secure', perUserMonthly: 139 })
+                    expect.objectContaining({ id: 'self_managed', perUserMonthly: 39 }),
+                    expect.objectContaining({ id: 'fully_managed', perUserMonthly: 99, recommended: true })
                 ]
             }
         });
@@ -1530,8 +1529,8 @@ describe('No Fries MSP discovery-to-onboarding workspace', () => {
         const proposal = proposalResponse.body.proposal;
         expect(proposal.recommendations).toHaveLength(1);
         expect(proposal.pricing).toMatchObject({
-            policyId: 'managed_it_2026_11_1',
-            policyVersion: '2026.11.1',
+            policyId: 'managed_it_2026_12_1',
+            policyVersion: '2026.12.1',
             perUserMonthly: 99,
             includedEndpointsPerUser: 1,
             onboardingFrom: 750,
@@ -1539,8 +1538,8 @@ describe('No Fries MSP discovery-to-onboarding workspace', () => {
             additionalLocationMonthly: 125
         });
         expect(proposal.commercialPolicy).toMatchObject({
-            policyId: 'managed_it_2026_11_1',
-            policyVersion: '2026.11.1',
+            policyId: 'managed_it_2026_12_1',
+            policyVersion: '2026.12.1',
             serviceName: 'No Fries Managed IT'
         });
         expect(JSON.stringify(proposal)).not.toContain('estimatedMrr');
@@ -1557,7 +1556,7 @@ describe('No Fries MSP discovery-to-onboarding workspace', () => {
             identities: {
                 promptVersion: 'proposal-review-v2',
                 outputSchemaVersion: 'proposal-review-schema-v1',
-                policyId: 'managed_it_2026_11_1'
+                policyId: 'managed_it_2026_12_1'
             }
         });
         const mismatchedAccept = await request(app)
@@ -1649,7 +1648,7 @@ describe('No Fries MSP discovery-to-onboarding workspace', () => {
             reviewId: aiReview.body.review.reviewId,
             promptVersion: 'proposal-review-v2',
             outputSchemaVersion: 'proposal-review-schema-v1',
-            policyId: 'managed_it_2026_11_1',
+            policyId: 'managed_it_2026_12_1',
             sourceSha256: aiReview.body.review.sourceSha256,
             suggestionSha256: aiReview.body.review.suggestionSha256,
             feedback: { outcome: 'edited' },

@@ -31,10 +31,13 @@
     const SERVICE_TOPICS = {
         // The standing paid offer (pricing.html), named from results and Services.
         managed_security_90: '90-day managed security',
-        // Managed IT tiers on pricing.html (#441 M1-03).
-        managed_it_essentials: 'Managed IT Essentials (NZ$59 + GST per user / month)',
-        managed_it_managed: 'Managed IT Managed (NZ$99 + GST per user / month)',
-        managed_it_secure: 'Managed IT Secure (NZ$139 + GST per user / month)',
+        // Managed IT options on pricing.html (two options from 5 Dec 2026).
+        managed_it_self: 'Managed IT Self managed (NZ$39 + GST per user / month)',
+        managed_it_full: 'Managed IT Fully managed (NZ$99 + GST per user / month)',
+        // Retired three-tier links (bookmarks, old emails) land on the general topic.
+        managed_it_essentials: 'Managed IT',
+        managed_it_managed: 'Managed IT',
+        managed_it_secure: 'Managed IT',
         fractional_advisory: 'Fractional CIO, CTO and CISO',
         managed_endpoint: 'Patching and monitoring (RMM)',
         endpoint_security: 'MDR / endpoint security',
