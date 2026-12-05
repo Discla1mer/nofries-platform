@@ -178,8 +178,7 @@ async function publicHeader(page, route, width) {
 // Start at the keyboard skip link and reach the primary new pricing journey
 // through real Tab events, not element.focus() on the destination itself.
 async function pricingKeyboard(page, route) {
-    const href = route === '/pricing' ? '/contact.html?service=managed_security_90' :
-        route === '/managed-it.html' ? '/pricing#pricing-managed-it' : '/pricing#pricing-pilot';
+    const href = route === '/pricing' ? '/contact.html?service=managed_it_full' : '/pricing#pricing-managed-it';
     await page.locator('a.skip-link').focus();
     await page.keyboard.press('Enter');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'main-content', route + ': keyboard skip link');
@@ -218,7 +217,7 @@ async function adLinks(page, base, route) {
     }
     const offer = new URL(await page.locator('.ad-contact').getAttribute('href'), base);
     assert.equal(offer.pathname, '/pricing');
-    assert.equal(offer.hash, '#pricing-pilot');
+    assert.equal(offer.hash, '#pricing-managed-it');
     const primary = new URL(await page.locator('.ad-landing .button').getAttribute('href'), base);
     assert.equal(primary.pathname, '/login');
     assert.equal(primary.searchParams.get('intent'), 'create');
@@ -227,9 +226,9 @@ async function adLinks(page, base, route) {
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
     if (route === '/insurance.html') {
         await page.goto(offer.href);
-        const enquiry = page.locator('[aria-labelledby="pricing-pilot"] #pricing-pilot-enquiry');
+        const enquiry = page.locator('[aria-labelledby="pricing-managed-it"] a[href="/contact.html?service=managed_it_full"]');
         await enquiry.click();
-        await page.waitForFunction(() => document.getElementById('contact-message')?.value.includes('90-day managed security'));
+        await page.waitForFunction(() => document.getElementById('contact-message')?.value.includes('Managed IT Fully managed'));
         assert.equal(await page.evaluate(() => window.enquiryCampaign()), 'meta/paid_social/review');
         await page.evaluate(() => window.clearEnquiryCampaign());
         await page.goto(base + route + query);

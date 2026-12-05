@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { readPublicPaidPricing } = require('../api/shared/publicPaidPricing');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const price = 'NZ$99 + GST per organisation per month or NZ$990 + GST per year (two months free).';
+const price = 'NZ$9.90 + GST a month for each check, per organisation.';
 
 // Dollar figures may appear on any page where they help (owner decision, 26 Nov 2026);
 // pricing is grouped by section, not banned elsewhere. The paid rate still only

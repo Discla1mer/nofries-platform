@@ -89,10 +89,8 @@ const server = http.createServer((req, res) => {
             await page.goto(origin + '/dashboard#cyber-security/nist-example'); await ready();
             const expected = grants === null ? 0 : 2 - grants.length;
             assert.equal(await page.locator('[id^=framework-example-]').count(), expected);
-            if (app.includes('Invoice plan for ')) {
-                assert.equal(await page.locator('.dashboard-panel select').count(), expected);
-                assert.equal((await page.locator('#dashboardApp').innerText()).includes('NZ$99 + GST'), grants !== null);
-            }
+            assert.equal(await page.locator('.dashboard-panel select').count(), 0);
+            assert.equal((await page.locator('#dashboardApp').innerText()).includes('NZ$9.90 + GST a month'), grants !== null);
             if (grants !== null && !grants.includes(paidFrameworks[0])) await focus('nist');
             else assert.notEqual(await page.evaluate(() => document.activeElement.id), 'framework-example-nist');
         }

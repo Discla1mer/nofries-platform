@@ -35,7 +35,7 @@ function renderRoadmap(data = readRoadmap()) {
         '<div><p class="eyebrow">The No Fries dashboard</p>',
         `<h1>${escape(data.title)}</h1><p class="home-lead">${escape(data.lead)}</p>`,
         `<p>Last updated <time datetime="${escape(data.lastUpdated)}">${formatDate(data.lastUpdated)}</time>.</p>`,
-        `<p class="roadmap-service">${escape(data.serviceNote)} <a href="/pricing.html#pricing-pilot">See 90-day service details</a>.</p></div>`,
+        `<p class="roadmap-service">${escape(data.serviceNote)} <a href="/pricing.html#pricing-managed-it">See Managed IT pricing</a>.</p></div>`,
         '<nav class="roadmap-counts" aria-label="Roadmap sections"><ul>'];
     for (const lane of order) {
         const count = data.items.filter(item => item.lane === lane).length;

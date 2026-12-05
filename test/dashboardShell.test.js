@@ -310,15 +310,15 @@ test('each service card links to the contact form with only its own service key'
     assert.match(dom.root.textContent, /Nothing is sent until you send the form/);
 });
 
-test('the Services tab leads with the 90-day managed security offer as a plain contact link', () => {
+test('the Services tab leads with the Managed IT offer as a plain contact link', () => {
     const dom = mount(view(), { initialRoute: 'services' });
     const offer = dom.root.querySelector('.dashboard-offer-panel');
     assert.ok(offer);
-    assert.match(offer.textContent, /90-day managed security · NZ\$1,250 \+ GST/);
-    assert.match(offer.textContent, /No Fries works through the gaps in your assessment with you/);
-    const link = Array.from(offer.querySelectorAll('a')).find(item => item.textContent === 'Ask about 90-day managed security');
-    assert.equal(link.href, '/contact.html?service=managed_security_90');
-    const pricing = Array.from(offer.querySelectorAll('a')).find(item => item.href === '/pricing#pricing-pilot');
+    assert.match(offer.textContent, /Managed IT · from NZ\$39 \+ GST per user \/ month/);
+    assert.match(offer.textContent, /fixes the gaps in your assessment with you/);
+    const link = Array.from(offer.querySelectorAll('a')).find(item => item.textContent === 'Ask about Managed IT');
+    assert.equal(link.href, '/contact.html?service=managed_it_full');
+    const pricing = Array.from(offer.querySelectorAll('a')).find(item => item.href === '/pricing#pricing-managed-it');
     assert.ok(pricing);
     assert.equal(pricing.parentElement, link.parentElement, 'pricing stays with the Contact action');
     assert.equal(pricing.parentElement.parentElement, offer, 'offer actions stay in the visible offer');
@@ -363,7 +363,7 @@ test('Services shows both paths to the offer before representative details are s
         const offer = dom.root.querySelector('.dashboard-offer-panel');
         assert.equal(offer.querySelector('.dashboard-details-gate'), null);
         assert.deepEqual(Array.from(offer.querySelectorAll('a')).map(link => link.href),
-            ['/contact.html?service=managed_security_90', '/pricing#pricing-pilot']);
+            ['/contact.html?service=managed_it_full', '/pricing#pricing-managed-it']);
         dom.controller.destroy();
     }
 });

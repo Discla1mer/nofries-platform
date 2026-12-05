@@ -2010,7 +2010,7 @@ describe('ready Cyber composition', () => {
                 const card = root.querySelectorAll('.dashboard-panel').find(panel => panel.querySelector('h2')?.textContent === ref.label);
                 const enquiries = card.querySelectorAll('a').filter(link => link.href === '/contact.html');
                 expect(enquiries.map(link => link.textContent)).toEqual(included.includes(index) ? [] : ['Ask No Fries to set this up']);
-                for (const price of ['NZ$99 + GST', 'NZ$990 + GST']) expect(card.textContent.includes(price)).toBe(!included.includes(index));
+                for (const price of ['NZ$9.90 + GST a month']) expect(card.textContent.includes(price)).toBe(!included.includes(index));
                 const links = card.querySelectorAll('a').filter(link => link.href.startsWith('/fictional-'));
                 expect(links).toHaveLength(included.includes(index) ? 0 : 1);
                 if (links.length) expect([links[0].href, links[0].textContent]).toEqual(previews[ref.profileId]);

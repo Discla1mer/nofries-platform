@@ -19,17 +19,11 @@ test('the homepage reassurance matches the page sans text', () => {
 });
 
 test('the roadmap keeps service summaries distinct from planned reports', () => {
-    expect(roadmap).toContain('Managed IT and 90-day managed security are separate services.');
-    const pricing = fs.readFileSync(path.join(__dirname, '../pricing.html'), 'utf8');
-    expect(pricing).toContain('A written summary you can give your board or insurer.');
-    // Owner decision, 4 Dec 2026: the 90 days are about improving the score, not a count of three improvements.
-    expect(pricing).toContain('We help you improve your score over the three months.');
-    expect(pricing + fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8')).not.toMatch(/three improvements/i);
-    expect(pricing).toContain('the agreed scope needs to say whether No Fries or you make the change.');
-    expect(pricing).toContain('Hands-on changes by No Fries need to be separately agreed in that scope.');
+    expect(roadmap).toContain('Managed IT is a separate service from the dashboard.');
+    expect(fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8')).not.toMatch(/three improvements/i);
     expect(roadmap).not.toMatch(/fix three gaps with you|three improvements we own/i);
     // 5 Dec 2026: the assessment report download is switched on (receipt 7434811946), so it is a Done item.
     expect(roadmap).toContain('<h3>Download your assessment report</h3>');
-    expect(roadmap).toContain('href="/pricing.html#pricing-pilot"');
+    expect(roadmap).toContain('href="/pricing.html#pricing-managed-it"');
     expect(roadmap).not.toMatch(/audit-ready|SOC 2 audit/);
 });

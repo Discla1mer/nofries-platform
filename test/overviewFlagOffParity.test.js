@@ -76,13 +76,17 @@ const { renderV1Parity } = require('./fixtures/overviewParity');
 // #700 leads with assigned jobs or the start button. Due group counts include
 // all jobs, and their detail lists omit jobs already shown. #655 (prepared by)
 // adds the organisation and assessment reference lines to the copyable board summary.
+// Pricing simplification (5 Dec 2026) updates the result-bearing DOM digests only:
+// the Results offer now names Managed IT (from NZ$39 + GST per user / month) instead
+// of the retired 90-day offer, with the Managed IT contact and pricing links.
+// Models, requests and actions are unchanged.
 const EXPECTED_V1 = {
-    "mixed single result": {"dom": "acf00cf5c2f9a69052e0a0f8fbaf118edd41af30fe1477848f89fe3bed18a7d3", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "three results and a draft, compared": {"dom": "d105478f8f1c327b58bc65d3767166ba7d5dc772db29002fdcd6a314d8627bcc", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "mixed single result": {"dom": "40361798bca0bc96a7258feaf4c40c857c5fa7a1bb85dadea410db9dfd705175", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "three results and a draft, compared": {"dom": "75429731211602a8d704237f2de4e5cae7a53a4c1baeca2f5e96f73bc0959386", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     "draft only": {"dom": "19dd2dc08b683324e28380d0a1177718b211998f359c59bfa7e1a5bcb3cc2bc1", "models": "2772bcc0d42c03eee0cc71978e76ca33cba06678d81d480bce411aae65809881", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     "empty organisation": {"dom": "90e39954e3ee18d1c4fe64549e5a90c422fd9f898c2477b38af14a14c222ddb4", "models": "3780390742e7759777266b571cc73e3936831d9932af25d137babd5ca79c5934", "requests": "9d958ad5c85eeed7346a66959c79d22e6c4551a3b2f3a623487e26109fa09d0c", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "mostly unknown, with actions and plan links": {"dom": "536d6fa36dc3a559f462a9f86feca504a363e4cfcc4c2cb1867dbbcefbb80c3b", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "two gaps only": {"dom": "989279a1b3e86b6d652bf3b2abb14f420f6351e25a25ac86bcf643fc50690905", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "mostly unknown, with actions and plan links": {"dom": "94328641da0f476287600b909e64cf8f8b2a3823aa3eae793f8dbf6ffc87b91e", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "two gaps only": {"dom": "68320152daeade7d32544b55a255c24ba17acc81ae2f36871c6f15ba6f321d10", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
 };
 
 test('flag off: v1 Overview, Actions summary, client models and requests match the recorded v1 baseline', async () => {

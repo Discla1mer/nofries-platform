@@ -1643,12 +1643,12 @@ describe('next step under the top gaps', () => {
         const { dom, panel, help, link, controller } = await withEnquiry(fetch);
         assert.equal(panel.hidden, false); assert.equal(help.hidden, false);
         assert.equal(link.textContent, 'Fix these with No Fries');
-        assert.equal(link.href, '/contact.html?service=managed_security_90');
-        assert.match(help.textContent, /90-day managed security/);
+        assert.equal(link.href, '/contact.html?service=managed_it_full');
+        assert.match(help.textContent, /Managed IT/);
         // #657: the dashboard may show the price (owner decision, 28 Nov 2026).
-        assert.match(help.textContent, /NZ\$1,250 \+ GST/);
+        assert.match(help.textContent, /NZ\$39 \+ GST per user \/ month/);
         assert.doesNotMatch(help.textContent, /opens the contact form/i);
-        const pricing = Array.from(help.querySelectorAll('a')).find(item => item.href === '/pricing#pricing-pilot');
+        const pricing = Array.from(help.querySelectorAll('a')).find(item => item.href === '/pricing#pricing-managed-it');
         assert.ok(pricing, 'the offer still links to the full pricing and inclusions');
         assert.equal(panel.querySelector('h3').textContent, 'Get help');
         assert.ok(link.classList.contains('dashboard-button-secondary'));

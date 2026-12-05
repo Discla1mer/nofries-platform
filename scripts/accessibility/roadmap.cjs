@@ -41,7 +41,7 @@ const server = http.createServer((req, res) => {
             assert.equal(await page.locator(':focus').getAttribute('id'), 'main-content', 'Skip link moves focus');
             // Tab through the service link to the first lane jump; native navigation retains focus.
             await page.keyboard.press('Tab');
-            assert.equal(await page.locator(':focus').getAttribute('href'), '/pricing.html#pricing-pilot');
+            assert.equal(await page.locator(':focus').getAttribute('href'), '/pricing.html#pricing-managed-it');
             await page.keyboard.press('Tab');
             const data = readRoadmap();
             const lanes = Object.keys(data.lanes);
