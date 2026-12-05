@@ -5,7 +5,7 @@
 // evaluator, no database) and the browser result model. The durable amend path
 // runs in test/integration/ncscAssessmentPostgres.js.
 const review = require('../api/shared/assessmentLifecycle/applicabilityReview');
-const { validateNcscSupportingRecords } = require('../api/shared/assessmentLifecycle/ncscAssessmentSubmission');
+const { validateNcscSupportingRecords, sealedApprovals, sealedDecisionRegistry } = require('../api/shared/assessmentLifecycle/ncscAssessmentSubmission');
 const { makeVersion, stableIntent } = require('../api/shared/assessmentLifecycle/postgresNcscAssessmentStore');
 const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT } = require('../api/shared/assessmentEngine/ncscProfileSet');
 const { normaliseNcscCommand, projectNcscDetail } = require('../api/shared/ncscAssessmentService');
@@ -32,8 +32,11 @@ describe('#1008 step 2: which reviews carry into the next seal', () => {
     test('an approved non-critical answer becomes a decision; a critical one never does; a rejected one blocks', () => {
         const result = review.carriedReviews('source', claims, [row(PATCHING, 'approved', sha('a')), row(NETWORK, 'approved', sha('b')),
             row(SUPPORT, 'rejected', sha('c'))], kept, AT, true);
-        expect(result).toEqual({ rejected: [SUPPORT], decisions: [{ itemId: NETWORK, reviewedAssessmentId: 'source',
-            reviewedRationaleSha256: sha('b'), decidedBy: SUBJECT, decidedAt: '2026-12-05T09:00:00.000Z' }] });
+        expect(result).toEqual({ rejected: [SUPPORT], decisions: [{ itemId: NETWORK, decisionId: expect.stringMatching(/^na-review-[a-f0-9]{64}$/),
+            approvedBy: SUBJECT, approvedAt: '2026-12-05T09:00:00.000Z' }] });
+        // The id names the reviewed assessment, reason and decision.
+        const again = review.carriedReviews('other-source', claims, [row(NETWORK, 'approved', sha('b'))], kept, AT, true);
+        expect(again.decisions[0].decisionId).not.toBe(result.decisions[0].decisionId);
         expect(review.carriedReviews('source', claims, [row(PATCHING, 'rejected', sha('a'))], kept, AT, true).rejected).toEqual([PATCHING]);
     });
 
@@ -49,7 +52,7 @@ describe('#1008 step 2: which reviews carry into the next seal', () => {
             row(NETWORK, 'rejected', sha('b'), AT), row(SUPPORT, 'approved', sha('c'), '2026-12-05T11:00:00.000Z')];
         const result = review.carriedReviews('source', claims, rows, kept, AT, true);
         expect(result.rejected).toEqual([]);
-        expect(result.decisions.map(decision => [decision.itemId, decision.decidedAt])).toEqual([[NETWORK, '2026-12-05T09:00:00.000Z']]);
+        expect(result.decisions.map(decision => [decision.itemId, decision.approvedAt])).toEqual([[NETWORK, '2026-12-05T09:00:00.000Z']]);
     });
 
     test('a profile that does not score approvals still blocks on a rejection; the flag is exactly true', () => {
@@ -77,20 +80,22 @@ describe('#1008 step 2: the sealed envelope names the approvals it was scored wi
         }
         return version;
     }
-    const approval = (itemId = NETWORK, decidedAt = '2026-12-05T09:00:00.000Z') => ({ itemId, reviewedAssessmentId: 'source',
-        reviewedRationaleSha256: sha('b'), decidedBy: SUBJECT, decidedAt });
+    const approval = (itemId = NETWORK, approvedAt = '2026-12-05T09:00:00.000Z') => ({ itemId, decisionId: 'na-review-' + sha('d'),
+        approvedBy: SUBJECT, approvedAt });
     const atom = (version, itemId) => version.envelope.submission.evaluation.atoms.find(row => row.itemId === itemId);
 
-    test('without approvals the version is exactly as before: no new field and a claimed answer', async () => {
+    test('without approvals the version is exactly as before: a claimed answer and no decision input', async () => {
         const plain = await seal();
-        expect(Object.hasOwn(plain.envelope, 'applicabilityDecisions')).toBe(false);
+        expect(sealedApprovals(plain.envelope)).toEqual([]);
         expect(atom(plain, NETWORK)).toMatchObject({ responseOrigin: 'claimed_not_applicable', applicable: true, applicabilityDecisionId: null });
         expect(plain.envelope.submission.input.atomInputs.some(row => row.applicabilityDecision)).toBe(false);
     });
 
     test('an approved answer leaves the denominators; the critical and unreviewed ones do not change', async () => {
         const plain = await seal(), approved = await seal([approval()]);
-        expect(approved.envelope.applicabilityDecisions).toEqual([approval()]);
+        expect(sealedApprovals(approved.envelope)).toEqual([approval()]);
+        expect(approved.envelope.submission.input.atomInputs.find(row => row.itemId === NETWORK).applicabilityDecision)
+            .toMatchObject({ status: 'approved', assessmentId: 'successor', assessmentRevision: 'rev-2', approvedBy: SUBJECT });
         expect(atom(approved, NETWORK)).toMatchObject({ responseOrigin: 'approved_not_applicable', applicable: false,
             response: 'approved_not_applicable', lowerCreditUnits: 0, upperCreditUnits: 0, applicabilityDecisionId: expect.stringMatching(/^na-review-[a-f0-9]{64}$/) });
         for (const itemId of [SUPPORT, PATCHING]) expect(atom(approved, itemId)).toEqual(atom(plain, itemId));
@@ -108,19 +113,31 @@ describe('#1008 step 2: the sealed envelope names the approvals it was scored wi
         await expect(seal([approval(PATCHING)])).rejects.toMatchObject({ code: 'ncsc_record_invalid' });
         await expect(seal([approval(NETWORK, '2026-12-05T10:00:02.000Z')])).rejects.toMatchObject({ code: 'ncsc_record_invalid' });
         await expect(seal([approval('NF-NCSC-MCSS-RM-01-Q1')])).rejects.toMatchObject({ code: 'ncsc_record_invalid' });
-        await expect(seal([approval()], 'source')).rejects.toMatchObject({ code: 'ncsc_record_invalid' });
-        const accepted = await seal([], 'accepted', ACCEPTED_NCSC_CONTEXT);
-        expect(() => validateNcscSupportingRecords({ ...clone(accepted.envelope), applicabilityDecisions: [approval()] }))
-            .toThrow(expect.objectContaining({ code: 'ncsc_record_invalid' }));
+        await expect(seal([{ ...approval(), decisionId: 'other' }])).rejects.toMatchObject({ code: 'ncsc_record_invalid' });
+        await expect(seal([approval()], 'accepted', ACCEPTED_NCSC_CONTEXT)).rejects.toMatchObject({ code: 'ncsc_record_invalid' });
         // A stored version cannot gain, lose or change an approval and still verify.
         const approved = await seal([approval()]);
-        const { applicabilityDecisions, ...stripped } = clone(approved.envelope);
-        expect(applicabilityDecisions).toHaveLength(1);
+        const stripped = clone(approved.envelope);
+        delete stripped.submission.input.atomInputs.find(row => row.itemId === NETWORK).applicabilityDecision;
         expect(() => validateNcscSupportingRecords(stripped)).toThrow(expect.objectContaining({ code: 'ncsc_record_invalid' }));
-        const moved = clone(approved.envelope); moved.applicabilityDecisions[0].decidedAt = '2026-12-05T09:00:01.000Z';
+        const moved = clone(approved.envelope);
+        moved.submission.input.atomInputs.find(row => row.itemId === NETWORK).applicabilityDecision.approvedAt = '2026-12-05T09:00:01.000Z';
         expect(() => validateNcscSupportingRecords(moved)).toThrow(expect.objectContaining({ code: 'ncsc_record_invalid' }));
-        expect(() => validateNcscSupportingRecords({ ...clone(approved.envelope), applicabilityDecisions: [] }))
-            .toThrow(expect.objectContaining({ code: 'ncsc_record_invalid' }));
+        const critical = clone(approved.envelope), decision = critical.submission.input.atomInputs.find(row => row.itemId === NETWORK).applicabilityDecision;
+        critical.submission.input.atomInputs.find(row => row.itemId === PATCHING).applicabilityDecision = { ...decision, itemId: PATCHING };
+        expect(() => validateNcscSupportingRecords(critical)).toThrow(expect.objectContaining({ code: 'ncsc_record_invalid' }));
+    });
+
+    test('an improvement plan made from the sealed input trusts exactly its approvals', async () => {
+        const { createImprovementPlan } = require('../api/shared/improvementPlan/improvementPlanDomain');
+        const approved = await seal([approval()]), input = clone(approved.envelope.submission.input);
+        const scope = { tenantId: fixture.scope.tenantId, organisationId: fixture.scope.organisationId, planId: 'plan-1',
+            actorSubjectKey: SUBJECT, createdAt: '2026-12-05T11:00:00.000Z' };
+        const plan = () => createImprovementPlan(scope, input, { registry: NCSC_V2_CONTEXT.registry,
+            applicabilityDecisionRegistry: sealedDecisionRegistry(input) }, NCSC_V2_CONTEXT.scoreContractVersion);
+        expect(plan().proposals.some(row => row.itemId === NETWORK)).toBe(false);
+        expect(() => createImprovementPlan(scope, input, { registry: NCSC_V2_CONTEXT.registry }, NCSC_V2_CONTEXT.scoreContractVersion)).toThrow();
+        expect(sealedDecisionRegistry(clone((await seal()).envelope.submission.input))).toBeUndefined();
     });
 
     test('results say how many Not applicable answers a reviewer confirmed', async () => {

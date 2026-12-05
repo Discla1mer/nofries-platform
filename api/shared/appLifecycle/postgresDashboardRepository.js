@@ -398,7 +398,7 @@ function createPostgresDashboardRepository(options) {
     // One NCSC write inside the caller's transaction. `options.createContext`
     // pins a new assessment's profile (an amendment keeps its source's profile);
     // `options.amended` marks the sealed step of an amendment (emails; no quota use);
-    // `options.applicabilityDecisions` are the reviewed approvals its seal is scored with.
+    // `options.approvals` are the reviewer approvals its seal is scored with (#1008).
     async function writeNcsc(tx, context, command, intent, reconcile, options = {}) {
         const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
         ncscAccess(snapshot, context, 'assessment.write', now());
@@ -421,7 +421,7 @@ function createPostgresDashboardRepository(options) {
         if (command.action !== 'create' && !head) ncscFail('ncsc_not_found', 404);
         const version = ncscStore.makeVersion(intent, command.idempotencyKey,
             head ? history.get(head.revision) : null, snapshot.tenantAggregate, at,
-            options.createContext || createProfileContext(decision.frameworks), options.applicabilityDecisions || []);
+            options.createContext || createProfileContext(decision.frameworks), options.approvals || []);
         // Every write needs the product to list the assessment's own profile.
         if (!listsNcscProfile(decision.frameworks, storedProfileRef(version.envelope.state.profileRef))) ncscFail('ncsc_access_denied', 403);
         await ncscStore.assertPersistableCandidate(tx, version);
@@ -514,7 +514,7 @@ function createPostgresDashboardRepository(options) {
             // #1008 step 2: reviews decided before now carry into the seal. A rejected
             // Not applicable answer kept with the same reason blocks it; an approved one
             // is scored as approved Not applicable.
-            let applicabilityDecisions = [];
+            let approvals = [];
             if (naReviewScoring && !replay) {
                 const before = now();
                 const carried = review.carriedReviews(amend.supersedesAssessmentId,
@@ -522,7 +522,7 @@ function createPostgresDashboardRepository(options) {
                     await reviewRows(tx, context.scope, amend.supersedesAssessmentId, before), answers, before,
                     profileContext.approvesNotApplicable === true);
                 if (carried.rejected.length) ncscFail('ncsc_not_applicable_rejected', 409);
-                applicabilityDecisions = carried.decisions;
+                approvals = carried.decisions;
             }
             const responses = [...answers.values()].sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
             // Copied answers can exceed one save request's size (they may have been
@@ -545,7 +545,7 @@ function createPostgresDashboardRepository(options) {
                 const command = normaliseNcscCommand({ assessmentId: amend.assessmentId, action: step.action,
                     idempotencyKey: amend.idempotencyKey + step.key, expectedRevision: step.expectedRevision, payload: step.payload });
                 result = await writeNcsc(tx, context, command, ncscStore.stableIntent(context, command), reconcile,
-                    { createContext: profileContext, amended: true, ...(step.action === 'submit' ? { applicabilityDecisions } : {}) });
+                    { createContext: profileContext, amended: true, ...(step.action === 'submit' ? { approvals } : {}) });
             }
             if (!replay) {
                 const inserted = await tx.query(`INSERT INTO nofries.dashboard_assessment_successions

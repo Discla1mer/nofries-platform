@@ -721,8 +721,10 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 expect(result.assessment.submission.evaluation.countsCompletion).toMatchObject({ approvedNotApplicableAtoms: 1, claimedNotApplicableAtoms: 1 });
                 const stored = (await ownerPool.query(`SELECT payload FROM nofries.dashboard_ncsc_assessment_revisions
                     WHERE tenant_id=$1 AND assessment_id='assessment-a2' AND revision=2`, [example.scope.tenantId])).rows[0].payload;
-                expect(stored.applicabilityDecisions).toEqual([{ itemId: NETWORK, reviewedAssessmentId: 'assessment-a',
-                    reviewedRationaleSha256: expect.stringMatching(/^[a-f0-9]{64}$/), decidedBy: SUBJECT, decidedAt: approved.decidedAt }]);
+                // The sealed input records who approved and when; nothing else in the version changes shape.
+                expect(stored.submission.input.atomInputs.filter(row => row.applicabilityDecision).map(row => row.applicabilityDecision))
+                    .toEqual([expect.objectContaining({ itemId: NETWORK, status: 'approved', approvedBy: SUBJECT, approvedAt: approved.decidedAt,
+                        assessmentId: 'assessment-a2', decisionId: expect.stringMatching(/^na-review-[a-f0-9]{64}$/) })]);
                 // Re-read and replay verify the sealed result from the stored version; the source result is unchanged.
                 expect((await both.echo.readNcscAssessment(context, { assessmentId: 'assessment-a2' })).assessment).toEqual(result.assessment);
                 expect(await amend('sealed', changes)).toEqual(result);
@@ -737,7 +739,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 expect(plain.assessment.submission.evaluation.countsCompletion).toMatchObject({ approvedNotApplicableAtoms: 0, claimedNotApplicableAtoms: 2 });
                 const offStored = (await ownerPool.query(`SELECT payload FROM nofries.dashboard_ncsc_assessment_revisions
                     WHERE tenant_id=$1 AND assessment_id='assessment-a3' AND revision=2`, [example.scope.tenantId])).rows[0].payload;
-                expect(Object.hasOwn(offStored, 'applicabilityDecisions')).toBe(false);
+                expect(offStored.submission.input.atomInputs.some(row => row.applicabilityDecision)).toBe(false);
             } finally { if (flag === undefined) delete process.env.NOFRIES_NA_REVIEW_ENABLED; else process.env.NOFRIES_NA_REVIEW_ENABLED = flag; }
         }));
 

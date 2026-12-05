@@ -1,5 +1,7 @@
 'use strict';
 
+const crypto = require('node:crypto');
+
 // #1008 Review of not applicable answers (storage and API step). An authorised
 // editor approves or rejects each Not applicable answer on a submitted NCSC
 // assessment. A decision names the answer's stored reason (its record digest),
@@ -80,9 +82,10 @@ function selectDecisionClaim(claims, command) {
 /** Step 2: the reviews of a superseded assessment that carry into its successor's
  * seal at `submittedAt`. Per answer, the latest decision made before that time
  * applies only while it names the source's reason and the successor keeps the
- * same reason text. Returns the approved answers to score as approved Not
- * applicable (never a critical question; none when `approvals` is false), and
- * the rejected answers, which must be changed before the seal.
+ * same reason text. Returns the approvals to score as approved Not applicable
+ * (never a critical question; none when `approvals` is false), each with a
+ * decision id bound to the reviewed assessment, reason and decision, and the
+ * rejected answers, which must be changed before the seal.
  */
 function carriedReviews(sourceAssessmentId, claims, rows, answers, submittedAt, approvals) {
     const latest = latestDecisions(rows, submittedAt), decisions = [], rejected = [];
@@ -91,8 +94,9 @@ function carriedReviews(sourceAssessmentId, claims, rows, answers, submittedAt, 
         if (!row || row.rationaleSha256 !== claim.rationaleSha256 || answer?.rationale?.text !== claim.rationale) continue;
         if (row.decision === 'rejected') rejected.push(claim.itemId);
         else if (approvals && !NOT_APPROVABLE_ITEM_IDS.includes(claim.itemId)) {
-            decisions.push({ itemId: claim.itemId, reviewedAssessmentId: sourceAssessmentId,
-                reviewedRationaleSha256: claim.rationaleSha256, decidedBy: row.decidedBy, decidedAt: row.decidedAt });
+            const decisionId = 'na-review-' + crypto.createHash('sha256').update(JSON.stringify(['nofries:na-review:v1',
+                sourceAssessmentId, claim.itemId, claim.rationaleSha256, row.decidedBy, row.decidedAt])).digest('hex');
+            decisions.push({ itemId: claim.itemId, decisionId, approvedBy: row.decidedBy, approvedAt: row.decidedAt });
         }
     }
     decisions.sort((a, b) => a.itemId < b.itemId ? -1 : 1);

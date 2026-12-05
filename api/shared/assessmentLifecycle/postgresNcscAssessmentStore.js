@@ -6,7 +6,7 @@ const { createAssessment, applyAssessmentCommand } = require('./assessmentDomain
 const { MODULE_ID } = require('../assessmentEngine/ncscAssessmentEvaluator');
 const { ACCEPTED_NCSC_CONTEXT, readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
 const { hashNcscRecord, validateNcscSupportingRecords,
-    buildNcscSubmission, assertNcscCandidateSize, NcscCandidateSizeError } = require('./ncscAssessmentSubmission');
+    buildNcscSubmission, sealedApprovals, assertNcscCandidateSize, NcscCandidateSizeError } = require('./ncscAssessmentSubmission');
 const { NcscAssessmentError, normaliseNcscCommand, projectNcscDetail, projectNcscSummary } = require('../ncscAssessmentService');
 
 const MAX_REVISION = 128, MAX_SAVE_REVISION = 127, HISTORY_BATCH = 16, PAGE_VERSION_BUDGET = 256;
@@ -52,10 +52,10 @@ function stableIntent(context, input) {
 
 // A new assessment uses `createContext`; every later version uses the profile
 // its first version stored. Nothing moves an assessment between profiles.
-// `applicabilityDecisions` (#1008 step 2) are the reviewed approvals a submit is
-// scored with; a rebuild takes them from the stored version it checks.
+// `approvals` (#1008 step 2) are the reviewer approvals a submit is scored with;
+// a rebuild takes them from the stored version it checks.
 function makeVersion(intent, idempotencyKey, previous, tenantAggregate, at, createContext = ACCEPTED_NCSC_CONTEXT,
-    applicabilityDecisions = []) {
+    approvals = []) {
     instant(at);
     const scope = scopeOf(intent), action = intent.action;
     if (action === 'create' ? previous !== null : previous === null) fail('ncsc_state_conflict', 409);
@@ -114,11 +114,10 @@ function makeVersion(intent, idempotencyKey, previous, tenantAggregate, at, crea
     }
     let envelope = { schemaVersion: 1, ...scope, revision: state.revision, state,
         scopePopulation, rationales, evidence, risk, submission: null };
-    if (!Array.isArray(applicabilityDecisions) || (applicabilityDecisions.length && action !== 'submit')) fail();
-    if (applicabilityDecisions.length) envelope.applicabilityDecisions = applicabilityDecisions;
+    if (!Array.isArray(approvals) || (approvals.length && action !== 'submit')) fail();
     assertCandidateSize(envelope);
     if (action === 'submit') {
-        envelope.submission = buildNcscSubmission(envelope);
+        envelope.submission = buildNcscSubmission(envelope, approvals);
         assertCandidateSize(envelope);
     }
     envelope = validateNcscSupportingRecords(envelope);
@@ -210,7 +209,7 @@ function validateTransition(previous, current, aggregate) {
     let reconstructed;
     try {
         reconstructed = makeVersion(intent, 'lineage-validation', previous, aggregate, state.updatedAt, profileContext,
-            current.envelope.applicabilityDecisions || []);
+            sealedApprovals(current.envelope));
     }
     catch { fail(); }
     if (!same(reconstructed.envelope, current.envelope) || reconstructed.revisionSha256 !== current.revisionSha256) fail();
@@ -335,7 +334,7 @@ function validateReceipt(row, intent, key, history, aggregate, options = {}) {
     let reconstructed;
     try { reconstructed = makeVersion(intent, key, predecessor, aggregate, receipt.executionAt,
         readableNcscProfileContext(resultVersion.envelope.state.profileRef),
-        resultVersion.envelope.applicabilityDecisions || []); } catch { fail(); }
+        sealedApprovals(resultVersion.envelope)); } catch { fail(); }
     if (reconstructed.revisionSha256 !== receipt.versionSha256 ||
         !same(reconstructed.envelope, resultVersion.envelope) || !same(reconstructed.command, receipt.command) ||
         !same(publicResult(intent.action, reconstructed), receipt.result)) fail();
