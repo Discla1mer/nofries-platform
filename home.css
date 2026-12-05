@@ -1289,11 +1289,10 @@ body[data-page="dashboard-home"]:has(#gatewayPublic[hidden]) .site-header > .hom
 /* Outcome headline: what a first-time visitor gets. */
 #gatewayPublic .homepage-intro h1.homepage-headline { max-width: 20ch; margin: 0 0 18px; font-family: var(--font-display); font-size: clamp(1.9rem, 3.4vw, 2.75rem); font-weight: 600; line-height: 1.1; letter-spacing: -.02em; }
 .site-release[hidden] { display: none; }
-/* Site version sits quietly under the footer instead of floating at the page edge (26 Nov). */
+/* Site version sits quietly under the footer, always visible (5 Dec). */
 .site-release { width: min(1180px, calc(100% - 40px)); margin: -8px auto 18px; padding: 0; font-size: .78rem; color: var(--muted); box-sizing: border-box; }
-.site-release summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 24px; }
-.site-release summary::-webkit-details-marker { display: none; }
-.site-release[open] summary { margin-bottom: 4px; }
+.site-release:empty { display: none; }
+.site-release .frontend-release-info { display: inline; margin-top: 0; }
 @media (max-width: 620px) { .site-release { width: min(100% - 24px, 1180px); } }
 .lockup-row { display: flex; align-items: flex-start; }
 .lockup-row + .lockup-row { align-items: flex-end; }
