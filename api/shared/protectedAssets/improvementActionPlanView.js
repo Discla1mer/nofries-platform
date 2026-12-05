@@ -434,6 +434,11 @@
                 } else {
                     fact(evidenceFacts, 'Completion evidence reference (unverified)', action.evidence.completionReference);
                     fact(evidenceFacts, 'Completion reference recorded', action.completion === null ? 'Unknown' : nzDateTime(action.completion.at));
+                    // #1000: the host may show an uploaded file's scan state and download.
+                    if (typeof options?.evidenceStatus === 'function') {
+                        const status = options.evidenceStatus(action.evidence.completionReference, () => mounted.get(root) === controller);
+                        if (status) evidence.append(status);
+                    }
                 }
                 fact(evidenceFacts, 'Verification', action.evidence.completionVerification === 'not_verified' ? 'Not verified' : 'No verification recorded');
                 evidence.append(evidenceFacts, node('p', 'dashboard-muted', 'Completing an action does not verify a control or change scores.'));
