@@ -25,8 +25,8 @@ const CURRENT_COMMERCIAL_POLICY = Object.freeze({
     serviceName: MANAGED_IT_POLICY.customerFacingServiceName
 });
 
-// The managed-IT service now has three tiers (Essentials/Managed/Secure). A
-// proposal written at any published tier's per-user rate is current, so the
+// The managed-IT service has two options (Self managed/Fully managed). A
+// proposal written at any published option's per-user rate is current, so the
 // commercial-policy check accepts the whole set rather than only the mirrored
 // recommended rate in CURRENT_PROPOSAL_PRICING.perUserMonthly.
 const CURRENT_TIER_PER_USER_RATES = Object.freeze(

@@ -10,17 +10,18 @@ describe('effective managed IT policy', () => {
     test('owns the complete effective policy while retaining legacy pricing exports', () => {
         expect(MANAGED_IT_POLICY).toMatchObject({
             schemaVersion: 1,
-            policyId: 'managed_it_2026_11_1',
-            legacyPriceVersion: '2026.11.1',
-            effectiveFrom: '2026-11-09',
+            policyId: 'managed_it_2026_12_1',
+            legacyPriceVersion: '2026.12.1',
+            effectiveFrom: '2026-12-05',
             customerFacingServiceName: 'No Fries Managed IT',
             pricing: {
-                // Top-level per-user rate mirrors the recommended tier (Managed).
+                // Top-level per-user rate mirrors the recommended option (Fully managed).
                 perUserMonthly: 99,
                 onboardingFrom: 750,
                 additionalEndpointMonthly: 20,
                 additionalLocationMonthly: 125,
-                recommendedTierId: 'managed'
+                minimumTermMonths: 12,
+                recommendedTierId: 'fully_managed'
             },
             manualReviewThresholds: { users: 150, endpoints: 200, locations: 5 }
         });
@@ -38,28 +39,26 @@ describe('effective managed IT policy', () => {
         });
     });
 
-    test('defines the three managed-IT tiers with correct rates, names and the recommended flag', () => {
+    test('defines the two managed-IT options with correct rates, names and the recommended flag', () => {
         const tiers = MANAGED_IT_POLICY.pricing.tiers;
         expect(tiers.map((tier) => [tier.id, tier.name, tier.perUserMonthly])).toEqual([
-            ['essentials', 'Essentials', 59],
-            ['managed', 'Managed', 99],
-            ['secure', 'Secure', 139]
+            ['self_managed', 'Self managed', 39],
+            ['fully_managed', 'Fully managed', 99]
         ]);
-        expect(MANAGED_IT_POLICY.pricing.recommendedTierId).toBe('managed');
-        expect(tiers.filter((tier) => tier.recommended).map((tier) => tier.id)).toEqual(['managed']);
-        expect(tiers.find((tier) => tier.id === 'essentials').inheritsFromTierId).toBeNull();
-        expect(tiers.find((tier) => tier.id === 'managed').inheritsFromTierId).toBe('essentials');
-        expect(tiers.find((tier) => tier.id === 'secure').inheritsFromTierId).toBe('managed');
-        expect(tiers.find((tier) => tier.id === 'managed').additionalFeatures)
-            .toContain('Dealing with your other IT vendors');
+        expect(MANAGED_IT_POLICY.pricing.recommendedTierId).toBe('fully_managed');
+        expect(tiers.filter((tier) => tier.recommended).map((tier) => tier.id)).toEqual(['fully_managed']);
+        expect(tiers.find((tier) => tier.id === 'self_managed').inheritsFromTierId).toBeNull();
+        expect(tiers.find((tier) => tier.id === 'fully_managed').inheritsFromTierId).toBe('self_managed');
+        expect(tiers.find((tier) => tier.id === 'fully_managed').additionalFeatures)
+            .toContain('Helpdesk tickets and remote break-fix');
     });
 
     test('generates customer and prompt summaries from the same policy', () => {
         expect(managedItPolicyCustomerSummary()).toContain('No Fries Managed IT');
-        expect(managedItPolicyCustomerSummary()).toContain('three tiers');
-        expect(managedItPolicyCustomerSummary()).toContain('Essentials at NZ$59');
-        expect(managedItPolicyCustomerSummary()).toContain('Managed at NZ$99 (recommended)');
-        expect(managedItPolicyCustomerSummary()).toContain('Secure at NZ$139');
+        expect(managedItPolicyCustomerSummary()).toContain('two options');
+        expect(managedItPolicyCustomerSummary()).toContain('Self managed at NZ$39');
+        expect(managedItPolicyCustomerSummary()).toContain('Fully managed at NZ$99 (recommended)');
+        expect(managedItPolicyCustomerSummary()).toContain('12-month minimum term');
         expect(managedItPolicyCustomerSummary()).not.toContain('24/7');
         expect(managedItPolicyPromptSummary()).toContain(MANAGED_IT_POLICY.policyId);
         expect(managedItPolicyIdentity()).toEqual({
@@ -86,7 +85,7 @@ describe('effective managed IT policy', () => {
         expect(MANAGED_IT_POLICY.exclusions.join(' ')).not.toMatch(/on-site/i);
         expect(MANAGED_IT_POLICY.optionalServices).toEqual(expect.arrayContaining([
             'On-site work by arrangement, quoted separately',
-            'Microsoft 365 backup on Essentials, available as an add-on, quoted on request'
+            'Microsoft 365 backup, quoted on request'
         ]));
     });
 

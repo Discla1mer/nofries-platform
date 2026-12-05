@@ -8,7 +8,7 @@ const text = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' ').repl
 const headings = [...html.matchAll(/<h2 id="([^"]+)"/g)].map(match => match[1]);
 
 test('the pricing page shows the plans in the agreed order', () => {
-    expect(headings).toEqual(['pricing-free', 'pricing-pilot', 'pricing-assisted', 'pricing-assessments', 'pricing-support', 'pricing-managed-it', 'endpoint-offer', 'pricing-start']);
+    expect(headings).toEqual(['pricing-free', 'pricing-pilot', 'pricing-assisted', 'pricing-assessments', 'pricing-support', 'pricing-managed-it', 'pricing-start']);
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     expect(html).toContain('<link rel="canonical" href="https://nofries.nz/pricing">');
     expect(html).toContain('<a class="skip-link" href="#main-content">Skip to content</a>');
@@ -17,7 +17,7 @@ test('the pricing page shows the plans in the agreed order', () => {
 test('every non-zero price says + GST', () => {
     const prices = [...text.matchAll(/NZ\$(\d[\d,]*(?:\.\d+)?)(.{0,6})/g)];
     // The price path repeats some headline figures, so compare each price's first appearance.
-    expect([...new Set(prices.map(match => match[1]))]).toEqual(['0', '1,250', '350', '59', '99', '139', '750', '20', '125', '30.04']);
+    expect([...new Set(prices.map(match => match[1]))]).toEqual(['0', '1,250', '350', '39', '99', '750', '20', '125']);
     for (const [whole, amount, after] of prices) {
         if (amount !== '0') expect([whole, after.startsWith(' + GST')]).toEqual([whole, true]);
     }

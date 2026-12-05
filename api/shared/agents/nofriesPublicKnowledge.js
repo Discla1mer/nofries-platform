@@ -270,11 +270,11 @@ function hasDiscoveryOrContactInput(text) {
 }
 
 function managedItScopeSummary() {
-    return `${MANAGED_IT_POLICY.customerFacingServiceName} provides day-to-day support within this agreed scope: ${MANAGED_IT_POLICY.includedServices.join('; ')}. Agreed separately: ${MANAGED_IT_POLICY.exclusions.join('; ')}.`;
+    return `${MANAGED_IT_POLICY.customerFacingServiceName} comes in two options. Both include: ${MANAGED_IT_POLICY.includedServices.join('; ')}. Self managed: your team runs day-to-day IT with these tools. Fully managed adds helpdesk tickets, remote break-fix and day-to-day support during NZ business hours, Monday to Friday. Agreed separately: ${MANAGED_IT_POLICY.exclusions.join('; ')}.`;
 }
 
 function managedItOptionsSummary() {
-    return `Security hardening and security alert handling are part of the Secure tier, and Microsoft 365 backup is included from the Managed tier up — they come with the plan you choose, not as bolt-on extras. The genuine optional add-ons, priced on top of your per-user plan, are: ${MANAGED_IT_POLICY.optionalServices.join('; ')}. Support is during agreed business hours, and no recovery time or outcome is promised through this chat.`;
+    return `Endpoint security with managed detection and response, patching tools and endpoint backup come with both options; Fully managed adds tickets, remote break-fix, support and security alerts acted on. The genuine optional add-ons, priced on top of your per-user plan, are: ${MANAGED_IT_POLICY.optionalServices.join('; ')}. Support is during agreed business hours, and no recovery time or outcome is promised through this chat.`;
 }
 
 function publicReply(topic, text) {
