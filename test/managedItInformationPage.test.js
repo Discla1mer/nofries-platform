@@ -155,3 +155,13 @@ testCase('viewing the source page introduces no form, independent bot or backgro
     const styles = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(match => match[1]);
     assert.deepEqual(styles, ['/style.css', '/home.css', '/managed-it.css']);
 });
+
+testCase('organisations can request MDR, patching, backups or remote break-fix on their own (#986)', () => {
+    const section = html.match(/<section[^>]*id="just-the-help"[\s\S]*?<\/section>/)[0];
+    assert.match(text(section), /Just the help you need\./);
+    assert.deepEqual([...section.matchAll(/href="\/contact\.html\?service=([a-z0-9_]+)"/g)].map(match => match[1]),
+        ['endpoint_security', 'managed_endpoint', 'work_file_backup', 'tier1_support']);
+    assert.match(section, /href="\/dashboard#services">Open Services<\/a>/);
+    assert.match(text(section), /confirmed with you before anything is installed/);
+    assert.match(html, /<a class="text-link" href="#just-the-help">/);
+});

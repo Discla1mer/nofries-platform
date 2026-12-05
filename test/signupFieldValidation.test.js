@@ -10,7 +10,7 @@ const { starterSetupSnapshot } = require('../api/shared/customerSignup/managedSi
 const initial = { status: 'setup_details', email: 'synthetic@example.test' };
 const text = { organisationName: '  Synthetic consultancy  ', name: '  Synthetic owner  ',
     role: '  Director  ', address: '  Synthetic address  ', registrationId: '  Synthetic-NZBN  ' };
-const messages = { organisationName: 'Enter your company or consultancy name.', name: 'Enter your name.',
+const messages = { organisationName: 'Enter your business name.', name: 'Enter your name.',
     role: 'Enter your role.', address: 'Enter your business address.', registrationId: 'Enter your NZBN, or leave this field empty.' };
 const response = (state, token = 'a') => new Response(JSON.stringify({ state, csrfToken: token.repeat(43) }),
     { status: 200, headers: { 'content-type': 'application/json' } });
@@ -225,7 +225,7 @@ test('fresh navigation discards private text and still stops a new invalid value
     } finally { f.close(); }
 });
 
-const textLabels = { organisationName: 'Company or consultancy name', name: 'Your name', role: 'Your role',
+const textLabels = { organisationName: 'Business name', name: 'Your name', role: 'Your role',
     address: 'Business address', registrationId: 'NZBN (optional)' };
 const characterMessage = name => textLabels[name] + ': remove <, > and hidden control characters.';
 const serverProof = organisationName => starterSetupSnapshot({ schemaVersion: 1, source: 'external-id-signup',

@@ -80,7 +80,7 @@ function publicState(record, at) {
     return { state: 'awaiting_code', requestId: record.requestId, accountType: selectedType, emailHint: record.email.slice(0, 1) + '***@' + record.email.split('@')[1],
         codeExpired: record.codeExpiresAt <= at, attemptsExhausted: record.attempts >= 5 };
 }
-function createOrganisationSetup({ store, sendEmail, origin, readContinuation, starterSetup, findAccount = starterSetup?.findAccount, now = Date.now, randomBytes = crypto.randomBytes, randomInt = crypto.randomInt, newId = crypto.randomUUID }) {
+function createOrganisationSetup({ store, sendEmail, origin, readContinuation, starterSetup, findAccount = starterSetup?.findAccount, consultantSignup = true, now = Date.now, randomBytes = crypto.randomBytes, randomInt = crypto.randomInt, newId = crypto.randomUUID }) {
     if (!store || !['load', 'create', 'replace'].every(k => typeof store[k] === 'function') || typeof sendEmail !== 'function' || new URL(origin).origin !== origin || !origin.startsWith('https://')) throw new TypeError('organisation_setup_configuration_invalid');
     if (starterSetup !== undefined && (!starterSetup || !['read', 'save'].every(k => typeof starterSetup[k] === 'function'))) throw new TypeError('organisation_setup_configuration_invalid');
     if (findAccount !== undefined && typeof findAccount !== 'function') throw new TypeError('organisation_setup_configuration_invalid');
@@ -197,6 +197,8 @@ function createOrganisationSetup({ store, sendEmail, origin, readContinuation, s
                 ...(Object.hasOwn(req.body || {}, 'accountType') ? ['accountType'] : [])]);
             const selectedType = emailFirst ? null : accountType(supplied.accountType);
             const organisationName = emailFirst ? null : organisation(supplied.organisationName), email = workEmail(supplied.email);
+            // Business-only sign-up: a new request cannot preselect Consultant either.
+            if (!consultantSignup && selectedType === 'consultant') fail(403, 'account_type_unavailable');
             // Reservations are durable CAS writes and are never refunded after uncertainty.
             // Fixed upper bounds apply across all processes and restarts.
             await reserve('network', String(req.clientKey || 'unknown'), 3600000, 5, at);
@@ -234,6 +236,9 @@ function createOrganisationSetup({ store, sendEmail, origin, readContinuation, s
             if (route === 'choose') {
                 const supplied = input(req.body, ['accountType', 'organisationName']);
                 const selected = { accountType: accountType(supplied.accountType), organisationName: organisation(supplied.organisationName) };
+                // New sign-ups may be business accounts only (consultantSignup false);
+                // a consultant choice already saved on this request still stands.
+                if (!consultantSignup && selected.accountType === 'consultant' && record.accountType !== 'consultant') fail(403, 'account_type_unavailable');
                 if (findAccount && await findAccount(record)) fail(409, 'starter_account_exists');
                 if (record.accountType !== null) {
                     if (record.accountType !== selected.accountType || record.organisationName !== selected.organisationName) fail(409, 'setup_changed');
