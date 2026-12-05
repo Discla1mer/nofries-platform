@@ -934,6 +934,11 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .picture-live-grid :is(h3, h4, p, .nf-chart-gauge) { margin: 0; }
 .picture-live-grid .nf-chart-gauge { max-width: 9rem; }
 .picture-live-grid .nf-chart-ring { width: 4.5rem; }
+.picture-live-grid .nf-chart-spark { width: 7.5rem; height: auto; }
+.picture-live-grid .picture-stale {
+    justify-self: start; padding: .15rem .55rem; border: 1px solid #8a2b21; border-radius: 999px;
+    color: #8a2b21; font-size: .85rem; font-weight: 600;
+}
 .picture-live-grid h4 { font-size: var(--dashboard-font-section); }
 .picture-live-grid .dashboard-button { justify-self: start; }
 .picture-live-grid button:disabled { color: var(--dashboard-muted); border-style: dashed; cursor: default; }
