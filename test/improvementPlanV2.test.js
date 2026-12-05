@@ -118,13 +118,13 @@ describe('Improvement Plans by stored profile', () => {
         expect(rows.get('NF-NCSC-CC-SU-01-Q1')).toMatchObject({ controlId: 'NF-NCSC-CC-SU-01', domainId: 'prevent-protect',
             suggestedAction: 'List who has access, turn on the extra login step, and add a breach-notice clause.' });
         expect(rows.get('NF-NCSC-CC-EM-01-Q1')).toMatchObject({ controlId: 'NF-NCSC-CC-EM-01',
-            suggestedAction: 'Find out whether this is in place, for example by asking whoever looks after your IT or No Fries, then update your answer.' });
+            suggestedAction: 'Find out whether this is in place, for example by asking No Fries, then update your answer.' });
         expect(rows.get('NF-NCSC-MCSS-PA-01-Q1').suggestedAction)
             .toBe('Turn on automatic updates, and replace or plan to retire anything that no longer gets security updates. If you have a website, ask your host or developer to confirm it is patched.');
         expect(rows.get('NF-NCSC-MCSS-MF-01-Q2').suggestedAction)
             .toBe('Where the service allows it, move those accounts to a passkey or security key, starting with email and admin logins.');
         expect(rows.get('NF-NCSC-MCSS-RM-01-Q1').suggestedAction)
-            .toBe('Keep a current record that shows this is in place, such as a screenshot of the setting or a note from your IT provider.');
+            .toBe('Keep a current record that shows this is in place, such as a screenshot of the setting or a note from No Fries.');
         expect(rows.get('NF-NCSC-CC-NS-01-Q1').suggestedAction)
             .toBe('Check that this really does not apply to your business and record why, or change your answer.');
         // Dropped v1 controls never appear in a v2 plan.
