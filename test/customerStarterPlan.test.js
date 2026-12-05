@@ -245,3 +245,24 @@ test('#760: new schedules name New Zealand North storage and the 28 November pri
         assert.throws(() => compileStarterSchedule({ ...source, providersPolicy }));
     }
 });
+test('owner decision 5 Dec 2026: new schedules offer the one-page agreement; retained ones keep theirs', () => {
+    const fs = require('node:fs'), path = require('node:path');
+    const { TERMS_POLICY, SHORT_TERMS_VERSION, SHORT_TERMS_DIGEST } = require('../api/shared/customerSignup/customerStarterPlan');
+    const text = fs.readFileSync(path.join(__dirname, '../api/shared/customerSignup/terms', SHORT_TERMS_VERSION + '.txt'), 'utf8');
+    assert.equal(crypto.createHash('sha256').update(text).digest('hex'), SHORT_TERMS_DIGEST);
+    assert.ok(text.startsWith('No Fries Dashboard Agreement\nVersion: ' + SHORT_TERMS_VERSION + '\n'));
+    assert.ok(text.split(/\s+/).length < 900);
+    for (const point of ['section 43', 'section 5D', 'sections 9, 12A and 13', 'NZ$100', 'unfair contract terms', 'earlier valid ISC grants'])
+        assert.ok(text.includes(point), point);
+    const source = offerInput({ accessPolicy: 'no-fixed-end-v1', providersPolicy: 'nz-north-v1' });
+    const retained = compileStarterSchedule(source), current = compileStarterSchedule({ ...source, termsPolicy: TERMS_POLICY });
+    assert.deepEqual(retained.terms, { termsVersion: 'nf-dashboard-2026-09-r2', termsDigest: approvedStarterPlan().termsDigest });
+    assert.deepEqual(current.terms, { termsVersion: SHORT_TERMS_VERSION, termsDigest: SHORT_TERMS_DIGEST });
+    assert.match(current.schedule.scheduleText, new RegExp(`Agreement: ${SHORT_TERMS_VERSION}; SHA-256: ${SHORT_TERMS_DIGEST}\\.`));
+    assert.match(current.schedule.scheduleText, /Privacy notice: privacy\.html, 5 December 2026\./);
+    assert.match(retained.schedule.scheduleText, /Privacy notice: privacy\.html, 28 November 2026\./);
+    for (const termsPolicy of [null, false, '', 'short', 'short-2026-12-v2']) assert.throws(() => compileStarterSchedule({ ...source, termsPolicy }));
+    // Only with New Zealand providers, and only on the original plan.
+    const { providersPolicy, ...withoutProviders } = source;
+    assert.throws(() => compileStarterSchedule({ ...withoutProviders, termsPolicy: TERMS_POLICY }));
+});

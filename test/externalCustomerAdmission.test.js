@@ -185,15 +185,18 @@ test('completed deleted or revoked authority cannot be reclaimed', async () => {
 });
 
 test('legal archive retry retains the original declaration and creates no consent', async () => {
-    const h = fixture(), legacy = h.getContainer('customer-authority').records;
-    const terms = [...legacy].find(([key]) => key.startsWith('customer-terms/'));
-    const login = await begin(h); legacy.delete(terms[0]);
+    const h = fixture(), records = h.getContainer('external-starter-authority').records;
+    const { SHORT_TERMS_DIGEST } = require('../api/shared/customerSignup/customerStarterPlan');
+    // A conflicting archived agreement makes the legal archive step fail.
+    const key = `customer-terms/${SHORT_TERMS_DIGEST}.json`;
+    const login = await begin(h); records.set(key, Buffer.from('{"termsText":"conflict"}'));
     expect((await save(h, login)).status).toBe(503);
-    const records = h.getContainer('external-starter-authority').records;
     expect(records.has(subjectPath(h.state.externalOid))).toBe(false);
-    legacy.set(...terms);
+    records.delete(key);
     expect((await save(h, login)).status).toBe(200);
-    expect(records.get(terms[0]).equals(terms[1])).toBe(true);
+    const archived = JSON.parse(records.get(key));
+    expect(archived.termsVersion).toBe('nf-dashboard-2026-12-r4');
+    expect(require('node:crypto').createHash('sha256').update(archived.termsText).digest('hex')).toBe(SHORT_TERMS_DIGEST);
     expect(h.pool.receipts.size).toBe(0);
 });
 

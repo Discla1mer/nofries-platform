@@ -5,7 +5,7 @@ const { customerProductionHarness, uid } = require('./helpers/customerProduction
 const { retainedTrialFixture, clone } = require('./fixtures/retainedTrialReadFixture');
 const { subjectHash } = require('../api/shared/customerSignup/customerAuthority');
 const { starterAccountKey } = require('../api/shared/customerSignup/starterAccountAllocation');
-const { THREE_MONTH_PLAN_ID, LEGACY_PLAN_ID, approvedStarterPlan } = require('../api/shared/customerSignup/customerStarterPlan');
+const { THREE_MONTH_PLAN_ID, LEGACY_PLAN_ID, approvedStarterPlan, SHORT_TERMS_VERSION, SHORT_TERMS_DIGEST } = require('../api/shared/customerSignup/customerStarterPlan');
 const { normaliseSessionRow } = require('../api/shared/appLifecycle/dashboardRuntimeRecords');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -118,7 +118,9 @@ for (const selectNew of [false, true]) test(`actual setup uses only the trusted 
     const account = JSON.parse([...records].find(([key]) => key.includes('/starter-accounts/'))[1]);
     const setup = JSON.parse([...records].find(([key]) => key.includes('/starter-setups/'))[1]);
     assert.equal(account.planId, plan.planId); assert.equal(account.activation, null);
-    assert.equal(setup.offer.terms.termsVersion, plan.termsVersion); assert.equal(setup.offer.terms.termsDigest, plan.termsDigest);
+    // Owner decision, 5 Dec 2026: the original offer now carries the one-page agreement; the trial keeps r3.
+    const offered = selectNew ? plan : { termsVersion: SHORT_TERMS_VERSION, termsDigest: SHORT_TERMS_DIGEST };
+    assert.equal(setup.offer.terms.termsVersion, offered.termsVersion); assert.equal(setup.offer.terms.termsDigest, offered.termsDigest);
     assert.equal(setup.offerInput.planId, selectNew ? plan.planId : undefined);
     // Request data cannot switch to another offer, QA class or purpose.
     const changed = await h.sameOrigin(request(h.app).post('/api/external-customer-signup/setup'))

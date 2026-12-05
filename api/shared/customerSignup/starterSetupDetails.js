@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const { fields, copy, freeze, uuid, instant, hash } = require('../appLifecycle/dashboardRuntimeRecords');
 const { starterSetupSnapshot: verifiedSnapshot } = require('./managedSignupProof');
-const { compileStarterSchedule, approvedStarterPlan, usesUnlimitedConsultantPolicy, ACCESS_POLICY, DETAILS_POLICY, PROVIDERS_POLICY } = require('./customerStarterPlan');
+const { compileStarterSchedule, approvedStarterPlan, usesUnlimitedConsultantPolicy, ACCESS_POLICY, DETAILS_POLICY, PROVIDERS_POLICY, TERMS_POLICY } = require('./customerStarterPlan');
 const { workEmail } = require('../organisationSetup');
 const ASSERTION_VERSION = 'nf-starter-authority-2026-09-r1';
 const fail = code => { const error = new Error(code); error.code = code; throw error; };
@@ -97,7 +97,7 @@ function createStarterSetupDetails({ accounts, store, framework, deferDetails = 
                 organisationName: slot.organisationName, grantId: slot.grantId, scheduleId: slot.scheduleId,
                 kind: 'own', accountType: account.accountType,
                 ...(deferred ? { detailsPolicy: DETAILS_POLICY } : {}),
-                ...(plan.schemaVersion === 2 ? { planId: plan.planId } : {}), accessPolicy: ACCESS_POLICY, ...(nzProviders === true ? { providersPolicy: PROVIDERS_POLICY } : {}),
+                ...(plan.schemaVersion === 2 ? { planId: plan.planId } : {}), accessPolicy: ACCESS_POLICY, ...(nzProviders === true ? { providersPolicy: PROVIDERS_POLICY, ...(plan.schemaVersion === 1 ? { termsPolicy: TERMS_POLICY } : {}) } : {}),
                 contact: { ...supplied, email: snapshot.email, authorityEvidenceId: evidenceId }, framework: await framework() };
             proof(input);
             const candidate = starterSetupRecord({ schemaVersion: 1, accountId: account.accountId, requestId: slot.requestId,
