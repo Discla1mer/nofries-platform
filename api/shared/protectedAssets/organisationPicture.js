@@ -1302,10 +1302,8 @@
             }
             // Mention answers marked not applicable only when there are some.
             const awaitingReview = result.pending ? ', including ' + result.pending + ' marked not applicable' : '';
-            // v2 (#632, #873 Not applicable rule): claimed not-applicable answers are left out,
-            // except on critical questions, where they are not confirmed. Say how much weight.
-            const naWeightNote = questionnaire.notApplicableWeightNote(result.notApplicableWeight);
-            const naNote = (result.notApplicable ? ' ' + questionnaire.notApplicableLeftOut(result.notApplicable) : '') + (naWeightNote ? ' ' + naWeightNote : '');
+            // v2 (#632 Not applicable rule): claimed not-applicable answers are left out.
+            const naNote = result.notApplicable ? ' ' + questionnaire.notApplicableLeftOut(result.notApplicable) : '';
             const rangeHelp = v2Profile(selectedMetadata())
                 ? 'The lower figure is what you reported as in place. The higher figure adds answers you marked I don\'t know.' + naNote
                 : 'The lower figure is what you reported as in place. The higher figure includes unknown answers and answers marked not applicable, to confirm.';
@@ -1394,16 +1392,14 @@
             // in accepted profile order. They create no actions or new scores.
             const ordered = profile.questions.map(question => indexed.get(question.id));
             const categories = [
-                // v2 (#632 Not applicable rule): Not applicable answers are left out of the score, so they are listed on their
-                // own, except on a critical question (#873), where they count as not confirmed and stay unresolved.
-                ['Unresolved answers', ordered.filter(question => (v2 ? question.responseOptionId === 'unknown' || question.responseOptionId === 'not_applicable' &&
-                    questionnaire.notApplicableNotConfirmedItemIds.includes(question.itemId) : ['unknown', 'not_applicable'].includes(question.responseOptionId))),
+                // v2 (#632 Not applicable rule): Not applicable answers are left out of the score, so they are listed on their own.
+                ['Unresolved answers', ordered.filter(question => (v2 ? ['unknown'] : ['unknown', 'not_applicable']).includes(question.responseOptionId)),
                     result.unknown ? result.unknown + ' answers still to confirm: check the position.' +
                         (v2 ? '' : ' Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.')
                         : 'No unresolved answers in this saved submission. Confirm the scope still matches the organisation.'],
                 ...(v2 && ordered.some(question => question.responseOptionId === 'not_applicable')
                     ? [['Marked not applicable', ordered.filter(question => question.responseOptionId === 'not_applicable'),
-                        questionnaire.notApplicableRule(true) + ' Check the reasons still hold.']] : []),
+                        'These are left out of the score, with your reason. Check the reasons still hold.']] : []),
                 // v2 (#399): every answer short of full credit except "I don't know", which is unresolved above.
                 ['Reported implementation gaps', ordered.filter(question => v2 ? v2Shortfall(question.responseOptionId)
                     : ['partial', 'no'].includes(question.responseOptionId)),
@@ -1480,7 +1476,7 @@
             root.append(follow);
             calculation.append(summary, node('p', '', 'This self-reported assessment helps you plan improvements. It does not establish risk priority, control effectiveness, audit assurance or certification.'), v2
                 // v2 (#399): weighted questions and graded credit, held in hundredths.
-                ? node('p', '', 'Each question has a weight of 1, 2 or 3. Your answer earns all, part or none of that weight: Yes, in place and checked earns all of it, Partly in place half, Sometimes but not written down or checked a quarter, and No nothing. The extra login method question earns part of its weight by method. I don\'t know and missing answers earn nothing in the lower figure and all of the weight in the upper figure. ' + questionnaire.notApplicableRule(true))
+                ? node('p', '', 'Each question has a weight of 1, 2 or 3. Your answer earns all, part or none of that weight: Yes, in place and checked earns all of it, Partly in place half, Sometimes but not written down or checked a quarter, and No nothing. The extra login method question earns part of its weight by method. I don\'t know and missing answers earn nothing in the lower figure and all of the weight in the upper figure. Not applicable answers, with your reason, are left out of both figures and of the question weights.')
                 : node('p', '', 'No Fries gives each question equal weight: Yes = 1, Partial = 0.5 and No = 0. Unknown, missing and Not applicable answers contribute 0 to the lower figure and 1 to the higher figure. A Not applicable answer stays in the count. There is no review that takes it out.'),
                 node('p', '', 'This saved result: ' + (v2 ? result.lowerCreditUnits / 100 : result.lowerCreditUnits / 2) + '–' + (v2 ? result.upperCreditUnits / 100 : result.upperCreditUnits / 2) + ' reported or possible credits ÷ ' + result.denominatorWeight + ' included question weights × 100 = ' + result.attainment + '. Percentages are rounded to one decimal place.'),
                 node('p', '', 'The overall result weights questions across the five functions. Each function contains a different number of questions. Evidence and confidence do not increase this measure.'));

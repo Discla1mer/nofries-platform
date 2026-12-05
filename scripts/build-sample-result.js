@@ -42,7 +42,7 @@ function render() {
     const items = view.questionnaireAnswers(detail, metadata).items.filter(x => ['mfa','backup-storage','admin-rights','payment-checks'].includes(x.id));
     return `        <section aria-labelledby="sample-overall">
             <h2 id="sample-overall">Overall position</h2>
-            <p>Questions carry different weights. An unknown answer leaves a range: the lower end assumes it is not in place; the upper end assumes it is fully in place. ${escape(view.notApplicableRule(true))} ${escape(r.notApplicableNote || 'This business marked no answers not applicable: 0 of ' + r.notApplicableWeight.total + ' weight left out.')}</p>
+            <p>Questions carry different weights. An unknown answer leaves a range: the lower end assumes it is not in place; the upper end assumes it is fully in place.</p>
             <div class="public-roadmap-grid">
                 <article><h3>Reported implementation</h3><p class="sample-result-figure">${r.attainment}</p>${gauge}<p>These figures describe reported practice against guidance from New Zealand’s National Cyber Security Centre (NCSC), not independently verified protection.</p></article>
                 <article><h3>Answer mix</h3><p>${r.completed} of ${r.total} questions have a resolved answer. The business selected an option for all ${r.total}, including “I don’t know”.</p>

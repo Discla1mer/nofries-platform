@@ -31,7 +31,12 @@ const TEMPLATES = Object.freeze({
         'It has been a while since your last assessment, and things change. Sign in to start a new one:', '{{signInUrl}}'),
         [V.reassess_reminder]: template('Anything changed in your cyber security?',
             'It has been three months since your answers last changed. Sign in to check they still hold, and update anything you have fixed or changed:',
-            '{{signInUrl}}') })
+            '{{signInUrl}}') }),
+    // v1 (#151 reminders): moved from the reminderContent preview. Carries no
+    // status at all, so it holds for every activated account in any month.
+    monthly_status: Object.freeze({ [V.monthly_status]: template('Your monthly No Fries check-in',
+        'Sign in to review your cyber security and decide what to work on next:', '{{signInUrl}}', '',
+        'Your assessment details stay in the dashboard.') })
 });
 
 class TemplateError extends Error { constructor(code) { super(code); this.code = code; } }

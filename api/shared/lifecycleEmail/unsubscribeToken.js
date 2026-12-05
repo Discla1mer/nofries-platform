@@ -15,7 +15,7 @@
 const crypto = require('node:crypto');
 
 const VERSION = 'v1';
-const EMAIL_TYPES = Object.freeze(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder']);
+const EMAIL_TYPES = Object.freeze(['welcome', 'result_summary', 'nudge_unfinished', 'reassess_reminder', 'monthly_status']);
 const MIN_SECRET_BYTES = 32;
 const MAX_TOKEN_LENGTH = 256;
 const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

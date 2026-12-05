@@ -76,8 +76,8 @@ const EXAMPLE = ['no', 'ad_hoc', 'partly', 'partly', 'partly', 'text_code', 'unk
 describe('scoring v2 evaluator', () => {
     test('has its own pinned digest and version, and leaves the v1 evaluator byte-identical', () => {
         expect(ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256).toBe(sha('assessmentEvaluatorV2.js'));
-        expect(ASSESSMENT_EVALUATOR_V2_VERSION).toBe('2026-12-05.1');
-        expect(v2.ASSESSMENT_EVALUATOR_VERSION).toBe('2026-12-05.1');
+        expect(ASSESSMENT_EVALUATOR_V2_VERSION).toBe('2026-11-28.1');
+        expect(v2.ASSESSMENT_EVALUATOR_VERSION).toBe('2026-11-28.1');
         expect(v2.SCORE_CONTRACT_VERSION).toBe('PROD-003-R2');
         expect(v2.CREDIT_UNIT_SCALE).toBe(100);
         // The v1 digest the dashboard client checks before showing any existing result.
@@ -99,7 +99,7 @@ describe('scoring v2 evaluator', () => {
         expect(result.countsCompletion).toMatchObject({ totalAtoms: 16, applicableAtoms: 16, yes: 0, partial: 9, no: 5, unknown: 2, directUnknown: 2 });
         expect(result.atoms.map(atom => atom.responseCreditHundredths)).toEqual([0, 25, 50, 50, 50, 30, null, 50, 50, 0, 0, 0, 25, 50, 0, null]);
         expect(result.atoms.map(atom => atom.lowerCreditUnits)).toEqual([0, 50, 50, 100, 150, 60, 0, 100, 150, 0, 0, 0, 75, 50, 0, 0]);
-        expect(result.provenance).toMatchObject({ evaluatorVersion: '2026-12-05.1', evaluatorSourceSha256: ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256,
+        expect(result.provenance).toMatchObject({ evaluatorVersion: '2026-11-28.1', evaluatorSourceSha256: ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256,
             scoreContractVersion: 'PROD-003-R2' });
         expect(Object.isFrozen(result)).toBe(true);
         expect(v2.evaluateAssessment(input(profile, v2, EXAMPLE), { registry }).outputSha256).toBe(result.outputSha256);
@@ -142,51 +142,6 @@ describe('scoring v2 evaluator', () => {
         expect(result.countsCompletion).toMatchObject({ unknown: 1, claimedNotApplicableAtoms: 1, completionStatus: 'complete' });
         expect(result.attainment.lowerDisplay).toBe('100.0%');
         expect(result.attainment.upperDisplay).toBe('100.0%');
-    });
-
-    // #873 (owner decision, option b): on the five critical questions a claimed
-    // Not applicable answer is not confirmed, so skipping one never beats No.
-    describe('#873 critical questions: Not applicable counts as not confirmed', () => {
-        const { createNcscFrameworkProfileV2 } = require('../api/shared/assessmentEngine/ncscFrameworkProfileV2');
-        const profile = createNcscFrameworkProfileV2();
-        const registry = createFrameworkRegistry([profile]);
-        const CRITICAL = ['NF-NCSC-MCSS-PA-01-Q1', 'NF-NCSC-MCSS-MF-01-Q1', 'NF-NCSC-MCSS-DR-01-Q1',
-            'NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1'];
-        const yes = () => profile.questions.map(question => question.responseOptionIds.includes('yes') ? 'yes' : 'mfa_key');
-        const evaluate = answers => v2.evaluateAssessment({ ...input(profile, v2, answers), scoreAsOf: '2026-12-05T10:00:00.000Z' }, { registry });
-
-        test('the evaluator lists exactly the five critical questions for this profile', () => {
-            expect(v2.NOT_APPLICABLE_NOT_CONFIRMED[profile.profile.id]).toEqual(CRITICAL);
-            expect(CRITICAL.every(id => profile.questions.some(question => question.id === id))).toBe(true);
-        });
-
-        test.each(CRITICAL)('%s: the lower figure with Not applicable is never higher than with No', itemId => {
-            const index = profile.questions.findIndex(question => question.id === itemId);
-            const withNo = yes(); withNo[index] = 'no';
-            const withNa = yes(); withNa[index] = 'not_applicable';
-            const no = evaluate(withNo), na = evaluate(withNa);
-            expect(na.attainment.lowerPercentTenths).toBeLessThanOrEqual(no.attainment.lowerPercentTenths);
-            expect(na.attainment.lowerCreditUnits).toBe(no.attainment.lowerCreditUnits);
-            // Not confirmed: full weight at the upper end, and it stays in both denominators.
-            expect(na.attainment).toMatchObject({ denominatorWeight: 32, upperDisplay: '100.0%' });
-            expect(na.countsCompletion).toMatchObject({ claimedNotApplicableAtoms: 1, unknown: 1, completionDenominator: 16,
-                completionNumerator: 15, completionStatus: 'provisional' });
-            expect(na.atoms.find(atom => atom.itemId === itemId)).toMatchObject({ response: 'unknown', responseOrigin: 'claimed_not_applicable', applicable: true });
-        });
-
-        test('the issue example: patching Not applicable no longer reads 100%', () => {
-            const index = profile.questions.findIndex(question => question.id === 'NF-NCSC-MCSS-PA-01-Q1');
-            const answers = yes(); answers[index] = 'not_applicable';
-            expect(evaluate(answers).attainment).toMatchObject({ lowerDisplay: '90.6%', upperDisplay: '100.0%' });
-        });
-
-        test('other questions keep the #825 rule: left out of both ends and both denominators', () => {
-            const index = profile.questions.findIndex(question => question.id === 'NF-NCSC-CC-NS-01-Q1');
-            const answers = yes(); answers[index] = 'not_applicable';
-            const result = evaluate(answers);
-            expect(result.attainment).toMatchObject({ denominatorWeight: 31, lowerDisplay: '100.0%', upperDisplay: '100.0%' });
-            expect(result.countsCompletion).toMatchObject({ completionDenominator: 15, completionStatus: 'complete' });
-        });
     });
 
     test('a missing answer counts as unconfirmed', () => {

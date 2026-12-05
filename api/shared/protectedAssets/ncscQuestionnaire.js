@@ -212,7 +212,7 @@
     const SCOPE_DESCRIBED_BY = 'ncsc-scope-note ncsc-scope-help';
     const PROFILE_FIELDS = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
     // Scoring v2 (#399): the 16-question profile 2026-11-28.1 and the graded
-    // evaluator 2026-12-05.1 (#873) that scores it. A result is checked against these
+    // evaluator 2026-11-28.1 that scores it. A result is checked against these
     // only when its stored profile reference equals V2_PROFILE_REF on every
     // field. Weights and credits are pinned here, as the accepted profile's are
     // below, so a payload cannot authorise different ones. Tests compare them
@@ -221,8 +221,8 @@
         profileId: 'nz-ncsc-mcss-2025-v3-sme', profileVersion: '2026-11-28.1',
         catalogueSha256: '59e781016c6b474aeb7fb28e11ae58bc3993cc984deb0aa0beee58b56334da15',
         sourceCatalogueSha256: '9feb39b9fb3f2b1346c66d0d51c258d56a4774142564535bfa595f66f29966fa' });
-    const V2_PROVENANCE = Object.freeze({ scoreContractVersion: 'PROD-003-R2', evaluatorVersion: '2026-12-05.1',
-        evaluatorSourceSha256: '7beae969473d087a1ca48c105b86d7657381be3c0ce484dc1621dc4532d785d8',
+    const V2_PROVENANCE = Object.freeze({ scoreContractVersion: 'PROD-003-R2', evaluatorVersion: '2026-11-28.1',
+        evaluatorSourceSha256: 'feeb3111e82228e6c5fa7e7a750ee6a542d8d9bdaad5da760310c4f0a7f06a61',
         weightSetVersion: 'prod-003-r2-profile-integer-weights-graded-credit-v1',
         mappingSha256: '9877a0686a213b7777f1f135214a759505646d414d0bdd5f30a39ac8970e4663',
         weightSetSha256: '450c6183d1b58f5ef9ff3f09eff49762a3bd33784c634e16aebfd85239a75a8b',
@@ -294,51 +294,16 @@
     function enoughAnswersToEstimate(result) {
         return !!result && result.total > 0 && result.completed / result.total >= ESTIMATE_MIN_ANSWERED_SHARE;
     }
-    // #632 and #873 Not applicable rule, worded once here (#665) for the
-    // questionnaire, Results, the board summary, the sample result and the
-    // organisation picture. v2 evaluator 2026-12-05.1: a claimed Not applicable
-    // answer, with its reason, is left out of the score, except on the five
-    // critical questions below, where it counts as not confirmed (nothing in the
-    // lower figure, full weight in the upper figure). The accepted 14-question
-    // profile keeps its own rule, so its results and drafts keep the old wording.
-    // Tests compare V2_NA_NOT_CONFIRMED with the evaluator's list.
-    const V2_NA_NOT_CONFIRMED = Object.freeze(['NF-NCSC-MCSS-PA-01-Q1', 'NF-NCSC-MCSS-MF-01-Q1', 'NF-NCSC-MCSS-DR-01-Q1',
-        'NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1']);
-    const NA_RULE_V2 = 'Not applicable answers, with your reason, are left out of your score, except on patching, MFA, backups, restore tests and payment checks, where Not applicable counts as not confirmed: nothing in the lower figure and full weight in the upper figure.';
-    const NA_RULE_V2_CRITICAL = 'This is one of the five critical questions, so Not applicable counts as not confirmed: nothing in the lower figure and full weight in the upper figure. If it is not in place, No is the clearer answer.';
+    // #632 Not applicable rule. v2 (16 questions): a claimed Not applicable answer,
+    // with its reason, is left out of the score. The accepted 14-question profile
+    // keeps its own rule, so its results and drafts keep the old wording.
+    const NA_RULE_V2 = 'Not applicable answers, with your reason, are left out of your score.';
     const NA_RULE_V1 = 'Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.';
-    function notApplicableRule(v2, itemId) {
-        if (!v2) return NA_RULE_V1;
-        return V2_NA_NOT_CONFIRMED.includes(itemId) ? NA_RULE_V2_CRITICAL : NA_RULE_V2;
-    }
-    // One sentence wherever a v2 result has Not applicable answers left out.
+    function notApplicableRule(v2) { return v2 ? NA_RULE_V2 : NA_RULE_V1; }
+    // One sentence wherever a v2 result has claimed not-applicable answers.
     function notApplicableLeftOut(n) {
         return n === 1 ? '1 question marked not applicable, with your reason, is left out.'
             : n + ' questions marked not applicable, with your reason, are left out.';
-    }
-    // #873: how much of the v2 question weight Not applicable answers leave out
-    // or leave not confirmed. `responses` are saved { itemId, optionId } rows.
-    function notApplicableWeight(responses) {
-        const result = { leftOut: 0, notConfirmed: 0, leftOutQuestions: 0, notConfirmedQuestions: 0,
-            total: Object.keys(V2_WEIGHT).reduce(function (sum, id) { return sum + V2_WEIGHT[id]; }, 0) };
-        (Array.isArray(responses) ? responses : []).forEach(function (row) {
-            if (!row || row.optionId !== 'not_applicable' || !Object.hasOwn(V2_WEIGHT, row.itemId)) return;
-            const critical = V2_NA_NOT_CONFIRMED.includes(row.itemId);
-            result[critical ? 'notConfirmed' : 'leftOut'] += V2_WEIGHT[row.itemId];
-            result[critical ? 'notConfirmedQuestions' : 'leftOutQuestions'] += 1;
-        });
-        return result;
-    }
-    // "3 of 32 weight left out as not applicable; 3 of 32 weight not confirmed
-    // (not applicable on a critical question)." Empty when there is neither.
-    function notApplicableWeightNote(weight) {
-        if (!weight) return '';
-        const parts = [];
-        if (weight.leftOut) parts.push(weight.leftOut + ' of ' + weight.total + ' weight left out as not applicable');
-        if (weight.notConfirmed) parts.push(weight.notConfirmed + ' of ' + weight.total + ' weight not confirmed (not applicable on a critical question)');
-        if (!parts.length) return '';
-        const sentence = parts.join('; ') + '.';
-        return sentence.charAt(0).toUpperCase() + sentence.slice(1);
     }
     function equal(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
     function profileMatches(value, expected) {
@@ -490,7 +455,7 @@
         const optionOf = function (id) { const response = assessment.responses.find(function (item) { return item.itemId === id; }); return response ? response.optionId : null; };
         const previous = earlierSubmission(assessment, previousInput);
         // #887: "Sometimes, but not written down or checked" is its own group, not "Partly in place".
-        const groups = [['yes', 'In place'], ['partial', 'Partly in place'], ['ad_hoc', 'Done sometimes, not written down or checked'], ['no', 'Not in place yet'], ['unknown', 'Not yet confirmed'], ['not_applicable', isV2(metadata) ? 'Marked not applicable' : 'Marked not applicable (to be confirmed)']];
+        const groups = [['yes', 'In place'], ['partial', 'Partly in place'], ['ad_hoc', 'Done sometimes, not written down or checked'], ['no', 'Not in place yet'], ['unknown', 'Not yet confirmed'], ['not_applicable', 'Marked not applicable (to be confirmed)']];
         const boardGroup = function (optionId) { return optionId === 'ad_hoc' ? 'ad_hoc' : answerGroup(optionId); };
         const answerGroups = []; let changedAnswers = [];
         const who = identity && typeof identity === 'object' ? identity : {};
@@ -526,9 +491,6 @@
             if (titles.length) answerGroups.push({ label: group[1], titles });
             if (titles.length) lines.push('', group[1] + ':', ...titles.map(function (title) { return '- ' + title; }));
         });
-        // #873: how much weight Not applicable answers leave out or leave not confirmed, and the rule.
-        const naWeightNote = isV2(metadata) ? notApplicableWeightNote(notApplicableWeight(assessment.responses)) : '';
-        if (naWeightNote) lines.push('', 'Not applicable answers: ' + naWeightNote + ' ' + NA_RULE_V2);
         lines.push('', 'Next steps agreed (owner and date): ');
         return { text: lines.join('\n'), answerGroups, changedAnswers };
     }
@@ -998,9 +960,8 @@
             // Scoring v2 (#399): the pinned weights and credits, in hundredths.
             let low = 0, high = 0, total = 0;
             rows.forEach(function (row) {
-                // #632: a Not applicable answer is left out of the projection, as the server leaves it out of the
-                // score, except on a critical question (#873), where it counts as not confirmed.
-                if (row.value.optionId === 'not_applicable' && !V2_NA_NOT_CONFIRMED.includes(row.question.id)) return;
+                // #632: a Not applicable answer is left out of the projection, as the server leaves it out of the score.
+                if (row.value.optionId === 'not_applicable') return;
                 const weight = V2_WEIGHT[row.question.id], credit = Object.hasOwn(V2_CREDIT, row.value.optionId) ? V2_CREDIT[row.value.optionId] : null;
                 total += weight * 100; low += weight * (credit || 0); high += credit === null ? weight * 100 : weight * credit;
             });
@@ -1158,12 +1119,10 @@
                 const counts = source.countsCompletion, attainment = source.attainment, evidence = source.evidence;
                 const unknown = rows.filter(atom => atom.response === 'unknown').length;
                 const claimed = rows.filter(atom => atom.responseOrigin === 'claimed_not_applicable').length;
-                // v2 evaluator 2026-12-05.1 (#632, #873 Not applicable rule): a claimed
-                // not-applicable answer is left out of the range and both denominators,
-                // except on a critical question, where it stays in as not confirmed.
-                const leftOut = atom => atom.responseOrigin === 'claimed_not_applicable' && !V2_NA_NOT_CONFIRMED.includes(atom.itemId);
-                const scored = v2 ? rows.filter(atom => !leftOut(atom)) : rows;
-                const open = unknown - (v2 ? rows.filter(leftOut).length : 0);
+                // v2 evaluator 2026-11-28.1 (#632 Not applicable rule): a claimed
+                // not-applicable answer is left out of the range and both denominators.
+                const scored = v2 ? rows.filter(atom => atom.responseOrigin !== 'claimed_not_applicable') : rows;
+                const open = unknown - (v2 ? claimed : 0);
                 const expected = { totalAtoms: rows.length, applicableAtoms: rows.length, approvedNotApplicableAtoms: 0,
                     claimedNotApplicableAtoms: claimed,
                     yes: rows.filter(atom => atom.response === 'yes').length, partial: rows.filter(atom => atom.response === 'partial').length,
@@ -1214,7 +1173,6 @@
                             actions: question.guidance.startingActions.slice(), examples: question.guidance.evidenceExamples.slice() };
                     }) };
                 }) }));
-            const naWeight = notApplicableWeight(Array.from(responses.values()));
             // Provenance stays in the stored record and API. It is checked here but not shown to customers.
             [provenance.organisationId, provenance.scoreAsOf, provenance.evaluatorId, provenance.evaluatorVersion,
                 provenance.roundingRule, ...PROFILE_FIELDS.map(key => provenance.profileRef[key]),
@@ -1234,15 +1192,11 @@
                 completed: value.countsCompletion.completionNumerator, total: value.countsCompletion.completionDenominator,
                 partial: value.countsCompletion.partial, no: value.countsCompletion.no,
                 tested: coverage(value.evidence.testedCoverage),
-                // v2 (#632, #873 Not applicable rule): a claimed not-applicable answer is
-                // left out of the range and the counts, not waiting for review, except on a
-                // critical question, where it is counted with the unknown answers.
+                // v2 (#632 Not applicable rule): a claimed not-applicable answer is
+                // left out of the range and the counts, not waiting for review.
                 pending: v2 ? 0 : count(value.countsCompletion.claimedNotApplicableAtoms),
-                notApplicable: v2 ? naWeight.leftOutQuestions : 0, notApplicableExcluded: v2,
-                notConfirmedNotApplicable: v2 ? naWeight.notConfirmedQuestions : 0,
-                notApplicableWeight: v2 ? naWeight : null,
-                notApplicableNote: v2 ? notApplicableWeightNote(naWeight) : '', notApplicableRuleText: notApplicableRule(v2),
-                unknown: count(value.countsCompletion.unknown) - (v2 ? naWeight.leftOutQuestions : 0),
+                notApplicable: v2 ? count(value.countsCompletion.claimedNotApplicableAtoms) : 0, notApplicableExcluded: v2,
+                unknown: count(value.countsCompletion.unknown) - (v2 ? count(value.countsCompletion.claimedNotApplicableAtoms) : 0),
                 domains: projectedDomains };
         } catch (_) { return null; }
     }
@@ -2370,11 +2324,7 @@
                 const value = node('p', '', 'With your current answers, reported implementation would be ' + shown + '.'); value.id = 'ncsc-review-range-value';
                 section.append(value);
                 if (range.lower !== null && range.lower !== range.upper) section.append(node('p', '', implementationExplanation(isV2(metadata))));
-                if (count && isV2(metadata)) {
-                    const weight = notApplicableWeight(rows.map(function (row) { return row.value; }));
-                    if (weight.leftOutQuestions) section.append(node('p', '', notApplicableLeftOut(weight.leftOutQuestions)));
-                    section.append(node('p', '', notApplicableWeightNote(weight)));
-                }
+                if (count && isV2(metadata)) section.append(node('p', '', notApplicableLeftOut(count)));
                 else if (count) {
                     const widened = percentTenths(count * creditUnits('unknown', 1).upper, rows.length * 2);
                     section.append(node('p', '', 'Answers marked not applicable, to confirm, are not counted as in place: they add nothing to the lower figure and full credit to the upper figure. Yours widen the range by ' +
@@ -2552,9 +2502,7 @@
                 const card = node('section', 'ncsc-result-metric'); card.append(node('h3', '', title), node('p', 'ncsc-result-value', value), node('p', '', explanation)); metrics.append(card);
             }
             // Describe only what is shown: a range has a lower and higher figure, a single figure does not.
-            // #873: say how much weight Not applicable answers leave out or leave not confirmed.
-            const naWeightNote = notApplicableWeightNote(results.notApplicableWeight);
-            const naNote = (results.notApplicable ? ' ' + notApplicableLeftOut(results.notApplicable) : '') + (naWeightNote ? ' ' + naWeightNote : '');
+            const naNote = results.notApplicable ? ' ' + notApplicableLeftOut(results.notApplicable) : '';
             const rangeHelp = (results.lowerCreditUnits === results.upperCreditUnits
                 ? 'This is what you reported as in place.'
                 : implementationExplanation(isV2(metadata))) + naNote;
@@ -2593,10 +2541,8 @@
             // results.unknown already includes answers marked not applicable, so state one total.
             panel.append(node('p', '', results.unknown ? 'Answers still to confirm: ' + results.unknown + ' (' + confirmBreakdown(results.unknown - results.pending, results.pending) + ').'
                 : 'Every answer is confirmed as Yes, Partial or No' + (results.notApplicable ? ', or marked not applicable.' : '.')));
-            if (results.notConfirmedNotApplicable) panel.append(node('p', '', 'Answers still to confirm include ' + results.notConfirmedNotApplicable +
-                ' marked not applicable on a critical question. ' + NA_RULE_V2));
             panel.append(node('p', 'dashboard-muted', isV2(metadata)
-                ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. ' + NA_RULE_V2 + ' This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.'
+                ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. Not applicable answers, with your reason, are left out of both ends and of the weights. This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.'
                 : 'No Fries weights every question equally: Yes earns 1, Partial 0.5 and No 0. The lower end gives answers still to confirm 0; the upper end gives them 1. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that. This is a No Fries calculation, not an NCSC score.'));
             panel.append(node('h3', '', 'Explore NCSC functions and assessment topics'));
             results.domains.forEach(function (domain) {
@@ -2810,7 +2756,7 @@
             const meaningList = node('ul');
             question.responseOptionIds.forEach(function (id) {
                 const option = optionById.get(id); const item = node('li');
-                item.append(node('strong', '', option.label + ': '), node('span', '', ANSWER_GUIDANCE[id] + (id === 'not_applicable' ? ' ' + notApplicableRule(isV2(metadata), question.id) : ''))); meaningList.append(item);
+                item.append(node('strong', '', option.label + ': '), node('span', '', ANSWER_GUIDANCE[id] + (id === 'not_applicable' ? ' ' + notApplicableRule(isV2(metadata)) : ''))); meaningList.append(item);
             });
             meanings.append(meaningList); help.append(meanings);
             help.open = questionHelpOpen.has(question.id) ? questionHelpOpen.get(question.id) : false;
@@ -2853,7 +2799,7 @@
                 };
                 showNeeded();
                 const scopeHelp = writable && inputGuidance && inputGuidance.notApplicable ? inputGuidance.notApplicable + ' ' : '';
-                const help = node('p', 'dashboard-muted', scopeHelp + 'Explain why this does not apply, in up to 4,000 characters. ' + notApplicableRule(isV2(metadata), question.id)); help.id = 'ncsc-rationale-help-' + question.id;
+                const help = node('p', 'dashboard-muted', scopeHelp + 'Explain why this does not apply, in up to 4,000 characters. ' + notApplicableRule(isV2(metadata))); help.id = 'ncsc-rationale-help-' + question.id;
                 rationale.addEventListener('input', function () {
                     if (!live(renderedEpoch) || !writable || !canEdit()) return;
                     drafts.set(question.id, { value: { itemId: question.id, optionId: selectedOption.id, rationale: { text: rationale.value } }, generation: ++editGeneration });
@@ -3491,7 +3437,5 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut,
-        notApplicableRule: notApplicableRule, notApplicableWeight: notApplicableWeight, notApplicableWeightNote: notApplicableWeightNote,
-        notApplicableNotConfirmedItemIds: V2_NA_NOT_CONFIRMED });
+    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut });
 }));

@@ -173,6 +173,7 @@ test('migration 0036 removes only the client count, adds the archive branch and 
         expect((await rows(db, "SELECT policyname,cmd FROM pg_policies WHERE schemaname='nofries' AND tablename='dashboard_starter_scopes' ORDER BY policyname")))
             .toEqual([{ policyname: 'dashboard_starter_scopes_account_wipe', cmd: 'ALL' },
                 { policyname: 'starter_scopes_activate', cmd: 'UPDATE' }, { policyname: 'starter_scopes_archive', cmd: 'UPDATE' }, { policyname: 'starter_scopes_discard', cmd: 'UPDATE' },
+                { policyname: 'starter_scopes_email_reminders', cmd: 'SELECT' },
                 { policyname: 'starter_scopes_new', cmd: 'INSERT' }, { policyname: 'starter_scopes_subject_read', cmd: 'SELECT' }]);
         const checks = await rows(db, "SELECT conname,pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid='nofries.dashboard_starter_scopes'::regclass ORDER BY conname");
         expect(checks.filter(r => /ordinal <= 3/.test(r.def))).toEqual([]);

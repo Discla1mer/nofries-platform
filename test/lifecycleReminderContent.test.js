@@ -35,13 +35,13 @@ describe.each([
     });
 });
 
-test.each([[unfinishedNudge, 'nudge_unfinished'], [reassessmentReminder, 'reassess_reminder']])(
-    'existing reminder copy cannot drift between the preview and the active plain-text renderer', (render, type) => {
+test.each([[unfinishedNudge, 'nudge_unfinished'], [reassessmentReminder, 'reassess_reminder'], [monthlyStatus, 'monthly_status']])(
+    'reminder copy cannot drift between the preview and the active plain-text renderer', (render, type) => {
         const current = renderTemplate(type, TEMPLATE_VERSIONS[type], links);
         expect(render(links)).toMatchObject(current);
     });
 
-test('monthly status is content only, not a registered delivery type', () => {
-    expect(Object.keys(TEMPLATE_VERSIONS).sort()).toEqual(['nudge_unfinished', 'reassess_reminder', 'result_summary', 'welcome']);
+test('monthly status is a registered, versioned delivery type', () => {
+    expect(TEMPLATE_VERSIONS.monthly_status).toBe('monthly-status-v1');
     expect(monthlyStatus(links).subject).toBe('Your monthly No Fries check-in');
 });
