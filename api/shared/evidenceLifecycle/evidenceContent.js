@@ -70,7 +70,9 @@ async function readEvidenceUpload(stream, { contentType, contentLength = null, m
         if (!Buffer.isBuffer(chunk) && !(chunk instanceof Uint8Array)) fail('evidence_input_invalid', 400);
         size += chunk.length;
         if (size > maxBytes) fail('evidence_upload_too_large', 413);
-        hash.update(chunk); chunks.push(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.length));
+        // An independent copy: a source may reuse its buffer between yields.
+        const copy = Buffer.from(chunk);
+        hash.update(copy); chunks.push(copy);
     }
     if (size === 0 || contentLength !== null && size !== contentLength) fail('evidence_input_invalid', 400);
     const bytes = Buffer.concat(chunks, size);
@@ -92,20 +94,22 @@ function matchesType(bytes, type) {
         case CONTENT_TYPES.pdf: return startsWith(bytes, PDF);
         case CONTENT_TYPES.png: return startsWith(bytes, PNG);
         case CONTENT_TYPES.jpeg: return startsWith(bytes, JPEG);
-        case CONTENT_TYPES.docx: return officePackage(bytes, 'word/');
-        case CONTENT_TYPES.xlsx: return officePackage(bytes, 'xl/');
+        case CONTENT_TYPES.docx: return officePackage(bytes, 'word/document.xml');
+        case CONTENT_TYPES.xlsx: return officePackage(bytes, 'xl/workbook.xml');
         case CONTENT_TYPES.txt: return plainText(bytes);
         default: return false;
     }
 }
 
-function officePackage(bytes, folder) {
+// The package must hold its manifest, relationships and the declared kind's
+// main part. Defender scans the content; this only refuses other archive kinds.
+function officePackage(bytes, mainPart) {
     if (!startsWith(bytes, ZIP)) return false;
     const names = zipEntryNames(bytes);
     if (!names || !names.includes('[Content_Types].xml')) return false;
     // Macro projects and executable parts are refused outright.
     if (names.some(name => /(?:^|\/)vbaProject\.bin$/i.test(name) || /\.(?:exe|dll|js|vbs|ps1|bat|cmd|scr)$/i.test(name))) return false;
-    return names.some(name => name.startsWith(folder));
+    return names.includes('_rels/.rels') && names.includes(mainPart);
 }
 
 // Walks the central directory (authoritative entry list). Returns null when the
