@@ -14,7 +14,8 @@ const { MODULE_ID: NCSC_MODULE } = require('../assessmentEngine/ncscAssessmentEv
 const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, listsNcscProfile, ncscProfileV2Enabled, readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
 const { currentFrameworkVersion } = require('../assessmentEngine/frameworkVersionAliases');
 const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage, normaliseNcscSelector,
-    requireNcscContext } = require('../ncscAssessmentService');
+    normaliseNcscApplicabilityDecision, requireNcscContext } = require('../ncscAssessmentService');
+const review = require('../assessmentLifecycle/applicabilityReview');
 // #948: changes to answers an organisation can seal in any 24 hours, all modules together.
 const AMENDMENTS_PER_DAY = 200;
 // #948: changes returned per history page.
@@ -23,6 +24,8 @@ const HISTORY_PAGE = 20;
 const AMEND_SAVE_BYTES = 32 * 1024;
 // #948 extras: answers an organisation can confirm as still true in any 24 hours.
 const CONFIRMATIONS_PER_DAY = 2000;
+// #1008: Not applicable review decisions an organisation can record in any 24 hours.
+const REVIEWS_PER_DAY = 500;
 // #948 extras: days shown on the score trend (the latest result of each NZ day).
 const TREND_POINTS = 30;
 
@@ -664,6 +667,75 @@ function createPostgresDashboardRepository(options) {
             });
         } catch (error) { throw ncscError(error); }
     }
+    // #1008: the Not applicable answers of one submitted assessment, each with its
+    // reason and the latest review that names that same reason (0044).
+    async function readNcscApplicability(contextInput, input) {
+        try {
+            const context = ncscReady(contextInput), selector = normaliseNcscSelector(input);
+            return await database.withTenantTransaction(context.scope.tenantId, async tx => {
+                const snapshot = await ncscLoad(tx, context.scope, 'SHARE');
+                ncscAccess(snapshot, context, 'assessment.read', now());
+                await bindSuccessionScope(tx, context);
+                const { claims } = await reviewSource(tx, context, snapshot, selector.assessmentId);
+                const result = review.projectApplicabilityReview(selector.assessmentId, claims,
+                    await reviewRows(tx, context.scope, selector.assessmentId), context.identity.subjectKey);
+                ncscAccess(snapshot, context, 'assessment.read', now());
+                await ncsc.audit.writeEvent(ncsc.audit.createEvent(context, { action: 'assessment.read', module: NCSC_MODULE, result: 'succeeded' }));
+                ncscAccess(snapshot, context, 'assessment.read', now());
+                return result;
+            });
+        } catch (error) { throw ncscError(reviewError(error)); }
+    }
+    // #1008: an authorised editor (assessment.write) approves or rejects one Not
+    // applicable answer. Insert-only; the database stamps when and RLS binds who.
+    async function decideNcscApplicability(contextInput, input) {
+        try {
+            const context = ncscReady(contextInput), command = normaliseNcscApplicabilityDecision(input);
+            return await database.withTenantTransaction(context.scope.tenantId, async tx => {
+                const snapshot = await ncscLoad(tx, context.scope, 'UPDATE');
+                const decision = ncscAccess(snapshot, context, 'assessment.write', now());
+                await bindSuccessionScope(tx, context);
+                const { claims, profileRef } = await reviewSource(tx, context, snapshot, command.assessmentId);
+                // Like every write, a decision needs the product to list the assessment's own profile.
+                if (!listsNcscProfile(decision.frameworks, profileRef)) ncscFail('ncsc_access_denied', 403);
+                const claim = review.selectDecisionClaim(claims, command);
+                const recent = await tx.query(`SELECT count(*)::integer AS count FROM nofries.dashboard_applicability_reviews
+                    WHERE tenant_id = $1 AND organisation_id = $2 AND decided_at > clock_timestamp() - interval '1 day'`,
+                [context.scope.tenantId, context.scope.organisationId]);
+                if (integer(recent.rows[0].count) >= REVIEWS_PER_DAY) ncscFail('ncsc_quota_exceeded', 409);
+                const inserted = await tx.query(`INSERT INTO nofries.dashboard_applicability_reviews
+                    (tenant_id, organisation_id, module_id, assessment_id, item_id, rationale_sha256, decision, decided_at, decided_by)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, date_trunc('milliseconds', clock_timestamp()), $8) RETURNING decided_at`,
+                [context.scope.tenantId, context.scope.organisationId, NCSC_MODULE, command.assessmentId, claim.itemId,
+                    claim.rationaleSha256, command.decision, context.identity.subjectKey]);
+                if (inserted.rowCount !== 1) ncscFail();
+                ncscAccess(snapshot, context, 'assessment.write', now());
+                await ncsc.audit.writeEvent(ncsc.audit.createEvent(context, { action: 'assessment.write', module: NCSC_MODULE, result: 'succeeded' }));
+                ncscAccess(snapshot, context, 'assessment.write', now());
+                return freeze({ schemaVersion: 1, action: 'applicability', assessmentId: command.assessmentId, itemId: claim.itemId,
+                    decision: command.decision, decidedAt: new Date(inserted.rows[0].decided_at).toISOString() });
+            });
+        } catch (error) { throw ncscError(reviewError(error)); }
+    }
+    async function reviewSource(tx, context, snapshot, assessmentId) {
+        const scope = { ...context.scope, assessmentId }, head = await ncscStore.readHead(tx, scope);
+        if (!head) ncscFail('ncsc_not_found', 404);
+        const version = (await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate)).get(head.revision);
+        const profile = readableNcscProfileContext(version.envelope.state.profileRef);
+        if (!profile) ncscFail();
+        return { claims: review.claimedNotApplicable(version.envelope, profile.questionIds), profileRef: profile.profileRef };
+    }
+    async function reviewRows(tx, scope, assessmentId) {
+        // The latest decision per item, chosen before the bound, so retained history never hides it.
+        const found = await tx.query(`SELECT DISTINCT ON (item_id) item_id, rationale_sha256, decision, decided_at, decided_by
+            FROM nofries.dashboard_applicability_reviews WHERE tenant_id = $1 AND organisation_id = $2 AND module_id = $3
+            AND assessment_id = $4 ORDER BY item_id, decided_at DESC LIMIT 1000`, [scope.tenantId, scope.organisationId, NCSC_MODULE, assessmentId]);
+        return found.rows.map(row => ({ itemId: identifier(row.item_id), rationaleSha256: row.rationale_sha256, decision: row.decision,
+            decidedAt: new Date(row.decided_at).toISOString(), decidedBy: subject(row.decided_by) }));
+    }
+    function reviewError(error) {
+        return error instanceof review.ApplicabilityReviewError ? new NcscAssessmentError(error.code, error.statusCode) : error;
+    }
     // One row per answer, stamped by the database; returns the stamp.
     async function recordAnswerEvents(tx, context, moduleId, assessmentId, kind, itemIds) {
         const inserted = await tx.query(`INSERT INTO nofries.dashboard_answer_events
@@ -773,7 +845,9 @@ function createPostgresDashboardRepository(options) {
         executeNcscAssessment,
         amendNcscAssessment,
         readNcscLive,
-        confirmNcscAnswers
+        confirmNcscAnswers,
+        readNcscApplicability,
+        decideNcscApplicability
     });
 }
 

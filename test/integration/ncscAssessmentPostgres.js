@@ -114,6 +114,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 try {
                     if (recoveryCreated) await ownerPool.query(`DROP DATABASE ${quoteIdentifier(recoveryName)}`);
                     await ownerPool.query('DELETE FROM nofries.dashboard_answer_events WHERE tenant_id=ANY($1::text[])', [createdTenants]);
+                    await ownerPool.query('DELETE FROM nofries.dashboard_applicability_reviews WHERE tenant_id=ANY($1::text[])', [createdTenants]);
                     await ownerPool.query('DELETE FROM nofries.dashboard_assessment_successions WHERE tenant_id=ANY($1::text[])', [createdTenants]);
                     for (const table of [...TABLES].reverse()) {
                         await ownerPool.query(`DELETE FROM nofries.${table} WHERE tenant_id=ANY($1::text[])`, [createdTenants]);
@@ -650,6 +651,38 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 expect(point.lower).toBeGreaterThanOrEqual(0); expect(point.upper).toBeGreaterThanOrEqual(point.lower); expect(point.upper).toBeLessThanOrEqual(100);
             }
             expect(trend.points[1].upper).toBeLessThan(trend.points[0].upper);
+        });
+
+        test('#1008: an editor reviews Not applicable answers of a submitted assessment; critical ones cannot be approved', async () => {
+            const example = await seed({ capacity: 5 });
+            const NETWORK = 'NF-NCSC-CC-NS-01-Q1', PATCHING = 'NF-NCSC-MCSS-PA-01-Q1';
+            const responses = allResponses().map(row => [NETWORK, PATCHING].includes(row.itemId)
+                ? { itemId: row.itemId, optionId: 'not_applicable', rationale: { text: 'Synthetic: outside the declared scope.' } } : row);
+            await ready(example, 'assessment-a', responses);
+            // Only a submitted assessment has answers to review.
+            expect((await capture(repository.readNcscApplicability(example.context, { assessmentId: 'assessment-a' }))).error.code).toBe('ncsc_state_conflict');
+            await repository.executeNcscAssessment(example.context, submitCommand('assessment-a', 1, 'submit-assessment-a'));
+            const listed = await repository.readNcscApplicability(example.context, { assessmentId: 'assessment-a' });
+            expect(listed.items.map(row => [row.itemId, row.approvable, row.review])).toEqual([[PATCHING, false, null], [NETWORK, true, null]]);
+            expect(listed.items[0].rationale).toEqual({ text: 'Synthetic: outside the declared scope.' });
+            expect((await capture(repository.decideNcscApplicability(example.context, { assessmentId: 'assessment-a', itemId: PATCHING, decision: 'approved' }))).error.code).toBe('ncsc_state_conflict');
+            expect((await capture(repository.decideNcscApplicability(example.context, { assessmentId: 'assessment-a', itemId: FIRST, decision: 'approved' }))).error.code).toBe('ncsc_state_conflict');
+            expect((await capture(repository.decideNcscApplicability(example.context, { assessmentId: 'missing', itemId: NETWORK, decision: 'approved' }))).error.code).toBe('ncsc_not_found');
+            const rejected = await repository.decideNcscApplicability(example.context, { assessmentId: 'assessment-a', itemId: PATCHING, decision: 'rejected' });
+            expect(rejected).toEqual({ schemaVersion: 1, action: 'applicability', assessmentId: 'assessment-a', itemId: PATCHING, decision: 'rejected', decidedAt: expect.any(String) });
+            clock.advance(1000);
+            await repository.decideNcscApplicability(example.context, { assessmentId: 'assessment-a', itemId: NETWORK, decision: 'rejected' });
+            clock.advance(1000);
+            const approved = await repository.decideNcscApplicability(example.context, { assessmentId: 'assessment-a', itemId: NETWORK, decision: 'approved' });
+            const reviewed = await repository.readNcscApplicability(example.context, { assessmentId: 'assessment-a' });
+            expect(reviewed.items.map(row => [row.itemId, row.review])).toEqual([
+                [PATCHING, { decision: 'rejected', decidedAt: rejected.decidedAt, decidedByYou: true }],
+                [NETWORK, { decision: 'approved', decidedAt: approved.decidedAt, decidedByYou: true }]]);
+            // Who decided and when is kept, history included.
+            const rows = (await ownerPool.query('SELECT item_id, decision, decided_by FROM nofries.dashboard_applicability_reviews WHERE tenant_id=$1 ORDER BY decided_at',
+                [example.scope.tenantId])).rows;
+            expect(rows).toEqual([{ item_id: PATCHING, decision: 'rejected', decided_by: SUBJECT }, { item_id: NETWORK, decision: 'rejected', decided_by: SUBJECT },
+                { item_id: NETWORK, decision: 'approved', decided_by: SUBJECT }]);
         });
 
         test('#948 extras: another profile\'s later result on the same day does not hide that day from the trend', () => withV2Flag(async () => {

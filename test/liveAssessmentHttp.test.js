@@ -15,7 +15,7 @@ const GENERATION = 'a'.repeat(64);
 const ROUTE = '/api/dashboard/ncsc/assessments/assessment-1/amend';
 let serial = 0;
 
-function harness({ enabled = true } = {}) {
+function harness({ enabled = true, review = false } = {}) {
     const origin = `https://live-assessment-${++serial}.invalid`, state = { bytes: 1, sequence: 100, now: NOW };
     const env = { NOFRIES_REQUIRE_AUTH: 'true', NOFRIES_PUBLIC_URL: origin,
         NOFRIES_ENTRA_TENANT_ID: uid(1), NOFRIES_ENTRA_CLIENT_ID: uid(2),
@@ -53,7 +53,8 @@ function harness({ enabled = true } = {}) {
         newId: () => uid(++state.sequence), newOperationId: () => uid(++state.sequence),
         newGenerationToken: () => crypto.createHash('sha256').update(String(++state.sequence)).digest('hex'),
         ncsc: { resolveSubmissionQuota: () => { throw new Error('PRIVATE_SYNTHETIC_QUOTA'); } },
-        ...(enabled ? { liveAssessmentEnabled: true } : {})
+        ...(enabled ? { liveAssessmentEnabled: true } : {}),
+        ...(review ? { naReviewEnabled: true } : {})
     };
     const app = createNoFriesApp({ dashboard: configuration });
     const sameOrigin = call => call.set('Origin', origin).set('Sec-Fetch-Site', 'same-origin');
@@ -142,6 +143,30 @@ describe('live assessment amend route refusals', () => {
     test.each([false, null, 'true', 1, {}])('rejects explicit liveAssessmentEnabled=%p', value => {
         const h = harness({ enabled: false });
         expect(() => createNoFriesApp({ dashboard: { ...h.configuration, liveAssessmentEnabled: value } })).toThrow();
+    });
+});
+
+// #1008 review of not applicable answers, behind its own flag.
+describe('applicability review route refusals (#1008)', () => {
+    const route = '/api/dashboard/ncsc/assessments/assessment-1/applicability';
+    const body = { schemaVersion: 1, itemId: 'NF-NCSC-CC-NS-01-Q1', decision: 'approved' };
+    test('flag off: the route is unknown for GET and POST and nothing private runs', async () => {
+        const h = harness();
+        closed(await h.sameOrigin(request(h.app).get(route)), 404, 'dashboard_not_found');
+        closed(await h.sameOrigin(request(h.app).post(route)).send(body), 404, 'dashboard_not_found');
+        noPrivateWork(h);
+    });
+    test('flag on: GET and POST only, both authenticated before SQL', async () => {
+        const h = harness({ enabled: false, review: true });
+        const put = await h.sameOrigin(request(h.app).put(route)).send(body);
+        expect(put.status).toBe(405); expect(put.headers.allow).toBe('GET, POST');
+        expect((await h.sameOrigin(request(h.app).get(route))).status).toBe(401);
+        expect((await h.sameOrigin(request(h.app).post(route)).send(body)).status).toBe(401);
+        expect(h.pool.connect).not.toHaveBeenCalled();
+    });
+    test.each([false, null, 'true', 1, {}])('rejects explicit naReviewEnabled=%p', value => {
+        const h = harness({ enabled: false });
+        expect(() => createNoFriesApp({ dashboard: { ...h.configuration, naReviewEnabled: value } })).toThrow();
     });
 });
 

@@ -5,7 +5,8 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { createDashboardRequestDatabase } = require('./database/dashboardRequestDatabase');
 const { createTenantRequestContext, requireTenantRequestContext } = require('./appLifecycle/tenantRequestContext');
 const { createPostgresDashboardRepository, DashboardPersistenceError } = require('./appLifecycle/postgresDashboardRepository');
-const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage, normaliseNcscSelector } = require('./ncscAssessmentService');
+const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage, normaliseNcscSelector,
+    normaliseNcscApplicabilityDecision } = require('./ncscAssessmentService');
 const { copy, fields, freeze, equal, scope, subject, digest } = require('./appLifecycle/dashboardRuntimeRecords');
 const { hostResourceForRoute } = require('./appLifecycle/dashboardRuntimeEvents');
 const { createPostgresEvidenceMetadataRepository } = require('./appLifecycle/postgresEvidenceMetadataRepository');
@@ -311,6 +312,16 @@ function createDashboardResourceRuntime(options) {
                     async confirmNcscAnswers(contextInput, command) {
                         const selected = matchingContext(contextInput), input = normaliseNcscConfirm(command);
                         return invoke('ncsc.execute', 'confirmNcscAnswers', [selected, input]);
+                    },
+                    // #1008: Not applicable answers and their reviews, as one read operation.
+                    async readNcscApplicability(contextInput, selector) {
+                        const selected = matchingContext(contextInput), input = normaliseNcscSelector(selector);
+                        return invoke('ncsc.read', 'readNcscApplicability', [selected, input]);
+                    },
+                    // #1008: one review decision, as one write operation.
+                    async decideNcscApplicability(contextInput, command) {
+                        const selected = matchingContext(contextInput), input = normaliseNcscApplicabilityDecision(command);
+                        return invoke('ncsc.execute', 'decideNcscApplicability', [selected, input]);
                     }
                 })
             });

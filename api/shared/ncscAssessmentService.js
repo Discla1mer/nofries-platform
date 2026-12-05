@@ -209,6 +209,13 @@ function normaliseNcscConfirm(input) {
     return freeze({ assessmentId, itemIds: freeze([...itemIds].sort()) });
 }
 
+// #1008: one review decision on a Not applicable answer of a submitted assessment.
+function normaliseNcscApplicabilityDecision(input) {
+    const row = record(detachInput(input), ['assessmentId', 'itemId', 'decision']);
+    if (!['approved', 'rejected'].includes(row.decision)) fail();
+    return freeze({ assessmentId: identifier(row.assessmentId), itemId: identifier(row.itemId), decision: row.decision });
+}
+
 function normaliseNcscPage(input) {
     const row = record(detachInput(input), ['limit', 'afterAssessmentId']);
     if (!Number.isSafeInteger(row.limit) || row.limit < 1 || row.limit > 100) fail();
@@ -285,6 +292,8 @@ function createNcscAssessmentService(adapters) {
     const amend = typeof repository.amendNcscAssessment === 'function' ? repository.amendNcscAssessment.bind(repository) : null;
     const live = typeof repository.readNcscLive === 'function' ? repository.readNcscLive.bind(repository) : null;
     const confirm = typeof repository.confirmNcscAnswers === 'function' ? repository.confirmNcscAnswers.bind(repository) : null;
+    const readReview = typeof repository.readNcscApplicability === 'function' ? repository.readNcscApplicability.bind(repository) : null;
+    const decide = typeof repository.decideNcscApplicability === 'function' ? repository.decideNcscApplicability.bind(repository) : null;
     async function context(request) { return requireNcscContext(await resolve(request)); }
     return Object.freeze({
         async list(request, input) {
@@ -313,9 +322,20 @@ function createNcscAssessmentService(adapters) {
             const command = normaliseNcscConfirm(input);
             if (!confirm) fail('ncsc_not_found', 404);
             return confirm(await context(request), command);
+        },
+        // #1008: the Not applicable answers of a submitted assessment and their reviews.
+        async applicability(request, input) {
+            const selector = normaliseNcscSelector(input);
+            if (!readReview) fail('ncsc_not_found', 404);
+            return readReview(await context(request), selector);
+        },
+        async decideApplicability(request, input) {
+            const command = normaliseNcscApplicabilityDecision(input);
+            if (!decide) fail('ncsc_not_found', 404);
+            return decide(await context(request), command);
         }
     });
 }
 
 module.exports = { normaliseAssessmentWrite, NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage,
-    normaliseNcscSelector, requireNcscContext, projectNcscSummary, projectNcscDetail, createNcscAssessmentService };
+    normaliseNcscApplicabilityDecision, normaliseNcscSelector, requireNcscContext, projectNcscSummary, projectNcscDetail, createNcscAssessmentService };
