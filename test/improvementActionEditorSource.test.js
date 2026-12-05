@@ -356,3 +356,16 @@ test('adapter getters and proxies cannot fabricate transaction, request or audit
     expect(hook).not.toHaveBeenCalled(); expect(h.requestContext.resolve).not.toHaveBeenCalled();
     expect(h.database.withTenantTransaction).not.toHaveBeenCalled();
 });
+
+test('recurring reviews are offered on completed work only when the setting is passed', async () => {
+    const h = await harness();
+    h.source = createImprovementActionEditorSource({ database: h.database, clock: h.clock.now, audit: h.audit,
+        requestContext: h.requestContext, reviewsEnabled: true });
+    const result = await h.source.editor({}, selector());
+    expect(h.action(result, 3).commands).toEqual(['reopen', 'review']);
+    expect(h.action(result, 0).commands).toEqual(['assign', 'start']);
+    for (const value of [false, 'true', 1, null]) {
+        expect(() => createImprovementActionEditorSource({ database: h.database, clock: h.clock.now, audit: h.audit,
+            requestContext: h.requestContext, reviewsEnabled: value })).toThrow(ImprovementPlanServiceError);
+    }
+});

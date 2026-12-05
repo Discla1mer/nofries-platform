@@ -10,13 +10,15 @@
     const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/, SHA = /^[a-f0-9]{64}$/;
     const SUBJECT = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
     const PROFILE = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
-    const ACTION_COMMANDS = ['assign', 'start', 'block', 'complete', 'reopen'];
+    // 'review' is advertised by the editor; it is sent as the complete command
+    // with review: 'confirmed' on completed work (recurring evidence review).
+    const ACTION_COMMANDS = ['assign', 'start', 'block', 'complete', 'reopen', 'review'];
     // assignNamed is a second way to send the existing assign command.
-    const ACTION_BUTTONS = ['assignNamed', 'assign', 'start', 'block', 'complete', 'reopen'];
+    const ACTION_BUTTONS = ['assignNamed', 'assign', 'start', 'block', 'complete', 'review', 'reopen'];
     const ACTION_LABELS = { assignNamed: 'Set owner and due date', assign: 'Assign to me', start: 'Start action', block: 'Block action',
-        complete: 'Complete action', reopen: 'Reopen action' };
+        complete: 'Complete action', review: 'Record review', reopen: 'Reopen action' };
     const SAVE_LABELS = { assignNamed: 'Save owner and due date', assign: 'Save assignment', start: 'Start action', block: 'Record block',
-        complete: 'Record completion', reopen: 'Reopen action' };
+        complete: 'Record completion', review: 'Save review', reopen: 'Reopen action' };
     const OWNER_LABEL_HELP = 'Enter the owner’s name in 1 to 80 characters. Use a name rather than an email address, ' +
         'and not the words “all” or “unassigned”.';
     // #1000 evidence files: offered only when the host says the server accepts uploads.
@@ -171,7 +173,10 @@
                 actionField('reason', fields(value.payload, ['reason']).reason);
             }
             else if (value.type === 'complete') {
-                fields(value.payload, ['note', 'evidenceReference', ...(Object.hasOwn(value.payload || {}, 'nextReviewDate') ? ['nextReviewDate'] : [])]);
+                const review = Object.hasOwn(value.payload || {}, 'review');
+                fields(value.payload, ['note', 'evidenceReference', ...(review || Object.hasOwn(value.payload || {}, 'nextReviewDate') ? ['nextReviewDate'] : []),
+                    ...(review ? ['review'] : [])]);
+                if (review && value.payload.review !== 'confirmed') invalid();
                 actionField('note', value.payload.note); actionField('evidenceReference', value.payload.evidenceReference);
                 if (Object.hasOwn(value.payload, 'nextReviewDate')) actionField('nextReviewDate', value.payload.nextReviewDate);
             } else invalid();
@@ -281,7 +286,8 @@
             item.setAttribute('aria-label', 'Assign: ' + name); item.hidden = true; return item;
         }, ...(controlTitles ? { controlTitles } : {}),
             ...(itemFollowUps ? { itemFollowUps } : {}), ...(currentOwner ? { currentOwner } : {}),
-            ...(evidenceUploads ? { evidenceStatus } : {}) });
+            ...(evidenceUploads ? { evidenceStatus } : {}), ...(reviewsOffered() ? { reviews: true } : {}) });
+        const reviewsOffered = () => !!editor && editor.actions.some(row => row.commands.includes('review'));
         // Status of an uploaded file named by a completion reference. A failed or
         // denied read leaves the reference shown as plain text, as before.
         function evidenceStatus(reference, isMounted) {
@@ -490,6 +496,14 @@
             } else if (type === 'assign') { form.append(node('p', 'Assign this action to your current eligible membership.')); input('dueDate', 'Due date', 'date', null, detail.dueDate); }
             else if (type === 'block') input('reason', 'Block reason', 'textarea', 1000);
             else if (type === 'reopen') input('reason', 'Reopen reason', 'textarea', 1000);
+            else if (type === 'review') {
+                form.append(node('p', 'Check the completed work is still in place and the proof is current. If it needs work, cancel and use Reopen action instead.'));
+                input('note', 'Review note', 'textarea', 1000);
+                input('evidenceReference', 'Where the proof is kept (required)', 'text', 180, detail.evidence.completionReference || '');
+                if (evidenceUploads) attachEvidence(form, inputs.evidenceReference, extra);
+                input('nextReviewDate', 'Next review date', 'date'); inputs.nextReviewDate.min = model.asOf.slice(0, 10);
+                form.append(node('p', 'A review records who checked the work and when. No Fries does not verify it, and it does not change your score.'));
+            }
             else if (type === 'complete') {
                 input('note', 'Completion note', 'textarea', 1000); input('evidenceReference', 'Where the proof is kept (required)', 'text', 180);
                 if (evidenceUploads) attachEvidence(form, inputs.evidenceReference, extra);
@@ -578,7 +592,8 @@
         function authorisedCommand(value) {
             if (!editor || !editor.canWrite || !model || editor.planRevision !== selectedRevision || value.type === 'generate' ||
                 value.planId !== selected || value.expectedRevision !== selectedRevision ||
-                !editor.actions.some(row => row.actionId === value.actionId && row.commands.includes(value.type)) ||
+                !editor.actions.some(row => row.actionId === value.actionId && row.commands.includes(value.type === 'complete' &&
+                    Object.hasOwn(value.payload, 'review') ? 'review' : value.type)) ||
                 value.type === 'assign' && !labelled(value.payload) &&
                     !editor.ownerChoices.some(choice => choice.subjectKey === value.payload.ownerSubjectKey)) invalid();
         }
@@ -596,16 +611,16 @@
             });
             for (const [key, input] of Object.entries(draftForm.inputs)) {
                 try {
-                    if (key === 'nextReviewDate' && input.value === '') continue;
+                    if (key === 'nextReviewDate' && input.value === '' && draft.type !== 'review') continue;
                     actionField(key, input.value);
                     if (key === 'nextReviewDate' && input.value < model.asOf.slice(0, 10)) invalid();
                 }
                 catch (_) {
                     const evidenceBlank = key === 'evidenceReference' && input.value.trim() === '';
-                    fieldError(key, key === 'ownerLabel' ? OWNER_LABEL_HELP : key === 'nextReviewDate' ? 'Choose today or a later review date, or leave it empty.' : key === 'dueDate' ? 'Enter a valid due date, then save again.' :
+                    fieldError(key, key === 'ownerLabel' ? OWNER_LABEL_HELP : key === 'nextReviewDate' ? (draft.type === 'review' ? 'Choose today or a later date for the next review.' : 'Choose today or a later review date, or leave it empty.') : key === 'dueDate' ? 'Enter a valid due date, then save again.' :
                         evidenceBlank ? 'Enter where the proof is kept, for example ticket IT-204. This is required.' :
                         key === 'evidenceReference' ? 'Use a short reference of up to 180 characters, with no spaces at the start or end. Web addresses and file paths cannot be used.' :
-                            'Enter a ' + (key === 'note' ? 'completion note' : draft.type === 'block' ? 'block reason' : 'reopen reason') +
+                            'Enter a ' + (key === 'note' ? (draft.type === 'review' ? 'review note' : 'completion note') : draft.type === 'block' ? 'block reason' : 'reopen reason') +
                             ' of up to 1000 characters using plain text, then save again.'); return Promise.resolve(false);
                 }
             }
@@ -613,8 +628,9 @@
                 const values = Object.fromEntries(Object.entries(draftForm.inputs).map(([key, input]) => [key, input.value]));
                 if (values.nextReviewDate === '') delete values.nextReviewDate;
                 const payload = draft.named ? { ownerLabel: ownerLabel(values.ownerLabel), dueDate: values.dueDate } :
-                    draft.type === 'assign' ? { ownerSubjectKey: draft.ownerSubjectKey, dueDate: values.dueDate } : values;
-                const checked = command({ planId: draft.planId, type: draft.type, operationId: 'validate-action-details',
+                    draft.type === 'assign' ? { ownerSubjectKey: draft.ownerSubjectKey, dueDate: values.dueDate } :
+                        draft.type === 'review' ? { ...values, review: 'confirmed' } : values;
+                const checked = command({ planId: draft.planId, type: draft.type === 'review' ? 'complete' : draft.type, operationId: 'validate-action-details',
                     expectedRevision: draft.revision, actionId: draft.actionId, payload });
                 authorisedCommand(checked);
                 pending = command({ ...checked, operationId: identifier(newId()) });
@@ -898,7 +914,7 @@
                 // Name the signed-in person's own actions "You" once the editor
                 // confirms who they are; re-render the already validated plan.
                 const self = editor.ownerChoices.length === 1 ? editor.ownerChoices[0].subjectKey : null;
-                if (self !== currentOwner) { currentOwner = self; if (rendered) rendered.destroy(); rendered = view.mount(content, model, viewOptions()); }
+                if (self !== currentOwner || reviewsOffered()) { currentOwner = self; if (rendered) rendered.destroy(); rendered = view.mount(content, model, viewOptions()); }
                 if (exactTarget) selectedAction = exactTarget.actionId;
                 else if (!editor.actions.some(action => action.actionId === selectedAction)) selectedAction = defaultAction();
                 message = exactTarget ? value.planRevision !== exactTarget.planRevision ?
@@ -999,7 +1015,7 @@
                 accepted();
                 pending = null; removeDraft(); selected = captured.planId; selectedRevision = value.plan.revision; busy = false;
                 const loaded = await readView(selected);
-                if (loaded && captured.type === 'complete' && typeof options.completedAnswer === 'function') {
+                if (loaded && captured.type === 'complete' && !Object.hasOwn(captured.payload, 'review') && typeof options.completedAnswer === 'function') {
                     try { await offerCompletedAnswer(captured, value.plan.revision); } catch (_) { /* Completion is already confirmed. */ }
                 }
                 return loaded;
