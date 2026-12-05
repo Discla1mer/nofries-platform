@@ -34,8 +34,8 @@ describe('evidence upload content checks (#998)', () => {
             [CONTENT_TYPES.pdf, Buffer.from('%PDF-1.7\nbody')],
             [CONTENT_TYPES.png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2])],
             [CONTENT_TYPES.jpeg, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0])],
-            [CONTENT_TYPES.docx, zip(['[Content_Types].xml', 'word/document.xml'])],
-            [CONTENT_TYPES.xlsx, zip(['[Content_Types].xml', 'xl/workbook.xml'])],
+            [CONTENT_TYPES.docx, zip(['[Content_Types].xml', '_rels/.rels', 'word/document.xml'])],
+            [CONTENT_TYPES.xlsx, zip(['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml'])],
             [CONTENT_TYPES.txt, Buffer.from('MFA is on for all staff.\r\n\tChecked 5 Dec.\n')]
         ];
         for (const [type, bytes] of samples) {
@@ -53,11 +53,13 @@ describe('evidence upload content checks (#998)', () => {
             [CONTENT_TYPES.pdf, Buffer.from('<html>')],
             [CONTENT_TYPES.png, Buffer.from('%PDF-1.7')],
             [CONTENT_TYPES.jpeg, Buffer.from([0x89, 0x50])],
-            [CONTENT_TYPES.docx, zip(['[Content_Types].xml', 'xl/workbook.xml'])],
-            [CONTENT_TYPES.xlsx, zip(['[Content_Types].xml', 'word/document.xml'])],
-            [CONTENT_TYPES.docx, zip(['[Content_Types].xml', 'word/document.xml', 'word/vbaProject.bin'])],
-            [CONTENT_TYPES.xlsx, zip(['[Content_Types].xml', 'xl/workbook.xml', 'xl/run.exe'])],
+            [CONTENT_TYPES.docx, zip(['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml'])],
+            [CONTENT_TYPES.xlsx, zip(['[Content_Types].xml', '_rels/.rels', 'word/document.xml'])],
+            [CONTENT_TYPES.docx, zip(['[Content_Types].xml', '_rels/.rels', 'word/document.xml', 'word/vbaProject.bin'])],
+            [CONTENT_TYPES.xlsx, zip(['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/run.exe'])],
             [CONTENT_TYPES.docx, Buffer.from('PK\u0003\u0004 not really a zip')],
+            [CONTENT_TYPES.docx, zip(['[Content_Types].xml', '_rels/.rels', 'word/random.txt'])],
+            [CONTENT_TYPES.xlsx, zip(['[Content_Types].xml', 'xl/workbook.xml'])],
             [CONTENT_TYPES.txt, Buffer.from([0x68, 0x00, 0x69])],
             [CONTENT_TYPES.txt, Buffer.from([0xc3, 0x28])]
         ];
@@ -82,6 +84,14 @@ describe('evidence upload content checks (#998)', () => {
         const big = Readable.from((function* () { yield Buffer.from('%PDF-'); for (let i = 0; i < 11; i += 1) yield Buffer.alloc(1024 * 1024); })());
         await expect(readEvidenceUpload(big, { contentType: CONTENT_TYPES.pdf }))
             .rejects.toMatchObject({ code: 'evidence_upload_too_large', statusCode: 413 });
+    });
+
+    test('C7 keeps its own copy of each chunk when the source reuses a buffer', async () => {
+        const shared = Buffer.from('first');
+        async function* reused() { yield shared; shared.write('later'); yield shared; }
+        const result = await readEvidenceUpload(reused(), { contentType: CONTENT_TYPES.txt });
+        expect(result.bytes.toString()).toBe('firstlater');
+        expect(result.sha256).toBe(sha(Buffer.from('firstlater')));
     });
 
     test('C5 refuses empty bodies, wrong declared lengths and non-byte chunks', async () => {
