@@ -528,10 +528,11 @@ describe('No Fries MSP discovery-to-onboarding workspace', () => {
         // Its native sign-out form needs a real Origin, so this document is origin-only, not no-referrer.
         expect(operatorShell.headers['referrer-policy']).toBe('strict-origin');
         expect(operatorShell.text).toContain('<meta name="referrer" content="strict-origin">');
-        expect(operatorShell.text).toContain('Loading work that needs attention');
-        expect(operatorShell.text).toContain('>Work</a>');
-        expect(operatorShell.text).toContain('>Sales</a>');
-        expect(operatorShell.text).toContain('>Service desk</a>');
+        expect(operatorShell.text).toContain('Opening admin');
+        expect(operatorShell.text).toContain('>Admin</a>');
+        // The retired Managed IT work console, Sales and Service desk are not part of the admin portal.
+        expect(operatorShell.text).not.toContain('>Sales</a>');
+        expect(operatorShell.text).not.toContain('>Service desk</a>');
         expect(operatorShell.text).toContain('/js/operator-loader.js');
         expect(operatorShell.text).not.toContain('/api/lifecycle/app.js');
     });

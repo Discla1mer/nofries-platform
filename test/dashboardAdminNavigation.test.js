@@ -52,7 +52,7 @@ function navigationHarness() {
 
 describe('optional staff administration navigation', () => {
     test('uses a native hidden link in the wrapping private navigation', () => {
-        expect(operatorDocument).toMatch(/<a id="dashboardAdminNavigation" href="\/dashboard-admin\/entry" hidden>Dashboard administration<\/a>/);
+        expect(operatorDocument).toMatch(/<a id="dashboardAdminNavigation" href="\/dashboard-admin\/entry" hidden>Identity lookup<\/a>/);
         expect(operatorDocument.indexOf('dashboardAdminNavigation')).toBeGreaterThan(operatorDocument.indexOf('aria-label="Private workspace navigation"'));
         const css = fs.readFileSync(path.join(root, 'app/operator.css'), 'utf8');
         expect(css).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important/);
@@ -72,8 +72,7 @@ describe('optional staff administration navigation', () => {
     test.each([{ entry: true }, { entry: true, accountActions: true }, { entry: true, accountActions: false }])
     ('shows the native link only after permission to open the empty staff entry: %j', async capability => {
         const h = navigationHarness(); await h.verify();
-        expect(h.scripts).toHaveLength(1);
-        expect(h.scripts[0].src).toBe('/api/lifecycle/app.js');
+        expect(h.scripts).toHaveLength(0);
         expect(h.link.hidden).toBe(true);
         expect(h.requests[1]).toMatchObject({ url: '/api/dashboard-admin/entry-capabilities', options: {
             credentials: 'same-origin', cache: 'no-store', redirect: 'error', headers: { Accept: 'application/json' }
@@ -94,13 +93,13 @@ describe('optional staff administration navigation', () => {
         [403, { code: 'dashboard_admin_access_denied' }], [404, {}], [503, {}]
     ])('keeps optional navigation hidden for missing, malformed or denied capability %s %j', async (statusCode, body) => {
         const h = navigationHarness(); await h.verify(); await h.reply(1, statusCode, body);
-        expect(h.link.hidden).toBe(true); expect(h.scripts).toHaveLength(1);
+        expect(h.link.hidden).toBe(true); expect(h.scripts).toHaveLength(0);
         expect(h.window.location.replace).not.toHaveBeenCalled();
     });
 
     test('a failed optional request does not block the existing protected application', async () => {
         const h = navigationHarness(); await h.verify(); h.requests[1].reject(new Error('synthetic network failure')); await flush();
-        expect(h.link.hidden).toBe(true); expect(h.scripts).toHaveLength(1);
+        expect(h.link.hidden).toBe(true); expect(h.scripts).toHaveLength(0);
         expect(h.window.location.replace).not.toHaveBeenCalled();
     });
 

@@ -373,7 +373,7 @@
             if (listActive !== controller) return;
             if (response.status !== 200) throw Object.assign(new Error('refused'), { status: response.status });
             const value = response.value;
-            if (!value.rows.length) { listStatus.textContent = 'No accounts found.'; return; }
+            if (!value.rows.length) { stats([], false); listStatus.textContent = 'No accounts found.'; return; }
             const table = document.createElement('table');
             table.createCaption().textContent = 'Customer accounts, newest first';
             const head = table.createTHead().insertRow();
@@ -425,6 +425,7 @@
             });
             refresh();
             listResult.append(table);
+            stats(value.rows, value.truncated);
             listStatus.textContent = `${value.rows.length} account${value.rows.length === 1 ? '' : 's'}` +
                 (value.truncated ? ', capped at 200. Older accounts are not shown.' : '.');
         } catch (error) {
@@ -436,6 +437,18 @@
             clearTimeout(timer);
             if (listActive === controller) { listActive = null; listButton.disabled = false; listResult.setAttribute('aria-busy', 'false'); }
         }
+    }
+    // The overview tiles at the top of /operator: counts from the list just loaded.
+    function stats(rows, truncated) {
+        const readable = rows.filter(row => row.readable);
+        const counts = { total: readable.length, company: readable.filter(row => row.accountType !== 'consultant').length,
+            consultant: readable.filter(row => row.accountType === 'consultant').length,
+            activated: readable.filter(row => row.signup === 'activated').length,
+            unfinished: readable.filter(row => row.signup !== 'activated').length };
+        Object.keys(counts).forEach(key => {
+            const node = document.getElementById('adminStat-' + key);
+            if (node) node.textContent = String(counts[key]) + (truncated && key === 'total' ? '+' : '');
+        });
     }
     listButton.addEventListener('click', load);
     // Open the list straight away, after the page has rendered.
