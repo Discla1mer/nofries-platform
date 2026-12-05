@@ -418,10 +418,13 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         const read = () => rows(db, `SELECT source, status FROM ${requirementsTable}`);
         expect(await inScope(a.scope, read)).toEqual([{ source: 'Synthetic supplier contract', status: 'not_started' }]);
         expect(await inScope({ ...a.scope, organisationId: b.scope.organisationId }, read)).toEqual([]);
+        expect(await tx(db, () => asRuntime(db, '', a.scope, read))).toEqual([]);
         expect((await inScope(a.scope, () => db.query(`UPDATE ${requirementsTable} SET status='met' WHERE tenant_id=$1`, [b.scope.tenantId]))).rowCount).toBe(0);
         await expect(inScope(a.scope, () => addRequirement(db, b.scope, a.c.actor, 1))).rejects.toMatchObject({ code: '42501' });
         await expect(inScope(a.scope, () => addRequirement(db, a.scope, b.c.actor, 1))).rejects.toMatchObject({ code: '42501' });
-        await expect(inScope(a.scope, () => db.query(`UPDATE ${requirementsTable} SET display_order=9`))).rejects.toMatchObject({ code: '42501' });
+        for (const field of ['tenant_id', 'organisation_id', 'requirement_id', 'display_order', 'created_by']) {
+            await expect(inScope(a.scope, () => db.query(`UPDATE ${requirementsTable} SET ${field}=${field}`))).rejects.toMatchObject({ code: '42501' });
+        }
         await expect(inScope(a.scope, () => db.query(`DELETE FROM ${requirementsTable}`))).rejects.toMatchObject({ code: '42501' });
         await expect(inScope(a.scope, () => db.query(`UPDATE ${requirementsTable} SET status='pass'`))).rejects.toMatchObject({ code: '23514' });
         expect((await inScope(a.scope, () => db.query(`UPDATE ${requirementsTable} SET status='met'`))).rowCount).toBe(1);
