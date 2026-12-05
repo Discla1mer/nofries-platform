@@ -7,44 +7,57 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'pricing.html'), 'utf8')
 const text = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|\s+/g, ' ');
 const headings = [...html.matchAll(/<h2 id="([^"]+)"/g)].map(match => match[1]);
 
-test('the pricing page shows the plans in the agreed order', () => {
-    expect(headings).toEqual(['pricing-free', 'pricing-pilot', 'pricing-assisted', 'pricing-assessments', 'pricing-support', 'pricing-managed-it', 'pricing-start']);
+test('the pricing page leads with Managed IT, then the dashboard checks', () => {
+    expect(headings).toEqual(['pricing-managed-it', 'pricing-checks', 'pricing-support', 'pricing-start']);
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     expect(html).toContain('<link rel="canonical" href="https://nofries.nz/pricing">');
     expect(html).toContain('<a class="skip-link" href="#main-content">Skip to content</a>');
+    expect(html).toContain('<section class="pricing-hero" aria-labelledby="pricing-managed-it" data-plan="managed-it">');
+    expect(text).toContain('Our main service Managed IT');
 });
 
 test('every non-zero price says + GST', () => {
     const prices = [...text.matchAll(/NZ\$(\d[\d,]*(?:\.\d+)?)(.{0,6})/g)];
-    // The price path repeats some headline figures, so compare each price's first appearance.
-    expect([...new Set(prices.map(match => match[1]))]).toEqual(['0', '1,250', '350', '39', '99', '750', '20', '125']);
+    expect([...new Set(prices.map(match => match[1]))]).toEqual(['39', '99', '750', '20', '125', '9.90', '0', '19.80']);
     for (const [whole, amount, after] of prices) {
         if (amount !== '0') expect([whole, after.startsWith(' + GST')]).toEqual([whole, true]);
     }
     expect(text).toContain('No card needed.');
 });
 
-test('managed security and the assisted plan carry their agreed terms', () => {
-    for (const phrase of ['NZ$1,250 + GST for 90 days', 'Invoiced upfront', 'You can enquire at any time',
-        'We go through your NCSC gap analysis with you', 'We help you improve your score over the three months', 'Two month-end reviews', 'give your board or insurer',
-        'feedback, a case study and a reference', 'From NZ$350 + GST a month', 'A quarterly review', 'Up to 1 hour of help a month',
-        'If you choose the assisted plan, we credit your 90-day managed security fee to it', 'no automatic renewal', 'New Zealand business hours', 'reply to support requests within two business days',
-        'does not include incident response', 'Managed IT is priced separately']) {
-        expect([phrase, text.toLowerCase().includes(phrase.toLowerCase())]).toEqual([phrase, true]);
-    }
+test('the cyber check is free and NIST and ISO are NZ$9.90 + GST a month each', () => {
+    const checks = [...html.matchAll(/<li class="pricing-check" data-plan="([^"]+)">([\s\S]*?)<\/li>\s*(?=<li class="pricing-check"|<\/ul>)/g)]
+        .map(match => [match[1], match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')]);
+    expect(checks.map(([plan]) => plan)).toEqual(['free', 'nist', 'iso']);
+    expect(checks[0][1]).toContain('NZ$0. No card needed.');
+    expect(checks[0][1]).toContain('Free dashboard; it doesn’t expire.');
+    expect(checks[1][1]).toMatch(/NIST CSF 2\.0 check NZ\$9\.90 \+ GST a month/);
+    expect(checks[2][1]).toMatch(/ISO 27001 check NZ\$9\.90 \+ GST a month/);
+    expect(text).toContain('Each check is priced per organisation. Want both? That is NZ$19.80 + GST a month.');
+    expect(text).toContain('The ISO 27001 readiness self-assessment is not certification.');
+    expect(text).toContain('choose “Ask No Fries to set this up”');
 });
 
-test('the managed security offer has no launch, scarcity or offer-expiry language', () => {
+test('the retired 90-day and assisted plans are gone', () => {
+    expect(text).not.toMatch(/1,250|NZ\$350|90-day|assisted plan|managed_security_90/i);
+    expect(html).not.toMatch(/id="pricing-(?:pilot|assisted|free|assessments)"/);
     // The footer names the company (No Fries Limited, #675); that is not scarcity wording.
     expect(text.replace(/No Fries Limited/g, 'No Fries')).not.toMatch(/founding|pilot|start[- ]?up|launch|first three|limited|staggered|normally NZ|while places last|offer (?:ends|expires)/i);
 });
 
-test('the page offers no self-serve plan and makes no round-the-clock or certification claims', () => {
-    expect(html).toContain('id="paid-assessment-price">Ask us for current pricing.');
-    expect(text).not.toMatch(/self[- ]serve|self-service plan/i);
+test('the page makes no round-the-clock or certification claims and never mentions another IT provider', () => {
     expect(text).not.toMatch(/24\s*\/\s*7|24 hours|around the clock|round the clock/i);
     expect(text).not.toMatch(/\bcertified\b|\bcompliant\b|guarantee|\bfounder\b/i);
+    expect(text).not.toMatch(/current (?:IT )?provider|existing (?:IT )?provider|your MSP/i);
     expect(text).not.toContain('!');
+});
+
+test('pricing text reads on the paper: brown notes, not grey, and no note under 15px', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'managed-it.css'), 'utf8');
+    const block = css.slice(css.indexOf('body[data-page="dashboard-pricing"] {'));
+    expect(block).toContain('--ink-soft: #261f17;');
+    expect(block).toContain('--muted: #4b3a24;');
+    expect(css).not.toMatch(/\.(?:it-estimate-note|it-estimate label|pricing-check-badge)[^{]*\{[^}]*font-size: \.(?:8|9[0-2])/);
 });
 
 test('direct pricing entries use the shared enquiry campaign handling', () => {
@@ -55,8 +68,7 @@ test('the calls to action and Managed IT link go to existing pages', () => {
     const links = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map(match => [match[2].trim(), match[1]]);
     expect(links).toEqual(expect.arrayContaining([
         ['Create a free account', '/login?intent=create'],
-        ['Ask about 90-day managed security', '/contact.html?service=managed_security_90'],
-        ['Managed IT', '/managed-it.html']
+        ['Talk to us about Managed IT', '/contact.html?service=managed_it_full']
     ]));
     expect(html).not.toMatch(/href="\/share|\/api\//);
 });
@@ -74,6 +86,6 @@ test('public pages describe the free dashboard and reply times the same way', ()
     }
     // Reply times are about different things and say which.
     expect(read('contact.html')).toContain('We reply to new enquiries from hello@nofries.nz, usually within one business day.');
-    expect(text).toContain('Paid-plan support is by email during New Zealand business hours. We reply to support requests within two business days.');
+    expect(text).toContain('Paid check support is by email during New Zealand business hours. We reply to support requests within two business days.');
     expect(text).toContain('New enquiries through Contact usually get a reply within one business day.');
 });

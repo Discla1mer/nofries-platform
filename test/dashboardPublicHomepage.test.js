@@ -105,18 +105,17 @@ test('the homepage keeps only one compact MSP section below its Dashboard entry'
     assert.match(html, /aria-label="How it works"/);
 });
 
-// Owner decision, 28 Nov 2026 (#673): the homepage may show the 90-day price in its
-// offer block. Managed IT prices and every other price stay off the homepage.
-test('the homepage shows only the 90-day price, matching the pricing page', () => {
-    const price = 'NZ$1,250 + GST';
-    // The homepage points to the 90-day service from its third step and from the priced offer block.
-    const offer = '<a href="/pricing#pricing-pilot">No Fries can fix these with you</a>';
+// Owner decision, 28 Nov 2026 (#673): the homepage may show one price, in its offer block.
+// Since 5 Dec 2026 that offer is Managed IT (the 90-day offer is retired).
+test('the homepage shows only the Managed IT starting price, matching the pricing page', () => {
+    const price = 'NZ$39 + GST';
+    const offer = '<a href="/pricing#pricing-managed-it">No Fries can fix these with you</a>';
     assert.ok(html.includes(offer));
     const pricingPage = fs.readFileSync(path.join(root, 'pricing.html'), 'utf8');
-    assert.ok(pricingPage.includes(price + ' for 90 days'));
+    assert.ok(pricingPage.includes('<span class="managed-it-tier-amount">' + price + '</span> <span class="managed-it-tier-basis">per user / month</span>'));
     const block = html.match(/<section class="ad-managed homepage-offer"[\s\S]*?<\/section>/)[0];
-    assert.ok(block.includes('<p class="ad-price">' + price + ' for 90 days</p>'));
-    assert.ok(block.includes('href="/pricing#pricing-pilot"'));
+    assert.ok(block.includes('<p class="ad-price">From ' + price + ' per user / month</p>'));
+    assert.ok(block.includes('href="/pricing#pricing-managed-it"'));
     assert.doesNotMatch(html.replace(block, ''), /NZ\$|\$\d/);
     assert.doesNotMatch(html, /managed-it-per-user-price|managed-it-price-summary|managed-it-price-extras|id="pricing-dialog"/);
     const { MANAGED_IT_POLICY } = require('../api/shared/managedItPolicy');

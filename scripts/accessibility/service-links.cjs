@@ -25,7 +25,7 @@ const { once } = require('node:events');
         await page.route('**/*', r => new URL(r.request().url()).origin === base ? r.continue() : r.abort());
         for (const [entry, href, target] of [
             ['/managed-it.html', '#included', 'included'],
-            ['/roadmap.html', '/pricing.html#pricing-pilot', 'pricing-pilot'],
+            ['/roadmap.html', '/pricing.html#pricing-managed-it', 'pricing-managed-it'],
             ['/roadmap.html', '/pricing.html#pricing-assessments', 'pricing-assessments']
         ]) {
             await page.goto(base + entry);

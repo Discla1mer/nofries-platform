@@ -928,12 +928,12 @@
     const consultantViewer = doc => Boolean(doc && doc.body && doc.body.dataset && doc.body.dataset.dashboardAccountType === 'consultant');
     const gapHelp = doc => consultantViewer(doc) ? CONSULTANT_GAP_HELP : GAP_HELP;
     // #657: the standing offer and its price, as on /pricing. One place for the dashboard copy.
-    const MANAGED_SECURITY_PRICE = 'NZ$1,250 + GST';
-    const MANAGED_SECURITY_OFFER = 'No Fries can fix these with you: 90-day managed security, ' + MANAGED_SECURITY_PRICE + '.';
+    const MANAGED_SECURITY_PRICE = 'NZ$39 + GST per user / month';
+    const MANAGED_SECURITY_OFFER = 'No Fries can fix these with you through Managed IT, from ' + MANAGED_SECURITY_PRICE + '.';
     function managedSecurityOffer(node, gated, win, stillCurrent, campaign) {
         const help = node('div', 'picture-next-steps-help'); help.hidden = true;
-        const link = node('a', 'dashboard-button', 'Fix these with No Fries'); link.href = '/contact.html?service=managed_security_90';
-        const pricing = node('a', '', 'See pricing and what’s included'); pricing.href = '/pricing#pricing-pilot';
+        const link = node('a', 'dashboard-button', 'Fix these with No Fries'); link.href = '/contact.html?service=managed_it_full';
+        const pricing = node('a', '', 'See pricing and what’s included'); pricing.href = '/pricing#pricing-managed-it';
         if (campaignOfferBridge[campaign]) help.append(node('p', '', campaignOfferBridge[campaign]));
         // The links only open public pages, so they are not behind the details gate.
         const actions = node('div', ''); actions.append(link, pricing);
@@ -2496,14 +2496,14 @@
                     const link = node('a', 'dashboard-button');
                     function show(available) {
                         link.textContent = available ? 'Fix these with No Fries' : 'Email hello@nofries.nz';
-                        link.href = available ? '/contact.html?service=managed_security_90' : 'mailto:hello@nofries.nz';
+                        link.href = available ? '/contact.html?service=managed_it_full' : 'mailto:hello@nofries.nz';
                         if (label) link.setAttribute('aria-label', link.textContent + ': ' + label);
                     }
                     show(false);
                     availability.then(available => { if (live()) show(available); });
                     return link;
                 })());
-                const pricing = node('a', '', 'See pricing and what’s included'); pricing.href = '/pricing#pricing-pilot';
+                const pricing = node('a', '', 'See pricing and what’s included'); pricing.href = '/pricing#pricing-managed-it';
                 slot.append(pricing);
                 return slot;
             };

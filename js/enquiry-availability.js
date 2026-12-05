@@ -29,8 +29,8 @@
     // Only a known key is accepted and only its fixed label is returned, so
     // nothing from the address bar is ever written into the form.
     const SERVICE_TOPICS = {
-        // The standing paid offer (pricing.html), named from results and Services.
-        managed_security_90: '90-day managed security',
+        // Retired 90-day offer (5 Dec 2026): old links land on Managed IT.
+        managed_security_90: 'Managed IT',
         // Managed IT options on pricing.html (two options from 5 Dec 2026).
         managed_it_self: 'Managed IT Self managed (NZ$39 + GST per user / month)',
         managed_it_full: 'Managed IT Fully managed (NZ$99 + GST per user / month)',

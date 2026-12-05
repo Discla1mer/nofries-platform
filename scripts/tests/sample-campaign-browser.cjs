@@ -131,7 +131,7 @@ async function journey(browser, name, landing, destination) {
         } else {
             await actions.getByRole('link', { name: 'Talk to us' }).click();
             heading = await page.locator('#contact-heading').textContent();
-            assert.equal(heading, tag ? '90-day managed security' : 'Talk to No Fries');
+            assert.equal(heading, tag ? 'Managed IT' : 'Talk to No Fries');
             assert.deepEqual(documents.slice(start), ['/contact.html']);
         }
         assert.equal(await stored(), tag);

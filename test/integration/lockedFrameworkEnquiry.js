@@ -62,8 +62,7 @@ module.exports = ({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, id
                 const link = ref => page.locator('.dashboard-panel').filter({ has: page.getByRole('heading', { name: ref.label, exact: true }) }).getByRole('link', { name: 'Ask No Fries to set this up', exact: true });
                 const message = dialog.locator('[name=message]'), organisation = dialog.locator('[name=organisation]');
                 async function open(ref, name) {
-                    const plan = ref === iso ? 'annual' : 'monthly';
-                    await page.getByLabel('Invoice plan for ' + ref.label).selectOption(plan);
+                    const plan = 'monthly';
                     await link(ref).focus(); await page.keyboard.press('Enter');
                     await message.waitFor();
                     expect(await message.inputValue()).toBe('I would like to ask about ' + ref.label + ' on the ' + plan + ' plan.');

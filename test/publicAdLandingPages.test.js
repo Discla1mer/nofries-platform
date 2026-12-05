@@ -22,7 +22,7 @@ test.each(pages)('%s gives the free check before the paid offer, without assuran
     expect(text).toMatch(/15 minutes.*free check.*top five gaps, ranked by how much each question counts.*summary for your board or insurer.*Results reflect your answers/);
     expect(html).toContain('href="/login?intent=create">Create a free account</a>');
     expect(text).toContain('See pricing and what’s included');
-    expect(html).toContain('href="/pricing#pricing-pilot"');
+    expect(html).toContain('href="/pricing#pricing-managed-it"');
     expect(html.indexOf('/login?intent=create')).toBeLessThan(html.indexOf('id="managed-title"'));
     expect(text).not.toMatch(/NCSC[- ]approved|certif(?:ied|ication)|guarantee|insur(?:er|ance) acceptance|\bpass(?:ing)?\b|24\/7/i);
     expect(html).not.toMatch(/\son\w+=|\sstyle=|<iframe|<form|facebook|pixel|analytics/i);
@@ -99,9 +99,9 @@ test('the campaign hop keeps the validated same-tab tag through the anchored Con
     const ad = read('insurance.html').match(/class="ad-contact" href="([^"]+)"/)[1];
     const [pricing] = forwarded('?utm_source=Meta&utm_medium=paid&utm_campaign=Cover-2026&utm_term=other&fbclid=private', 'ad-landing', [ad]);
     const pricingUrl = new URL(pricing, 'https://nofries.nz');
-    expect(pricingUrl.pathname + pricingUrl.hash).toBe('/pricing#pricing-pilot');
-    const pilotArticle = read('pricing.html').match(/<section aria-labelledby="pricing-pilot"[\s\S]*?<\/section>/)[0];
-    const href = pilotArticle.match(/id="pricing-pilot-enquiry" href="([^"]+)"/)[1];
+    expect(pricingUrl.pathname + pricingUrl.hash).toBe('/pricing#pricing-managed-it');
+    const managedSection = read('pricing.html').match(/<section class="pricing-hero" aria-labelledby="pricing-managed-it"[\s\S]*?<\/section>/)[0];
+    const href = managedSection.match(/<a class="button" href="([^"]+)">Enquire about Fully managed/)[1];
     const stored = new Map();
     const sessionStorage = { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) };
     vm.runInNewContext(read('js/enquiry-availability.js'), {
@@ -109,12 +109,12 @@ test('the campaign hop keeps the validated same-tab tag through the anchored Con
     });
     const contact = new URL(href, 'https://nofries.nz');
     expect(contact.pathname).toBe('/contact.html');
-    expect(Object.fromEntries(contact.searchParams)).toEqual({ service: 'managed_security_90' });
+    expect(Object.fromEntries(contact.searchParams)).toEqual({ service: 'managed_it_full' });
     const window = { location: contact, sessionStorage };
     vm.runInNewContext(read('js/enquiry-availability.js'), {
         window, document: { currentScript: { dataset: { enquiryForm: 'true' } } }, URLSearchParams
     });
-    expect(window.enquiryTopic()).toBe('90-day managed security');
+    expect(window.enquiryTopic()).toBe('Managed IT Fully managed (NZ$99 + GST per user / month)');
     expect(window.enquiryCampaign()).toBe('meta/paid/cover-2026');
 });
 
@@ -136,14 +136,15 @@ test('no public page still promises a fixed "top three gaps" order', () => {
 });
 
 // #673: each campaign page shows the priced next step, matching the pricing page.
-test('every campaign page shows the 90-day price next to the offer', () => {
+// 5 Dec 2026: the 90-day offer is retired; the next step is Managed IT.
+test('every campaign page shows the Managed IT price next to the offer', () => {
     const fs = require('fs'), path = require('path');
     const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
-    expect(read('pricing.html')).toContain('NZ$1,250 + GST for 90 days');
+    expect(read('pricing.html')).toContain('NZ$39 + GST</span> <span class="managed-it-tier-basis">per user / month');
     for (const page of ['insurance.html', 'supplier-questionnaire.html', 'board.html', 'invoice-scams.html']) {
         const block = read(page).match(/<section class="ad-managed"[\s\S]*?<\/section>/)[0];
-        expect(block).toContain('<p class="ad-price">NZ$1,250 + GST for 90 days</p>');
-        expect(block).toContain('href="/pricing#pricing-pilot"');
+        expect(block).toContain('<p class="ad-price">From NZ$39 + GST per user / month</p>');
+        expect(block).toContain('href="/pricing#pricing-managed-it"');
         // Time, output and a sample stay on the page too.
         expect(read(page)).toMatch(/about 15 minutes/i);
         expect(read(page)).toContain('href="/sample-result.html#');
@@ -160,17 +161,17 @@ test.each([['law-firms', 'law'], ['accountants', 'accountants']])('%s serves onl
     expect(html.match(/<li>/g)).toHaveLength(6);
     expect(html).not.toMatch(/certified|compliant|audit|NCSC-approved/i);
     // #876 (Claude's recommendation, which Joel said to proceed with on 3 Dec 2026): the one price a sector landing may
-    // state is the 90-day offer's, beside its link. No other amount.
-    expect(html.replace('Explore the 90-day managed security offer</a>: NZ$1,250 + GST once.</p>', '')).not.toMatch(/NZ\$|\$\s?\d/);
+    // state is the paid offer's, beside its link (Managed IT since 5 Dec 2026). No other amount.
+    expect(html.replace('Explore No Fries Managed IT</a>: from NZ$39 + GST per user / month.</p>', '')).not.toMatch(/NZ\$|\$\s?\d/);
     const fixed = html.match(/data-campaign-headline="([^"]+)"/)[1];
     for (const value of [sector, 'unknown', sector === 'law' ? 'accountants' : 'law', sector + '&utm_campaign=other']) {
         const heading = { dataset: { campaignHeadline: fixed }, textContent: 'Default' };
-        const link = { href: '/pricing#pricing-pilot', getAttribute() { return this.href; }, setAttribute(_, href) { this.href = href; } };
+        const link = { href: '/pricing#pricing-managed-it', getAttribute() { return this.href; }, setAttribute(_, href) { this.href = href; } };
         const document = { body: { dataset: { page: 'ad-landing', sector } }, addEventListener() {},
             getElementById: () => heading, querySelectorAll: selector => selector === 'a[href^="/"]' ? [link] : [] };
         const location = new URL(route + '?utm_source=meta&utm_campaign=' + value + '&fbclid=x&utm_private=y', 'https://nofries.nz');
         vm.runInNewContext(read('js/home.js'), { document, window: { location }, URL, URLSearchParams });
         expect(heading.textContent).toBe(value === sector ? fixed : 'Default');
-        expect(link.href).toBe(value === sector ? '/pricing?utm_source=meta&utm_campaign=' + sector + '#pricing-pilot' : '/pricing#pricing-pilot');
+        expect(link.href).toBe(value === sector ? '/pricing?utm_source=meta&utm_campaign=' + sector + '#pricing-managed-it' : '/pricing#pricing-managed-it');
     }
 });

@@ -33,7 +33,7 @@ const types = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript',
             await extras.fill('1');
             assert.deepEqual(await values.allTextContents(), ['1,568','2,448','3,328'].map(n => 'NZ$' + n + ' + GST a month'));
             assert.equal(await form.locator('.it-estimate-setup').innerText(), 'One-off set-up: from NZ$750 + GST.');
-            assert.equal(await page.getByRole('heading', {name: 'Price outside the 90-day engagement'}).count(), 1);
+            assert.equal(await page.getByRole('heading', {name: 'NIST CSF 2.0 check'}).count(), 1);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             await page.evaluate(() => document.fonts.ready);
             if (process.env.SCREENSHOT_DIR) {

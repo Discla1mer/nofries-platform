@@ -1105,32 +1105,20 @@
                         });
                         card.append(example);
                     }
-                    const label = element('label', '', 'Invoice plan for ' + ref.label + ' ');
-                    const plan = element('select');
-                    plan.required = true;
-                    for (const [value, title] of [['', 'Choose a plan'], ['monthly', 'Monthly'], ['annual', 'Annual']]) {
-                        const option = element('option', '', title);
-                        option.value = value;
-                        plan.append(option);
-                    }
-                    label.append(plan);
-                    card.append(element('p', '', 'NZ$99 + GST per organisation per month or NZ$990 + GST per year (two months free).'), label);
+                    card.append(element('p', '', 'NZ$9.90 + GST a month for this organisation.'));
                     const contact = element('a', 'dashboard-button dashboard-button-secondary dashboard-framework-contact', 'Ask No Fries to set this up');
                     contact.href = '/contact.html';
                     if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
                     contact.addEventListener('click', function (event) {
                         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
                             !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
-                        if (!plan.value) {
-                            event.preventDefault(); plan.focus(); plan.reportValidity(); return;
-                        }
-                        if (options.openFrameworkEnquiry(contact, ref, plan.value)) event.preventDefault();
+                        if (options.openFrameworkEnquiry(contact, ref, 'monthly')) event.preventDefault();
                     });
                     card.append(contact);
                 }
                 cards.append(card);
             }
-            const terms = element('p', '', 'NZ$99 + GST per organisation per month or NZ$990 + GST per year (two months free). One plan includes both the NIST CSF 2.0 and ISO 27001 readiness self-assessments. There is no per-framework charge. Both are included at no extra charge during the NZ$1,250 + GST 90-day engagement. We invoice manually, then our staff enable access. No payment card is needed.');
+            const terms = element('p', '', 'The NIST CSF 2.0 and ISO 27001 readiness checks are NZ$9.90 + GST a month each. We invoice monthly, then switch the check on. No payment card is needed.');
             const resume = element('div');
             root.replaceChildren(resume, heading, terms, cards);
             if (typeof options.mountCyber.readSavedDraft === 'function') {
@@ -1358,12 +1346,12 @@
                 : 'Opens the contact form with this service named. Nothing is sent until you send the form.'));
             catalogue.append(help);
             // The standing offer links to its public pricing and terms.
-            const offer = panel('90-day managed security · NZ$1,250 + GST', 'No Fries works through the gaps in your assessment with you.');
+            const offer = panel('Managed IT · from NZ$39 + GST per user / month', 'No Fries runs your computers, security and support, and fixes the gaps in your assessment with you.');
             offer.classList.add('dashboard-offer-panel');
-            const offerLink = element('a', 'dashboard-button', 'Ask about 90-day managed security');
-            offerLink.href = '/contact.html?service=managed_security_90';
+            const offerLink = element('a', 'dashboard-button', 'Ask about Managed IT');
+            offerLink.href = '/contact.html?service=managed_it_full';
             const pricingLink = element('a', '', 'See pricing and what’s included');
-            pricingLink.href = '/pricing#pricing-pilot';
+            pricingLink.href = '/pricing#pricing-managed-it';
             // #657: both links only open public pages, so they are not behind the details gate.
             const offerActions = element('div');
             offerActions.append(offerLink, pricingLink);

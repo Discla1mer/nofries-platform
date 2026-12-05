@@ -80,8 +80,8 @@ test('the service topic list matches the dashboard service registry', () => {
     });
 });
 
-test('the 90-day managed security offer has a fixed topic', () => {
-    expect(land('?service=managed_security_90').window.enquiryTopic()).toBe('90-day managed security');
+test('old 90-day managed security links land on the Managed IT topic', () => {
+    expect(land('?service=managed_security_90').window.enquiryTopic()).toBe('Managed IT');
 });
 
 test.each([
@@ -127,7 +127,7 @@ test.each([
     } };
     const contact = fs.readFileSync(path.join(__dirname, '../js/contact.js'), 'utf8');
     await vm.runInNewContext(contact, { window, document });
-    expect(document.getElementById('contact-heading').textContent).toBe(campaign ? '90-day managed security' : '');
+    expect(document.getElementById('contact-heading').textContent).toBe(campaign ? 'Managed IT' : '');
     expect(document.getElementById('contact-intro').textContent.includes('what you’d like help with')).toBe(campaign);
 });
 

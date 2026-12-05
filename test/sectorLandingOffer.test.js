@@ -4,14 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
-const PRICE = 'NZ$1,250 + GST once';
+const PRICE = 'from NZ$39 + GST per user / month';
 
-// #876: the sector landings name the 90-day price beside the offer link, and
-// it is the figure the pricing page gives for the same offer.
-test.each(['accountants.html', 'law-firms.html'])('%s states the 90-day price beside the offer link', page => {
-    expect(read('pricing.html')).toContain('<span class="price-path-cost">' + PRICE + '</span>');
+// #876: the sector landings name the offer price beside the offer link
+// (Managed IT since 5 Dec 2026, when the 90-day offer was retired).
+test.each(['accountants.html', 'law-firms.html'])('%s states the Managed IT price beside the offer link', page => {
     const html = read(page);
-    expect(html).toContain('<a class="ad-contact" href="/pricing#pricing-pilot">Explore the 90-day managed security offer</a>: ' + PRICE + '.</p>');
+    expect(html).toContain('<a class="ad-contact" href="/pricing#pricing-managed-it">Explore No Fries Managed IT</a>: ' + PRICE + '.</p>');
     expect(html.match(/NZ\$/g)).toHaveLength(1);
 });
 

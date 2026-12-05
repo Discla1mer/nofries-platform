@@ -71,7 +71,7 @@ window.mountEnquiryForm = async function (root, prefill) {
     }
 
     if (!prefill && typeof window.enquiryCampaign === 'function' && window.enquiryCampaign()) {
-        field('contact-heading').textContent = '90-day managed security';
+        field('contact-heading').textContent = 'Managed IT';
         field('contact-intro').textContent = 'Tell us what you’d like help with below.';
         const pricingLink = field('contact-service-pricing');
         if (pricingLink) pricingLink.hidden = false;

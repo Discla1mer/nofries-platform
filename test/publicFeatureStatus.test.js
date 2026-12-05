@@ -91,8 +91,9 @@ describe('public feature-status registry', () => {
 
     test('every item in the free plan names a live capability', () => {
         const live = new Set(registry.capabilities.filter(item => item.status === 'live').map(item => item.id));
-        const free = sectionBody(readPage('pricing.html'), 'pricing-free');
-        const items = [...free.matchAll(/<li\b([^>]*)>/g)].map(match => match[1].match(/\bdata-feature="([^"]+)"/)?.[1] || null);
+        const checks = sectionBody(readPage('pricing.html'), 'pricing-checks');
+        const free = checks.slice(checks.indexOf('data-plan="free"'), checks.indexOf('data-plan="nist"'));
+        const items = [...free.matchAll(/<li\b(?![^>]*class="pricing-check")([^>]*)>/g)].map(match => match[1].match(/\bdata-feature="([^"]+)"/)?.[1] || null);
         expect(items.length).toBeGreaterThan(0);
         for (const id of items) expect([id, live.has(id)]).toEqual([id, true]);
     });

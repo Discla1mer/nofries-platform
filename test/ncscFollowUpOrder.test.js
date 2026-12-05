@@ -83,10 +83,11 @@ test('follow-ups and the copied summary never send the customer to their IT prov
 });
 
 // #657: the dashboard shows the 90-day price; it must match /pricing.
-test('the 90-day price in the dashboard matches the pricing page', () => {
+// 5 Dec 2026: the offer is Managed IT, from the Self managed per-user price.
+test('the Managed IT price in the dashboard matches the pricing page', () => {
     const fs = require('fs'), path = require('path');
-    expect(questionnaire.managedSecurityPrice).toBe('NZ$1,250 + GST');
-    expect(fs.readFileSync(path.join(__dirname, '../pricing.html'), 'utf8')).toContain(questionnaire.managedSecurityPrice + ' for 90 days');
+    expect(questionnaire.managedSecurityPrice).toBe('NZ$39 + GST per user / month');
+    expect(fs.readFileSync(path.join(__dirname, '../pricing.html'), 'utf8')).toContain('<span class="managed-it-tier-amount">NZ$39 + GST</span> <span class="managed-it-tier-basis">per user / month</span>');
     expect(fs.readFileSync(path.join(__dirname, '../api/shared/protectedAssets/dashboardShell.js'), 'utf8'))
-        .toContain("'90-day managed security · " + questionnaire.managedSecurityPrice + "'");
+        .toContain("'Managed IT · from " + questionnaire.managedSecurityPrice + "'");
 });
