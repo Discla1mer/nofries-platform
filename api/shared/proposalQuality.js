@@ -213,8 +213,11 @@ function validateProposalDraft(input = {}) {
     if (!commercial.confirmed) {
         add('commercial_confirmation_required', 'Commercial summary', 'Confirm the quantities and commercial figures before approval.', true);
     }
+    const minimumTermMonths = MANAGED_IT_POLICY.pricing.minimumTermMonths;
     if (!commercial.termMonths) {
         add('term_not_recorded', 'Commercial summary', 'Record the proposed agreement term before issuing the final agreement.', false);
+    } else if (Number.isInteger(minimumTermMonths) && commercial.termMonths < minimumTermMonths) {
+        add('term_below_minimum', 'Commercial summary', `The agreement term must be at least ${minimumTermMonths} months under the current policy.`, true);
     }
     if (!commercial.plannedStart) {
         add('start_date_not_recorded', 'Commercial summary', 'Record the planned service start date when agreed.', false);

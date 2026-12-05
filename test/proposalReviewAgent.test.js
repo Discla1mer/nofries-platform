@@ -137,6 +137,25 @@ describe('proposal review agent', () => {
         expect(validateProposalDraft(input).filter((item) => item.blocking)).toHaveLength(0);
     });
 
+    test('blocks approval when the agreement term is below the policy minimum', () => {
+        const input = screenshotInput();
+        Object.assign(input.proposal, {
+            commercial: {
+                userCount: 10,
+                managedEndpointCount: 12,
+                locationCount: 2,
+                onboardingFeeExGst: 750,
+                termMonths: 1,
+                plannedStart: '2026-09-15',
+                confirmed: true
+            }
+        });
+        const blocking = validateProposalDraft(input).filter((item) => item.blocking).map((item) => item.code);
+        expect(blocking).toContain('term_below_minimum');
+        input.proposal.commercial.termMonths = 12;
+        expect(validateProposalDraft(input).map((item) => item.code)).not.toContain('term_below_minimum');
+    });
+
     test('uses an explicit stable cache prefix and reports versioned cache usage', async () => {
         const deterministic = await createProposalReviewAgent({
             env: { NOFRIES_PROPOSAL_REVIEW_RUNTIME: 'mock' }
