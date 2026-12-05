@@ -690,6 +690,8 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     background: var(--dashboard-surface); border: 1px solid var(--dashboard-line); border-radius: 1rem; }
 .paid-category-grid :is(h4, p), .paid-category-view details p { margin: 0; }
 .paid-category-grid meter { width: 100%; }
+.paid-category-grid .paid-stale { padding: .15rem .55rem; border: 1px solid #8a2b21; border-radius: 999px; color: #8a2b21; font-size: .85rem; font-weight: 600; }
+.paid-category-view .paid-last-changed { color: var(--dashboard-muted); font-size: .9rem; }
 .paid-category-grid meter::-webkit-meter-optimum-value { background: var(--dashboard-blue); }
 .paid-category-grid meter::-moz-meter-bar { background: var(--dashboard-blue); }
 .paid-category-grid button { margin-top: auto; }

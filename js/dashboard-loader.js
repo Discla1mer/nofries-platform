@@ -2015,6 +2015,11 @@
                     if (!live() || !allowedPath.test(path)) throw invalid();
                     const result = await request(cycle, prefix + path, body, snapshot.generation);
                     if (!live()) throw invalid();
+                    // The paid renderer tells a daily limit from a conflict by the framework error code.
+                    const code = result.status !== 200 && result.value ? result.value.code : undefined;
+                    if (typeof code === 'string' && /^framework_[a-z_]{1,48}$/.test(code)) {
+                        const error = invalid(); error.status = result.status; error.supportReference = result.supportReference; error.code = code; throw error;
+                    }
                     return requireSuccess(result);
                 }
                 return { live, renderer, request: requestSelected, prefix, invalid, fields, canonicalDate, newId: secureId, editable: value.presentationMode === 'editable',
