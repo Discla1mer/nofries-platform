@@ -726,9 +726,10 @@ function createPostgresDashboardRepository(options) {
         return { claims: review.claimedNotApplicable(version.envelope, profile.questionIds), profileRef: profile.profileRef };
     }
     async function reviewRows(tx, scope, assessmentId) {
-        const found = await tx.query(`SELECT item_id, rationale_sha256, decision, decided_at, decided_by
+        // The latest decision per item, chosen before the bound, so retained history never hides it.
+        const found = await tx.query(`SELECT DISTINCT ON (item_id) item_id, rationale_sha256, decision, decided_at, decided_by
             FROM nofries.dashboard_applicability_reviews WHERE tenant_id = $1 AND organisation_id = $2 AND module_id = $3
-            AND assessment_id = $4 ORDER BY decided_at, item_id LIMIT 10000`, [scope.tenantId, scope.organisationId, NCSC_MODULE, assessmentId]);
+            AND assessment_id = $4 ORDER BY item_id, decided_at DESC LIMIT 1000`, [scope.tenantId, scope.organisationId, NCSC_MODULE, assessmentId]);
         return found.rows.map(row => ({ itemId: identifier(row.item_id), rationaleSha256: row.rationale_sha256, decision: row.decision,
             decidedAt: new Date(row.decided_at).toISOString(), decidedBy: subject(row.decided_by) }));
     }

@@ -50,6 +50,8 @@ const QUOTA_SELECTION = ['tenantId', 'organisationId', 'assessmentId', 'actorSub
 const QUOTA_POLICY = ['schemaVersion', 'tenantId', 'organisationId', 'productGrantId', 'agreementRef', 'moduleId',
     'profileRef', 'policyId', 'policyRevision', 'validFrom', 'validUntil', 'limit', 'amount'];
 const OPERATIONS = ['admission.read', 'ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read'];
+// Evidence file upload (#999): only with the exact-true evidenceUploadsEnabled setting.
+const EVIDENCE_UPLOAD = 'evidence.upload';
 const PAID_OPERATIONS = ['framework.read', 'framework.write'];
 const NCSC_OPERATIONS = ['ncsc.list', 'ncsc.read', 'ncsc.execute'];
 const IMPROVEMENT_OPERATIONS = ['improvement.list', 'improvement.execute'];
@@ -123,7 +125,7 @@ function mapped(error, operation = 'admission.read', denial = null) {
         if (error instanceof ContactRequestError || error instanceof RepresentativeDetailsError) return error;
         return new ContactRequestError();
     }
-    if (operation === 'evidence.read') {
+    if (operation === 'evidence.read' || operation === EVIDENCE_UPLOAD) {
         if (isDenied) return new EvidenceMetadataError('evidence_access_denied', 403);
         if (error instanceof EvidenceMetadataError) return error;
         return new EvidenceMetadataError('evidence_unavailable', 503);
@@ -143,7 +145,7 @@ function mapped(error, operation = 'admission.read', denial = null) {
 function configuration(input) {
     try {
         if (!input || isProxy(input)) throw new Error();
-        const optional = ['paidFrameworksEnabled', 'ncscEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled'].filter(key => Object.prototype.hasOwnProperty.call(input, key));
+        const optional = ['paidFrameworksEnabled', 'ncscEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'evidenceUploadsEnabled'].filter(key => Object.prototype.hasOwnProperty.call(input, key));
         fields(input, ['pool', 'clock', 'instanceId', 'historyBudget', 'captureRequest',
             'readExternalRuntimeEpoch', 'newId', 'resolveSubmissionQuota', ...optional]);
         if (optional.some(key => input[key] !== true)) throw new Error();
@@ -473,7 +475,7 @@ async function businessContext(inv, tx, routing) {
 }
 async function loadAuthority(inv, operation, context, shared = false) {
     try {
-        const snapshot = await (!shared && ['framework.write', 'ncsc.execute', 'evidence.read', 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
+        const snapshot = await (!shared && ['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
         if (inv.options.paidFrameworksEnabled === true && ['framework.read', 'framework.write', 'framework.status'].includes(operation.name)) {
             const tx = { query: (sql, params) => inv.query(context.tx, sql, params) };
@@ -516,9 +518,10 @@ function currentAuthorityAt(inv, operation, evidence, at) {
     currentProfile(inv, operation, authority, at);
     currentPaidAccess(inv, operation, authority, at);
     currentPaidStatus(inv, operation, authority, at);
-    if (operation.name === 'evidence.read') {
+    if (operation.name === 'evidence.read' || operation.name === EVIDENCE_UPLOAD) {
         try { resolveEvidenceAccess(authority, { scope: target,
-            identity: { authenticated: true, subjectKey: subjectOf(inv.capture.identityPayload) }, resolvedAt }, at); }
+            identity: { authenticated: true, subjectKey: subjectOf(inv.capture.identityPayload) }, resolvedAt }, at,
+        operation.name === EVIDENCE_UPLOAD ? 'evidence.link' : 'evidence.read'); }
         catch (_) { inv.deny(); }
     }
     if (NCSC_OPERATIONS.includes(operation.name)) {
@@ -650,15 +653,15 @@ async function writeAudit(inv, operation, event) {
     const c = active.context, value = inv.inspect(() => fields(copy(event, MAX_SMALL), EVENT_FIELDS));
     if (value.requestId !== inv.capture.requestId || value.actorSubjectKey !== subjectOf(inv.capture.identityPayload) ||
         value.tenantId !== c.scope.tenantId || value.organisationId !== c.scope.organisationId) inv.deny();
-    const evidenceRead = operation.name === 'evidence.read';
+    const evidenceRead = operation.name === 'evidence.read', evidenceUpload = operation.name === EVIDENCE_UPLOAD;
     const improvement = IMPROVEMENT_OPERATIONS.includes(operation.name), contact = operation.name === CONTACT_OPERATION, details = operation.name === 'representative.record';
     const profile = WRITE_MANAGE_OPERATIONS.includes(operation.name);
     // #948 extras: an NCSC Still true confirmation has no receipt, so it audits here as a write.
     const action = ['framework.write', 'ncsc.execute'].includes(operation.name) ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
-        : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : 'assessment.read';
-    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) ||
+        : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : evidenceUpload ? 'evidence.link' : 'assessment.read';
+    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||
-        value.module !== (improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead ? 'evidence' : 'cyber_security') ||
+        value.module !== (improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead || evidenceUpload ? 'evidence' : 'cyber_security') ||
         value.result !== 'succeeded') inv.unavailable();
     const current = () => {
         if (inv.owner !== operation || operation.finished || operation.active !== active || active.phase !== 'work') throw privateError(false);
@@ -693,10 +696,11 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
     const details = DETAILS_OPERATIONS.includes(name);
     const share = SHARE_OPERATIONS.includes(name), consultant = CONSULTANT_OPERATIONS.includes(name), activity = ACTIVITY_OPERATIONS.includes(name);
     const profile = PROFILE_OPERATIONS.includes(name) || share || consultant || activity;
-    const known = OPERATIONS.includes(name) || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid;
+    const known = OPERATIONS.includes(name) || name === EVIDENCE_UPLOAD || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid;
     if (!known || paid && inv.options.paidFrameworksEnabled !== true || IMPROVEMENT_OPERATIONS.includes(name) && inv.options.improvementEnabled !== true ||
         contact && inv.options.contactRequestsEnabled !== true || details && inv.options.representativeDetailsEnabled !== true || profile && !share && !consultant && !activity && inv.options.organisationProfileEnabled !== true || share && inv.options.shareLinksEnabled !== true ||
-        consultant && inv.options.consultantAssignmentsEnabled !== true || activity && inv.options.activityLogEnabled !== true || inv.owner ||
+        consultant && inv.options.consultantAssignmentsEnabled !== true || activity && inv.options.activityLogEnabled !== true ||
+        name === EVIDENCE_UPLOAD && inv.options.evidenceUploadsEnabled !== true || inv.owner ||
         routing.portfolio && name !== 'improvement.list') {
         throw mapped(privateError(false), known ? name : 'admission.read');
     }

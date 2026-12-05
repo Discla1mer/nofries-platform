@@ -80,7 +80,7 @@ describe('retained submissions by stored profile', () => {
         expect(input.scoreContractVersion).toBe('PROD-003-R2');
         expect(input.atomInputs.map(atom => atom.itemId)).toEqual(NCSC_V2_CONTEXT.questionIds);
         expect(evaluation.attainment).toMatchObject({ lowerCreditUnits: 835, denominatorWeight: 32, lowerDisplay: '26.1%' });
-        expect(evaluation.provenance).toMatchObject({ evaluatorVersion: '2026-11-28.1',
+        expect(evaluation.provenance).toMatchObject({ evaluatorVersion: '2026-12-05.1',
             evaluatorSourceSha256: ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256, scoreContractVersion: 'PROD-003-R2' });
         // The retained result validates again, and a changed result does not.
         const retained = { ...envelope, submission: copy({ input, evaluation }) };

@@ -5,6 +5,7 @@ const { IncomingMessage } = require('node:http');
 const { Socket } = require('node:net');
 const { execFileSync } = require('node:child_process');
 const { createDashboardRuntimeHandlers } = require('../api/shared/dashboardRuntimeHandlers');
+const { evidenceDownloadResponse } = require('../api/shared/evidenceLifecycle/evidenceDownload');
 const { BrowserAuthError, clearAuthCookie } = require('../api/shared/browserAuth');
 const { MemoryBrowserSessionStore } = require('../api/shared/browserSessionStore');
 const { projectCurrentRow } = require('../api/shared/appLifecycle/dashboardRuntimeRecords');
@@ -787,6 +788,83 @@ describe('fixed evidence metadata HTTP request boundary', () => {
         release.resolve(); expectError(await first, 403, 'dashboard_access_denied');
         expect(h.options.pool.connect).not.toHaveBeenCalled();
     });
+});
+
+describe('evidence upload and download HTTP boundary (#999)', () => {
+    const store = () => ({ put: jest.fn(), scanResult: jest.fn(), open: jest.fn() });
+    const uploadUrl = '/api/dashboard/evidence/upload?level=Confidential&tags=personal';
+    const contentUrl = '/api/dashboard/evidence/content?artefactId=ev-1';
+    function enabled() { const h = harness(); h.content = store(); h.options.evidenceUploads = h.content; return h; }
+    test('off: both routes are not found, before authority', async () => {
+        for (const [method, url] of [['POST', uploadUrl], ['GET', contentUrl]]) await withExpectedWarning({ route: 'unknown', status: 404, code: 'dashboard_not_found' }, async () => {
+            const h = harness();
+            expectError(await h.build().handleRequest(request({ method, url, body: method === 'POST' ? '%PDF-' : undefined })), 404, 'dashboard_not_found');
+            expectNoAuthorityIo(h);
+        });
+    });
+    test('a store without its methods refuses to build', () => {
+        const h = harness(); h.options.evidenceUploads = { put() {} };
+        expect(() => h.build()).toThrow();
+    });
+    test.each(['', '?level=Public', '?level=Internal&tags=personal', '?level=Restricted&tags=personal',
+        '?level=Confidential&tags=personal%2Chigh-risk-personal', '?level=Confidential&tags=personal,x',
+        '?tags=personal&level=Confidential', '?level=Confidential&tenantId=other', '?level=confidential'])
+    ('upload rejects classification %s before authentication', async query => withExpectedWarning({ route: 'evidence/upload', status: 400, code: 'dashboard_input_invalid' }, async () => {
+        const h = enabled();
+        expectError(await h.build().handleRequest(request({ method: 'POST', url: '/api/dashboard/evidence/upload' + query,
+            headers: { 'content-type': 'text/plain' }, body: 'x' })), 400, 'dashboard_input_invalid');
+        expectNoAuthorityIo(h);
+    }));
+    test.each([['GET', uploadUrl, 'POST'], ['POST', contentUrl, 'GET']])('%s %s is not allowed', async (method, url, allow) => withExpectedWarning({ route: url.includes('upload') ? 'evidence/upload' : 'evidence/content', status: 405, code: 'dashboard_method_not_allowed' }, async () => {
+        const h = enabled();
+        const result = await h.build().handleRequest(request({ method, url }));
+        expectError(result, 405, 'dashboard_method_not_allowed'); expect(result.headers.Allow).toBe(allow);
+        expectNoAuthorityIo(h);
+    }));
+    test('upload needs sign-in and leaves the body unread until then', async () => withExpectedWarning({ route: 'evidence/upload', status: 401, code: 'dashboard_authentication_required' }, async () => {
+        const h = enabled(), req = request({ method: 'POST', url: uploadUrl, headers: { 'content-type': 'application/pdf' }, body: '%PDF-1.7' });
+        expectError(await h.build().handleRequest(req), 401, 'dashboard_authentication_required');
+        expect(req.readableLength).toBe(Buffer.byteLength('%PDF-1.7'));
+        expect(h.content.put).not.toHaveBeenCalled(); expect(h.options.pool.connect).not.toHaveBeenCalled();
+    }));
+    test('upload from another origin is refused before sign-in is read', async () => withExpectedWarning({ route: 'evidence/upload', status: 403, code: 'dashboard_access_denied' }, async () => {
+        const h = enabled();
+        expectError(await h.build().handleRequest(request({ method: 'POST', url: uploadUrl,
+            headers: { 'content-type': 'application/pdf', origin: 'https://attacker.invalid', 'sec-fetch-site': 'cross-site' }, body: '%PDF-' })),
+        403, 'dashboard_access_denied');
+        expect(h.content.put).not.toHaveBeenCalled();
+    }));
+    test.each(['missing', 'invalid'])('signed-in upload with %s generation reaches no SQL or storage', async kind => withExpectedWarning({ route: 'evidence/upload', status: 403, code: 'dashboard_access_denied' }, async () => {
+        const h = enabled(), handler = h.build(), issued = await h.login();
+        const headers = { 'content-type': 'application/pdf', ...(kind === 'invalid' ? { 'x-nofries-dashboard-generation': 'bad' } : {}) };
+        expectError(await handler.handleRequest(request({ method: 'POST', url: uploadUrl, cookieHeader: issued.cookie, headers, body: '%PDF-' })),
+            403, 'dashboard_access_denied');
+        expect(h.options.pool.connect).not.toHaveBeenCalled(); expect(h.content.put).not.toHaveBeenCalled();
+    }));
+    test.each([
+        ['text/html', '<p>', 415, 'evidence_upload_type_invalid'],
+        ['application/pdf', 'not a pdf', 415, 'evidence_upload_type_invalid'],
+        ['application/pdf', Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(10485760)]), 413, 'evidence_upload_too_large']
+    ])('signed-in upload of %s with bad bytes is refused before SQL or storage', async (type, body, status, code) => withExpectedWarning({ route: 'evidence/upload', status, code }, async () => {
+        const h = enabled(), handler = h.build(), issued = await h.login();
+        expectError(await handler.handleRequest(request({ method: 'POST', url: uploadUrl, cookieHeader: issued.cookie,
+            headers: { 'content-type': type, 'x-nofries-dashboard-generation': digest('synthetic generation') }, body })), status, code);
+        expect(h.options.pool.connect).not.toHaveBeenCalled(); expect(h.content.put).not.toHaveBeenCalled();
+    }));
+    test('a clean file is returned as a sandboxed attachment', () => {
+        const bytes = Buffer.from('%PDF-1.7');
+        const result = evidenceDownloadResponse({ contentType: 'application/pdf', sha256: digest('x'), bytes });
+        expect(result).toMatchObject({ status: 200, isRaw: true, body: bytes });
+        expect(result.headers).toMatchObject({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="evidence.pdf"',
+            'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'", 'Cache-Control': 'private, no-store, max-age=0' });
+        expect(Object.isFrozen(result) && Object.isFrozen(result.headers)).toBe(true);
+        expect(() => evidenceDownloadResponse({ contentType: 'text/html', bytes })).toThrow();
+    });
+    test('content download needs a canonical selector before authentication', async () => withExpectedWarning({ route: 'evidence/content', status: 400, code: 'dashboard_input_invalid' }, async () => {
+        const h = enabled();
+        expectError(await h.build().handleRequest(request({ url: '/api/dashboard/evidence/content?artefactId=a&tenantId=b' })), 400, 'dashboard_input_invalid');
+        expectNoAuthorityIo(h);
+    }));
 });
 
 describe('paid framework routes', () => {

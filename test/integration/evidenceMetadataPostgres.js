@@ -38,7 +38,8 @@ module.exports = function registerEvidenceMetadataPostgresTests() {
                 expect(txid).toBe(transactions.at(-1)); events.push(event);
                 if (options.failAudit) throw new Error('synthetic private sink failure');
             } });
-            return { repository: createPostgresEvidenceMetadataRepository({ database: guarded, clock: clock.now, audit }), events, transactions, queries };
+            return { repository: createPostgresEvidenceMetadataRepository({ database: guarded, clock: clock.now, audit,
+                ...(options.content ? { content: options.content } : {}) }), events, transactions, queries };
         }
         async function waitForLock() {
             const deadline = Date.now() + 5000;
@@ -118,6 +119,29 @@ module.exports = function registerEvidenceMetadataPostgresTests() {
                 await blocker.query('COMMIT');
                 expect((await pending).error).toMatchObject({ code: 'evidence_access_denied' }); expect(h.events).toHaveLength(0);
             } finally { await blocker.query('ROLLBACK'); blocker.release(); if (pending) await pending; }
+        });
+        test('upload, scan verdict and clean download persist as revisions under the runtime role (#999)', async () => {
+            const f = await seed(), blobs = new Map(); let tags = null;
+            const content = {
+                async put(name, upload) { blobs.set(name, Buffer.from(upload.bytes)); return { name, versionId: 'blob-v1', created: true }; },
+                async scanResult() { return tags; },
+                async open(name) { return { stream: (async function* () { yield blobs.get(name); })(), contentLength: blobs.get(name).length }; }
+            };
+            const h = reader({ content }), bytes = Buffer.from('%PDF-1.7 synthetic');
+            const upload = { bytes, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), contentType: 'application/pdf', sizeBytes: bytes.length };
+            const created = await h.repository.uploadEvidence(f.context, { artefactId: `ev-${run}`, versionId: 'upload-1',
+                operationId: `evidence-upload:${run}`, classification: { level: 'Internal', tags: [] }, upload });
+            expect(created.evidence).toMatchObject({ artefactId: `ev-${run}`, state: 'quarantined' });
+            expect(h.events.map(event => event.action)).toEqual(['evidence.link']);
+            await expect(h.repository.readEvidenceContent(f.context, { artefactId: `ev-${run}` })).rejects.toMatchObject({ code: 'evidence_not_downloadable' });
+            clock.set(new Date(Date.parse(NOW) + 60000).toISOString());
+            tags = { verdict: 'clean', scannedAt: new Date(Date.parse(NOW) + 30000).toISOString(), contentVersionId: 'blob-v1' };
+            const file = await h.repository.readEvidenceContent(f.context, { artefactId: `ev-${run}` });
+            expect(file.bytes.equals(bytes)).toBe(true);
+            const rows = (await ownerPool.query('SELECT revision FROM nofries.dashboard_evidence_revisions WHERE tenant_id=$1 AND artefact_id=$2 ORDER BY revision',
+                [f.scope.tenantId, `ev-${run}`])).rows;
+            expect(rows.map(row => row.revision)).toEqual([0, 1]);
+            clock.set(NOW);
         });
         test('failing transaction-bound audit prevents metadata disclosure and a fresh read recovers', async () => {
             const f = await seed(), h = reader({ failAudit: true });

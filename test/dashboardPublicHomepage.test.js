@@ -20,11 +20,12 @@ test('public identity and metadata lead with the standalone Dashboard', () => {
     // The lockup sits in the header (top left); the hero starts with the headline.
     assert.ok(html.indexOf('<p class="homepage-lockup">') < html.indexOf('<nav aria-label="Main navigation">'));
     assert.equal(html.split('class="homepage-lockup"').length - 1, 1);
-    assert.match(html, /<p class="homepage-lockup"><span class="lockup-row"><span class="lockup-word">No<\/span><img class="lockup-mark" src="\/images\/nofries-mark-large\.webp" width="640" height="640" alt=""><\/span> <span class="lockup-row"><span class="lockup-word">Fries<\/span> <span class="lockup-tagline">Dashboard\.<br>Managed IT\.<\/span><\/span><\/p>/);
+    assert.match(html, /<p class="homepage-lockup"><span class="lockup-row"><span class="lockup-word">No<\/span><img class="lockup-mark" src="\/images\/nofries-mark-large\.webp" width="640" height="640" alt=""><\/span> <span class="lockup-row"><span class="lockup-word">Fries<\/span><\/span><\/p>/);
+    assert.doesNotMatch(html, /lockup-tagline/);
     assert.match(html, /<h1 id="home-title" class="homepage-headline">Know where your business stands on cyber security in about 15 minutes\.<\/h1>/);
     assert.match(html, /A free check for New Zealand small businesses, based on guidance from New Zealand’s National Cyber Security Centre \(NCSC\)\./);
     assert.match(html, /Free, with no expiry · No card required/);
-    // "Dashboard" is said once in the public content: the lockup tagline.
+    // "Dashboard" is not repeated in the public content.
     assert.equal((html.match(/<div id="gatewayPublic">[\s\S]*$/)[0].replace(/<[^>]*>/g, ' ').match(/dashboard/gi) || []).length, 0);
     // Signed out, the lockup replaces the small brand; signed in, the small brand returns.
     assert.match(css, /body\[data-page="dashboard-home"\]:has\(#gatewayPublic:not\(\[hidden\]\)\) \.site-header > \.brand \{ display: none; \}/);
@@ -205,4 +206,7 @@ test('screenshot marks keep tooltips on screen, show on tap and have a 44px hit 
     assert.match(css, /\.homepage-mark:is\(:hover, :focus-visible, :focus\) span \{ display: block; \}/);
     assert.match(css, /\.homepage-mark::before \{[^}]*width: 44px; height: 44px;/);
     assert.match(css, /\.homepage-m1 span \{ left: -10px; transform: none; \}/);
+    // The demo dashboard is drawn as paper cards, not a bright UI screenshot in a frame.
+    assert.match(html, /<img src="\/images\/home\/overview\.webp" width="1320" height="721" alt="Sketch of the demo dashboard on three paper cards: 38\.6% reported implementation, 14 of 16 questions answered/);
+    assert.match(css, /\.homepage-shot-frame \{ position: relative; overflow: visible; \}/);
 });

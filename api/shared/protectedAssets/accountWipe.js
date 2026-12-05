@@ -18,7 +18,7 @@
     // Every reset or delete records one fixed reason code (never free text).
     const REASONS = { test_account: 'Test account', customer_request: 'The customer asked', retention_rule: 'Published retention rule' };
     const reasonOk = value => typeof value === 'string' && Object.hasOwn(REASONS, value);
-    const STAGES = { database: 'Database', storage: 'Stored records', identity: 'Sign-in user' };
+    const STAGES = { database: 'Database', evidence: 'Evidence files', storage: 'Stored records', identity: 'Sign-in user' };
     const STATES = { done: 'removed', absent: 'already gone', failed: 'failed', pending: 'not started', unknown: 'result not known', not_applicable: 'not an External ID account (not removed)', none_recorded: 'none recorded (signup never finished)' };
     const MESSAGES = {
         account_wipe_subject_mismatch: 'The database still holds this account under a different sign-in identity. Nothing was changed; this needs investigating before a delete.',
@@ -90,8 +90,9 @@
         if (result.outcome === 'succeeded') return (result.action === 'reset'
             ? 'Reset complete for ' + email + ': ' + result.counts.databaseRows + ' database rows cleared. Sign-in is kept.'
             : 'Delete complete for ' + email + '. ' + stages + '.') + unrecorded;
-        if (result.outcome === 'partial') return 'Delete only partly done for ' + email + '. ' + stages + '. ' + explain(result.code) +
-            ' Approve and apply Delete again to finish the remaining steps; finished steps are skipped.' + unrecorded;
+        // A partial reset is retried as a reset: Delete would remove what reset keeps.
+        if (result.outcome === 'partial') return (result.action === 'reset' ? 'Reset' : 'Delete') + ' only partly done for ' + email + '. ' + stages + '. ' + explain(result.code) +
+            ' Approve and apply ' + (result.action === 'reset' ? 'Reset' : 'Delete') + ' again to finish the remaining steps; finished steps are skipped.' + unrecorded;
         if (result.outcome === 'unknown') return 'The database change for ' + email + ' may or may not have been applied (its confirmation was lost). Look the account up before retrying.' + unrecorded;
         if (result.outcome === 'timed_out_rolled_back') return 'This took too long, so the database change was rolled back and nothing was changed. Approve and apply again.' + unrecorded;
         return 'Refused: ' + explain(result.code) + unrecorded;
@@ -123,9 +124,10 @@
             const result = await request(LOOKUP, { wipe: { step: 'execute', approvalId: approval.value.approvalId, email } }, active.signal);
             if (result.status !== 200) return { done: false, code: result.value && result.value.code || null, text: explain(result.value && result.value.code) };
             const value = result.value;
-            if (value.outcome === 'partial') return { done: false, outcome: value.outcome, code: value.code || null, text: 'Delete only partly done. ' +
+            const label = chosen === 'reset' ? 'Reset' : 'Delete';
+            if (value.outcome === 'partial') return { done: false, outcome: value.outcome, code: value.code || null, text: label + ' only partly done. ' +
                 Object.keys(value.stages).map(key => STAGES[key] + ': ' + (STATES[value.stages[key]] || value.stages[key])).join('; ') + '. ' + explain(value.code) +
-                ' Choose Delete again to finish; finished steps are skipped.' +
+                ' Choose ' + label + ' again to finish; finished steps are skipped.' +
                 (value.recorded === false ? ' The outcome record could not be stored; keep a note of this result.' : '') };
             return { done: value.outcome === 'succeeded', outcome: value.outcome, code: value.code || null, text: outcomeText(value, email) };
         } catch (_) {

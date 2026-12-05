@@ -32,7 +32,9 @@ const unavailable = () => new DashboardPersistenceError('unavailable', 503);
 const ncscDenied = () => new NcscAssessmentError('ncsc_access_denied', 403);
 
 function createDashboardResourceRuntime(options) {
-    const binder = createDashboardRequestDatabase(options);
+    // The evidence Blob store stays here; the request database takes only its flag.
+    const binder = createDashboardRequestDatabase(options && Object.hasOwn(options, 'evidenceContent')
+        ? Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'evidenceContent')) : options);
     // Capture the validated trusted opt-in before any request or await. The
     // production host forwards its explicit Improvement setting; each release
     // must qualify schema/audit readiness before enabling that setting.
@@ -44,6 +46,8 @@ function createDashboardResourceRuntime(options) {
     const shareLinksEnabled = options.shareLinksEnabled === true;
     const consultantAssignmentsEnabled = options.consultantAssignmentsEnabled === true;
     const activityLogEnabled = options.activityLogEnabled === true;
+    // Evidence file uploads (#999): the Blob store is the trusted opt-in.
+    const evidenceContent = options.evidenceUploadsEnabled === true ? options.evidenceContent : null;
     const queueClock = options.clock;
     const requests = new WeakMap();
     // Correlation only. Authority and active SQL handles never enter this store.
@@ -93,13 +97,14 @@ function createDashboardResourceRuntime(options) {
             async function invoke(operation, method, args) {
                 let pair;
                 const ncsc = ['ncsc.list', 'ncsc.read', 'ncsc.execute'].includes(operation);
-                const evidence = operation === 'evidence.read';
+                const evidence = operation === 'evidence.read' || operation === 'evidence.upload';
                 try {
                     pair = binding.createOperation(operation);
                     const configured = { database: pair.database, clock: pair.clock, authoriseAdministration: () => false };
                     if (ncsc) configured.ncsc = { audit: pair.audit, resolveSubmissionQuota: pair.resolveSubmissionQuota };
                     const repository = evidence
-                        ? createPostgresEvidenceMetadataRepository({ database: pair.database, clock: pair.clock, audit: pair.audit })
+                        ? createPostgresEvidenceMetadataRepository({ database: pair.database, clock: pair.clock, audit: pair.audit,
+                            ...(evidenceContent ? { content: evidenceContent } : {}) })
                         : createPostgresDashboardRepository(configured);
                     return await repository[method](...args);
                 } catch (error) {
@@ -263,7 +268,22 @@ function createDashboardResourceRuntime(options) {
                         catch (_) { throw new EvidenceMetadataError('evidence_access_denied', 403); }
                         const input = normaliseEvidenceMetadataSelector(selector);
                         return invoke('evidence.read', 'readEvidenceMetadata', [contextInput, input]);
-                    }
+                    },
+                    ...(evidenceContent ? {
+                        async uploadEvidence(contextInput, input) {
+                            if (contextInput !== context) throw new EvidenceMetadataError('evidence_access_denied', 403);
+                            try { requireTenantRequestContext(contextInput); }
+                            catch (_) { throw new EvidenceMetadataError('evidence_access_denied', 403); }
+                            return invoke('evidence.upload', 'uploadEvidence', [contextInput, input]);
+                        },
+                        async readEvidenceContent(contextInput, selector) {
+                            if (contextInput !== context) throw new EvidenceMetadataError('evidence_access_denied', 403);
+                            try { requireTenantRequestContext(contextInput); }
+                            catch (_) { throw new EvidenceMetadataError('evidence_access_denied', 403); }
+                            const input = normaliseEvidenceMetadataSelector(selector);
+                            return invoke('evidence.read', 'readEvidenceContent', [contextInput, input]);
+                        }
+                    } : {})
                 }),
                 ncsc: Object.freeze({
                     async listNcscAssessments(contextInput, page) {
