@@ -112,7 +112,7 @@ async function run() {
             await input('Source for these questions').fill('Insurance renewal');
             await save.click();
             assert.match(await page.getByRole('status').last().textContent(), /Fill in every reviewed question/);
-            await first.fill('Who can access payroll?');
+            await first.fill('Who can access payroll?\nWho approves changes?');
             await input('Question 2 (source 2)').fill('Can we restore <em>backups</em>?');
             await screenshot('import-review');
             await save.press('Enter');
@@ -120,6 +120,11 @@ async function run() {
             assert.equal(await row.nth(1).getByRole('heading').textContent(), 'Can we restore <em>backups</em>?');
             assert.equal(await row.locator('em').count(), 0);
             assert.match(await row.first().textContent(), /Insurance renewal.*Not started/);
+            await row.first().getByRole('button', { name: /^Edit Who can access payroll/ }).click();
+            assert.equal(await input('Requirement name').inputValue(), 'Who can access payroll? Who approves changes?');
+            await input('Owner (optional)').fill('Finance lead');
+            await page.getByRole('button', { name: 'Update requirement' }).click();
+            assert.equal(await row.first().getByRole('heading').textContent(), 'Who can access payroll? Who approves changes?');
             await importButton.press('Enter');
             await paste.fill('Never added');
             await preview.press('Enter');

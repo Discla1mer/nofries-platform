@@ -27,7 +27,10 @@
                 return write(validate(values), id ?? undefined);
             },
             addBatch(names, source) {
-                const prepared = names.map(name => validate({ name, source, owner: '', status: statuses[0] }));
+                const prepared = names.map(name => validate({
+                    name: name.replace(/\s+/gu, ' '),
+                    source, owner: '', status: statuses[0]
+                }));
                 return prepared.map(row => write(row));
             },
             list: () => Array.from(rows.values()),
