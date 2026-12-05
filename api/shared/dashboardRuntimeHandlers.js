@@ -4,7 +4,7 @@
 // routes, provider, runtime, publication capability or customer admission.
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { IncomingMessage } = require('node:http');
-const { createHash, randomBytes } = require('node:crypto');
+const { createHash, randomBytes, randomUUID } = require('node:crypto');
 const { TextDecoder } = require('node:util');
 const { isProxy } = require('node:util').types;
 const { BrowserAuthError, createBrowserAuthService, assertExactSameOriginRequest } = require('./browserAuth');
@@ -12,7 +12,8 @@ const { createDashboardOperatorSession, createDashboardCustomerSession } = requi
 const { createDashboardOperatorLogoutService } = require('./dashboardOperatorLogout');
 const { createPostgresDashboardRuntimeRepository } = require('./appLifecycle/postgresDashboardRuntimeRepository');
 const { createDashboardResourceRuntime } = require('./dashboardRuntime');
-const { EvidenceMetadataError, normaliseEvidenceMetadataSelector, createEvidenceMetadataService } = require('./evidenceMetadataService');
+const { EvidenceMetadataError, normaliseEvidenceMetadataSelector, createEvidenceMetadataService, requireEvidenceContext } = require('./evidenceMetadataService');
+const { EvidenceContentError, readEvidenceUpload } = require('./evidenceLifecycle/evidenceContent');
 const { preferredAssessmentId } = require('./protectedAssets/organisationPicture');
 const { createNcscAssessmentService, NcscAssessmentError } = require('./ncscAssessmentService');
 const { createNcscAssessmentHandlers } = require('./ncscAssessmentHandlers');
@@ -63,6 +64,8 @@ const CONSULTANT_CAPABILITIES = SHARE_CAPABILITIES + ' consultants-v1';
 const ACTIVITY_CAPABILITIES = CONSULTANT_CAPABILITIES + ' activity-v1';
 // A dashboard that can show the live assessment (#948) says so.
 const LIVE_CAPABILITIES = ACTIVITY_CAPABILITIES + ' live-assessment-v1';
+// A dashboard that can attach evidence files (#999) says so.
+const EVIDENCE_CAPABILITIES = LIVE_CAPABILITIES + ' evidence-uploads-v1';
 const QUEUE_CAPABILITY = 'work-queue-v1';
 const LABEL_CAPABILITY = 'work-queue-v1 account-label-v1';
 const IDENTITY_CAPABILITY = CONTACT_CAPABILITIES + ' account-identity-v1';
@@ -140,7 +143,7 @@ function failure(error, category) {
         if (own(known, error.code) && known[error.code][0] === error.statusCode) [status, code] = known[error.code];
     } else if (error instanceof EvidenceMetadataError) {
         const known = { evidence_input_invalid: 400, evidence_access_denied: 403,
-            evidence_not_found: 404, evidence_unavailable: 503 };
+            evidence_not_found: 404, evidence_not_downloadable: 409, evidence_unavailable: 503 };
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof PaidAssessmentError) {
         status = error.statusCode; code = error.code;
@@ -207,7 +210,7 @@ function createDashboardRuntimeHandlers(configuration) {
     const ambiguousErrors = new WeakSet(), ambiguousResponses = new WeakSet();
     let supplied, authOptions, options, clock, budget, browser, operator, runtime, logout, resources, ncscQuota = null, customerBrowser = null, customerSession = null, customerLogout = null, activationBinding = null;
     let paidFrameworksEnabled = false;
-    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false, liveAssessmentEnabled = false;
+    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false, liveAssessmentEnabled = false, evidenceContent = null;
     let activationPort = null, adminSubjects = new Set(), customerIdentityProvider, improvementEnabled = false, contactRequestsEnabled = false, contactRequestEmail = null;
     let externalBrowser = null, externalSession = null, externalLogout = null, externalBinding = null, externalAuth = null;
 
@@ -283,7 +286,7 @@ function createDashboardRuntimeHandlers(configuration) {
     }
     try {
         const configurationKeys = dataKeys(configuration);
-        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
+        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'evidenceUploads', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
         if (configurationKeys.includes('paidFrameworksEnabled')) {
             if (configuration.paidFrameworksEnabled !== true) throw unavailable();
             paidFrameworksEnabled = true;
@@ -316,6 +319,13 @@ function createDashboardRuntimeHandlers(configuration) {
         // recent changes in Settings. Needs migration 0040 applied first.
         // Live assessment (#948): exactly true enables the amend route and session
         // flag. Needs migration 0041 applied first.
+        if (configurationKeys.includes('evidenceUploads')) {
+            // Evidence file uploads (#999): the trusted Blob store is the opt-in.
+            const store = configuration.evidenceUploads;
+            if (!store || typeof store !== 'object' || isProxy(store) ||
+                ['put', 'scanResult', 'open'].some(method => typeof store[method] !== 'function')) throw unavailable();
+            evidenceContent = store;
+        }
         if (configurationKeys.includes('liveAssessmentEnabled')) {
             if (configuration.liveAssessmentEnabled !== true) throw unavailable();
             liveAssessmentEnabled = true;
@@ -498,7 +508,8 @@ function createDashboardRuntimeHandlers(configuration) {
             ...(organisationProfileEnabled ? { organisationProfileEnabled: true } : {}),
             ...(shareLinksEnabled ? { shareLinksEnabled: true } : {}),
             ...(consultantAssignmentsEnabled ? { consultantAssignmentsEnabled: true } : {}),
-            ...(activityLogEnabled ? { activityLogEnabled: true } : {}) });
+            ...(activityLogEnabled ? { activityLogEnabled: true } : {}),
+            ...(evidenceContent ? { evidenceUploadsEnabled: true, evidenceContent } : {}) });
     } catch (_) { throw unavailable(); }
 
     function selectedCustomer(cookie) {
@@ -604,7 +615,8 @@ function createDashboardRuntimeHandlers(configuration) {
                 ncscRoute = id + (parts.length === 2 ? '/' + parts[1] : '');
             }
         }
-        const methods = { ...(firstPaint ? { overview: ['GET'] } : {}), session: ['GET', 'POST'], organisations: ['GET'], selection: ['POST'], logout: ['POST'], evidence: ['GET'] };
+        const methods = { ...(firstPaint ? { overview: ['GET'] } : {}), session: ['GET', 'POST'], organisations: ['GET'], selection: ['POST'], logout: ['POST'], evidence: ['GET'],
+            ...(evidenceContent ? { 'evidence/upload': ['POST'], 'evidence/content': ['GET'] } : {}) };
         if (!workQueue && !contact && !details && !profile && !shares && !consultants && !activity && !paid && !paidStatusRoute && ncscRoute === null && improvementRoute === null && !own(methods, route)) {
             try { resource = hostResourceForRoute(route); } catch (_) { fail(404, 'dashboard_not_found'); }
         }
@@ -613,7 +625,7 @@ function createDashboardRuntimeHandlers(configuration) {
             : ncscRoute !== null ? (ncscRoute === '' ? ['GET', 'POST'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
         if (!allow.includes(snapshot.method)) fail(405, 'dashboard_method_not_allowed', { Allow: allow.join(', ') });
         const directory = { limit: 50, afterBindingId: null };
-        let evidenceSelector = null;
+        let evidenceSelector = null, evidenceUpload = null, evidenceDownload = false;
         let improvementSelector = null;
         let workQueueSelector = null;
         const ncscQuery = {};
@@ -714,7 +726,16 @@ function createDashboardRuntimeHandlers(configuration) {
             }
             if (own(ncscQuery, 'view') ? own(ncscQuery, 'limit') || own(ncscQuery, 'afterAssessmentId') ||
                 own(ncscQuery, 'before') && ncscQuery.view !== 'history' : own(ncscQuery, 'before')) bad();
-        } else if (route === 'evidence') {
+        } else if (route === 'evidence/upload') {
+            // ?level=<Internal|Confidential|Restricted>[&tags=personal[,high-risk-personal]], nothing else.
+            const match = query === null ? null : /^level=(Internal|Confidential|Restricted)(?:&tags=(personal|personal%2Chigh-risk-personal))?$/.exec(query);
+            if (!match) bad();
+            const tags = match[2] ? decodeURIComponent(match[2]).split(',') : [];
+            const expected = { Internal: 0, Confidential: 1, Restricted: 2 }[match[1]];
+            // Personal needs at least Confidential; high-risk personal needs Restricted.
+            if (tags.length > expected || match[1] === 'Restricted' && tags.length === 1) bad();
+            evidenceUpload = freeze({ level: match[1], tags });
+        } else if (route === 'evidence' || route === 'evidence/content') {
             // One canonical encoded opaque identifier; no alternate keys, form
             // aliases or repeated decoding. It never becomes a path or log field.
             if (query === null || !query.startsWith('artefactId=')) bad();
@@ -726,6 +747,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 if (encodeURIComponent(artefactId) !== encoded) bad();
                 evidenceSelector = normaliseEvidenceMetadataSelector({ artefactId });
             } catch (_) { bad(); }
+            evidenceDownload = route === 'evidence/content';
         } else if (route === 'organisations' && query !== null) {
             if (!query) bad();
             const seen = new Set();
@@ -741,7 +763,7 @@ function createDashboardRuntimeHandlers(configuration) {
         } else if (['app.js', 'dashboard.css'].includes(route) && query !== null) {
             if (!/^v=[A-Za-z0-9_-]{43}$/.test(query)) bad();
         } else if (!firstPaint && query !== null) bad();
-        return freeze({ route, paid, paidCursor, paidStatus, contact, details, profile, shares, consultants, activity, resource, overviewActions: firstPaint && query === 'view=first-paint&actions=1', assetVersion: ['app.js', 'dashboard.css'].includes(route) && query ? query.slice(2) : null, directory, evidenceSelector, ncscRoute, ncscQuery, improvementRoute, improvementSelector, workQueueSelector });
+        return freeze({ route, paid, paidCursor, paidStatus, contact, details, profile, shares, consultants, activity, resource, overviewActions: firstPaint && query === 'view=first-paint&actions=1', assetVersion: ['app.js', 'dashboard.css'].includes(route) && query ? query.slice(2) : null, directory, evidenceSelector, evidenceUpload, evidenceDownload, ncscRoute, ncscQuery, improvementRoute, improvementSelector, workQueueSelector });
     }
     async function readWire(original, entry, snapshot) {
         entry.phase = 'wire';
@@ -838,6 +860,23 @@ function createDashboardRuntimeHandlers(configuration) {
             return freeze(value);
         } catch (_) { fail(403, 'dashboard_access_denied'); }
     }
+    async function evidenceBinding(privateRequest, expectedGeneration) {
+        let bound;
+        try { bound = await resources.forRequest(privateRequest, { expectedGeneration }); }
+        catch (error) {
+            if (error instanceof DashboardPersistenceError && error.code === 'dashboard_access_denied' && error.statusCode === 403) {
+                throw new EvidenceMetadataError('evidence_access_denied', 403);
+            }
+            throw new EvidenceMetadataError();
+        }
+        let context;
+        try { context = requireEvidenceContext(await bound.requestContext.resolve(privateRequest)); }
+        catch (error) {
+            if (error instanceof EvidenceMetadataError) throw error;
+            throw new EvidenceMetadataError();
+        }
+        return { bound, context };
+    }
     async function execute(original, entry) {
         const selected = routeFor(entry.transport, entry);
         entry.category = selected.paid || selected.paidStatus ? 'frameworks' : selected.improvementRoute !== null ? 'improvement' : selected.ncscRoute === null ? selected.route : 'ncsc';
@@ -854,8 +893,9 @@ function createDashboardRuntimeHandlers(configuration) {
                 fail(403, 'dashboard_access_denied');
             }
         }
-        const input = await bounded(() => readWire(original, entry, snapshot), 'wire');
-        const command = snapshot.method === 'POST' ? commandFor(selected.route, input) : undefined;
+        // An evidence file body is read only after sign-in is checked (#999).
+        const input = selected.evidenceUpload ? undefined : await bounded(() => readWire(original, entry, snapshot), 'wire');
+        const command = snapshot.method === 'POST' && !selected.evidenceUpload ? commandFor(selected.route, input) : undefined;
         if (expectedOperator && command?.action) bad();
         const privateRequest = Object.freeze({ method: snapshot.method,
             ...(selected.ncscRoute !== null ? { query: selected.ncscQuery, ...(command === undefined ? {} : { body: command }) } : {}), headers: Object.freeze({ cookie: snapshot.headers.cookie.join('; '),
@@ -896,7 +936,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 next: result.phase === 'prepared' ? 'customer_terms' : 'owner_finalisation' });
         }
         let expectedGeneration = null;
-        if (selected.route === 'overview' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.resource && selected.resource.requiresGeneration) {
+        if (selected.route === 'overview' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
             const generations = snapshot.headers['x-nofries-dashboard-generation'];
             try { if (generations.length !== 1) throw new Error(); expectedGeneration = digest(generations[0]); }
             catch (_) { fail(403, 'dashboard_access_denied'); }
@@ -1123,6 +1163,47 @@ function createDashboardRuntimeHandlers(configuration) {
             if (value.status >= 400) logFailure('ncsc', value.status, value.body.code);
             return value;
         }
+        if (selected.evidenceUpload) {
+            const types = snapshot.headers['content-type'], encodings = snapshot.headers['content-encoding'];
+            if (types.length !== 1 || encodings.length > 1 || encodings.length === 1 && encodings[0].trim().toLowerCase() !== 'identity') {
+                fail(415, 'evidence_upload_type_invalid');
+            }
+            if (original.readableEncoding || original.readableEnded || own(original, 'body') && original.body !== undefined) bad();
+            const lengths = original.headers['content-length'];
+            const contentLength = lengths === undefined ? null : /^(?:0|[1-9][0-9]{0,8})$/.test(lengths) ? Number(lengths) : bad();
+            const upload = await bounded(async () => {
+                try { return await readEvidenceUpload(original, { contentType: types[0], contentLength }); }
+                catch (error) {
+                    if (error instanceof EvidenceContentError && [400, 413, 415].includes(error.statusCode)) fail(error.statusCode, error.code);
+                    throw unavailable();
+                }
+            }, 'wire');
+            const value = await bounded(async () => {
+                const { bound, context } = await evidenceBinding(privateRequest, expectedGeneration);
+                if (typeof bound.evidence.uploadEvidence !== 'function') throw new EvidenceMetadataError();
+                const id = randomUUID();
+                return bound.evidence.uploadEvidence(context, { artefactId: 'ev-' + id, versionId: 'upload-' + id,
+                    operationId: 'evidence-upload:' + id, classification: { level: selected.evidenceUpload.level,
+                        tags: [...selected.evidenceUpload.tags] }, upload });
+            });
+            return response(201, value);
+        }
+        if (selected.evidenceSelector && selected.evidenceDownload) {
+            const value = await bounded(async () => {
+                const { bound, context } = await evidenceBinding(privateRequest, expectedGeneration);
+                if (typeof bound.evidence.readEvidenceContent !== 'function') throw new EvidenceMetadataError();
+                return bound.evidence.readEvidenceContent(context, selected.evidenceSelector);
+            });
+            const extension = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'text/plain': 'txt',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' }[value.contentType];
+            if (!extension || !Buffer.isBuffer(value.bytes)) throw unavailable();
+            // Always a download, never rendered: the browser gets no chance to sniff or run it.
+            return freeze({ status: 200, body: value.bytes, isRaw: true, headers: apiSecurityHeaders({
+                'Content-Type': value.contentType, 'Content-Disposition': `attachment; filename="evidence.${extension}"`,
+                'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'",
+                'Cache-Control': 'private, no-store, max-age=0', 'Cross-Origin-Resource-Policy': 'same-origin' }) });
+        }
         if (selected.evidenceSelector) {
             const value = await bounded(async () => {
                 let bound;
@@ -1161,7 +1242,7 @@ function createDashboardRuntimeHandlers(configuration) {
             const admin = activationPort && value.purpose === 'operator_dashboard' ? await bounded(() => captureRequest(privateRequest)) : null;
             const activationAvailable = admin && adminSubjects.has(admin.identityPayload.identityTenantId + ':' + admin.identityPayload.oid);
             const offered = snapshot.headers['x-nofries-dashboard-capabilities'].length === 1 ? snapshot.headers['x-nofries-dashboard-capabilities'][0] : null;
-            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES].includes(offered);
+            const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered);
             const capabilities = paidStatusOffered ? CURRENT_CAPABILITIES : offered;
             return response(200, { schemaVersion: 1, authenticated: true, purpose: value.purpose, expiresAt: value.expiresAt,
                 generation: value.generation, selectedBindingId: value.selectedBindingId,
@@ -1182,15 +1263,17 @@ function createDashboardRuntimeHandlers(configuration) {
                     customerAccount.bindingId === value.selectedBindingId ? { questionnaireExportGateAvailable: true } : {}),
                 ...([CONTACT_CAPABILITIES, IDENTITY_CAPABILITY, DETAILS_CAPABILITIES, QUESTIONNAIRE_CAPABILITIES, CURRENT_CAPABILITIES].includes(capabilities) && contactRequestsEnabled && customerAccount ? { contactRequestsAvailable: true } : {}),
                 // Display only (#608): the route re-checks membership and, to save, organisation.manage.
-                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
+                ...([PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered) && organisationProfileEnabled && customerAccount ? { organisationProfileAvailable: true } : {}),
                 // Display only (#778): the route re-checks membership and, to create or revoke, organisation.manage.
-                ...([SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES].includes(offered) && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
+                ...([SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered) && shareLinksEnabled && customerAccount ? { shareLinksAvailable: true } : {}),
                 // Display only (#765 B): company workspaces; the route re-checks membership and, to remove, organisation.manage.
-                ...([CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES].includes(offered) && consultantAssignmentsEnabled && customerAccount?.accountType === 'company' ? { consultantsAvailable: true } : {}),
+                ...([CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered) && consultantAssignmentsEnabled && customerAccount?.accountType === 'company' ? { consultantsAvailable: true } : {}),
                 // Display only (#734 B): the route re-checks membership and reads only the caller's own events.
-                ...([ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES].includes(offered) && activityLogEnabled && customerAccount ? { activityAvailable: true } : {}),
+                ...([ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered) && activityLogEnabled && customerAccount ? { activityAvailable: true } : {}),
                 // Display only (#948): the amend route re-checks membership and assessment.write.
-                ...(offered === LIVE_CAPABILITIES && liveAssessmentEnabled && customerAccount ? { liveAssessmentAvailable: true } : {}),
+                ...([LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES].includes(offered) && liveAssessmentEnabled && customerAccount ? { liveAssessmentAvailable: true } : {}),
+                // Display only (#999): upload re-checks membership and evidence.link; download, evidence.read and a clean scan.
+                ...(offered === EVIDENCE_CAPABILITIES && evidenceContent && customerAccount ? { evidenceUploadsAvailable: true } : {}),
                 ...(paidStatusOffered && paidFrameworksEnabled && customerAccount?.accountType === 'consultant' ? { paidFrameworkStatusAvailable: true } : {}),
                 ...(customerAccount?.clientSetupAvailable ? { clientSetupAvailable: true } : {}), ...(activationAvailable ? { activationAvailable: true } : {}) });
         }
