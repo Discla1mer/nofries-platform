@@ -80,13 +80,19 @@ describe('retained submissions by stored profile', () => {
         expect(input.scoreContractVersion).toBe('PROD-003-R2');
         expect(input.atomInputs.map(atom => atom.itemId)).toEqual(NCSC_V2_CONTEXT.questionIds);
         expect(evaluation.attainment).toMatchObject({ lowerCreditUnits: 835, denominatorWeight: 32, lowerDisplay: '26.1%' });
-        expect(evaluation.provenance).toMatchObject({ evaluatorVersion: '2026-11-28.1',
+        expect(evaluation.provenance).toMatchObject({ evaluatorVersion: '2026-12-05.1',
             evaluatorSourceSha256: ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256, scoreContractVersion: 'PROD-003-R2' });
         // The retained result validates again, and a changed result does not.
         const retained = { ...envelope, submission: copy({ input, evaluation }) };
         expect(validateNcscSupportingRecords(retained).submission).toEqual({ input, evaluation });
         const changed = copy(retained); changed.submission.evaluation.attainment.lowerCreditUnits = 3100;
         invalid(() => validateNcscSupportingRecords(changed));
+        // #873: a result sealed under the replaced evaluator is not re-labelled or
+        // accepted; it fails closed until the release owner resets the account.
+        const sealedBefore = copy(retained);
+        Object.assign(sealedBefore.submission.evaluation.provenance, { evaluatorVersion: '2026-11-28.1',
+            evaluatorSourceSha256: 'feeb3111e82228e6c5fa7e7a750ee6a542d8d9bdaad5da760310c4f0a7f06a61' });
+        invalid(() => validateNcscSupportingRecords(sealedBefore));
     });
 
     test('an accepted-profile assessment keeps the original evaluator and contract', () => {

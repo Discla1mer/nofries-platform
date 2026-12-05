@@ -15,6 +15,11 @@ const { types: utilTypes } = require('util');
 //      is left out of the score: out of both ends of the range, the weight
 //      denominator and the completion denominator. The atom itself, and its
 //      count as a claimed not-applicable unknown, are unchanged.
+//   6. (2026-12-05.1, #873 owner decision) on the critical questions listed in
+//      NOT_APPLICABLE_NOT_CONFIRMED for their profile, a claimed not-applicable
+//      answer is not left out: it is scored as not confirmed, like "I don't
+//      know" (nothing at the lower end, full weight at the upper end), and stays
+//      in the weight and completion denominators.
 // Unknown, missing and approved not-applicable answers behave exactly as before.
 const {
     ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256: ASSESSMENT_EVALUATOR_SOURCE_SHA256,
@@ -29,6 +34,12 @@ const ROUNDING_RULE = 'decimal-half-up-one-place-v1';
 const MAPPING_VERSION = 'framework-profile-question-mapping-v1';
 const WEIGHT_SET_VERSION = 'prod-003-r2-profile-integer-weights-graded-credit-v1';
 const CREDIT_UNIT_SCALE = 100;
+// #873: questions where a claimed not-applicable answer counts as not confirmed,
+// by profile id. Patching, MFA coverage, backups, restore tests and payment checks.
+const NOT_APPLICABLE_NOT_CONFIRMED = Object.freeze({
+    'nz-ncsc-mcss-2025-v3-sme': Object.freeze(['NF-NCSC-MCSS-PA-01-Q1', 'NF-NCSC-MCSS-MF-01-Q1',
+        'NF-NCSC-MCSS-DR-01-Q1', 'NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1'])
+});
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/;
 const VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,79}$/;
@@ -774,6 +785,7 @@ function normalizeAtom(atomInput, question, input) {
         evidenceState: atomInput.evidenceState,
         statedImpact: atomInput.statedImpact,
         priorityOverlay: atomInput.priorityOverlay,
+        notApplicableCounted: (NOT_APPLICABLE_NOT_CONFIRMED[input.profileRef.profileId] || []).includes(itemId),
         lowerCreditUnits: credit.lowerCreditUnits,
         upperCreditUnits: credit.upperCreditUnits,
         applicabilityClaimSha256,
@@ -943,6 +955,7 @@ function aggregateAtoms(atoms) {
     let provided = 0;
     let substantiated = 0;
     let tested = 0;
+    let leftOutAtoms = 0;
 
     atoms.forEach((atom) => {
         if (!atom.applicable) {
@@ -950,8 +963,8 @@ function aggregateAtoms(atoms) {
             return;
         }
         counts.applicableAtoms += 1;
-        const claimedNotApplicable = atom.responseOrigin === 'claimed_not_applicable';
-        if (!claimedNotApplicable) {
+        const leftOut = atom.responseOrigin === 'claimed_not_applicable' && !atom.notApplicableCounted;
+        if (!leftOut) {
             counts.completionDenominator += 1;
             denominatorWeight += BigInt(atom.weight);
             lowerCreditUnits += BigInt(atom.lowerCreditUnits);
@@ -971,12 +984,13 @@ function aggregateAtoms(atoms) {
             if (atom.responseOrigin === 'direct_unknown') counts.directUnknown += 1;
             if (atom.responseOrigin === 'claimed_not_applicable') {
                 counts.claimedNotApplicableAtoms += 1;
+                if (!atom.notApplicableCounted) leftOutAtoms += 1;
             }
         }
     });
 
     if (counts.completionDenominator > 0) {
-        counts.completionStatus = counts.unknown - counts.claimedNotApplicableAtoms > 0 ? 'provisional' : 'complete';
+        counts.completionStatus = counts.unknown - leftOutAtoms > 0 ? 'provisional' : 'complete';
         counts.completionPercentTenths = ratioToPercentTenths(
             BigInt(counts.completionNumerator),
             BigInt(counts.completionDenominator)
@@ -1473,6 +1487,7 @@ module.exports = {
     EVALUATOR_ID,
     EVIDENCE_STATES,
     INPUT_SCHEMA_VERSION,
+    NOT_APPLICABLE_NOT_CONFIRMED,
     OUTPUT_SCHEMA_VERSION,
     SCORE_CONTRACT_VERSION,
     calculateApplicabilityDecisionSha256,
