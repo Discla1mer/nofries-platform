@@ -7,7 +7,9 @@
 //
 // Reset clears the account's assessments, evidence and improvement plans in
 // the database and keeps its sign-in, email and organisations. The storage
-// records hold no assessment, evidence or plan data, so reset is database only.
+// records hold no assessment, evidence or plan data. When evidence files are
+// configured (#1001), reset and delete then remove the organisations' evidence
+// files, after the database rows that referenced them are gone.
 // Delete removes the database rows, then the Blob records, then the External
 // ID user. A stage that fails after an earlier stage has run is reported as a
 // 'partial' outcome naming that stage; approving and applying again repeats
@@ -66,13 +68,22 @@ function bounded(work, signal) {
 const digestShape = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 
 function createAccountWipeExecutor({ sources, repository, identity = null, ensureRole, legacyIndexConfigured, audit, targetDigest,
-    retryMarkers = null, now = Date.now, newId = randomUUID, log = message => console.warn(message), auditTimeoutMs = AUDIT_TIMEOUT_MS }) {
+    retryMarkers = null, evidenceFiles = null, now = Date.now, newId = randomUUID, log = message => console.warn(message), auditTimeoutMs = AUDIT_TIMEOUT_MS }) {
     if (!Array.isArray(sources) || !sources.length || sources.length > 2 || new Set(sources.map(source => source?.kind)).size !== sources.length ||
         sources.some(source => !KINDS.has(source?.kind) || typeof source.storage?.inventory !== 'function' || typeof source.storage?.delete !== 'function') ||
         typeof repository?.reset !== 'function' || typeof repository?.delete !== 'function' ||
         identity !== null && (typeof identity?.remove !== 'function' || typeof identity?.check !== 'function') || typeof legacyIndexConfigured !== 'boolean' ||
         [ensureRole, audit, targetDigest, now, newId, log].some(value => typeof value !== 'function') ||
-        retryMarkers !== null && (typeof retryMarkers?.read !== 'function' || typeof retryMarkers?.write !== 'function')) fail('account_wipe_configuration_invalid');
+        retryMarkers !== null && (typeof retryMarkers?.read !== 'function' || typeof retryMarkers?.write !== 'function') ||
+        evidenceFiles !== null && typeof evidenceFiles?.deleteTenant !== 'function') fail('account_wipe_configuration_invalid');
+    // Evidence files live per organisation tenant; each delete is idempotent.
+    async function removeEvidenceFiles(tenantIds, counts, signal) {
+        for (const tenantId of tenantIds) {
+            signal.throwIfAborted();
+            const removed = await bounded(() => evidenceFiles.deleteTenant(tenantId, { signal }), signal);
+            counts.evidenceFiles += removed.blobs; counts.evidenceVersions += removed.versions;
+        }
+    }
     const approvals = new Map(), pendingIdentities = new Map(), running = new Set();
     // Deleting unfinished signups needs the read-only database probe.
     const unfinishedDeletable = typeof repository.probe === 'function';
@@ -284,6 +295,10 @@ function createAccountWipeExecutor({ sources, repository, identity = null, ensur
             fail('account_wipe_audit_unavailable');
         const stages = action === 'reset' ? { database: 'pending' } : { database: 'pending', storage: 'pending', identity: 'pending' };
         const counts = { databaseRows: 0, blobs: 0, versions: 0 };
+        if (evidenceFiles) {
+            stages.evidence = 'pending';
+            Object.assign(counts, { evidenceFiles: 0, evidenceVersions: 0 });
+        }
         let stage = 'checks', outcome = 'succeeded', failedStage = null, code = null, heldBefore = null, refKind = null;
         try {
             await preconditions(action, signal, bound?.deadline);
@@ -296,6 +311,11 @@ function createAccountWipeExecutor({ sources, repository, identity = null, ensur
                 const result = await repository.reset(scope(inventory), bound);
                 counts.databaseRows = Object.values(result.counts).reduce((sum, n) => sum + n, 0);
                 stages.database = 'done';
+                if (evidenceFiles) {
+                    stage = 'evidence';
+                    await removeEvidenceFiles(inventory.tenantIds, counts, signal);
+                    stages.evidence = 'done';
+                }
             } else {
                 prune();
                 const held = heldIn(targetSha256, located?.kind ?? approval.storeKind ?? null);
@@ -342,6 +362,15 @@ function createAccountWipeExecutor({ sources, repository, identity = null, ensur
                             databaseDone: true, ...(unfinished || held?.unfinished === true ? { unfinished: true } : {}), recordedAt: new Date(now()).toISOString() })), signal); }
                         catch (_) { /* The in-memory reference still covers a retry from this process. */ }
                     }
+                }
+                // Evidence files before the Blob records: those records name the
+                // organisations, so a retry after a failure here can still find them.
+                if (evidenceFiles) {
+                    stage = 'evidence';
+                    if (inventory?.tenantIds?.length) {
+                        await removeEvidenceFiles(inventory.tenantIds, counts, signal);
+                        stages.evidence = 'done';
+                    } else stages.evidence = 'absent';
                 }
                 stage = 'storage';
                 if (inventory) {

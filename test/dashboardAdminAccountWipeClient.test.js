@@ -65,6 +65,14 @@ test('delete: approve with typed email and word, then apply once, through the lo
     expect(f.elements.Apply.disabled).toBe(true); expect(f.elements.Approve.disabled).toBe(true);
 });
 
+test('a partial reset in the form tells staff to apply Reset again (#1001)', async () => {
+    const f = fixture({ executeReply: { status: 200, value: { action: 'reset', outcome: 'partial', failedStage: 'evidence', code: 'account_wipe_unavailable',
+        stages: { database: 'done', evidence: 'failed' }, counts: { databaseRows: 1 }, recorded: true } } });
+    f.elements.Reset.click(); f.type(EMAIL, 'RESET'); await f.submit(); await f.applyNow();
+    expect(f.elements.Status.textContent).toMatch(/Reset only partly done.*Evidence files: failed.*approve and apply Reset again/i);
+    expect(f.elements.Status.textContent).not.toMatch(/Delete/);
+});
+
 test('reset reports rows cleared and that sign-in is kept', async () => {
     const f = fixture({ executeReply: { status: 200, value: { action: 'reset', outcome: 'succeeded', stages: { database: 'done' }, counts: { databaseRows: 9 }, recorded: true } } });
     f.elements.Reset.click(); f.type(EMAIL, 'RESET'); await f.submit(); await f.applyNow();
@@ -190,6 +198,13 @@ describe('one-click perform for the account list', () => {
         const result = await f.window.nofriesAccountWipe.perform('delete', EMAIL, undefined, 'test_account');
         expect(result.done).toBe(false);
         expect(result.text).toContain('Sign-in user: failed'); expect(result.text).toContain('Choose Delete again');
+    });
+    test('a partial reset says Reset finishes it, never Delete (#1001)', async () => {
+        const f = fixture({ selected: null, executeReply: { status: 200, value: { action: 'reset', outcome: 'partial', code: 'account_wipe_unavailable',
+            stages: { database: 'done', evidence: 'failed' }, counts: { databaseRows: 1, blobs: 0, versions: 0, evidenceFiles: 0, evidenceVersions: 0 }, recorded: true } } });
+        const result = await f.window.nofriesAccountWipe.perform('reset', EMAIL, undefined, 'test_account');
+        expect(result.text).toContain('Reset only partly done'); expect(result.text).toContain('Evidence files: failed');
+        expect(result.text).toContain('Choose Reset again'); expect(result.text).not.toContain('Delete');
     });
     test('after pagehide (or with the flag off) perform refuses without any request', async () => {
         const f = fixture({ selected: null });
