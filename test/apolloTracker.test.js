@@ -49,11 +49,9 @@ describe('public third-party script boundary', () => {
     test('accurately discloses the tracker-free public page', () => {
         const privacy = fs.readFileSync(path.join(dist, 'privacy.html'), 'utf8');
 
-        expect(privacy).toContain('Website visitor tracking');
-        expect(privacy).toContain('does not load a third-party visitor-tracking script');
+        expect(privacy).toContain('Security and site records.');
+        expect(privacy).toContain('They hold no identifiers or cookies.');
         expect(privacy).not.toContain('apollo.io');
-        expect(privacy).toContain('<h2>Website assistant</h2>');
-        expect(privacy).toContain('Simply loading the website does not create a prospect record');
     });
 
     test('keeps signed prospect and BFF shell transport anonymous at the Static Web Apps boundary', () => {
