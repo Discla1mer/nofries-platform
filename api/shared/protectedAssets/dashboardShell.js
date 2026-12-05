@@ -1349,7 +1349,7 @@
             const offer = panel('Managed IT · from NZ$39 + GST per user / month', 'No Fries runs your computers, security and support, and fixes the gaps in your assessment with you.');
             offer.classList.add('dashboard-offer-panel');
             const offerLink = element('a', 'dashboard-button', 'Ask about Managed IT');
-            offerLink.href = '/contact.html?service=managed_it_full';
+            offerLink.href = '/contact.html?service=managed_it';
             const pricingLink = element('a', '', 'See pricing and what’s included');
             pricingLink.href = '/pricing#pricing-managed-it';
             // #657: both links only open public pages, so they are not behind the details gate.

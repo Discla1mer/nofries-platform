@@ -932,7 +932,7 @@
     const MANAGED_SECURITY_OFFER = 'No Fries can fix these with you through Managed IT, from ' + MANAGED_SECURITY_PRICE + '.';
     function managedSecurityOffer(node, gated, win, stillCurrent, campaign) {
         const help = node('div', 'picture-next-steps-help'); help.hidden = true;
-        const link = node('a', 'dashboard-button', 'Fix these with No Fries'); link.href = '/contact.html?service=managed_it_full';
+        const link = node('a', 'dashboard-button', 'Fix these with No Fries'); link.href = '/contact.html?service=managed_it';
         const pricing = node('a', '', 'See pricing and what’s included'); pricing.href = '/pricing#pricing-managed-it';
         if (campaignOfferBridge[campaign]) help.append(node('p', '', campaignOfferBridge[campaign]));
         // The links only open public pages, so they are not behind the details gate.
@@ -2496,7 +2496,7 @@
                     const link = node('a', 'dashboard-button');
                     function show(available) {
                         link.textContent = available ? 'Fix these with No Fries' : 'Email hello@nofries.nz';
-                        link.href = available ? '/contact.html?service=managed_it_full' : 'mailto:hello@nofries.nz';
+                        link.href = available ? '/contact.html?service=managed_it' : 'mailto:hello@nofries.nz';
                         if (label) link.setAttribute('aria-label', link.textContent + ': ' + label);
                     }
                     show(false);

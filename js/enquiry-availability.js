@@ -31,6 +31,9 @@
     const SERVICE_TOPICS = {
         // Retired 90-day offer (5 Dec 2026): old links land on Managed IT.
         managed_security_90: 'Managed IT',
+        // General "Managed IT from NZ$39" links (dashboard offer, results, pricing
+        // "Talk to us"): name both options so the form matches the price shown.
+        managed_it: 'Managed IT (Self managed from NZ$39 or Fully managed NZ$99 + GST per user / month)',
         // Managed IT options on pricing.html (two options from 5 Dec 2026).
         managed_it_self: 'Managed IT Self managed (NZ$39 + GST per user / month)',
         managed_it_full: 'Managed IT Fully managed (NZ$99 + GST per user / month)',

@@ -99,7 +99,7 @@ async function main() {
                 assert.match(await paymentChecks.nth(1).textContent(), /known phone number/);
                 await panel.locator('.picture-next-steps-help').waitFor();
                 assert.equal(await panel.locator('.ncsc-payment-next-step + .picture-next-steps-help').count(), 1);
-                if (!gate) assert.equal(await panel.getByRole('link', { name: 'Fix these with No Fries', exact: true }).getAttribute('href'), '/contact.html?service=managed_it_full');
+                if (!gate) assert.equal(await panel.getByRole('link', { name: 'Fix these with No Fries', exact: true }).getAttribute('href'), '/contact.html?service=managed_it');
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             if (!campaign) defaultMarkup = await panel.innerHTML();
@@ -120,7 +120,7 @@ async function main() {
             if (available) await panel.locator('.picture-next-steps-help a.dashboard-button[href^="/contact"]').waitFor();
             const offer = panel.locator('.picture-next-steps-help');
             assert.equal(await panel.locator('.picture-top-gap .ncsc-results-contact a').count(), 0);
-            const destination = available ? '/contact.html?service=managed_it_full' : 'mailto:hello@nofries.nz';
+            const destination = available ? '/contact.html?service=managed_it' : 'mailto:hello@nofries.nz';
             assert.equal(await offer.locator('a.dashboard-button').getAttribute('href'), destination);
             await offer.locator('a.dashboard-button').focus();
             await page.keyboard.press('Tab');

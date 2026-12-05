@@ -4041,11 +4041,11 @@ describe('campaign Results next steps', () => {
                 expect(withoutTopGaps(dom.window.navigator.clipboard.writeText.mock.calls.at(-1)[0])).toBe(renderer.boardSummary(projectNcscDetail(before[0]), metadata()).text);
                 control(ui, 'Print board summary').click(); expect(dom.window.print).toHaveBeenCalledTimes(1);
             }
-            await until(() => panel.querySelector('.picture-next-steps-help').querySelector('a')?.href === '/contact.html?service=managed_it_full');
+            await until(() => panel.querySelector('.picture-next-steps-help').querySelector('a')?.href === '/contact.html?service=managed_it');
             const offers = panel.querySelectorAll('a').filter(link => link.textContent === 'Fix these with No Fries');
             expect(offers).toHaveLength(1);
             expect(panel.querySelector('.picture-next-steps-help').textContent).toContain('NZ$39 + GST per user / month');
-            expect(panel.querySelector('.picture-next-steps-help').querySelector('a').href).toBe('/contact.html?service=managed_it_full');
+            expect(panel.querySelector('.picture-next-steps-help').querySelector('a').href).toBe('/contact.html?service=managed_it');
             expect(dom.window.fetch).toHaveBeenCalledWith('/api/enquiry', expect.objectContaining({ method: 'GET' }));
             expect(dom.window.fetch).toHaveBeenCalledTimes(1);
         } finally { ui.controller.destroy(); }
@@ -4059,7 +4059,7 @@ describe('campaign Results next steps', () => {
             expect(panel.querySelector('.picture-ranked-gaps')).toBeTruthy();
             expect(control(ui, 'Copy board summary')).toBeTruthy();
             expect(panel.querySelector('.picture-next-steps-help')).toBeFalsy();
-            expect(panel.querySelectorAll('a').some(a => /managed_it_full|mailto:hello@/.test(a.href))).toBe(false);
+            expect(panel.querySelectorAll('a').some(a => /service=managed_it|mailto:hello@/.test(a.href))).toBe(false);
             expect(dom.window.fetch).not.toHaveBeenCalled();
             // #661: no No Fries help line anywhere in the consultant's client report or its copied summary.
             expect(panel.textContent).not.toMatch(/No Fries can|with No Fries|Talk to No Fries/);
