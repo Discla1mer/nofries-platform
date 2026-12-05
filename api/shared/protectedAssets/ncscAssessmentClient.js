@@ -378,6 +378,26 @@
                 timestamp(value.confirmedAt);
                 if (value.action !== 'confirm' || value.assessmentId !== selected.assessmentId || !Array.isArray(value.itemIds) ||
                     value.itemIds.length !== selected.itemIds.length || value.itemIds.some((itemId, index) => itemId !== selected.itemIds[index])) invalid();
+            } else if (kind === 'applicability') {
+                // #1008: the Not applicable answers of the assessment asked for, each with its reason and review.
+                record(value, ['schemaVersion', 'assessmentId', 'items']);
+                if (value.assessmentId !== selected.assessmentId || !Array.isArray(value.items) || value.items.length > mostQuestions) invalid();
+                for (const item of value.items) {
+                    record(item, ['itemId', 'rationale', 'approvable', 'review']); identifier(item.itemId);
+                    text(record(item.rationale, ['text']).text);
+                    if (typeof item.approvable !== 'boolean') invalid();
+                    if (item.review !== null) {
+                        const review = record(item.review, ['decision', 'decidedAt', 'decidedByYou']); timestamp(review.decidedAt);
+                        if (!['approved', 'rejected'].includes(review.decision) || typeof review.decidedByYou !== 'boolean' ||
+                            (review.decision === 'approved' && !item.approvable)) invalid();
+                    }
+                }
+                if (new Set(value.items.map(item => item.itemId)).size !== value.items.length) invalid();
+            } else if (kind === 'decide') {
+                record(value, ['schemaVersion', 'action', 'assessmentId', 'itemId', 'decision', 'decidedAt']);
+                timestamp(value.decidedAt);
+                if (value.action !== 'applicability' || value.assessmentId !== selected.assessmentId ||
+                    value.itemId !== selected.itemId || value.decision !== selected.decision) invalid();
             } else if (kind === 'list') {
                 record(value, ['schemaVersion', 'assessments', 'nextAfterAssessmentId'], ['submissionAllowance']);
                 if (!Array.isArray(value.assessments) || value.assessments.length > selected.limit) invalid();
@@ -421,13 +441,13 @@
                 }
             }
             if (value.schemaVersion !== 1) invalid();
-            if (['current', 'history', 'trend', 'confirm'].includes(kind)) return freeze(value);
+            if (['current', 'history', 'trend', 'confirm', 'applicability', 'decide'].includes(kind)) return freeze(value);
             if (profiles.length > 1) (kind === 'list' ? value.assessments : [value.assessment])
                 .forEach(item => profileByAssessment.set(item.assessmentId, profile(item.profileRef)));
             return freeze(value);
         }
         async function request(url, kind, selected, signal, body, keepalive) {
-            const mutation = !['list', 'read', 'current', 'history', 'trend'].includes(kind);
+            const mutation = !['list', 'read', 'current', 'history', 'trend', 'applicability'].includes(kind);
             const controller = new AbortController();
             let timer;
             let rejectLifetime;
@@ -453,7 +473,7 @@
             }
         }
         async function receive(url, kind, selected, signal, body, keepalive) {
-            const mutation = !['list', 'read', 'current', 'history', 'trend'].includes(kind);
+            const mutation = !['list', 'read', 'current', 'history', 'trend', 'applicability'].includes(kind);
             let response, value;
             try {
                 response = await fetch(url, { method: mutation ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
@@ -529,7 +549,22 @@
             const body = JSON.stringify({ schemaVersion: 1, itemIds: selected.itemIds });
             return request(PREFIX + '/' + encodeURIComponent(assessmentId) + '/confirm', 'confirm', selected, config.signal, body, false);
         }
-        return Object.freeze({ normaliseCommand, commandByteLength, amend, confirm,
+        // #1008: the Not applicable answers of a submitted assessment, and one decision on one of them.
+        async function applicability(assessmentId, settings) {
+            identifier(assessmentId);
+            const config = record(settings === undefined ? {} : settings, [], ['signal']);
+            return request(PREFIX + '/' + encodeURIComponent(assessmentId) + '/applicability', 'applicability', { assessmentId }, config.signal);
+        }
+        async function decideApplicability(assessmentId, input, settings) {
+            identifier(assessmentId);
+            const config = record(settings === undefined ? {} : settings, [], ['signal']);
+            const row = record(input, ['itemId', 'decision']);
+            if (!['approved', 'rejected'].includes(row.decision)) invalid();
+            const selected = freeze({ assessmentId, itemId: identifier(row.itemId), decision: row.decision });
+            const body = JSON.stringify({ schemaVersion: 1, itemId: selected.itemId, decision: selected.decision });
+            return request(PREFIX + '/' + encodeURIComponent(assessmentId) + '/applicability', 'decide', selected, config.signal, body, false);
+        }
+        return Object.freeze({ normaliseCommand, commandByteLength, amend, confirm, applicability, decideApplicability,
             readOverviewBody(response) {
                 // Up to two assessment payloads and five bounded action lists.
                 return readJson(response, RESPONSE_BYTES * 7, 32768 * 7);

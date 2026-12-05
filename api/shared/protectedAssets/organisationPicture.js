@@ -2,12 +2,12 @@
     'use strict';
     if (typeof module === 'object' && module.exports) {
         module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'),
-            require('./liveCategoryPanel'), require('./ncscChanges'));
+            require('./liveCategoryPanel'), require('./ncscChanges'), require('./naReviewPanel'));
     } else {
         root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation,
-            root.NoFriesCategoryPanel, root.NoFriesNcscChanges);
+            root.NoFriesCategoryPanel, root.NoFriesNcscChanges, root.NoFriesNaReview);
     }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges, naReview) {
     'use strict';
     const mounted = new WeakMap();
     const PROFILE_FIELDS = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
@@ -494,6 +494,21 @@
             const handle = ncscChanges.mount(changesHost, { session: liveSession, client, metadata: selectedMetadata(),
                 isCurrent: () => live() && Boolean(detail) && detail.assessmentId === shown && currentGrid() });
             if (!handle) changesFor = null;
+        }
+
+        // #1008: the Not applicable review of the shown submitted assessment, read once per load.
+        const reviewHost = node('div', 'picture-na-review');
+        let reviewFor = null;
+        function placeReview() {
+            const gate = options.naReview;
+            if (!naReview || !gate || typeof gate.current !== 'function' || !detail || detail.status !== 'submitted') return;
+            root.append(reviewHost);
+            const key = epoch + ':' + detail.assessmentId;
+            if (reviewFor === key) return;
+            reviewFor = key;
+            const shown = detail.assessmentId;
+            naReview.mount(reviewHost, { session: { naReviewAvailable: true }, client, metadata: selectedMetadata(), assessmentId: shown,
+                editable: gate.editable === true, isCurrent: () => live() && gate.current() === true && Boolean(detail) && detail.assessmentId === shown });
         }
 
         function currentGrid() {
@@ -1295,6 +1310,7 @@
                 }
             }
             root.append(gapSection(result));
+            placeReview();
             const metrics = node('div', 'picture-metrics');
             function metric(label, value, copyText, primary) {
                 const card = node('section', primary ? 'picture-metric picture-primary' : 'picture-metric');

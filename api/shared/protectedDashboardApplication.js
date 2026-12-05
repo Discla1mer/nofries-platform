@@ -11,6 +11,8 @@ function protectedDashboardApplication() {
         // #948 L13: the live category panel and Changes timeline, used by the
         // organisation picture only while liveAssessmentAvailable is true.
         'protectedAssets/liveCategoryEdits.js', 'protectedAssets/liveCategoryPanel.js', 'protectedAssets/ncscChanges.js',
+        // #1008: the Not applicable review, used only while naReviewAvailable is true.
+        'protectedAssets/naReviewPanel.js',
         'protectedAssets/organisationPicture.js', 'protectedAssets/improvementActionPlanView.js',
         'protectedAssets/improvementActionPlanClient.js'];
     return sources.map(file => fs.readFileSync(path.join(__dirname, file), 'utf8')).join('\n');
