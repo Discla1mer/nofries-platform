@@ -18,22 +18,23 @@ test('the pricing page leads with Managed IT, then the dashboard checks', () => 
 
 test('every non-zero price says + GST', () => {
     const prices = [...text.matchAll(/NZ\$(\d[\d,]*(?:\.\d+)?)(.{0,6})/g)];
-    expect([...new Set(prices.map(match => match[1]))]).toEqual(['39', '99', '750', '20', '125', '9.90', '0', '19.80']);
+    expect([...new Set(prices.map(match => match[1]))]).toEqual(['39', '99', '750', '20', '125', '9.90', '0']);
     for (const [whole, amount, after] of prices) {
         if (amount !== '0') expect([whole, after.startsWith(' + GST')]).toEqual([whole, true]);
     }
     expect(text).toContain('No card needed.');
 });
 
-test('the cyber check is free and NIST and ISO are NZ$9.90 + GST a month each', () => {
+test('the cyber check is free and one NZ$9.90 + GST a month unlocks both NIST and ISO', () => {
     const checks = [...html.matchAll(/<li class="pricing-check" data-plan="([^"]+)">([\s\S]*?)<\/li>\s*(?=<li class="pricing-check"|<\/ul>)/g)]
         .map(match => [match[1], match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')]);
     expect(checks.map(([plan]) => plan)).toEqual(['free', 'nist', 'iso']);
     expect(checks[0][1]).toContain('NZ$0. No card needed.');
     expect(checks[0][1]).toContain('Free dashboard; it doesn’t expire.');
-    expect(checks[1][1]).toMatch(/NIST CSF 2\.0 check NZ\$9\.90 \+ GST a month/);
-    expect(checks[2][1]).toMatch(/ISO 27001 check NZ\$9\.90 \+ GST a month/);
-    expect(text).toContain('Each check is priced per organisation. Want both? That is NZ$19.80 + GST a month.');
+    expect(checks[1][1]).toMatch(/NIST CSF 2\.0 check NZ\$9\.90 \+ GST a month, with ISO 27001/);
+    expect(checks[2][1]).toMatch(/ISO 27001 check NZ\$9\.90 \+ GST a month, with NIST CSF 2\.0/);
+    expect(text).toContain('One NZ$9.90 + GST a month, per organisation, unlocks both checks.');
+    expect(text).not.toMatch(/19\.80|a month each/);
     expect(text).toContain('The ISO 27001 readiness self-assessment is not certification.');
     expect(text).toContain('choose “Ask No Fries to set this up”');
 });
