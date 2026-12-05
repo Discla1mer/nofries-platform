@@ -1643,7 +1643,7 @@ describe('next step under the top gaps', () => {
         const { dom, panel, help, link, controller } = await withEnquiry(fetch);
         assert.equal(panel.hidden, false); assert.equal(help.hidden, false);
         assert.equal(link.textContent, 'Fix these with No Fries');
-        assert.equal(link.href, '/contact.html?service=managed_it_full');
+        assert.equal(link.href, '/contact.html?service=managed_it');
         assert.match(help.textContent, /Managed IT/);
         // #657: the dashboard may show the price (owner decision, 28 Nov 2026).
         assert.match(help.textContent, /NZ\$39 \+ GST per user \/ month/);

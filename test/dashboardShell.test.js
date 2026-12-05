@@ -317,7 +317,7 @@ test('the Services tab leads with the Managed IT offer as a plain contact link',
     assert.match(offer.textContent, /Managed IT · from NZ\$39 \+ GST per user \/ month/);
     assert.match(offer.textContent, /fixes the gaps in your assessment with you/);
     const link = Array.from(offer.querySelectorAll('a')).find(item => item.textContent === 'Ask about Managed IT');
-    assert.equal(link.href, '/contact.html?service=managed_it_full');
+    assert.equal(link.href, '/contact.html?service=managed_it');
     const pricing = Array.from(offer.querySelectorAll('a')).find(item => item.href === '/pricing#pricing-managed-it');
     assert.ok(pricing);
     assert.equal(pricing.parentElement, link.parentElement, 'pricing stays with the Contact action');
@@ -363,7 +363,7 @@ test('Services shows both paths to the offer before representative details are s
         const offer = dom.root.querySelector('.dashboard-offer-panel');
         assert.equal(offer.querySelector('.dashboard-details-gate'), null);
         assert.deepEqual(Array.from(offer.querySelectorAll('a')).map(link => link.href),
-            ['/contact.html?service=managed_it_full', '/pricing#pricing-managed-it']);
+            ['/contact.html?service=managed_it', '/pricing#pricing-managed-it']);
         dom.controller.destroy();
     }
 });

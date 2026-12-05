@@ -213,7 +213,7 @@ async function journey(browser, engine, provider, tls, output) {
         await page.locator('#contact-form').waitFor(); await page.waitForFunction(() => !document.querySelector('#contact-send').disabled);
         for (const [id, value] of Object.entries({ name: 'Synthetic Owner', email: 'synthetic@example.test', organisation: 'Synthetic Renewal Workshop' })) await page.locator('#contact-' + id).fill(value);
         receipt.contact = { service: new URL(page.url()).searchParams.get('service'), message: await page.locator('#contact-message').inputValue() };
-        assert.equal(receipt.contact.service, 'managed_it_full'); assert.match(receipt.contact.message, /Managed IT Fully managed/);
+        assert.equal(receipt.contact.service, 'managed_it'); assert.match(receipt.contact.message, /Self managed from NZ\$39 or Fully managed NZ\$99/);
         await capture('contact-preview'); // Never activate the Send control.
         const api = receipt.requests.filter(request => request.path.startsWith('/api/'));
         for (const request of api) assert.doesNotMatch(request.query + request.body + request.referrer, /utm_|meta\/paid\/insurance/);

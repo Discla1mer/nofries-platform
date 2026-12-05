@@ -69,7 +69,7 @@ test('the calls to action and Managed IT link go to existing pages', () => {
     const links = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map(match => [match[2].trim(), match[1]]);
     expect(links).toEqual(expect.arrayContaining([
         ['Create a free account', '/login?intent=create'],
-        ['Talk to us about Managed IT', '/contact.html?service=managed_it_full']
+        ['Talk to us about Managed IT', '/contact.html?service=managed_it']
     ]));
     expect(html).not.toMatch(/href="\/share|\/api\//);
 });
