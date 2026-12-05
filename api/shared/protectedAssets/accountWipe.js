@@ -18,7 +18,7 @@
     // Every reset or delete records one fixed reason code (never free text).
     const REASONS = { test_account: 'Test account', customer_request: 'The customer asked', retention_rule: 'Published retention rule' };
     const reasonOk = value => typeof value === 'string' && Object.hasOwn(REASONS, value);
-    const STAGES = { database: 'Database', storage: 'Stored records', identity: 'Sign-in user' };
+    const STAGES = { database: 'Database', evidence: 'Evidence files', storage: 'Stored records', identity: 'Sign-in user' };
     const STATES = { done: 'removed', absent: 'already gone', failed: 'failed', pending: 'not started', unknown: 'result not known', not_applicable: 'not an External ID account (not removed)', none_recorded: 'none recorded (signup never finished)' };
     const MESSAGES = {
         account_wipe_subject_mismatch: 'The database still holds this account under a different sign-in identity. Nothing was changed; this needs investigating before a delete.',
