@@ -48,7 +48,9 @@ test('every item has source PRs; only Done has release proof and a period', () =
                 // 3 December releases: privacy requests (a9700ef), own activity (fb615ca) and the assigned consultant (1b08c2e), each switched on per its receipt.
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7370664567',
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7371380732',
-                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7372241359'
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7372241359',
+                // 3 December release 3014e23: returning to an unfinished sign-up (#892), no flag; retest passed on cecde0d.
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7367922996'
             ]).toContain(item.release);
             for (const pr of item.prs) expect(source).toMatch(new RegExp(`\\| \\[#${pr}\\]\\([^\\n]+\\| \\x60[a-f0-9]{40}\\x60 \\|`));
         } else {
@@ -83,7 +85,7 @@ test('paid work is Done without prices, copy limits and undated planned lanes ca
         text: 'Advisers can see paid assessment status for the client organisations they are authorised to manage. They see status only, not answers or results.' });
     expect(data.items.find(i => i.id === 'simpler-signin')).toMatchObject({ lane: 'Done', title: 'Simpler sign-up' });
     expect(data.items.find(i => i.id === 'simpler-signin').text).toContain('We ask for your name, role and business address after your first result');
-    expect(data.items.find(i => i.id === 'signup-return').lane).toBe('In progress');
+    expect(data.items.find(i => i.id === 'signup-return')).toMatchObject({ lane: 'Done', release: 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7367922996' });
     expect(generated).not.toMatch(/readiness self-assessments are planned|Prices will be published|not available yet and their prices/i);
     for (const item of data.items.filter(i => i.lane !== 'Done')) {
         const article = html.match(new RegExp(`<article data-roadmap-item="${item.id}"[\\s\\S]*?</article>`))[0];

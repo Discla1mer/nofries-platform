@@ -36,8 +36,8 @@ release proof for the three Done items it activates:
   server stores no contact details). The dashboard details gate returns
   `result_required` until the first result, then asks for name, role and
   business address before a board or insurer summary, a service request or a
-  questionnaire copy. #424 (interrupted sign-up return) is still open and stays
-  In progress.
+  questionnaire copy. #424 (interrupted sign-up return) moved to Done on
+  5 December 2026; see that review below.
 
 The two earlier information items from `942ea19` are superseded: the
 "Information about planned assessments" item is removed because the paid item
@@ -67,6 +67,9 @@ by the description and the public feature-status registry.
 
 | Done source PR | Verified merge commit | Release inclusion |
 | --- | --- | --- |
+| [#892](https://github.com/Discla1mer/nofries-platform/pull/892) | `a97d74ff1e48f755f3ec64163802cdc4d4331f48` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7367922996): Returning to an unfinished sign-up; released in `3014e23`, no flag; retest passed on `cecde0d`. |
+| [#777](https://github.com/Discla1mer/nofries-platform/pull/777) | `aaa48b3ba316af5c5d7f5ac19323895bddc9b153` | Ancestor of `3014e23`; its recovery only ran on production once #892 shipped. |
+| [#424](https://github.com/Discla1mer/nofries-platform/pull/424) | `4d6964dc0aedc03bc597593fb888be0aec810925` | Ancestor of `3014e23`; first part of the interrupted sign-up return. |
 | [#910](https://github.com/Discla1mer/nofries-platform/pull/910) | `a9700ef9960f453622418499d7eee67cf338b88a` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7370664567): Ask for a copy or deletion of your information; released as `a9700ef`. |
 | [#909](https://github.com/Discla1mer/nofries-platform/pull/909) | `6dda31dd43cb736bfba9c857d981e6b591c8a997` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7370664567): migration 0040, applied in production before the release of `a9700ef`. |
 | [#911](https://github.com/Discla1mer/nofries-platform/pull/911) | `fb615caaa8c34360bf655d0ee066c45eeb9faeb1` | [Release receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7371380732): See your own recent activity; released as `fb615ca`, then switched on. |
@@ -129,6 +132,17 @@ up to `0659938`.
 - Next and Later are unchanged: the Essential Eight, AI and questionnaire
   result views merged since 28 November are unwired, so they are not available.
 
+## 5 December 2026 review (#653)
+
+- **Returning to an unfinished sign-up moves to Done.** #892 is released in
+  `3014e23` ([receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7367922996));
+  it needs no flag. Mere's r23 retest on production `cecde0d`
+  ([comment](https://github.com/Discla1mer/nofries-platform/issues/653#issuecomment-7389856577))
+  passed the abandoned set-up path on both the home page and `/dashboard`:
+  "Finish setting up your account" with "Finish setting up" and "Use a
+  different email", returning to set-up with the same email. Sam's r20 run
+  passed the post-setup Microsoft hop.
+
 ## Published timeline data
 
 ```json
@@ -163,7 +177,7 @@ up to `0659938`.
     {"id": "simpler-signin", "lane": "Done", "theme": "check", "short": "Simpler sign-up", "period": "Oct–Dec 2026", "title": "Simpler sign-up", "text": "Set up your organisation with its name and a confirmation that you are authorised to set it up. We ask for your name, role and business address after your first result, before you share a board or insurer summary or request a service.", "prs": [531, 539], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7084596099"},
     {"id": "consultant-dashboard", "lane": "Done", "theme": "run", "short": "Consultant fix", "period": "Oct–Dec 2026", "title": "Consultant dashboard after sign-in", "text": "Fixed an issue that could stop consultants opening their dashboard after signing in, while it was checking paid assessment status.", "prs": [567], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7122999986"},
     {"id": "dashboard-support-reference", "lane": "Done", "theme": "run", "short": "Support ref", "period": "Oct–Dec 2026", "title": "A reference for dashboard support", "text": "Some temporary problems loading your dashboard now show a support reference. If you see one, give it to No Fries when you ask for help.", "prs": [563], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7122999986"},
-    {"id": "signup-return", "lane": "In progress", "theme": "run", "short": "Finish sign-up", "title": "Returning to an unfinished sign-up", "text": "Finishing an interrupted sign-up now happens on the site’s own pages. Planned guidance that brings every interrupted sign-up back to the same account is still being checked.", "prs": [424, 892]},
+    {"id": "signup-return", "lane": "Done", "theme": "run", "short": "Finish sign-up", "period": "Oct–Dec 2026", "title": "Returning to an unfinished sign-up", "text": "If you stop part-way through creating an account, sign in again from the home page or the dashboard. Choose Finish setting up to carry on with the same email, or Use a different email to start again.", "prs": [424, 777, 892], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7367922996"},
     {"id": "weighted-assessment", "lane": "Done", "theme": "check", "short": "16 questions", "period": "Oct–Dec 2026", "title": "Updated NCSC questions", "text": "New sign-ups and new client organisations get the 16-question assessment with weighted scoring. Results submitted on the earlier 14 questions keep their original scoring.", "prs": [440, 681], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7204359198"},
     {"id": "live-assessment", "lane": "In progress", "theme": "check", "short": "Live assessment", "title": "Keep your assessment up to date", "text": "Your assessment stays open. Overview shows every category, and you can change an answer as you fix a gap, without starting a new assessment. A change history shows who changed what. The same view is being built for NIST CSF 2.0 and ISO 27001 readiness. Built and being checked before it is switched on.", "prs": [957, 958, 959, 963, 975]},
     {"id": "managed-it-requests", "lane": "In progress", "theme": "fix", "short": "Request help", "title": "Request MDR, patching, backups or remote help", "text": "Ask No Fries to run only the services you need, from Services in the dashboard or the Managed IT page. No Fries confirms the scope and price with you before anything is installed.", "prs": [988, 989]},
