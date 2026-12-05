@@ -93,11 +93,17 @@
             const state = edits.state();
             if (confirming || state.locked || state.edits.size || typeof options.stillTrue !== 'function') return;
             confirming = true; note = 'Confirming…'; paint(edits.state());
-            let confirmed = false;
-            try { confirmed = await options.stillTrue(questions.map(question => question.id), state.base.assessmentId) === true; } catch (_) { confirmed = false; }
-            confirming = false;
+            let outcome = false;
+            try { outcome = await options.stillTrue(questions.map(question => question.id), state.base.assessmentId); } catch (_) { outcome = false; }
             if (!current()) return;
-            note = confirmed ? 'Confirmed as still true.' : 'Could not confirm. Try again.';
+            if (outcome === 'conflict') {
+                // Another session sealed newer answers: show them before another confirmation.
+                const shownLatest = await edits.refresh();
+                if (!current()) return;
+                note = shownLatest ? 'These answers have changed. Check them and try again.' : 'Could not load the latest answers. Close and reopen this category.';
+            } else if (outcome === 'limit') note = 'Daily confirmation limit reached. Try again tomorrow.';
+            else note = outcome === true ? 'Confirmed as still true.' : 'Could not confirm. Try again.';
+            confirming = false;
             paint(edits.state());
         });
         panel.append(heading, close, rows, still, status, retry, discard);

@@ -275,6 +275,27 @@ describe('#948 extras: answer age, Still true and the score trend', () => {
         fresh.destroy();
     });
 
+    test('a confirmation refused for newer answers or the daily limit is told apart from a failure', async () => {
+        const view = await mount([submitted], { liveAssessmentAvailable: true });
+        const base = liveBy(() => allAt(OLD), []);
+        view.client.live = jest.fn(base);
+        const refusals = [{ code: 'ncsc_state_conflict', statusCode: 409 }, { code: 'ncsc_quota_exceeded', statusCode: 409 }, { code: 'ncsc_unavailable', statusCode: 503 }];
+        view.client.confirm = jest.fn(async () => { throw refusals.shift(); });
+        view.controller.destroy();
+        const fresh = picture.mount(view.root, { metadata, organisationId, client: view.client, liveAssessmentAvailable: true });
+        for (let i = 0; i < 4; i++) await settle();
+        view.grid().querySelector('button').click(); await settle();
+        const panel = view.grid().querySelector('.ncsc-live-panel');
+        const still = () => panel.querySelectorAll('button').find(button => button.textContent === 'Still true');
+        still().click(); for (let i = 0; i < 6; i++) await settle();
+        expect(panel.textContent).toContain('These answers have changed. Check them and try again.');
+        still().click(); for (let i = 0; i < 6; i++) await settle();
+        expect(panel.textContent).toContain('Daily confirmation limit reached. Try again tomorrow.');
+        still().click(); for (let i = 0; i < 6; i++) await settle();
+        expect(panel.textContent).toContain('Could not confirm. Try again.');
+        fresh.destroy();
+    });
+
     test('a saved confirmation is reported as saved even when re-reading the dates fails', async () => {
         let reads = 0;
         const view = await mount([submitted], { liveAssessmentAvailable: true });

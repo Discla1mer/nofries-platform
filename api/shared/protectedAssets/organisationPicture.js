@@ -414,7 +414,12 @@
         const ageOf = itemId => extras.forId === detail?.assessmentId && extras.ages ? extras.ages[itemId] || null : null;
         async function stillTrue(assessmentId, itemIds) {
             if (typeof client.confirm !== 'function') return false;
-            try { await client.confirm(assessmentId, { itemIds }); } catch (_) { return false; }
+            try { await client.confirm(assessmentId, { itemIds }); } catch (error) {
+                // The panel shows the newer answers on a conflict and says so at the daily limit.
+                if (error?.code === 'ncsc_quota_exceeded') return 'limit';
+                if (['ncsc_state_conflict', 'ncsc_revision_conflict'].includes(error?.code)) return 'conflict';
+                return false;
+            }
             // The confirmation is saved; refreshing the dates is best effort.
             try {
                 const now = await client.live({ view: 'current' });
