@@ -24,15 +24,15 @@
 <!-- ROADMAP:START -->
 <header class="public-roadmap-intro">
 <div><p class="eyebrow">The No Fries dashboard</p>
-<h1>Where the No Fries dashboard is heading</h1><p class="home-lead">Four lines of work, from the free NCSC check to proving your controls. Select any stop for the detail.</p>
+<h1>Where the No Fries dashboard is heading</h1><p class="home-lead">What we are building now, what comes next and everything you can already use. Choose a line of work to follow just that thread.</p>
 <p>Last updated <time datetime="2026-12-05">5 December 2026</time>.</p>
 <p class="roadmap-service">Managed IT and 90-day managed security are separate services. <a href="/pricing.html#pricing-pilot">See 90-day service details</a>.</p></div>
-<ul class="roadmap-counts" aria-label="Roadmap items by stage">
-<li data-lane="Done"><a href="#roadmap-live"><strong>30</strong> Done</a></li>
-<li data-lane="In progress"><a href="#roadmap-development"><strong>5</strong> Now</a></li>
-<li data-lane="Next"><a href="#roadmap-next"><strong>1</strong> Next</a></li>
-<li data-lane="Later"><a href="#roadmap-later"><strong>4</strong> Later</a></li>
-</ul>
+<nav class="roadmap-counts" aria-label="Roadmap sections"><ul>
+<li data-lane="In progress"><a class="roadmap-jump" href="#roadmap-development"><strong>2</strong> Now</a></li>
+<li data-lane="Next"><a class="roadmap-jump" href="#roadmap-next"><strong>1</strong> Next</a></li>
+<li data-lane="Later"><a class="roadmap-jump" href="#roadmap-later"><strong>4</strong> Later</a></li>
+<li data-lane="Done"><a class="roadmap-jump" href="#roadmap-live"><strong>34</strong> Done</a></li>
+</ul></nav>
 </header>
 <div class="roadmap-themes" role="group" aria-label="Show one line of work" hidden>
 <button type="button" data-theme="check" aria-pressed="false">Check</button>
@@ -40,162 +40,156 @@
 <button type="button" data-theme="prove" aria-pressed="false">Prove</button>
 <button type="button" data-theme="run" aria-pressed="false">Run</button>
 </div>
-<div class="roadmap-map" hidden></div>
-<div class="roadmap-detail" aria-live="polite" hidden></div>
-<details class="roadmap-fine"><summary>Fine print</summary>
-<p>Planned work has no confirmed dates. Scope, order and availability may change, and planned work does not promise subscription inclusion. What you can use depends on the access your organisation has agreed.</p>
-<dl class="roadmap-legend">
-<div><dt>Done</dt><dd>Released and available for the accounts described.</dd></div>
-<div><dt>Now</dt><dd>Planned work being built or checked; not available yet.</dd></div>
-<div><dt>Next</dt><dd>Planned work for the next planning window.</dd></div>
-<div><dt>Later</dt><dd>Planned longer-term work; scope and order may change.</dd></div>
-</dl>
-</details>
-<details class="roadmap-list" open><summary>Every item as a list</summary>
-<nav class="roadmap-jump" aria-label="Roadmap sections">
-<a href="#roadmap-live">Done</a>
-<a href="#roadmap-development">Now</a>
-<a href="#roadmap-next">Next</a>
-<a href="#roadmap-later">Later</a>
-</nav>
-<ol class="roadmap-timeline" aria-label="Product roadmap">
-<li><section class="roadmap-lane" data-lane="Done" aria-labelledby="roadmap-live">
-<h2 id="roadmap-live" tabindex="-1">Done</h2>
+<p class="roadmap-key"><span data-theme="check">Check</span> see where you stand · <span data-theme="fix">Fix</span> close the gaps · <span data-theme="prove">Prove</span> show others · <span data-theme="run">Run</span> run your account</p>
+<div class="roadmap-board">
+<section class="roadmap-lane" data-lane="In progress" aria-labelledby="roadmap-development">
+<h2 id="roadmap-development" tabindex="-1">Now <span class="roadmap-count">2</span></h2>
+<p class="roadmap-lane-note">Planned work being built or checked; not available yet.</p>
+<article data-roadmap-item="client-requirements" data-theme="prove" data-short="Your requirements">
+<h3>Assess against your own requirements</h3><p class="roadmap-tag">Prove</p><p class="roadmap-status">Planned</p><p>Paste requirements from a contract or insurer, review each one, and track it with a source, owner and status. Results for your own requirements are kept separate from your NCSC result. Being built; not available yet. PDF, DOCX and scanned-document imports are later options.</p>
+</article>
+<article data-roadmap-item="consultant-services" data-theme="fix" data-short="Client overview">
+<h3>Client and service overview</h3><p class="roadmap-tag">Fix</p><p class="roadmap-status">Planned</p><p>Planned status views for agreed No Fries services across all the client organisations a consultant is authorised to manage.</p>
+</article>
+</section>
+<section class="roadmap-lane" data-lane="Next" aria-labelledby="roadmap-next">
+<h2 id="roadmap-next" tabindex="-1">Next <span class="roadmap-count">1</span></h2>
+<p class="roadmap-lane-note">Planned work for the next planning window.</p>
+<article data-roadmap-item="assessment-types" data-theme="check" data-short="More frameworks">
+<h3>Separate assessment types</h3><p class="roadmap-tag">Check</p><p class="roadmap-status">Planned</p><p>Planned CIS, Essential Eight and distinct ASD Essentials assessments, plus a view of how answers map to SMB1001, and a guide to when to use each assessment. Each assessment would keep its own version, scope and results; a mapping is not certification.</p>
+</article>
+</section>
+<section class="roadmap-lane" data-lane="Later" aria-labelledby="roadmap-later">
+<h2 id="roadmap-later" tabindex="-1">Later <span class="roadmap-count">4</span></h2>
+<p class="roadmap-lane-note">Planned longer-term work; scope and order may change.</p>
+<article data-roadmap-item="connected-evidence" data-theme="prove" data-short="Live evidence">
+<h3>Connected evidence and continuous checks</h3><p class="roadmap-tag">Prove</p><p class="roadmap-status">Planned</p><p>Planned connections to supported systems, with scope, freshness and missing data visible. Potential sources include Microsoft 365, Datto RMM and managed detection and response. These are not active integrations or included services.</p>
+</article>
+<article data-roadmap-item="controls-reviews" data-theme="prove" data-short="Controls">
+<h3>Controls, evidence and review workflows</h3><p class="roadmap-tag">Prove</p><p class="roadmap-status">Planned</p><p>Planned reusable controls, traceable evidence, risk exceptions, policies and approvals. Longer-term work covers assets, access, suppliers, people, recovery and technical reviews. Claims, technical checks and independent assurance would remain distinct.</p>
+</article>
+<article data-roadmap-item="questionnaires-privacy" data-theme="prove" data-short="Questionnaires">
+<h3>Questionnaires and privacy responsibilities</h3><p class="roadmap-tag">Prove</p><p class="roadmap-status">Planned</p><p>Planned reuse of reviewed answers for customer questionnaires and preparation for independent SOC 2 assessment. Track data handling, retention and deletion responsibilities. Legal decisions stay separate from technical evidence; No Fries does not issue an independent assurance opinion.</p>
+</article>
+<article data-roadmap-item="ai-governance" data-theme="fix" data-short="AI &amp; IT">
+<h3>AI governance and IT optimisation</h3><p class="roadmap-tag">Fix</p><p class="roadmap-status">Planned</p><p>Planned ways to understand AI use and identify opportunities to improve IT.</p>
+</article>
+</section>
+</div>
+<section class="roadmap-lane" data-lane="Done" aria-labelledby="roadmap-live">
+<h2 id="roadmap-live" tabindex="-1">Done <span class="roadmap-count">34</span></h2>
+<p class="roadmap-lane-note">Released and available for the accounts described.</p>
+<div class="roadmap-done">
 <p class="roadmap-period">Oct–Dec 2026</p>
 <article data-roadmap-item="privacy-requests" data-theme="run" data-short="Privacy requests">
-<h3>Ask for a copy or deletion of your information</h3><p>In Settings, open Data and privacy to ask for a copy of your information or to have it deleted. We record the request and reply within 20 working days. Nothing is exported or deleted automatically.</p>
+<h3>Ask for a copy or deletion of your information</h3><p class="roadmap-tag">Run</p><p>In Settings, open Data and privacy to ask for a copy of your information or to have it deleted. We record the request and reply within 20 working days. Nothing is exported or deleted automatically.</p>
 </article>
 <article data-roadmap-item="recent-activity" data-theme="run" data-short="Your activity">
-<h3>See your own recent activity</h3><p>Settings shows your own changes in this organisation over the last 90 days, such as assessments you started or submitted and changes to your plan, settings and contact details.</p>
+<h3>See your own recent activity</h3><p class="roadmap-tag">Run</p><p>Settings shows your own changes in this organisation over the last 90 days, such as assessments you started or submitted and changes to your plan, settings and contact details.</p>
 </article>
 <article data-roadmap-item="assigned-consultant" data-theme="fix" data-short="Your consultant">
-<h3>A No Fries consultant for your company</h3><p>No Fries can assign a consultant to work with your company. Their name shows in Settings, and an administrator there can remove them.</p>
+<h3>A No Fries consultant for your company</h3><p class="roadmap-tag">Fix</p><p>No Fries can assign a consultant to work with your company. Their name shows in Settings, and an administrator there can remove them.</p>
 </article>
 <article data-roadmap-item="answer-packs" data-theme="prove" data-short="Answer pack">
-<h3>Draft insurer and supplier answers</h3><p>On Results, review draft answers based on your assessment. Follow the gaps before you copy or export the answers to a questionnaire.</p>
+<h3>Draft insurer and supplier answers</h3><p class="roadmap-tag">Prove</p><p>On Results, review draft answers based on your assessment. Follow the gaps before you copy or export the answers to a questionnaire.</p>
 </article>
 <article data-roadmap-item="share-results" data-theme="prove" data-short="Share results">
-<h3>Share a read-only result summary</h3><p>Choose an expiry date for a link to your result summary. Anyone with the link can read that summary, not your dashboard. You can revoke the link in Settings.</p>
+<h3>Share a read-only result summary</h3><p class="roadmap-tag">Prove</p><p>Choose an expiry date for a link to your result summary. Anyone with the link can read that summary, not your dashboard. You can revoke the link in Settings.</p>
 </article>
 <article data-roadmap-item="update-answers" data-theme="check" data-short="Correct answers">
-<h3>Correct submitted answers</h3><p>Choose Correct answers to start a new assessment with the same scope and answers filled in. The original stays read-only. Submitting the correction uses one submission.</p>
+<h3>Correct submitted answers</h3><p class="roadmap-tag">Check</p><p>Choose Correct answers to start a new assessment with the same scope and answers filled in. The original stays read-only. Submitting the correction uses one submission.</p>
 </article>
 <article data-roadmap-item="other-sessions" data-theme="run" data-short="Other sessions">
-<h3>Sign out of other sessions</h3><p>In Settings, open Security to review recent sign-ins or sign out your other sessions. This browser stays signed in.</p>
+<h3>Sign out of other sessions</h3><p class="roadmap-tag">Run</p><p>In Settings, open Security to review recent sign-ins or sign out your other sessions. This browser stays signed in.</p>
 </article>
 <article data-roadmap-item="consultant-client-limit" data-theme="run" data-short="Client limits">
-<h3>More active clients for consultants</h3><p>The three-active-client limit is gone. Each consultant account can hold up to 25 client records, including drafts and discarded drafts.</p>
+<h3>More active clients for consultants</h3><p class="roadmap-tag">Run</p><p>The three-active-client limit is gone. Each consultant account can hold up to 25 client records, including drafts and discarded drafts.</p>
 </article>
 <article data-roadmap-item="patching-guidance" data-theme="fix" data-short="Patch timing">
-<h3>Check how quickly you patch</h3><p>The patching question now uses NCSC New Zealand timeframes. In the updated check, answers marked Not applicable are left out of the score, except on the five critical questions, including patching, where they count as not confirmed.</p>
+<h3>Check how quickly you patch</h3><p class="roadmap-tag">Fix</p><p>The patching question now uses NCSC New Zealand timeframes. In the updated check, answers marked Not applicable are left out of the score, except on the five critical questions, including patching, where they count as not confirmed.</p>
 </article>
 <article data-roadmap-item="sector-guides" data-theme="check" data-short="Sector guides">
-<h3>Guidance for law firms and accountants</h3><p>The public site now has separate guides for law firms and accounting practices, each with examples relevant to that sector.</p>
+<h3>Guidance for law firms and accountants</h3><p class="roadmap-tag">Check</p><p>The public site now has separate guides for law firms and accounting practices, each with examples relevant to that sector.</p>
 </article>
 <article data-roadmap-item="free-dashboard" data-theme="check" data-short="NCSC check">
-<h3>Free cyber check dashboard</h3><p>Create a Company account, save and resume the 16-question cyber check, and compare submitted results over time. Free dashboard; it doesn’t expire. Existing agreed offers and their terms remain unchanged.</p>
+<h3>Free cyber check dashboard</h3><p class="roadmap-tag">Check</p><p>Create a Company account, save and resume the 16-question cyber check, and compare submitted results over time. Free dashboard; it doesn’t expire. Existing agreed offers and their terms remain unchanged.</p>
 </article>
 <article data-roadmap-item="top-gaps" data-theme="fix" data-short="Top gaps">
-<h3>Results with your top five gaps</h3><p>See gaps in your saved answers, with reasons and next steps. Gaps are ranked by how much each question counts and how far your answer is from in place. Copy or print a summary to share.</p>
+<h3>Results with your top five gaps</h3><p class="roadmap-tag">Fix</p><p>See gaps in your saved answers, with reasons and next steps. Gaps are ranked by how much each question counts and how far your answer is from in place. Copy or print a summary to share.</p>
 <p><a href="/sample-result.html">See a fictional result</a></p>
 </article>
 <article data-roadmap-item="improvement-actions" data-theme="fix" data-short="Actions">
-<h3>Improvement actions</h3><p>Give assessment gaps an owner, due date and status. Carry those into the next assessment’s plan. A completed task does not prove that a control works.</p>
+<h3>Improvement actions</h3><p class="roadmap-tag">Fix</p><p>Give assessment gaps an owner, due date and status. Carry those into the next assessment’s plan. A completed task does not prove that a control works.</p>
 </article>
 <article data-roadmap-item="demo" data-theme="check" data-short="Demo">
-<h3>Try the demo</h3><p>Explore a fictional business before creating an account. Entries stay in your browser on this device until you choose Reset demo; they are not sent to No Fries.</p>
+<h3>Try the demo</h3><p class="roadmap-tag">Check</p><p>Explore a fictional business before creating an account. Entries stay in your browser on this device until you choose Reset demo; they are not sent to No Fries.</p>
 <p><a href="/try">Try the demo</a></p>
 </article>
 <article data-roadmap-item="service-enquiries" data-theme="fix" data-short="Ask about a service">
-<h3>Ask about a service</h3><p>Open the contact form from a service in the dashboard, with that service already named.</p>
+<h3>Ask about a service</h3><p class="roadmap-tag">Fix</p><p>Open the contact form from a service in the dashboard, with that service already named.</p>
 </article>
 <article data-roadmap-item="emails" data-theme="run" data-short="Emails">
-<h3>Welcome and result emails</h3><p>Receive a welcome email when you create an account and a link to your result when you submit an assessment.</p>
+<h3>Welcome and result emails</h3><p class="roadmap-tag">Run</p><p>Receive a welcome email when you create an account and a link to your result when you submit an assessment.</p>
 </article>
 <article data-roadmap-item="fictional-readiness-examples" data-theme="prove" data-short="Examples">
-<h3>Fictional readiness examples</h3><p>Two fictional readiness examples show what results for the paid assessments could look like. They use made-up information.</p>
+<h3>Fictional readiness examples</h3><p class="roadmap-tag">Prove</p><p>Two fictional readiness examples show what results for the paid assessments could look like. They use made-up information.</p>
 </article>
 <article data-roadmap-item="paid-assessments" id="roadmap-planned" tabindex="-1" data-theme="check" data-short="NIST &amp; ISO">
-<h3>Paid readiness self-assessments</h3><p>NIST CSF 2.0 and ISO 27001 readiness self-assessments are available as a paid add-on. The ISO 27001 readiness self-assessment is not certification. For accredited certification, use an accredited certification body.</p>
+<h3>Paid readiness self-assessments</h3><p class="roadmap-tag">Check</p><p>NIST CSF 2.0 and ISO 27001 readiness self-assessments are available as a paid add-on. The ISO 27001 readiness self-assessment is not certification. For accredited certification, use an accredited certification body.</p>
 <p><a href="/pricing.html#pricing-assessments">See pricing and how to get access</a></p>
 </article>
 <article data-roadmap-item="adviser-paid-status" data-theme="prove" data-short="Adviser status">
-<h3>Paid assessment status for advisers</h3><p>Advisers can see paid assessment status for the client organisations they are authorised to manage. They see status only, not answers or results.</p>
+<h3>Paid assessment status for advisers</h3><p class="roadmap-tag">Prove</p><p>Advisers can see paid assessment status for the client organisations they are authorised to manage. They see status only, not answers or results.</p>
 </article>
 <article data-roadmap-item="simpler-signin" data-theme="check" data-short="Simpler sign-up">
-<h3>Simpler sign-up</h3><p>Set up your organisation with its name and a confirmation that you are authorised to set it up. We ask for your name, role and business address after your first result, before you share a board or insurer summary or request a service.</p>
+<h3>Simpler sign-up</h3><p class="roadmap-tag">Check</p><p>Set up your organisation with its name and a confirmation that you are authorised to set it up. We ask for your name, role and business address after your first result, before you share a board or insurer summary or request a service.</p>
 </article>
 <article data-roadmap-item="consultant-dashboard" data-theme="run" data-short="Consultant fix">
-<h3>Consultant dashboard after sign-in</h3><p>Fixed an issue that could stop consultants opening their dashboard after signing in, while it was checking paid assessment status.</p>
+<h3>Consultant dashboard after sign-in</h3><p class="roadmap-tag">Run</p><p>Fixed an issue that could stop consultants opening their dashboard after signing in, while it was checking paid assessment status.</p>
 </article>
 <article data-roadmap-item="dashboard-support-reference" data-theme="run" data-short="Support ref">
-<h3>A reference for dashboard support</h3><p>Some temporary problems loading your dashboard now show a support reference. If you see one, give it to No Fries when you ask for help.</p>
+<h3>A reference for dashboard support</h3><p class="roadmap-tag">Run</p><p>Some temporary problems loading your dashboard now show a support reference. If you see one, give it to No Fries when you ask for help.</p>
 </article>
 <article data-roadmap-item="signup-return" data-theme="run" data-short="Finish sign-up">
-<h3>Returning to an unfinished sign-up</h3><p>If you stop part-way through creating an account, sign in again from the home page or the dashboard. Choose Finish setting up to carry on with the same email, or Use a different email to start again.</p>
+<h3>Returning to an unfinished sign-up</h3><p class="roadmap-tag">Run</p><p>If you stop part-way through creating an account, sign in again from the home page or the dashboard. Choose Finish setting up to carry on with the same email, or Use a different email to start again.</p>
 </article>
 <article data-roadmap-item="contact-request" data-theme="fix" data-short="Ask us to call">
-<h3>Ask No Fries to contact you</h3><p>Choose Ask No Fries to contact me on Results or a Services card. Before you send, it says what staff will see: your organisation name, your sign-in email and a summary of your results. We reply by email.</p>
+<h3>Ask No Fries to contact you</h3><p class="roadmap-tag">Fix</p><p>Choose Ask No Fries to contact me on Results or a Services card. Before you send, it says what staff will see: your organisation name, your sign-in email and a summary of your results. We reply by email.</p>
 </article>
 <article data-roadmap-item="weighted-assessment" data-theme="check" data-short="16 questions">
-<h3>Updated NCSC questions</h3><p>New sign-ups and new client organisations get the 16-question assessment with weighted scoring. Results submitted on the earlier 14 questions keep their original scoring.</p>
+<h3>Updated NCSC questions</h3><p class="roadmap-tag">Check</p><p>New sign-ups and new client organisations get the 16-question assessment with weighted scoring. Results submitted on the earlier 14 questions keep their original scoring.</p>
 </article>
 <article data-roadmap-item="live-assessment" data-theme="check" data-short="Live assessment">
-<h3>Keep your assessment up to date</h3><p>Your assessment stays open. Overview shows every category, and you can change an answer as you fix a gap, without starting a new assessment. Each answer shows how long ago it was confirmed, and a change history shows who changed what. This works for the NCSC check and for NIST CSF 2.0 and ISO 27001 readiness.</p>
+<h3>Keep your assessment up to date</h3><p class="roadmap-tag">Check</p><p>Your assessment stays open. Overview shows every category, and you can change an answer as you fix a gap, without starting a new assessment. Each answer shows how long ago it was confirmed, and a change history shows who changed what. This works for the NCSC check and for NIST CSF 2.0 and ISO 27001 readiness.</p>
 </article>
 <article data-roadmap-item="managed-it-requests" data-theme="fix" data-short="Request help">
-<h3>Request MDR, patching, backups or remote help</h3><p>Ask No Fries to run only the services you need, from Services in the dashboard or the Managed IT page. No Fries confirms the scope and price with you before anything is installed.</p>
+<h3>Request MDR, patching, backups or remote help</h3><p class="roadmap-tag">Fix</p><p>Ask No Fries to run only the services you need, from Services in the dashboard or the Managed IT page. No Fries confirms the scope and price with you before anything is installed.</p>
 </article>
 <article data-roadmap-item="evidence-uploads" data-theme="prove" data-short="Evidence files">
-<h3>Attach evidence to improvement actions</h3><p>When you complete an improvement action, attach a file such as a PDF, picture or spreadsheet, up to 10 MB. Each file is checked for malware before it can be downloaded. An attached file does not independently verify a control.</p>
+<h3>Attach evidence to improvement actions</h3><p class="roadmap-tag">Prove</p><p>When you complete an improvement action, attach a file such as a PDF, picture or spreadsheet, up to 10 MB. Each file is checked for malware before it can be downloaded. An attached file does not independently verify a control.</p>
 </article>
 <article data-roadmap-item="client-service-view" data-theme="fix" data-short="Client services">
-<h3>A client’s services for consultants</h3><p>A consultant opening a client’s Services tab sees that client’s dashboard plan and included services first. The view is read-only.</p>
+<h3>A client’s services for consultants</h3><p class="roadmap-tag">Fix</p><p>A consultant opening a client’s Services tab sees that client’s dashboard plan and included services first. The view is read-only.</p>
 </article>
 <article data-roadmap-item="clearer-results-plan" data-theme="fix" data-short="Clearer results">
-<h3>Clearer Results and Improvement Plan</h3><p>Results open with one score card and a bar for each NCSC function, then your top gaps as numbered cards. The Improvement Plan opens with a progress strip, and each action has one Details and history section.</p>
-</article>
-</section></li>
-<li><section class="roadmap-lane" data-lane="In progress" aria-labelledby="roadmap-development">
-<h2 id="roadmap-development" tabindex="-1">Now</h2>
-<article data-roadmap-item="evidence-reports" data-theme="prove" data-short="Evidence">
-<h3>Evidence and board reporting</h3><p class="roadmap-status">Planned</p><p>Planned evidence owners, regular reviews and a downloadable assessment report. File uploads on improvement actions are available now. Evidence owners, regular reviews and a report you can download yourself are not available yet. A reference or completed review does not independently verify a control.</p>
+<h3>Clearer Results and Improvement Plan</h3><p class="roadmap-tag">Fix</p><p>Results open with one score card and a bar for each NCSC function, then your top gaps as numbered cards. The Improvement Plan opens with a progress strip, and each action has one Details and history section.</p>
 </article>
 <article data-roadmap-item="review-not-applicable" data-theme="check" data-short="Review N/A">
-<h3>Review of not applicable answers</h3><p class="roadmap-status">Planned</p><p>Overview will list each answer marked Not applicable with its reason, so someone who can edit the assessment can confirm it or mark that it needs an answer. Confirmed answers stay out of your score; an answer marked as needing one counts as I don’t know. Patching, MFA, backups, restore tests and payment checks can’t be confirmed as not applicable. Built and being checked before it is switched on.</p>
-</article>
-<article data-roadmap-item="client-requirements" data-theme="prove" data-short="Your requirements">
-<h3>Assess against your own requirements</h3><p class="roadmap-status">Planned</p><p>Paste requirements from a contract or insurer, review each one, and track it with a source, owner and status. Results for your own requirements are kept separate from your NCSC result. Being built; not available yet. PDF, DOCX and scanned-document imports are later options.</p>
+<h3>Review of not applicable answers</h3><p class="roadmap-tag">Check</p><p>Overview lists each answer marked Not applicable with its reason, so someone who can edit the assessment can confirm it or mark that it needs an answer. Confirmed answers stay out of your score; an answer marked as needing one counts as I don’t know. Patching, MFA, backups, restore tests and payment checks can’t be confirmed as not applicable.</p>
 </article>
 <article data-roadmap-item="reminders" data-theme="fix" data-short="Reminders">
-<h3>Email reminders</h3><p class="roadmap-status">Planned</p><p>Reminders to finish an assessment, reminders to reassess and a monthly status email. Built and being checked before they are switched on. You can turn them off in Settings, and each email will have an unsubscribe link.</p>
+<h3>Email reminders</h3><p class="roadmap-tag">Fix</p><p>Receive a reminder to finish an unfinished assessment, a reminder when it is time to reassess and a monthly status email. You can turn them off in Settings, and each email has an unsubscribe link.</p>
 </article>
-<article data-roadmap-item="consultant-services" data-theme="fix" data-short="Client overview">
-<h3>Client and service overview</h3><p class="roadmap-status">Planned</p><p>Planned status views for agreed No Fries services across all the client organisations a consultant is authorised to manage.</p>
+<article data-roadmap-item="assessment-report" data-theme="prove" data-short="Download report">
+<h3>Download your assessment report</h3><p class="roadmap-tag">Prove</p><p>On Overview, download a submitted cyber check as a report file to keep or share. The report says it is a self-assessment that has not been independently verified.</p>
 </article>
-</section></li>
-<li><section class="roadmap-lane" data-lane="Next" aria-labelledby="roadmap-next">
-<h2 id="roadmap-next" tabindex="-1">Next</h2>
-<article data-roadmap-item="assessment-types" data-theme="check" data-short="More frameworks">
-<h3>Separate assessment types</h3><p class="roadmap-status">Planned</p><p>Planned CIS, Essential Eight and distinct ASD Essentials assessments, plus a view of how answers map to SMB1001, and a guide to when to use each assessment. Each assessment would keep its own version, scope and results; a mapping is not certification.</p>
+<article data-roadmap-item="evidence-reviews" data-theme="prove" data-short="Reviews">
+<h3>Regular reviews of completed actions</h3><p class="roadmap-tag">Prove</p><p>Record a review on a completed improvement action: a note, where the proof is kept and when to review it next. Cards show when a review is due or overdue. A completed review does not independently verify a control.</p>
 </article>
-</section></li>
-<li><section class="roadmap-lane" data-lane="Later" aria-labelledby="roadmap-later">
-<h2 id="roadmap-later" tabindex="-1">Later</h2>
-<article data-roadmap-item="connected-evidence" data-theme="prove" data-short="Live evidence">
-<h3>Connected evidence and continuous checks</h3><p class="roadmap-status">Planned</p><p>Planned connections to supported systems, with scope, freshness and missing data visible. Potential sources include Microsoft 365, Datto RMM and managed detection and response. These are not active integrations or included services.</p>
-</article>
-<article data-roadmap-item="controls-reviews" data-theme="prove" data-short="Controls">
-<h3>Controls, evidence and review workflows</h3><p class="roadmap-status">Planned</p><p>Planned reusable controls, traceable evidence, risk exceptions, policies and approvals. Longer-term work covers assets, access, suppliers, people, recovery and technical reviews. Claims, technical checks and independent assurance would remain distinct.</p>
-</article>
-<article data-roadmap-item="questionnaires-privacy" data-theme="prove" data-short="Questionnaires">
-<h3>Questionnaires and privacy responsibilities</h3><p class="roadmap-status">Planned</p><p>Planned reuse of reviewed answers for customer questionnaires and preparation for independent SOC 2 assessment. Track data handling, retention and deletion responsibilities. Legal decisions stay separate from technical evidence; No Fries does not issue an independent assurance opinion.</p>
-</article>
-<article data-roadmap-item="ai-governance" data-theme="fix" data-short="AI &amp; IT">
-<h3>AI governance and IT optimisation</h3><p class="roadmap-status">Planned</p><p>Planned ways to understand AI use and identify opportunities to improve IT.</p>
-</article>
-</section></li>
-</ol>
+</div>
+</section>
+<details class="roadmap-fine"><summary>Fine print</summary>
+<p>Planned work has no confirmed dates. Scope, order and availability may change, and planned work does not promise subscription inclusion. What you can use depends on the access your organisation has agreed.</p>
 </details>
 <!-- ROADMAP:END -->
         <section class="roadmap-band" aria-labelledby="roadmap-today">

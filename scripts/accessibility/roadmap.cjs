@@ -7,7 +7,7 @@ const http = require('node:http');
 const { once } = require('node:events');
 const { chromium } = require('playwright');
 const { default: AxeBuilder } = require('@axe-core/playwright');
-const { readRoadmap, LANE_IDS } = require('../generate-roadmap');
+const { readRoadmap, LANE_IDS, BOARD } = require('../generate-roadmap');
 const root = path.resolve(__dirname, '../..');
 const dist = path.join(root, 'dist');
 const evidence = process.env.NOFRIES_ROADMAP_EVIDENCE || '/tmp/nofries-roadmap';
@@ -17,7 +17,7 @@ const server = http.createServer((req, res) => {
     if (req.method !== 'GET' || !filename.startsWith(dist + '/') || !fs.existsSync(filename)) {
         unexpected.push(req.method + ' ' + req.url); res.writeHead(404); return res.end();
     }
-    res.setHeader('Content-Type', filename.endsWith('.css') ? 'text/css' : filename.endsWith('.html') ? 'text/html' : filename.endsWith('.svg') ? 'image/svg+xml' : 'image/png');
+    res.setHeader('Content-Type', filename.endsWith('.css') ? 'text/css' : filename.endsWith('.html') ? 'text/html' : filename.endsWith('.svg') ? 'image/svg+xml' : filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.webp') ? 'image/webp' : 'image/png');
     res.end(fs.readFileSync(filename));
 });
 (async () => {
@@ -44,13 +44,14 @@ const server = http.createServer((req, res) => {
             assert.equal(await page.locator(':focus').getAttribute('href'), '/pricing.html#pricing-pilot');
             await page.keyboard.press('Tab');
             const data = readRoadmap();
-            const laneIds = Object.keys(data.lanes).map(lane => LANE_IDS[lane]);
+            const lanes = Object.keys(data.lanes);
+            const laneIds = [...BOARD, ...lanes.filter(lane => !BOARD.includes(lane))].map(lane => LANE_IDS[lane]);
             for (const [index, id] of laneIds.entries()) {
                 assert.equal(await page.locator(':focus').getAttribute('href'), '#' + id, 'Lane links follow roadmap order');
                 if (index < laneIds.length - 1) await page.keyboard.press('Tab');
             }
             for (const id of laneIds) {
-                await page.locator(`.roadmap-jump a[href="#${id}"]`).focus();
+                await page.locator(`a.roadmap-jump[href="#${id}"]`).focus();
                 await page.keyboard.press('Enter');
                 assert.equal(await page.locator(':focus').getAttribute('id'), id);
             }
@@ -59,10 +60,10 @@ const server = http.createServer((req, res) => {
             assert.equal(await page.locator(':focus').getAttribute('href'), '/sample-result.html');
             await page.keyboard.press('Tab');
             assert.equal(await page.locator(':focus').getAttribute('href'), '/try');
-            assert.equal(await page.locator('.roadmap-timeline article').count(), data.items.length);
+            assert.equal(await page.locator('.roadmap-lane article').count(), data.items.length);
             assert.equal(await page.locator('main a[href*="github.com"], main a[href*="issuecomment-"]').count(), 0);
-            const geometry = await page.locator('.roadmap-timeline > li').evaluateAll(els => els.map(el => ({ x: el.offsetLeft, y: el.offsetTop })));
-            assert.equal(new Set(geometry.map(p => p.x)).size, width === 375 ? 1 : laneIds.length);
+            const geometry = await page.locator('.roadmap-board > .roadmap-lane').evaluateAll(els => els.map(el => ({ x: el.offsetLeft, y: el.offsetTop })));
+            assert.equal(new Set(geometry.map(p => p.x)).size, width === 375 ? 1 : BOARD.length);
             if (width === 375) assert.ok(geometry.every((p, i) => !i || p.y > geometry[i - 1].y));
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow');
             const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();

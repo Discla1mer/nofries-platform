@@ -53,7 +53,7 @@ const NOFRIES_PUBLIC_KNOWLEDGE = deepFreeze({
         },
         futureDashboard: {
             availability: 'planned_or_not_enabled',
-            summary: 'Evidence and document uploads, board report exports, AI Governance, IT Optimisation, AI assessment suggestions or editing, automatic updates and connected data feeds are planned or not enabled. Navigation labels alone do not establish live availability.'
+            summary: 'AI Governance, IT Optimisation, AI assessment suggestions or editing, automatic updates and connected data feeds are planned or not enabled. Navigation labels alone do not establish live availability.'
         },
         trialTerms: {
             availability: 'not_live',

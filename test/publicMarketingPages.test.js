@@ -28,7 +28,8 @@ test('the roadmap keeps service summaries distinct from planned reports', () => 
     expect(pricing).toContain('the agreed scope needs to say whether No Fries or you make the change.');
     expect(pricing).toContain('Hands-on changes by No Fries need to be separately agreed in that scope.');
     expect(roadmap).not.toMatch(/fix three gaps with you|three improvements we own/i);
-    expect(roadmap).toContain('a report you can download yourself are not available yet.');
+    // 5 Dec 2026: the assessment report download is switched on (receipt 7434811946), so it is a Done item.
+    expect(roadmap).toContain('<h3>Download your assessment report</h3>');
     expect(roadmap).toContain('href="/pricing.html#pricing-pilot"');
     expect(roadmap).not.toMatch(/audit-ready|SOC 2 audit/);
 });
