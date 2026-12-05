@@ -443,7 +443,7 @@
             loading: ['Opening your dashboard', OPENING_MESSAGE, OPENING_DETAIL],
             selection: ['Choose an organisation', 'Select the organisation you want to view.', 'Your selection will be checked before the dashboard opens.'],
             ready: ['Your dashboard', 'Choose another organisation or sign out when finished.', 'Dashboard ready.'],
-            queue: ['Work queue', 'Follow up on saved improvement actions across your organisations.', 'Each organisation is checked before its actions are shown.'],
+            queue: ['Work queue', 'Follow up on saved improvement actions across your organisations.', ''],
             unauthenticated: ['Please sign in', 'Use the email address for your No Fries account.', 'You are not signed in.'],
             expired: ['Please sign in again', 'Your sign-in has ended. Sign in to continue.', 'This is not a service outage.'],
             denied: ['Dashboard access is unavailable', 'Your current identity does not have the required access.', 'No dashboard content is displayed.'],
@@ -1706,8 +1706,7 @@
             const node = element('button', text, className); node.type = 'button'; node.addEventListener('click', action); return node;
         }
         let assessmentRows = [], directoryStart = null, nextDirectoryStart = null;
-        const summary = element('section'); summary.setAttribute('aria-label', 'Client overview');
-        const introduction = element('p', 'Saved Improvement Plan actions. Filters apply to the current page. Returning to the queue starts a fresh scan from the first page.', 'work-queue-intro');
+        const summary = element('section', undefined, 'work-queue-overview'); summary.setAttribute('aria-label', 'Client overview');
         const controls = element('div', undefined, 'work-queue-filters');
         const searchLabel = element('label', 'Search actions or organisations');
         const search = element('input'); search.type = 'search'; search.id = 'workQueueSearch'; search.autocomplete = 'off';
@@ -1731,7 +1730,7 @@
             });
             render(); search.focus();
         }, 'work-queue-secondary');
-        controls.append(clear);
+        controls.append(clear, element('p', 'Filters apply to the actions on this page.', 'work-queue-filter-note'));
         const status = element('p', '', 'work-queue-coverage'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
         const checked = element('p', '', 'work-queue-checked');
         const list = element('div', undefined, 'work-queue-groups'); list.id = 'workQueueResults';
@@ -1741,12 +1740,12 @@
         const refresh = button('Refresh actions', function () { load(null, true); }, 'work-queue-secondary');
         pager.append(first, more, refresh); first.hidden = true; more.hidden = true;
         search.setAttribute('aria-controls', list.id); search.addEventListener('input', function () { filters.query = search.value; render(); });
-        root.replaceChildren(introduction, summary, controls, status, checked, list, pager);
+        root.replaceChildren(summary, controls, status, checked, list, pager);
         function renderSummary() {
             summary.replaceChildren();
             if (!page.organisations.length) return;
             summary.append(element('h2', 'Client overview'), element('p',
-                'Paid assessment status is shown by framework. The portfolio does not report the latest NCSC assessment or last submission date. Open a client to check their assessment history.'));
+                'Paid assessment status by framework. This view does not report the latest NCSC assessment or last submission date; open a client to see it.'));
             const clients = element('ul');
             page.organisations.forEach(function (org, index) {
                 const item = element('li');
