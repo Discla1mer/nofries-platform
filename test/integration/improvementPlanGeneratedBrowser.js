@@ -259,7 +259,7 @@ module.exports = function registerGeneratedBrowser({ ncscHttpSetup, httpJson, te
             await settleResponses();
             assert.equal(await page.getByRole('combobox', { name: 'Saved improvement plans', exact: true }).inputValue(), planId);
             const card = page.locator('[aria-label="Improvement action plan"] article').filter({ hasText: actionId });
-            await card.locator('summary').filter({ hasText: /^Action history/ }).click();
+            await card.locator('summary').filter({ hasText: /^Details and history/ }).click();
             for (const label of ['Assigned', 'Started', 'Blocked', 'Completed', 'Reopened']) assert.ok((await card.innerText()).includes(label));
             assert.equal(executions.length, revision + 1, 'Reload performs no write');
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

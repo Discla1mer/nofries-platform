@@ -14,7 +14,7 @@ const { createImprovementPlan, applyImprovementActionCommand } = require('../../
 const { projectImprovementActionList } = require('../../api/shared/improvementPlan/improvementActionListProjection');
 const { projectImprovementActionPlanPresentation } = require('../../api/shared/improvementPlan/improvementActionPlanPresentation');
 const { acceptedRegistry } = require('../../api/shared/assessmentLifecycle/ncscAssessmentSubmission');
-const { actionTitle, calendarDay } = require('../../api/shared/protectedAssets/improvementActionPlanView');
+const { actionTitle, calendarDay, nzDateTime } = require('../../api/shared/protectedAssets/improvementActionPlanView');
 const fixture = require('../../test/fixtures/ncscAcceptedEvaluation.json').input;
 const root = path.resolve(__dirname, '../..');
 const files = ['api/shared/protectedAssets/improvementActionPlanView.js',
@@ -150,7 +150,7 @@ async function main() {
                 assert.equal(facts[index].Owner, action.ownerSubjectKey === null && !action.ownerLabel ? 'Unassigned' :
                     action.ownerLabel ? action.ownerLabel + ' (named owner)' : 'Assigned to someone in your organisation');
                 assert.equal(facts[index]['Due date'], calendarDay(action.dueDate));
-                assert.equal(facts[index].Overdue, action.isOverdue ? 'Yes' : 'No');
+                assert.equal(facts[index].Overdue, action.isOverdue ? 'Yes' : undefined);
                 assert.ok(facts[index]['Next step'], 'Every action has a plain-language next step');
                 if (action.status === 'completed') assert.match(facts[index]['Next step'], /completion note.*history/);
                 else if (action.status === 'blocked') assert.match(facts[index]['Next step'], /block reason.*move forward/);
@@ -162,26 +162,28 @@ async function main() {
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, width + ': collapsed overflow');
             if (width === 390 || width === 1280) await page.screenshot({ path: path.join(artifacts, width + '-ready.png'), fullPage: false });
             const completed = page.locator('article').nth(models.completedIndex);
-            const evidence = completed.locator('details').filter({ has: page.locator('summary', { hasText: /^Supporting evidence$/ }) });
-            await keyboardOpen(page, evidence.locator('summary'));
+            // One drop-down per action; evidence, history and identifiers are headed parts inside it.
+            const part = (card, name) => card.locator('details.improvement-action-more section').filter({ has: page.locator('h4', { hasText: name }) });
+            assert.equal(await completed.locator('details').count(), 1);
+            await keyboardOpen(page, completed.locator('details.improvement-action-more > summary'));
+            const evidence = part(completed, /^Supporting evidence$/);
             const evidenceFacts = await evidence.locator('dl').first().evaluate(list => Object.fromEntries([...list.querySelectorAll('dt')]
                 .map(term => [term.textContent, term.nextElementSibling.textContent])));
             assert.equal(evidenceFacts['Completion evidence reference (unverified)'], REFERENCE);
-            assert.equal(evidenceFacts['Completion reference recorded at (UTC)'], models.mixed.actions[models.completedIndex].completion.at);
+            assert.equal(evidenceFacts['Completion reference recorded'], nzDateTime(models.mixed.actions[models.completedIndex].completion.at));
             assert.match(await evidence.innerText(), /its date and version are unknown/);
             assert.equal(evidenceFacts.Verification, 'Not verified');
             assert.match(await evidence.innerText(), /Assessment source/);
             assert.equal(await evidence.locator('a, img, script').count(), 0);
             if (width === 390 || width === 1280) await evidence.screenshot({ path: path.join(artifacts, width + '-supporting-evidence.png') });
             const reopened = page.locator('article').nth(models.reopenedIndex);
-            const emptyEvidence = reopened.locator('details').filter({ has: page.locator('summary', { hasText: /^Supporting evidence$/ }) });
-            await keyboardOpen(page, emptyEvidence.locator('summary'));
+            await keyboardOpen(page, reopened.locator('details.improvement-action-more > summary'));
+            const emptyEvidence = part(reopened, /^Supporting evidence$/);
             assert.match(await emptyEvidence.innerText(), /No completion evidence reference is recorded for the current action/);
             assert.equal((await emptyEvidence.innerText()).includes(REFERENCE), false);
-            assert.equal((await emptyEvidence.innerText()).includes('Completion reference recorded at (UTC)'), false);
+            assert.equal((await emptyEvidence.innerText()).includes('Completion reference recorded'), false);
             if (width === 390) await emptyEvidence.screenshot({ path: path.join(artifacts, width + '-empty-evidence.png') });
-            const history = reopened.locator('details').filter({ has: page.locator('summary', { hasText: /^Action history/ }) });
-            await keyboardOpen(page, history.locator('summary'));
+            const history = part(reopened, /^Action history/);
             assert.match(await history.innerText(), /Completed[\s\S]*Reopened/);
             assert.ok((await history.innerText()).includes(NOTE));
             assert.ok((await history.innerText()).includes(REFERENCE));
@@ -204,7 +206,7 @@ async function main() {
                 window.syntheticOld = NoFriesImprovementActionPlanView.mount(document.querySelector('#plan'), { privateError: 'synthetic internal detail' });
             });
             const unavailable = await page.locator('[role="status"]').innerText();
-            assert.match(unavailable, /unavailable.*Refresh the page.*support team/);
+            assert.match(unavailable, /unavailable.*Refresh the page.*hello@nofries.nz/);
             assert.ok(!unavailable.includes('synthetic internal detail'));
             assert.equal(await page.locator('article, #plan button, #plan input, #plan form').count(), 0);
             cases.push({ width, state: 'unavailable', sanitized: true });

@@ -22,7 +22,7 @@ const NOTE = '完成 <script>alert(1)</script><img src=x onerror=alert(2)> & "no
 const REFERENCE = '證據:*<img onerror=alert(3)>';
 const REASON = 'Recheck <svg onload=alert(4)> & Unicode 證據';
 const UNAVAILABLE = 'Improvement action plan is unavailable. Refresh the page to try again. ' +
-    'If the problem continues, contact your support team.';
+    'If the problem continues, email No Fries at hello@nofries.nz.';
 function seed() {
     return createImprovementPlan({ ...scope, actorSubjectKey: ACTOR, createdAt: '2026-09-14T09:00:00.000Z' },
         clone(fixture), { registry: acceptedRegistry });
@@ -62,12 +62,15 @@ function facts(element) {
     return Object.fromEntries(terms.map((term, index) => [term.textContent, values[index].textContent]));
 }
 function cardFacts(card) {
-    const disclosure = title => card.children.find(child => child.tagName === 'DETAILS' && child.children[0].textContent === title);
+    const disclosure = title => part(card, title);
     return { ...facts(card.children.find(child => child.tagName === 'DL')), ...facts(disclosure('Assessment details').querySelector('dl')),
         ...facts(disclosure('Action identifiers').querySelector('dl')) };
 }
-const history = card => card.children.find(child => child.tagName === 'DETAILS' && child.children[0].textContent.startsWith('Action history'));
-const evidence = card => card.children.find(child => child.tagName === 'DETAILS' && child.children[0].textContent === 'Supporting evidence');
+// Each action has one drop-down; its parts are headed sections inside it.
+const more = card => card.children.find(child => child.tagName === 'DETAILS');
+const part = (card, title) => more(card).children.find(child => child.tagName === 'SECTION' && child.children[0].textContent.startsWith(title));
+const history = card => part(card, 'Action history');
+const evidence = card => part(card, 'Supporting evidence');
 const cards = dom => dom.root.querySelectorAll('article');
 const card = (dom, actionId) => cards(dom).find(value => cardFacts(value)['Action ID'] === actionId);
 
@@ -91,7 +94,9 @@ test('real retained domain → list → presentation → DOM preserves exact act
     });
     expect(model).toEqual(before);
     Object.values(model.notices).forEach(notice => expect(dom.root.textContent).toContain(notice));
-    expect(dom.root.textContent).toContain('Showing 14 of 14 actions.');
+    // A whole plan shows its progress strip instead of the filter line.
+    expect(dom.root.querySelector('.improvement-progress').textContent).toContain('1 of 14 actions done');
+    expect(dom.root.textContent).not.toContain('Showing 14 of 14 actions.');
 });
 
 test('exact action focus uses only current validated cards and retires with its mounted view', () => {
@@ -126,7 +131,7 @@ test('workflow completion, blocks and reopened history retain exact global revis
     expect(history(reopened).textContent).toContain(NOTE);
     expect(history(reopened).textContent).toContain(REFERENCE);
     const action = model.actions.find(value => value.actionId === state.proposals[4].actionId);
-    expect(history(reopened).querySelectorAll('h4').map(value => value.textContent)).toEqual(action.history.map(event => event.label + ' · ' + nzDateTime(event.at)));
+    expect(history(reopened).querySelectorAll('h5').map(value => value.textContent)).toEqual(action.history.map(event => event.label + ' · ' + nzDateTime(event.at)));
     expect(action.history[0].revision).toBeGreaterThan(1); // Global revisions retain gaps from other actions.
     expect(history(reopened).textContent).not.toContain('Plan revision'); expect(history(reopened).textContent).not.toContain('(UTC)');
     for (const tag of ['a', 'img', 'script', 'svg', 'iframe', 'button', 'input', 'select', 'form']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
@@ -134,10 +139,12 @@ test('workflow completion, blocks and reopened history retain exact global revis
 
 test('native details/summary history controls preserve default browser keyboard semantics', () => {
     const dom = render();
-    expect(dom.root.querySelectorAll('details').filter(element => element.children[0].textContent.startsWith('Action history'))).toHaveLength(cards(dom).length);
+    // One drop-down per action, holding its history, evidence, assessment details and identifiers.
+    expect(dom.root.querySelectorAll('details').filter(element => element.children[0].textContent.startsWith('Details and history'))).toHaveLength(cards(dom).length);
+    expect(dom.root.querySelectorAll('details')).toHaveLength(cards(dom).length + 1);
     dom.root.querySelectorAll('details').forEach(element => {
         expect(element.children[0].tagName).toBe('SUMMARY');
-        expect(element.children[0].textContent).toMatch(/^(Action history \(\d+ events\)|Supporting evidence|Assessment details|Action identifiers|Technical details for support|Counts and filters|About this plan)$/);
+        expect(element.children[0].textContent).toMatch(/^(Details and history \(\d+ updates?\)|About this plan)$/);
         expect(element.getAttribute('role')).toBeNull(); expect(element.children[0].getAttribute('role')).toBeNull();
         expect(element.children[0].getAttribute('tabindex')).toBeNull(); expect(element.children[0].events).toEqual({});
     });
@@ -195,14 +202,18 @@ test.each([
 
 test('compact heading leads with action summary while verbose source, counts and identifiers use native disclosures', () => {
     const model = presentation(), dom = render(model), panel = dom.root.children[0];
-    expect(panel.children.slice(0, 6).map(child => child.tagName)).toEqual(['H2', 'P', 'P', 'P', 'P', 'DETAILS']);
+    expect(panel.children.slice(0, 6).map(child => child.tagName)).toEqual(['H2', 'P', 'SECTION', 'P', 'P', 'DETAILS']);
     expect(panel.children[1].textContent).toBe('From the assessment submitted ' + nzDateTime(model.source.scoreAsOf) +
         ' · Plan last updated ' + nzDateTime(model.updatedAt) + ' (NZ time)');
     expect(panel.children[1].textContent).not.toContain(model.source.assessmentId);
-    expect(panel.children[2].textContent).toBe('This plan has 14 actions: 9 gaps to fix, 2 answers to check and 3 answers that need supporting evidence.');
-    expect(panel.children[3].textContent).toContain('Visible overdue: ' + model.counts.visible.overdue);
+    expect(panel.children[2].className).toBe('improvement-progress');
+    expect(panel.children[2].textContent).toContain(model.counts.all.overdue + ' overdue');
+    expect(panel.children[2].querySelector('.improvement-progress-bar').getAttribute('aria-hidden')).toBe('true');
+    expect(panel.children[3].textContent).toBe('This plan has 14 actions: 9 gaps to fix, 2 answers to check and 3 answers that need supporting evidence.');
     const details = panel.children.filter(child => child.tagName === 'DETAILS');
-    expect(details.map(child => child.children[0].textContent)).toEqual(['About this plan', 'Technical details for support', 'Counts and filters']);
+    // Source and counts sit inside About this plan: one drop-down for the plan, not three.
+    expect(details.map(child => child.children[0].textContent)).toEqual(['About this plan']);
+    expect(details[0].querySelectorAll('h4').map(heading => heading.textContent)).toEqual(['Technical details for support', 'Counts and filters']);
     details.forEach(element => expect(element.getAttribute('open')).toBeNull());
     const first = cards(dom)[0];
     expect(first.children[0].textContent).not.toContain(model.actions[0].controlId);
@@ -282,7 +293,7 @@ test('filtered and empty selections show original all counts and plan-wide metad
     const empty = render(presentation(state, { filters: { owner: OTHER } }));
     expect(cards(empty)).toEqual([]); expect(empty.root.textContent).toContain('Showing 0 of 14 actions.');
     expect(empty.root.textContent).toContain('No actions match these filters.');
-    expect(empty.root.textContent).toContain('Review the selection in Counts and filters to see what is included.');
+    expect(empty.root.textContent).toContain('Review the selection under About this plan, in Counts and filters, to see what is included.');
     const noActions = clone(all); noActions.actions = [];
     const counts = { total: 0, overdue: 0, unassigned: 0, byStatus: { open: 0, in_progress: 0, blocked: 0, completed: 0 } };
     noActions.counts = { all: clone(counts), visible: clone(counts) };
@@ -376,7 +387,7 @@ test('standalone browser global works without require, request, storage, clock o
     vm.runInContext(source, context); vm.runInContext('NoFriesImprovementActionPlanView.mountLoading(root);', context);
     expect(dom.root.textContent).toBe('Loading improvement actions…');
     vm.runInContext('NoFriesImprovementActionPlanView.mount(root, JSON.parse(data));', context);
-    expect(dom.root.textContent).toContain('Showing 14 of 14 actions.'); expect(forbidden).not.toHaveBeenCalled();
+    expect(dom.root.textContent).toContain('1 of 14 actions done'); expect(forbidden).not.toHaveBeenCalled();
     expect(source).not.toMatch(/\binnerHTML\b|\bfetch\s*\(|addEventListener\s*\(/);
 });
 
