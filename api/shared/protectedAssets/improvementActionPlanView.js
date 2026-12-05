@@ -17,6 +17,7 @@
         tested_or_observed_current: 'Tested or observed as current', independently_reviewed_current: 'Independently reviewed as current',
         stale: 'Stale', inaccessible: 'Inaccessible', disputed: 'Disputed', unavailable: 'Unavailable' };
     const events = { assign: 'Assigned', start: 'Started', block: 'Blocked', complete: 'Completed', reopen: 'Reopened' };
+    const reviewedEvent = event => event.type === 'complete' && own(event.details || {}, 'review');
     const notices = {
         priority: 'Risk priority has not been calculated.',
         order: 'Ordered by due date, then action ID. This is not a risk ranking.',
@@ -201,7 +202,15 @@
             label(statuses, action.status, action.labels.status); label(kinds, action.rationale.kind, action.labels.kind);
             label(responses, action.rationale.response, action.labels.response); label(origins, action.rationale.responseOrigin, action.labels.responseOrigin);
             if (action.labels.owner !== (!assigned(action) ? 'Unassigned' : 'Assigned (eligibility not checked)')) invalid();
-            if (action.completion !== null) { fields(action.completion, ['at', 'note', ...reviewFields(action.completion, action.completion.at)]); instant(action.completion.at); text(action.completion.note); }
+            if (action.completion !== null) {
+                const reviewed = own(action.completion, 'lastReviewedAt');
+                fields(action.completion, ['at', 'note', ...reviewFields(action.completion, action.completion.at), ...(reviewed ? ['lastReviewedAt', 'lastReviewNote'] : [])]);
+                instant(action.completion.at); text(action.completion.note);
+                if (reviewed) {
+                    instant(action.completion.lastReviewedAt); text(action.completion.lastReviewNote);
+                    if (!own(action.completion, 'nextReviewDate') || action.completion.lastReviewedAt < action.completion.at) invalid();
+                }
+            }
             if ((action.status === 'completed') !== (action.completion !== null) || (action.status === 'blocked') !== (action.blockedReason !== null)) invalid();
             fields(action.evidence, ['assessmentState', 'completionReference', 'completionVerification', 'durableLinkStatus', 'downloadAllowed', 'scoreEffect']);
             label(evidenceStates, action.evidence.assessmentState, action.labels.evidenceState);
@@ -212,7 +221,8 @@
             let previous = 0;
             action.history.forEach(event => {
                 fields(event, ['revision', 'at', 'type', 'details', 'label']);
-                number(event.revision, value.planRevision); instant(event.at); label(events, event.type, event.label);
+                number(event.revision, value.planRevision); instant(event.at);
+                if (reviewedEvent(event)) { if (event.label !== 'Reviewed') invalid(); } else label(events, event.type, event.label);
                 if (event.revision <= previous || revisions.has(event.revision)) invalid(); previous = event.revision; revisions.add(event.revision);
                 if (event.type === 'assign') {
                     if (labelled(event.details)) { fields(event.details, ['ownerLabel', 'dueDate']); ownerLabel(event.details.ownerLabel); }
@@ -221,7 +231,9 @@
                 }
                 else if (event.type === 'block' || event.type === 'reopen') { fields(event.details, ['reason']); text(event.details.reason); }
                 else if (event.type === 'complete') {
-                    fields(event.details, ['note', 'evidenceReference', 'evidenceVerification', 'durableLinkStatus', ...reviewFields(event.details, event.at)]); text(event.details.note);
+                    fields(event.details, ['note', 'evidenceReference', 'evidenceVerification', 'durableLinkStatus', ...reviewFields(event.details, event.at),
+                        ...(reviewedEvent(event) ? ['review'] : [])]); text(event.details.note);
+                    if (reviewedEvent(event) && (event.details.review !== 'confirmed' || !own(event.details, 'nextReviewDate'))) invalid();
                     if (event.details.evidenceReference !== null) text(event.details.evidenceReference, 180);
                     if (event.details.evidenceVerification !== 'not_verified' || event.details.durableLinkStatus !== 'not_established') invalid();
                 } else fields(event.details, []);
@@ -395,7 +407,7 @@
                     updates.slice(0, 5).forEach(({ action, event }) => {
                         const entry = node('li');
                         const work = Array.from(actionWork(action, followUps));
-                        entry.append(node('strong', 'ncsc-preserve-text', (event.type === 'complete' ? 'Workflow completed' : event.label) +
+                        entry.append(node('strong', 'ncsc-preserve-text', (reviewedEvent(event) ? 'Review recorded' : event.type === 'complete' ? 'Workflow completed' : event.label) +
                             ' · ' + work.slice(0, 100).join('') + (work.length > 100 ? '…' : '')));
                         entry.append(node('div', 'dashboard-muted', actionTitle(action, titles) +
                             ' · ' + nzDateTime(event.at)));
@@ -404,7 +416,7 @@
                             event.type === 'block' || event.type === 'reopen' ? event.details.reason : null;
                         if (note !== null) {
                             const characters = Array.from(note), preview = characters.slice(0, 160).join('') + (characters.length > 160 ? '…' : '');
-                            entry.append(node('div', 'ncsc-preserve-text', (event.type === 'complete' ? 'Completion note' : 'Reason') +
+                            entry.append(node('div', 'ncsc-preserve-text', (reviewedEvent(event) ? 'Review note' : event.type === 'complete' ? 'Completion note' : 'Reason') +
                                 (characters.length > 160 ? ' (preview)' : '') + ': ' + preview));
                         }
                         list.append(entry);
@@ -433,6 +445,14 @@
                 if (action.completion !== null) {
                     fact(facts, 'Completed', nzDateTime(action.completion.at)); fact(facts, 'Completion note', action.completion.note);
                     fact(facts, 'Next review date', calendarDay(action.completion.nextReviewDate));
+                    // The completed work's owner looks after its proof and reviews.
+                    // Shown only where recurring reviews are offered (options.reviews).
+                    const reviewDue = options?.reviews === true && own(action.completion, 'nextReviewDate') &&
+                        action.completion.nextReviewDate <= model.asOf.slice(0, 10);
+                    if (reviewDue) fact(facts, 'Review', action.completion.nextReviewDate < model.asOf.slice(0, 10) ? 'Overdue' : 'Due today');
+                    if (own(action.completion, 'lastReviewedAt')) {
+                        fact(facts, 'Last reviewed', nzDateTime(action.completion.lastReviewedAt)); fact(facts, 'Review note', action.completion.lastReviewNote);
+                    }
                     fact(facts, 'Completion meaning', 'Workflow completed; control implementation has not been verified.');
                 }
                 card.append(facts);
@@ -485,7 +505,7 @@
                         typeof currentOwner !== 'string' ? 'Assigned to someone in your organisation' :
                         event.details.ownerSubjectKey === currentOwner ? 'You' : 'Someone else in your organisation'); fact(details, 'Due date', calendarDay(event.details.dueDate)); }
                     if (event.type === 'block' || event.type === 'reopen') fact(details, 'Reason', event.details.reason);
-                    if (event.type === 'complete') { fact(details, 'Completion note', event.details.note); fact(details, 'Evidence reference (unverified)', event.details.evidenceReference === null ? 'Not recorded' : event.details.evidenceReference); fact(details, 'Evidence status', 'Unverified; durable link not established.'); fact(details, 'Next review date', calendarDay(event.details.nextReviewDate)); }
+                    if (event.type === 'complete') { fact(details, reviewedEvent(event) ? 'Review note' : 'Completion note', event.details.note); fact(details, 'Evidence reference (unverified)', event.details.evidenceReference === null ? 'Not recorded' : event.details.evidenceReference); fact(details, 'Evidence status', 'Unverified; durable link not established.'); fact(details, 'Next review date', calendarDay(event.details.nextReviewDate)); }
                     entry.append(details); timeline.append(entry);
                 });
                 // History first: it is what people open this for. Identifiers are for support, so they go last.
