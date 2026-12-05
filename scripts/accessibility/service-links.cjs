@@ -26,7 +26,7 @@ const { once } = require('node:events');
         for (const [entry, href, target] of [
             ['/managed-it.html', '#included', 'included'],
             ['/roadmap.html', '/pricing.html#pricing-managed-it', 'pricing-managed-it'],
-            ['/roadmap.html', '/pricing.html#pricing-assessments', 'pricing-assessments']
+            ['/roadmap.html', '/pricing.html#pricing-checks', 'pricing-checks']
         ]) {
             await page.goto(base + entry);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
