@@ -307,6 +307,24 @@
             const list = node('dl'); values.forEach(pair => fact(list, pair[0], pair[1])); section.append(list); return section;
         }
         function disclosure(title) { const details = node('details', 'dashboard-panel'); details.append(node('summary', '', title)); return details; }
+        // A headed part of one disclosure. Plans read better with one drop-down per action than four.
+        function part(title, className) { const section = node('section', 'improvement-detail-part' + (className ? ' ' + className : '')); section.append(node('h4', '', title)); return section; }
+        // Progress by status, drawn from the counts shown as text beside it; the bar is decorative.
+        function progress(counts) {
+            const wrap = node('section', 'improvement-progress'); wrap.setAttribute('aria-label', 'Plan progress');
+            const total = counts.total, done = counts.byStatus.completed;
+            wrap.append(node('p', 'improvement-progress-headline', total ? done + ' of ' + total + (total === 1 ? ' action' : ' actions') + ' done' : 'No actions yet'));
+            const bar = node('span', 'improvement-progress-bar'); bar.setAttribute('aria-hidden', 'true');
+            const legend = node('ul', 'improvement-progress-legend');
+            ['completed', 'in_progress', 'blocked', 'open'].forEach(status => {
+                const value = counts.byStatus[status];
+                if (total && value) { const segment = node('span', 'improvement-progress-' + status); segment.style.width = (value / total * 100) + '%'; bar.append(segment); }
+                const item = node('li', 'improvement-progress-' + status); item.append(node('strong', '', String(value)), node('span', '', statuses[status].toLowerCase())); legend.append(item);
+            });
+            if (counts.overdue) { const item = node('li', 'improvement-progress-overdue'); item.append(node('strong', '', String(counts.overdue)), node('span', '', 'overdue')); legend.append(item); }
+            if (counts.unassigned) { const item = node('li', 'improvement-progress-unassigned'); item.append(node('strong', '', String(counts.unassigned)), node('span', '', 'without an owner')); legend.append(item); }
+            wrap.append(bar, legend); return wrap;
+        }
         if (presentation === loadingState) {
             const loading = node('p', 'dashboard-status-panel', 'Loading improvement actions…');
             loading.setAttribute('role', 'status');
@@ -319,8 +337,10 @@
             panel.append(node('p', 'dashboard-muted', 'From the assessment submitted ' + nzDateTime(model.source.scoreAsOf) +
                 ' · Plan last updated ' + nzDateTime(model.updatedAt) + ' (NZ time)'));
             const unfiltered = model.filters.status === 'all' && model.filters.owner === 'all' && model.filters.overdueOnly === false;
+            if (unfiltered && model.counts.all.total) panel.append(progress(model.counts.all));
             if (unfiltered && model.actions.length) panel.append(node('p', '', planSummary(model.actions)));
-            panel.append(node('p', '', 'Showing ' + model.counts.visible.total + ' of ' + model.counts.all.total + ' actions. ' +
+            // The progress strip already counts a whole plan, so this line shows only when a filter hides some actions.
+            if (model.counts.visible.total !== model.counts.all.total || !model.counts.all.total) panel.append(node('p', '', 'Showing ' + model.counts.visible.total + ' of ' + model.counts.all.total + ' actions. ' +
                 'Visible overdue: ' + model.counts.visible.overdue + ' · Unassigned: ' + model.counts.visible.unassigned + '.'));
             panel.append(node('p', 'dashboard-muted',
                 'Self-reported progress: completing actions does not verify controls or change your score.'));
@@ -339,14 +359,14 @@
                 node('p', '', ordered ? GAP_ORDER_NOTICE : model.notices.priority + ' ' + model.notices.order),
                 node('p', '', model.notices.evidence + ' ' + model.notices.owner));
             panel.append(about);
-            const sourceDetails = disclosure('Technical details for support');
+            const sourceDetails = part('Technical details for support');
             sourceDetails.append(record('Retained source', [
                 ['Plan ID', model.scope.planId], ['Plan revision', String(model.planRevision)], ['Plan last updated (UTC)', model.updatedAt],
                 ['As of (UTC)', model.asOf], ['Assessment ID', model.source.assessmentId],
                 ['Assessment revision', String(model.source.assessmentRevision)], ['Assessment scored at (UTC)', model.source.scoreAsOf],
                 ['Evaluation output SHA-256', model.source.evaluationOutputSha256]
-            ])); panel.append(sourceDetails);
-            const countDetails = disclosure('Counts and filters');
+            ])); about.append(sourceDetails);
+            const countDetails = part('Counts and filters');
             const counts = node('dl');
             ['visible', 'all'].forEach(key => {
                 const values = model.counts[key], prefix = key === 'visible' ? 'Visible' : 'All';
@@ -357,7 +377,7 @@
             countDetails.append(counts);
             const filters = node('p', 'dashboard-muted', 'Filters: status ' + (model.filters.status === 'all' ? 'All' : statuses[model.filters.status]) +
                 '; owner ' + model.filters.owner + '; overdue only ' + (model.filters.overdueOnly ? 'Yes' : 'No') + '.');
-            countDetails.append(filters); panel.append(countDetails);
+            countDetails.append(filters); about.append(countDetails);
             // Use only this already validated selection, never a second plan read.
             // Global revisions provide save order even when timestamps are equal.
             if (model.actions.length) {
@@ -394,10 +414,10 @@
                 panel.append(recent);
             }
             if (!model.actions.length) panel.append(node('p', 'dashboard-muted', model.counts.all.total ?
-                'No actions match these filters. Review the selection in Counts and filters to see what is included.' :
+                'No actions match these filters. Review the selection under About this plan, in Counts and filters, to see what is included.' :
                 'No retained improvement actions. Check that this is the assessment version you intended to review.'));
             (ordered || model.actions).forEach(action => {
-                const card = node('article', 'dashboard-panel');
+                const card = node('article', 'dashboard-panel improvement-action-card improvement-status-' + action.status);
                 card.setAttribute('tabindex', '-1'); actionCards.set(action.actionId, card);
                 const work = actionWork(action, followUps);
                 card.append(node('h3', '', actionTitle(action, titles)), node('span', 'dashboard-badge', action.labels.status),
@@ -420,13 +440,15 @@
                     const assign = options.assignmentButton(action.actionId, actionTitle(action, titles), () => mounted.get(root) === controller);
                     assignButtons.set(action.actionId, assign); card.append(assign);
                 }
-                const more = disclosure('Assessment details'), moreFacts = node('dl');
+                const extra = disclosure('Details and history (' + action.history.length + (action.history.length === 1 ? ' update)' : ' updates)'));
+                extra.classList.add('improvement-action-more');
+                const more = part('Assessment details'), moreFacts = node('dl');
                 [['Assessment response', action.labels.response],
                     ['Response origin', action.labels.responseOrigin], ['Assessment evidence', action.labels.evidenceState]]
                     .forEach(pair => fact(moreFacts, pair[0], pair[1]));
                 if (work !== action.rationale.suggestedAction) fact(moreFacts, 'Plan record wording', action.rationale.suggestedAction);
-                more.append(moreFacts); card.append(more);
-                const evidence = disclosure('Supporting evidence'), evidenceFacts = node('dl');
+                more.append(moreFacts);
+                const evidence = part('Supporting evidence'), evidenceFacts = node('dl');
                 evidence.append(node('p', 'dashboard-muted', 'The assessment claim and completion reference are self-reported. No supporting document version is linked to this action; its date and version are unknown.'));
                 fact(evidenceFacts, 'Assessment evidence claim', action.labels.evidenceState);
                 if (action.evidence.completionReference === null) {
@@ -442,21 +464,21 @@
                 }
                 fact(evidenceFacts, 'Verification', action.evidence.completionVerification === 'not_verified' ? 'Not verified' : 'No verification recorded');
                 evidence.append(evidenceFacts, node('p', 'dashboard-muted', 'Completing an action does not verify a control or change scores.'));
-                evidence.append(node('h4', '', 'Assessment source'));
+                evidence.append(node('h5', '', 'Assessment source'));
                 const assessmentFacts = node('dl');
                 [['Assessment submitted', nzDateTime(model.source.scoreAsOf)]]
                     .forEach(pair => fact(assessmentFacts, pair[0], pair[1]));
-                evidence.append(assessmentFacts); card.append(evidence);
-                const identifiers = disclosure('Action identifiers'), idFacts = node('dl');
+                evidence.append(assessmentFacts);
+                const identifiers = part('Action identifiers'), idFacts = node('dl');
                 [['Owner ID', labelled(action) ? 'Named owner without a platform account' : action.ownerSubjectKey === null ? 'Unassigned' : action.ownerSubjectKey],
                     ['Owner eligibility', 'Current eligibility not checked'], ['Action ID', action.actionId],
                     ['Control ID', action.controlId], ['Item ID', action.itemId], ['Domain ID', action.domainId]]
-                    .forEach(pair => fact(idFacts, pair[0], pair[1])); identifiers.append(idFacts); card.append(identifiers);
-                const history = disclosure('Action history (' + action.history.length + ' events)');
+                    .forEach(pair => fact(idFacts, pair[0], pair[1])); identifiers.append(idFacts);
+                const history = part('Action history (' + action.history.length + ' events)', 'improvement-action-history');
                 if (!action.history.length) history.append(node('p', 'dashboard-muted', 'No updates recorded for this action.'));
                 const timeline = node('ol');
                 action.history.forEach(event => {
-                    const entry = node('li'); entry.append(node('h4', '', event.label + ' · ' + nzDateTime(event.at)));
+                    const entry = node('li'); entry.append(node('h5', '', event.label + ' · ' + nzDateTime(event.at)));
                     const details = node('dl');
                     if (event.type === 'assign' && labelled(event.details)) { fact(details, 'Owner name', event.details.ownerLabel); fact(details, 'Due date', calendarDay(event.details.dueDate)); }
                     else if (event.type === 'assign') { fact(details, 'Owner', event.details.ownerSubjectKey === null ? 'Unassigned' :
@@ -466,13 +488,15 @@
                     if (event.type === 'complete') { fact(details, 'Completion note', event.details.note); fact(details, 'Evidence reference (unverified)', event.details.evidenceReference === null ? 'Not recorded' : event.details.evidenceReference); fact(details, 'Evidence status', 'Unverified; durable link not established.'); fact(details, 'Next review date', calendarDay(event.details.nextReviewDate)); }
                     entry.append(details); timeline.append(entry);
                 });
-                history.append(timeline); card.append(history); panel.append(card);
+                // History first: it is what people open this for. Identifiers are for support, so they go last.
+                history.append(timeline);
+                extra.append(history, evidence, more, identifiers); card.append(extra); panel.append(card);
             });
             root.replaceChildren(panel);
         } catch (_) {
             actionCards.clear();
             const error = node('p', 'dashboard-status-panel', 'Improvement action plan is unavailable. Refresh the page to try again. ' +
-                'If the problem continues, contact your support team.'); error.setAttribute('role', 'status'); root.replaceChildren(error);
+                'If the problem continues, email No Fries at hello@nofries.nz.'); error.setAttribute('role', 'status'); root.replaceChildren(error);
         }
         return controller;
     }

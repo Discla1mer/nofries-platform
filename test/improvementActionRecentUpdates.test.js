@@ -39,7 +39,8 @@ function model(state = mixed(), filters = {}) {
 function render(value = model()) { const dom = createDom(); mount(dom.root, value); return dom; }
 const recent = dom => dom.root.querySelector('[aria-label="Latest saved action updates"]');
 const entries = dom => recent(dom).querySelector('ol').children;
-const history = dom => dom.root.querySelectorAll('details').filter(element => element.children[0].textContent.startsWith('Action history'));
+// Each action's history is a headed part of its one Details and history drop-down.
+const history = dom => dom.root.querySelectorAll('section').filter(element => element.className.includes('improvement-action-history'));
 
 test('shows only five newest global revisions across actions, including equal timestamps, without reordering or changing retained data', () => {
     const state = mixed(), value = model(state), before = clone({ state, value }), dom = render(value);
@@ -56,7 +57,7 @@ test('shows only five newest global revisions across actions, including equal ti
     expect(recent(dom).textContent).not.toContain(OWNER);
     expect(recent(dom).textContent).not.toContain('evidence:synthetic');
     expect(recent(dom).textContent).toContain('Assignment updated · Due date: 1 Oct 2026');
-    expect(history(dom).map(section => section.querySelectorAll('h4').map(item => item.textContent)))
+    expect(history(dom).map(section => section.querySelectorAll('h5').map(item => item.textContent)))
         .toEqual(value.actions.map(action => action.history.map(event => event.label + ' · ' + nzDateTime(event.at))));
     expect({ state, value }).toEqual(before);
 });

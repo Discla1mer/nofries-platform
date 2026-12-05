@@ -459,12 +459,10 @@ async function main() {
                 const [planId] = fixture.records.keys();
                 assert.equal(await page.getByRole('combobox', { name: 'Saved improvement plans', exact: true }).inputValue(), planId);
                 assert.ok(await page.locator('[aria-label="Improvement action plan"] article').count());
-                await page.locator('[aria-label="Improvement action plan"] summary')
-                    .filter({ hasText: /^Technical details for support$/ }).click();
+                await page.locator('[aria-label="Improvement action plan"] summary').filter({ hasText: /^About this plan$/ }).click();
                 const rendered = await page.locator('[aria-label="Improvement action plan"]').innerText();
                 assert.ok(rendered.includes(SELECTED));
                 assert.ok(rendered.includes(selectedSource.outputSha256));
-                await page.locator('[aria-label="Improvement action plan"] summary').filter({ hasText: /^About this plan$/ }).click();
                 const explained = await page.locator('[aria-label="Improvement action plan"]').innerText();
                 assert.match(explained, /Risk priority has not been calculated/);
                 assert.match(explained, /unverified[\s\S]*scores are unchanged/);
@@ -480,8 +478,7 @@ async function main() {
                 assert.equal(await page.getByRole('button', { name: 'Refresh improvement plan', exact: true })
                     .evaluate(node => node === document.activeElement), true, 'Retained refresh preserves native keyboard focus');
                 const assigned = page.locator('[aria-label="Improvement action plan"] article').filter({ hasText: DUE_DATE }).first();
-                await assigned.locator('summary').filter({ hasText: /^Action identifiers$/ }).click();
-                await assigned.locator('summary').filter({ hasText: /^Action history \(1 events\)$/ }).click();
+                await assigned.locator('summary').filter({ hasText: /^Details and history \(1 update\)$/ }).click();
                 const refreshed = await page.locator('[aria-label="Improvement action plan"]').innerText();
                 assert.match(refreshed, /Owner\s*You/);
                 assert.ok(refreshed.includes('Assigned'));
@@ -681,7 +678,7 @@ async function main() {
                 assert.equal(await page.getByRole('combobox', { name: 'Saved improvement plans', exact: true }).inputValue(), planId);
                 const card = page.locator('[aria-label="Improvement action plan"] article').filter({ hasText: actionId });
                 assert.equal(await card.count(), 1);
-                await card.locator('summary').filter({ hasText: /^Action history \(5 events\)$/ }).click();
+                await card.locator('summary').filter({ hasText: /^Details and history \(5 updates\)$/ }).click();
                 const history = await card.innerText();
                 for (const value of ['Assigned', 'Started', 'Blocked', 'Completed', 'Reopened',
                     BLOCK_REASON, COMPLETION_NOTE, COMPLETION_REFERENCE, REOPEN_REASON]) assert.ok(history.includes(value), value + ' survives browser reload');
