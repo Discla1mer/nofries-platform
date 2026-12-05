@@ -19,32 +19,22 @@ removed.
 | Return | `test/customerProductionJourney.test.js` — "verified email repairs first login without an invitation cookie; returning login preserves the same identity" |
 | Results | `test/ncscAssessmentSubmission.test.js` — "maps all response, evidence and risk facts with exact sealed revision/time and original provenance"; `test/customerTrialProductionComposition.test.js` — "actual retained page denies foreign bindings, extra authority hints, edits and cross-origin logout" |
 
-## 3. Signed-in journey (opt-in, a person, about 15 minutes)
+## 2. Signed-in production journey (manual, opt-in)
 
-This is never run by the script or by CI. Opt in separately with the release
-owner and use an approved test mailbox and organisation. It creates an account,
-sends email, saves answers and submits an assessment. Do not put credentials in
-CLI arguments or paste session data into release evidence.
+Use the release owner's approved synthetic mailbox, company and retention plan. Record the production origin, release SHA, local time, device and whether live assessment editing is enabled. If the SHA changes mid-run, identify which steps ran on each version. Keep one account and one draft throughout. Do not join separate testers' passes into an end-to-end pass.
 
-Use a fresh approved test mailbox and recognisable synthetic organisation. Keep account identification in the private test-data plan, never in logs, URLs or public evidence.
+| Step | Action and evidence required |
+|---|---|
+| Fresh signup | Start on the public site with a fresh test mailbox. Complete the verification and business setup offered, accept terms and confirm the expected organisation on Overview. If Microsoft returns to “Restart secure sign-in”, record the first attempt as failed, then report separately whether one restart recovers the same identity and organisation (#652). |
+| Save an unfinished assessment | Start the free check. Choose four distinct synthetic answers and a rationale where supported. Wait for save confirmation; privately note the answers and the number saved. Leave **before submission**. |
+| Sign out and return | Sign out, check that opening the dashboard requires sign-in, then close the browser. Reopen and sign in normally. Verify the intended organisation before opening the saved check; stop if another organisation's data appears. |
+| Resume | Use Continue on Overview. Confirm the original four answers and rationale, not just the counter, and that answering the next question continues the same draft. For a separate password-reset retest, check the Cyber Security picker also offers Continue (#884). |
+| Results | Finish the check once. Verify results are for this organisation and assessment; leave and reopen them. If saving or submission is unconfirmed, record that outcome separately from any later successful retry; check that no duplicate assessment appeared. |
+| Editable results, if enabled | Change one answer. Leave and return; check the new value, corresponding result and Changes history. With an authorised synthetic fixture that already used its initial allowance, verify editing still succeeds without consuming another run (#979). If disabled or no fixture is available, record this step as unverified. |
 
-| Step | Do | Pass when |
-|---|---|---|
-| 1. Fresh signup | Open `/signup`, enter the test address and the emailed code, fill in organisation details. | The code email arrives within 5 minutes, then an invitation email arrives. |
-| 2. Correct organisation | Accept the invitation, complete Microsoft sign-in and MFA, accept the terms. | The dashboard names **your test organisation** and no other. No other customer's name or data appears anywhere. |
-| 3. Assessment | Start the NCSC assessment and answer at least three questions, adding a rationale to one. | Answers stay on screen with no error. |
-| 4. Save | Save the draft. | The assessment shows as in progress. |
-| 5. Results | Complete the remaining questions, submit once, and open results. | Attainment and completion match the submitted answers. |
-| 6. Sign out | Use the sign-out control, then open `/dashboard` again. | You are asked to sign in; no dashboard content shows. |
-| 7. Returning user | Close the browser, reopen, sign in from `/login` and reopen the assessment and results. | The same organisation, saved answers and rationale, and submitted results remain available. |
+**Separate consultant check (#693):** With an approved existing consultant and one client, start adding a second synthetic client. When prompted, sign in again. Verify the add step and typed details return, reconfirm authority, then verify the new client appears once and the original client remains distinct. Do not count this as an ordinary company signup.
 
-Record each step as PASS or FAIL with time, expected outcome and the origin/path
-of the page that failed. Strip query strings and fragments (invitation and auth
-URLs can contain secrets); use test record IDs only where needed. Do not record
-addresses, customer content, codes, cookies, tokens or unredacted screenshots.
-
-Stop and treat it as a release failure if step 2 or 7 shows any other
-organisation's name or data.
+Record pass, fail, recovered or unverified for each step. Use only sanitised times, revision and observations: no addresses, customer content, cookies, codes, raw URLs with query strings or screenshots containing account details. A synthetic pass is not evidence of a real customer completing onboarding.
 
 ## Clean-up
 
