@@ -266,3 +266,18 @@ test('owner decision 5 Dec 2026: new schedules offer the one-page agreement; ret
     const { providersPolicy, ...withoutProviders } = source;
     assert.throws(() => compileStarterSchedule({ ...withoutProviders, termsPolicy: TERMS_POLICY }));
 });
+test('owner decision 6 Dec 2026 (#1106): new free schedules include report downloads; uploads only with paid access', () => {
+    const { TERMS_POLICY, EXTRAS_POLICY } = require('../api/shared/customerSignup/customerStarterPlan');
+    const source = offerInput({ accessPolicy: 'no-fixed-end-v1', providersPolicy: 'nz-north-v1', termsPolicy: TERMS_POLICY });
+    const retained = compileStarterSchedule(source), current = compileStarterSchedule({ ...source, extrasPolicy: EXTRAS_POLICY });
+    assert.match(retained.schedule.scheduleText, /AI, evidence uploads and report exports: disabled\./);
+    assert.match(current.schedule.scheduleText, /Report downloads: included\. AI and evidence uploads: not included; evidence uploads come with paid NIST CSF 2\.0 or ISO 27001 access\. Extra services require separate express agreement\./);
+    assert.doesNotMatch(current.schedule.scheduleText, /report exports: disabled/);
+    assert.deepEqual(current.terms, retained.terms);
+    const line = /\n(?:AI, evidence uploads and report exports|Report downloads)[^\n]*/;
+    assert.equal(current.schedule.scheduleText.replace(line, ''), retained.schedule.scheduleText.replace(line, ''));
+    for (const extrasPolicy of [null, false, '', 'report-downloads', 'report-downloads-v2']) assert.throws(() => compileStarterSchedule({ ...source, extrasPolicy }));
+    // Only on top of the one-page agreement.
+    const { termsPolicy, ...withoutTerms } = source;
+    assert.throws(() => compileStarterSchedule({ ...withoutTerms, extrasPolicy: EXTRAS_POLICY }));
+});
