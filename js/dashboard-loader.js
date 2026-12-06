@@ -1102,6 +1102,11 @@
         const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, model.context.organisationId, cyber) : null;
         const boardReady = model.modules.some(function (item) { return item.key === 'board_reports' && item.state === 'ready'; });
         const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, model.context.organisationId, cyber, improvement) : null;
+        // #1082, #1083: customer sessions only; editors and admins can save, the server checks again.
+        const toolReady = function (key) { return value.purpose === 'customer' && model.modules.some(function (item) { return item.key === key && item.state === 'ready'; }); };
+        const toolWrite = model.audience === 'IT manager';
+        const aiPage = toolReady('ai_governance') ? aiGovernancePageOptions(cycle, snapshot, toolWrite) : null;
+        const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const witnessed = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
         const fresh = session(requireSuccess(witnessed));
         if (!current(cycle)) return;
@@ -1134,6 +1139,8 @@
             ...(improvement ? { mountImprovement: improvement } : {}),
             ...(evidencePage ? { mountEvidence: evidencePage } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
+            ...(aiPage ? { mountAiGovernance: aiPage } : {}),
+            ...(itPage ? { mountItOptimisation: itPage } : {}),
             ...(fresh.representativeDetailsAvailable === true ? { representativeDetails: detailsPort(cycle, snapshot) } : {}),
             ...(fresh.contactRequestsAvailable === true ? { contactRequest: contactSender(cycle, snapshot) } : {}),
             ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
@@ -2830,6 +2837,174 @@
                 }
             })();
             return { destroy: function () { alive = false; if (handle) handle.destroy(); } };
+        };
+    }
+    // #1082, #1083: the free AI use check and IT review keep their answers and
+    // rows through /api/dashboard/tools/<module>. Every write names the version it
+    // replaces; a stale write (409) returns the saved data, which the page then shows.
+    function toolPort(cycle, snapshot, slug) {
+        const PATH = '/api/dashboard/tools/' + slug;
+        const live = function () { return current(cycle) && !cycle.authorityPending; };
+        const valid = function (value) {
+            return value && value.schemaVersion === 1 && Array.isArray(value.records) &&
+                (value.answers === null || !!value.answers && typeof value.answers === 'object') ? value : null;
+        };
+        let saved = null;
+        async function send(body) {
+            if (!live()) throw invalid();
+            const result = await request(cycle, PATH, body, snapshot.generation);
+            if (!live()) throw invalid();
+            if (result.status === 401 || result.status === 403 && result.value?.code === 'dashboard_access_denied') {
+                const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+            }
+            if (result.status === 200 && valid(result.value)) { saved = result.value; return { status: 'saved', tools: saved }; }
+            if (result.status === 409 && result.value && result.value.code === 'tool_records_conflict' && valid(result.value.tools)) {
+                saved = result.value.tools; return { status: 'conflict', tools: saved };
+            }
+            throw invalid();
+        }
+        return {
+            read: function () { return send(undefined).then(function (result) { return result.tools; }); },
+            saved: function () { return saved; },
+            answers: function (payload) {
+                return send({ action: 'answers', expectedUpdatedAt: saved && saved.answers ? saved.answers.updatedAt : null, payload: payload });
+            },
+            add: function (kind, payload) { return send({ action: 'add', kind: kind, payload: payload }); },
+            update: function (row, payload, archived) {
+                return send({ action: 'update', recordId: row.recordId, expectedUpdatedAt: row.updatedAt, payload: payload, archived: archived });
+            }
+        };
+    }
+    // Same order-free comparison the server applies (it sorts keys and trims text).
+    function toolSame(a, b) {
+        const norm = function (value) {
+            if (Array.isArray(value)) return value.map(norm);
+            if (value && typeof value === 'object') {
+                const out = {};
+                Object.keys(value).sort().forEach(function (key) { if (value[key] !== undefined) out[key] = norm(value[key]); });
+                return out;
+            }
+            return typeof value === 'string' ? value.trim() : value;
+        };
+        return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+    }
+    function toolPayload(row, drop) {
+        const out = {};
+        Object.keys(row).forEach(function (key) { if (!drop.includes(key) && row[key] !== undefined) out[key] = row[key]; });
+        return out;
+    }
+    function toolPage(cycle, loadingText, failedText, draw) {
+        return function (root, presentation) {
+            if (!current(cycle) || cycle.authorityPending) throw invalid();
+            let alive = true, handles = [];
+            const clear = function () { handles.forEach(function (handle) { if (handle && typeof handle.destroy === 'function') handle.destroy(); }); handles = []; };
+            const loading = document.createElement('p');
+            loading.textContent = loadingText;
+            root.replaceChildren(loading);
+            const show = function (tools, note) {
+                if (!alive || !current(cycle)) return;
+                clear(); root.replaceChildren();
+                if (note) { const p = document.createElement('p'); p.className = 'dashboard-muted'; p.setAttribute('role', 'status'); p.textContent = note; root.append(p); }
+                handles = draw(root, presentation, tools, function (latest) {
+                    show(latest, 'Someone else saved this page just now. It shows their latest version; make your change again.');
+                });
+            };
+            (async function () {
+                try { const tools = await draw.port.read(); show(tools); informationRead(cycle); }
+                catch (_) { if (alive && current(cycle)) loading.textContent = failedText; }
+            })();
+            return { destroy: function () { alive = false; clear(); } };
+        };
+    }
+    function aiGovernancePageOptions(cycle, snapshot, canWrite) {
+        const check = window.NoFriesAiUseCheck, register = window.NoFriesAiToolRegister;
+        if (!check || typeof check.mount !== 'function' || !register || typeof register.mount !== 'function') return null;
+        return function (root, presentation) {
+            const port = toolPort(cycle, snapshot, 'ai-governance');
+            const draw = function (host, nav, tools, stale) {
+                const checkRoot = document.createElement('div'), registerRoot = document.createElement('div');
+                host.append(checkRoot, registerRoot);
+                const rows = tools.records.filter(function (row) { return row.kind === 'ai_tool'; })
+                    .map(function (row) { return Object.assign({}, row.payload, { id: row.recordId, archived: row.archived }); });
+                const write = async function (send) {
+                    const result = await send();
+                    if (result.status === 'conflict') { stale(result.tools); throw new Error('tool_records_conflict'); }
+                    return result.tools;
+                };
+                return [check.mount(checkRoot, { ...(tools.answers ? { answers: tools.answers.payload } : {}), canWrite: canWrite,
+                    save: async function (record) {
+                        const result = await port.answers(record);
+                        if (result.status === 'conflict') { stale(result.tools); return false; }
+                        return true;
+                    },
+                    requestHelp: function () { nav.navigate('services'); return Promise.resolve(); } }),
+                register.mount(registerRoot, { records: rows, canWrite: canWrite,
+                    add: async function (payload) {
+                        const before = new Set((port.saved() || tools).records.map(function (row) { return row.recordId; }));
+                        const after = await write(function () { return port.add('ai_tool', toolPayload(payload, ['id', 'archived'])); });
+                        const made = after.records.find(function (row) { return !before.has(row.recordId); });
+                        return made ? Object.assign({}, made.payload, { id: made.recordId }) : undefined;
+                    },
+                    update: async function (id, payload) {
+                        const row = (port.saved() || tools).records.find(function (item) { return item.recordId === id; });
+                        if (!row) throw invalid();
+                        await write(function () { return port.update(row, toolPayload(payload, ['id', 'archived']), false); });
+                        return Object.assign({}, payload, { id: id });
+                    } })];
+            };
+            draw.port = port;
+            return toolPage(cycle, 'Loading your AI use check…', 'The AI use check could not load. Refresh the page to try again.', draw)(root, presentation);
+        };
+    }
+    // The IT review saves one snapshot; this maps it onto records: new rows are
+    // added (keeping the page's row id as rowId), changed rows updated, removed
+    // rows archived, and {support, actions} kept as the answers.
+    const IT_KINDS = ['device_group', 'licence', 'subscription'];
+    function itOptimisationPageOptions(cycle, snapshot, canWrite) {
+        const review = window.NoFriesItReview;
+        if (!review || typeof review.mount !== 'function') return null;
+        return function (root, presentation) {
+            const port = toolPort(cycle, snapshot, 'it-optimisation');
+            const draw = function (host, nav, tools, stale) {
+                const holder = document.createElement('div');
+                host.append(holder);
+                const inputs = { support: {}, actions: {} };
+                IT_KINDS.forEach(function (kind) {
+                    inputs[kind] = tools.records.filter(function (row) { return row.kind === kind && !row.archived; })
+                        .map(function (row) { return Object.assign(toolPayload(row.payload, ['rowId']), { id: row.payload.rowId || row.recordId }); });
+                });
+                if (tools.answers) { inputs.support = tools.answers.payload.support || {}; inputs.actions = tools.answers.payload.actions || {}; }
+                const step = async function (send) {
+                    const result = await send();
+                    if (result.status === 'conflict') { stale(result.tools); throw new Error('tool_records_conflict'); }
+                };
+                return [review.mount(holder, { inputs: inputs, canWrite: canWrite,
+                    save: async function (state) {
+                        const kept = new Set();
+                        for (const kind of IT_KINDS) {
+                            for (const row of state[kind] || []) {
+                                const payload = Object.assign(toolPayload(row, ['id']), { rowId: String(row.id) });
+                                const record = (port.saved() || tools).records.find(function (item) {
+                                    return item.kind === kind && !item.archived && (item.payload.rowId || item.recordId) === String(row.id);
+                                });
+                                kept.add(kind + ':' + String(row.id));
+                                if (record) { if (!toolSame(record.payload, payload)) await step(function () { return port.update(record, payload, false); }); }
+                                else await step(function () { return port.add(kind, payload); });
+                            }
+                        }
+                        for (const record of (port.saved() || tools).records.slice()) {
+                            if (IT_KINDS.includes(record.kind) && !record.archived && !kept.has(record.kind + ':' + (record.payload.rowId || record.recordId))) {
+                                await step(function () { return port.update(record, record.payload, true); });
+                            }
+                        }
+                        const answers = { support: state.support || {}, actions: state.actions || {} };
+                        const latest = port.saved() || tools;
+                        if (!latest.answers || !toolSame(latest.answers.payload, answers)) await step(function () { return port.answers(answers); });
+                    },
+                    requestHelp: function () { nav.navigate('services'); return Promise.resolve(); } })];
+            };
+            draw.port = port;
+            return toolPage(cycle, 'Loading your IT review…', 'The IT review could not load. Refresh the page to try again.', draw)(root, presentation);
         };
     }
     // Overview "Plan this": open the improvement editor at one gap's action.
