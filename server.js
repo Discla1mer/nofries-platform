@@ -1120,7 +1120,10 @@ app.get('/', (req, res) => {
     const selected = signupSelection(req, res); if (!selected) return;
     const document = selected.external ? externalGatewayDocument : gatewayDocument;
     res.setHeader('Content-Security-Policy', document.contentSecurityPolicy);
-    res.status(200).type('html').send(document.html);
+    // Cookie presence only selects the entry presentation. The dashboard API
+    // still verifies the session and independently authorises each request.
+    const hasSessionCookie = /(?:^|;)\s*__Host-nofries-(?:customer|external-customer|auth|retained-read)=/.test(req.headers.cookie || '');
+    res.status(200).type('html').send(hasSessionCookie ? document.html : document.publicHtml);
 });
 // Default-off fictional demo (#29). Only the local demo/try/serve.js sets tryDemo.
 if (configuration.tryDemo === true) {
