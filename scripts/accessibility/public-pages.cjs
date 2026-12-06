@@ -139,7 +139,7 @@ async function publicHeader(page, route, width) {
     await login.click({ trial: true });
     if (route === '/') {
         assert.ok(await header.locator('.homepage-lockup').isVisible(), 'Homepage lockup is visible in the header');
-        assert.ok(await page.locator('.lockup-mark').evaluate(el => el.complete && el.naturalWidth > 0), 'Hero image loaded');
+        assert.ok(await page.locator('.lockup-logo').evaluate(el => el.complete && el.naturalWidth > 0), 'Hero image loaded');
         await page.locator('#dashboardSkipLink').focus();
         await page.keyboard.press('Tab');
         // The small brand is hidden here, so the first header stop is the first page link (#670).
