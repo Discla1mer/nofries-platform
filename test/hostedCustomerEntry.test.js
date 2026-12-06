@@ -360,7 +360,9 @@ test.each(['dynamic', 'hosted'].flatMap(kind => ['login', 'create'].flatMap(inte
         const page = execute({ runtime: entryRuntime(kind), search: '?provider=external&intent=' + intent,
             fetch: jest.fn(async () => response({ status: 'continue_to_dashboard', accountType })) });
         try {
-            await settle(); expect(page.replace.mock.calls).toEqual([['/dashboard']]);
+            await settle();
+            const destination = intent === 'create' && accountType === 'consultant' ? '/dashboard#organisations' : '/dashboard';
+            expect(page.replace.mock.calls).toEqual([[destination]]);
             expect(page.assign).not.toHaveBeenCalled();
         } finally { page.close(); }
     });

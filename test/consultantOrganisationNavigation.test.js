@@ -424,7 +424,7 @@ async function addClientForm(saved = []) {
     await h.reply(1, 200, listing([row(A, 'Own consultancy')]));
     await h.reply(2, 200, clients(saved));
     const section = h.document.getElementById('clientSetupControls');
-    section.querySelectorAll('button').find(node => node.textContent === 'Add organisation').click();
+    section.querySelectorAll('button').find(node => node.textContent === (saved.length ? 'Add organisation' : 'Add your first client')).click();
     const form = section.querySelector('form');
     return Object.assign(h, { section, form, input: name => form.querySelectorAll('input').find(node => node.name === name),
         cancel: form.querySelectorAll('button').find(node => node.textContent === 'Cancel') });
@@ -438,7 +438,7 @@ test('Cancel leaves an empty new organisation form without confirmation or a wri
     expect(h.requests[3].init.method).toBe('GET');
     await h.reply(3, 200, clients([]));
     expect(h.section.querySelector('form')).toBeNull();
-    expect(h.document.activeElement.textContent).toBe('Add organisation');
+    expect(h.document.activeElement.textContent).toBe('Add your first client');
 });
 
 test('Cancel keeps unsent fields on refusal and discards only after confirmation', async () => {
@@ -451,7 +451,7 @@ test('Cancel keeps unsent fields on refusal and discards only after confirmation
     expect(h.requests[3].init.method).toBe('GET');
     await h.reply(3, 200, clients([]));
     expect(h.section.querySelector('form')).toBeNull();
-    h.section.querySelectorAll('button').find(node => node.textContent === 'Add organisation').click();
+    h.section.querySelectorAll('button').find(node => node.textContent === 'Add your first client').click();
     expect(h.section.querySelector('form').querySelectorAll('input').every(input => !input.value && !input.checked)).toBe(true);
 });
 
