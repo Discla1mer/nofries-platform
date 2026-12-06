@@ -602,6 +602,19 @@
             if (model.currentUser.jobTitle) account.append(element('p', '', model.currentUser.jobTitle));
             // #721: the free plan has one sign-in per organisation; say so where people look for invites.
             account.append(element('p', 'dashboard-muted', 'Your plan includes 1 user for this organisation. Inviting colleagues is coming soon.'));
+            // #922: show the name and role saved under "Add your details", which the
+            // board summary uses. Saved details are locked, so changes go to No Fries.
+            if (options.representativeDetails && typeof options.representativeDetails.read === 'function') {
+                const saved = element('div', 'dashboard-saved-details'); saved.id = 'settings-saved-details'; saved.hidden = true;
+                account.append(saved);
+                Promise.resolve().then(function () { return options.representativeDetails.read(); }).then(function (value) {
+                    if (disposed || !main.contains(account) || !value || value.status !== 'ready' || !value.details) return;
+                    const change = element('a', '', 'Ask No Fries to change these'); change.href = '/contact.html';
+                    saved.append(element('p', '', 'On your board summary: ' + value.details.name + ', ' + value.details.role + '.'),
+                        element('p', 'dashboard-muted', 'Your saved name, role and organisation name are locked so past reports stay accurate.'), change);
+                    saved.hidden = false;
+                }, function () {});
+            }
             const notifications = panel('Notifications');
             const preferences = element('a', '', 'Manage lifecycle email preferences');
             preferences.href = '/account/email';
