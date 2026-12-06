@@ -80,6 +80,12 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         VALUES ($1, $2, $3, $4, 'Can we restore files?', 'Synthetic supplier contract', $5)`;
     const addRequirement = (db, scope, actor, displayOrder = 0) =>
         db.query(insertRequirement, [scope.tenantId, scope.organisationId, crypto.randomUUID(), displayOrder, actor]);
+    const toolsTable = 'nofries.dashboard_tool_records';
+    const insertTool = `INSERT INTO ${toolsTable}
+        (tenant_id, organisation_id, module_key, record_kind, record_id, display_order, payload, updated_by)
+        VALUES ($1, $2, 'ai_governance', 'ai_tool', $3, $4, '{"name":"Synthetic assistant"}'::jsonb, $5)`;
+    const addTool = (db, scope, actor, displayOrder = 0) =>
+        db.query(insertTool, [scope.tenantId, scope.organisationId, crypto.randomUUID(), displayOrder, actor]);
     const database = (db, p) => ({ withTenantTransaction: async (tenant, work) => { assert.equal(tenant, p.scope.tenantId); return work(db); } });
 
     // A consultant activated a day ago with two reserved client organisations.
@@ -201,6 +207,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             VALUES ($1,$2,'ncsc-cyber-security','synthetic-q1','changed','synthetic-a2',date_trunc('milliseconds', clock_timestamp()),$3)`,
         [first.scope.tenantId, first.scope.organisationId, c.actor]);
         await tx(db, () => asRuntime(db, c.actor, first.scope, () => addRequirement(db, first.scope, c.actor)));
+        await tx(db, () => asRuntime(db, c.actor, first.scope, () => addTool(db, first.scope, c.actor)));
         return { c, scope: first.scope, source, root, assigned, ncsc, tenants: [first.scope.tenantId, second.scope.tenantId] };
     }
     // Row counts per table for one account, read by the CI owner (superuser).
@@ -380,6 +387,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_organisation_profiles).toBe(1); expect(before.dashboard_share_links).toBe(1);
         expect(before.dashboard_assessment_successions).toBe(1); expect(before.dashboard_answer_events).toBe(1);
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
+        expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
         const result = await createAccountWipeRepository(pool).delete(wipeTarget(doomed));
@@ -399,6 +407,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_organisation_profiles).toBe(1); expect(before.dashboard_share_links).toBe(1);
         expect(before.dashboard_assessment_successions).toBe(1); expect(before.dashboard_answer_events).toBe(1);
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
+        expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
         await createAccountWipeRepository(pool).reset(wipeTarget(a));
@@ -434,6 +443,47 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             await db.query("SELECT set_config('nofries.wipe_tenant_id',$1,true)", [a.scope.tenantId]);
             return rows(db, `SELECT tenant_id FROM ${requirementsTable}`);
         })).toEqual([{ tenant_id: a.scope.tenantId }]);
+        await expect(tx(db, async () => {
+            await db.query("SET LOCAL ROLE nofries_account_wipe");
+            await db.query("SELECT set_config('nofries.wipe_tenant_id',$1,true)", [a.scope.tenantId]);
+            return read();
+        })).rejects.toMatchObject({ code: '42501' });
+    });
+
+    test('0047 scopes AI and IT tool records to the selected organisation and keeps the wipe role payload-blind', async () => {
+        const db = await connect(), a = await account(db, profiles.nist, false), b = await account(db, profiles.nist, false);
+        const inScope = (scope, work) => tx(db, () => asRuntime(db, a.c.actor, scope, work));
+        const read = () => rows(db, `SELECT payload->>'name' AS name, archived FROM ${toolsTable}`);
+        expect(await inScope(a.scope, read)).toEqual([{ name: 'Synthetic assistant', archived: false }]);
+        expect(await inScope({ ...a.scope, organisationId: b.scope.organisationId }, read)).toEqual([]);
+        expect(await tx(db, () => asRuntime(db, '', a.scope, read))).toEqual([]);
+        expect((await inScope(a.scope, () => db.query(`UPDATE ${toolsTable} SET archived=true WHERE tenant_id=$1`, [b.scope.tenantId]))).rowCount).toBe(0);
+        await expect(inScope(a.scope, () => addTool(db, b.scope, a.c.actor, 1))).rejects.toMatchObject({ code: '42501' });
+        await expect(inScope(a.scope, () => addTool(db, a.scope, b.c.actor, 1))).rejects.toMatchObject({ code: '42501' });
+        for (const field of ['tenant_id', 'organisation_id', 'module_key', 'record_kind', 'record_id']) {
+            await expect(inScope(a.scope, () => db.query(`UPDATE ${toolsTable} SET ${field}=${field}`))).rejects.toMatchObject({ code: '42501' });
+        }
+        await expect(inScope(a.scope, () => db.query(`DELETE FROM ${toolsTable}`))).rejects.toMatchObject({ code: '42501' });
+        // An AI tool row cannot move to the IT module, and a payload must be an object.
+        await expect(inScope(a.scope, () => db.query(`INSERT INTO ${toolsTable}
+            (tenant_id, organisation_id, module_key, record_kind, record_id, display_order, payload, updated_by)
+            VALUES ($1,$2,'it_optimisation','ai_tool',$3,5,'{}'::jsonb,$4)`, [a.scope.tenantId, a.scope.organisationId, crypto.randomUUID(), a.c.actor])))
+            .rejects.toMatchObject({ code: '23514' });
+        await expect(inScope(a.scope, () => db.query(`UPDATE ${toolsTable} SET payload='[]'::jsonb`))).rejects.toMatchObject({ code: '23514' });
+        // Only one answers record per organisation and module.
+        const answers = () => db.query(`INSERT INTO ${toolsTable}
+            (tenant_id, organisation_id, module_key, record_kind, record_id, display_order, payload, updated_by)
+            VALUES ($1,$2,'ai_governance','answers',$3,$4,'{"version":1}'::jsonb,$5)`,
+            [a.scope.tenantId, a.scope.organisationId, crypto.randomUUID(), 10 + Math.floor(Math.random() * 1000), a.c.actor]);
+        await inScope(a.scope, answers);
+        await expect(inScope(a.scope, answers)).rejects.toMatchObject({ code: '23505' });
+        expect((await inScope(a.scope, () => db.query(`UPDATE ${toolsTable} SET archived=true, updated_by=$1 WHERE record_kind='ai_tool'`, [a.c.actor]))).rowCount).toBe(1);
+        await expect(inScope(a.scope, () => db.query(`UPDATE ${toolsTable} SET updated_by=$1`, [b.c.actor]))).rejects.toMatchObject({ code: '42501' });
+        expect(await tx(db, async () => {
+            await db.query("SET LOCAL ROLE nofries_account_wipe");
+            await db.query("SELECT set_config('nofries.wipe_tenant_id',$1,true)", [a.scope.tenantId]);
+            return rows(db, `SELECT tenant_id FROM ${toolsTable}`);
+        })).toEqual([{ tenant_id: a.scope.tenantId }, { tenant_id: a.scope.tenantId }]);
         await expect(tx(db, async () => {
             await db.query("SET LOCAL ROLE nofries_account_wipe");
             await db.query("SELECT set_config('nofries.wipe_tenant_id',$1,true)", [a.scope.tenantId]);
