@@ -7,6 +7,7 @@ const { buildSupportDocument } = require('./lib/supportDocument');
 const { buildPortalDocument } = require('./lib/portalDocument');
 const { buildDashboardDocument, withCustomerProvider } = require('./lib/dashboardDocument');
 const { buildGatewayDocument } = require('./lib/gatewayDocument');
+const { renderHomeCampaign } = require('./lib/homeCampaign');
 const { withFrontendReleaseInformation } = require('./lib/frontendReleaseInfo');
 const {
     checkRateLimit,
@@ -1120,7 +1121,9 @@ app.get('/', (req, res) => {
     const selected = signupSelection(req, res); if (!selected) return;
     const document = selected.external ? externalGatewayDocument : gatewayDocument;
     res.setHeader('Content-Security-Policy', document.contentSecurityPolicy);
-    res.status(200).type('html').send(document.html);
+    const queryStart = req.originalUrl.indexOf('?');
+    const search = queryStart < 0 ? '' : req.originalUrl.slice(queryStart);
+    res.status(200).type('html').send(renderHomeCampaign(document.html, search));
 });
 // Default-off fictional demo (#29). Only the local demo/try/serve.js sets tryDemo.
 if (configuration.tryDemo === true) {
