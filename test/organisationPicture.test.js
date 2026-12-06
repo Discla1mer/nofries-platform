@@ -112,16 +112,27 @@ test('saved Overview identifies source, scope, framework and revision without in
     assert.doesNotMatch(dom.root.textContent, /board snapshot|draft presentation|PDF export|management review/i);
     // #441 adds one plain copy control for a board or insurer summary; no board mode, download or export.
     // #1069: one button near the top only opens that same summary.
-    assert.ok(!dom.root.querySelectorAll('button').some(b => !['Copy board summary', 'Get your board summary'].includes(b.textContent) && /board|download|export|issue/i.test(b.textContent)));
+    assert.ok(!dom.root.querySelectorAll('button').some(b => !['Copy board summary', 'Get your board or insurer summary'].includes(b.textContent) && /board|download|export|issue/i.test(b.textContent)));
 });
 
+test('persona run 6 Dec 2026: the fields the board summary needs are named next to its button', async () => {
+    const prompt = createDom().root;
+    const reportDetails = { prompt, gate: render => render(null), begin() {}, clearIfStale() {} };
+    const dom = setup({ options: { reportDetails } }); await flush();
+    const children = dom.root.children, jump = children.find(child => child.textContent === 'Get your board or insurer summary');
+    const note = children[children.indexOf(jump) + 1];
+    assert.equal(note.textContent, 'Uses your name, role and business address from your details.');
+    assert.equal(jump.getAttribute('aria-describedby'), note.id);
+});
 test('a button beside the scope opens the board summary further down (#1069)', async () => {
     const dom = setup({ records: [mixed()] }); await flush();
-    const children = dom.root.children, jump = children.find(child => child.textContent === 'Get your board summary');
+    const children = dom.root.children, jump = children.find(child => child.textContent === 'Get your board or insurer summary');
     assert.ok(jump, 'jump button present');
     // #1119: it is the main action, so it is not a secondary (outline) button.
     assert.equal(jump.classList.contains('dashboard-button-secondary'), false);
     assert.equal(jump.classList.contains('dashboard-button'), true);
+    // Without a details gate the summary needs nothing more, so no note is shown.
+    assert.equal(dom.root.querySelector('.picture-board-jump-note'), null);
     assert.equal(children[children.indexOf(jump) - 1].classList.contains('picture-scope'), true);
     const handoff = dom.root.querySelector('.picture-summary');
     assert.ok(children.indexOf(jump) < children.indexOf(handoff.parentElement) || !children.includes(handoff));
@@ -343,7 +354,7 @@ test('legacy Board options cannot expose another presentation mode or navigation
     assert.equal(dom.root.querySelector('.picture-follow-up-filter').querySelectorAll('select').length, 1);
     assert.equal(dom.root.querySelector('label').textContent, 'Saved assessment');
     assert.deepEqual(dom.root.querySelectorAll('button').map(button => button.textContent),
-        ['Refresh', 'Get your board summary', 'Copy summary', 'Copy board summary', 'Review 9 implementation gaps', 'Review 2 unresolved answers', 'Saved range', 'Unresolved answers', 'Framework starting actions', 'Explain this saved result', 'Clear saved explanation']);
+        ['Refresh', 'Get your board or insurer summary', 'Copy summary', 'Copy board summary', 'Review 9 implementation gaps', 'Review 2 unresolved answers', 'Saved range', 'Unresolved answers', 'Framework starting actions', 'Explain this saved result', 'Clear saved explanation']);
     assert.equal(opened, 0);
 });
 
@@ -1312,7 +1323,7 @@ test('a refused read of the previous submission clears the picture, as Compare d
     const { client } = trendClient([earlier, later], { fail: id => id === earlier.assessmentId ? { statusCode: 403 } : null });
     const dom = setup({ client, options: { initialAssessmentId: later.assessmentId } }); await flush(); await flush();
     assert.match(dom.root.textContent, /unavailable/);
-    assert.doesNotMatch(dom.root.textContent, /46\.4%|Summary for your board or insurer/);
+    assert.doesNotMatch(dom.root.textContent, /46\.4%|Board or insurer summary/);
     dom.controller.destroy();
 });
 

@@ -84,15 +84,15 @@ const { renderV1Parity } = require('./fixtures/overviewParity');
 // result-bearing DOMs. Draft, empty and every model, request and action digest unchanged.
 // #1092 links the company top-gaps help line to a Managed IT enquiry, so the
 // result-bearing DOM digests change. Models, requests and actions are unchanged.
-// #1119 gives the "Get your board summary" button the primary style, so the four
-// result-bearing DOM digests change. Models, requests and actions are unchanged.
+// #1119 gives the board summary button the primary style and the same "board or
+// insurer summary" name as Results, so the four result-bearing DOM digests change. Models, requests and actions are unchanged.
 const EXPECTED_V1 = {
-    "mixed single result": {"dom": "6153f404edbc504cd9540f3af8ddf526622bc55b0ad0f5c04f9a6076810a55a7", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "three results and a draft, compared": {"dom": "d0e4d44310e8b10badb4e92ead2cfb8b743cdb06bbab4ddc909a87e31d763ab9", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "mixed single result": {"dom": "50910ba040eb5a5af0217d75b99100c8d00f8ddbe130a2dc6eeb1cd14e6b9f2f", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "three results and a draft, compared": {"dom": "cb246acf2a01e62265686638a7f74cfa3bf06b4ca32c38fd820e33b5f50c85d4", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     "draft only": {"dom": "19dd2dc08b683324e28380d0a1177718b211998f359c59bfa7e1a5bcb3cc2bc1", "models": "2772bcc0d42c03eee0cc71978e76ca33cba06678d81d480bce411aae65809881", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     "empty organisation": {"dom": "90e39954e3ee18d1c4fe64549e5a90c422fd9f898c2477b38af14a14c222ddb4", "models": "3780390742e7759777266b571cc73e3936831d9932af25d137babd5ca79c5934", "requests": "9d958ad5c85eeed7346a66959c79d22e6c4551a3b2f3a623487e26109fa09d0c", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "mostly unknown, with actions and plan links": {"dom": "6838b1d46e7a81acae13da53e7c4b44f4d23d5ff8ec37c88e6c41f6c3179d449", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "two gaps only": {"dom": "7e11d19a0d37ff61f79d7d19ad5cab557e696303c1e169232ac5fff0619a56f0", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "mostly unknown, with actions and plan links": {"dom": "145015ad151bdda428adeb27db9eae027db036d2a5fdd3a02b405ca8fcc2d896", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "two gaps only": {"dom": "13531f21165e0a3194cb36a466ce95c1e27472976b20d6e6e437291a44df714a", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
 };
 
 test('flag off: v1 Overview, Actions summary, client models and requests match the recorded v1 baseline', async () => {
