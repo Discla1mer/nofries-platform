@@ -1052,7 +1052,9 @@
         }
         function gapSection(result) {
             const section = questionnaire.rankedGapSection(node, result, selectedMetadata(), id + '-top-gaps',
-                gap => planGap && improvementSelection() ? gapPlanControls(gap) : [], displayedGaps, questionnaire.gapHelp(doc));
+                gap => planGap && improvementSelection() ? gapPlanControls(gap) : [], displayedGaps, questionnaire.gapHelp(doc),
+                // #1120: Information to confirm lists the Unknown answers once, below.
+                { confirmNext: false });
             if (section.querySelector('ol') && typeof questionnaire.providerSummary === 'function' && typeof questionnaire.copySummary === 'function') {
                 const handoff = summaryHandoff();
                 if (options.reportDetails) section.append(options.reportDetails.prompt);
@@ -1079,15 +1081,19 @@
                 section.append(node('p', '', 'No information requests are suggested by these saved answers.'));
                 return section;
             }
+            // #1120: an Unknown answer already shown as a top gap is named, not repeated.
+            const ranks = questions.map(question => displayedGaps.findIndex(gap => gap.itemId === question.itemId) + 1).filter(rank => rank > 0).sort((a, b) => a - b);
+            if (ranks.length) section.append(node('p', 'picture-information-shown', (ranks.length === 1 ? 'Gap ' + ranks[0] + ' above is' :
+                'Gaps ' + ranks.slice(0, -1).join(', ') + ' and ' + ranks[ranks.length - 1] + ' above are') + ' also answered "I don\'t know". Find out what is in place.'));
             const list = node('ul', 'picture-information-list');
-            questions.forEach(question => {
+            questions.filter(question => !displayedGaps.some(gap => gap.itemId === question.itemId)).forEach(question => {
                 const item = node('li');
                 item.append(node('h4', '', question.prompt), node('p', '', question.responseOptionId === 'unknown'
                     ? 'Saved answer: Unknown. Find out what is in place.'
                     : 'Saved answer: Not applicable. Confirm whether this applies to the assessment scope.'));
                 list.append(item);
             });
-            section.append(list);
+            if (list.children.length) section.append(list);
             if (openImprovement && improvementSelection()) {
                 const token = epoch, binding = sourceBinding();
                 const action = button('Open plan for information requests', () => {

@@ -860,9 +860,10 @@
     }
     // #1127: every submitted answer, including v2 Not applicable answers left out of the scoring total.
     function submittedCount(result) { return result.total + (result.notApplicableExcluded ? result.notApplicable : 0); }
-    function rankedGapSection(node, result, metadata, headingId, controls, gaps = topGaps(result, metadata), help = GAP_HELP) {
+    // options.confirmNext === false (#1120): the host lists Unknown answers itself, so no "Confirm these next".
+    function rankedGapSection(node, result, metadata, headingId, controls, gaps = topGaps(result, metadata), help = GAP_HELP, options = {}) {
         const v2 = isV2(metadata);
-        const unconfirmed = v2 ? confirmNext(result, metadata) : [];
+        const unconfirmed = v2 && options.confirmNext !== false ? confirmNext(result, metadata) : [];
         const section = node('section', 'picture-ranked-gaps');
         // #1127: v2 leads with what to check first, which also fits Unknown answers.
         const heading = node('h3', '', v2 ? 'Start with these checks'
