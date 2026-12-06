@@ -2303,7 +2303,8 @@
                 if (!current(cycle) || cycle.authorityPending) throw invalid();
                 const assessment = read && read.assessment, metadata = assessment && metadataFor(assessment.profileRef);
                 const model = metadata && questionnaire.resultModel(assessment, metadata, organisationId);
-                if (!model) return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: null, gaps: [] };
+                // No gaps field: an unreadable result must not read as "no priority gaps".
+                if (!model) return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: null };
                 const attainment = assessment.submission.evaluation.attainment;
                 const score = attainment.status === 'scored'
                     ? { kind: 'range', lower: attainment.lowerPercentTenths / 10, upper: attainment.upperPercentTenths / 10 } : null;
