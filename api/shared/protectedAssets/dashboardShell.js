@@ -317,7 +317,10 @@
                 const labels = { ready: 'Available', planned: 'Coming next', disabled: 'Unavailable' };
                 // D-010: the Improvement Plan is part of every plan, so say so while it is planned.
                 // The public demo has no local plan, so its menu does not say the plan is coming next.
-                const state = stateFor(item.key);
+                // #1084: a ready Evidence or Board Reports page still needs its renderer from the host.
+                const unmounted = item.key === 'evidence' && typeof options.mountEvidence !== 'function' ||
+                    item.key === 'board_reports' && typeof options.mountBoardReports !== 'function';
+                const state = stateFor(item.key) === 'ready' && unmounted ? 'planned' : stateFor(item.key);
                 const plannedLabel = options.demoGuide === true ? 'With an account' : 'Included · coming next';
                 other.append(routeLink(item, null, item.key === 'improvement_plan' && state === 'planned' ? plannedLabel : labels[state]));
             });
@@ -532,6 +535,8 @@
             } else if (current.key === 'services') renderServices();
             else if (current.key === 'cyber_security' && stateFor(current.key) === 'ready' && typeof options.mountCyber === 'function') renderCyber(initialAssessmentId);
             else if (current.key === 'improvement_plan' && stateFor(current.key) === 'ready' && typeof options.mountImprovement === 'function') renderImprovement(sourceAssessment);
+            else if (current.key === 'evidence' && stateFor(current.key) === 'ready' && typeof options.mountEvidence === 'function') renderTool(options.mountEvidence, 'Evidence');
+            else if (current.key === 'board_reports' && stateFor(current.key) === 'ready' && typeof options.mountBoardReports === 'function') renderTool(options.mountBoardReports, 'Board Reports');
             else renderModule(planBaselineToken);
             const footer = element('footer', 'dashboard-provenance');
             const stamp = element('time');
@@ -1209,6 +1214,24 @@
             } catch (_) {
                 childRoot.replaceChildren();
                 childRoot.append(element('p', '', 'The Improvement Plan could not load. Reopen it through your authenticated dashboard.'));
+            }
+        }
+        // #1084: Evidence and Board Reports are read-only pages, so leaving them never needs a prompt.
+        function renderTool(mountTool, name) {
+            const childRoot = element('div', 'dashboard-tool-workspace'); main.append(childRoot);
+            try {
+                const result = mountTool(childRoot, {
+                    generation: generation,
+                    navigate: function (key) {
+                        const target = available.find(function (item) { return item.key === key && stateFor(item.key) === 'ready'; });
+                        if (target) navigate(target.route, true);
+                    }
+                });
+                if (!result || typeof result.destroy !== 'function') throw new Error('invalid_child');
+                child = { destroy: result.destroy, requestLeave: function (accept) { return accept(); } };
+            } catch (_) {
+                childRoot.replaceChildren();
+                childRoot.append(element('p', '', name + ' could not load. Refresh the page to try again.'));
             }
         }
         function emptyIllustration(file) {

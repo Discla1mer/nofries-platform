@@ -145,7 +145,7 @@ function mapped(error, operation = 'admission.read', denial = null) {
 function configuration(input) {
     try {
         if (!input || isProxy(input)) throw new Error();
-        const optional = ['paidFrameworksEnabled', 'ncscEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'evidenceUploadsEnabled'].filter(key => Object.prototype.hasOwnProperty.call(input, key));
+        const optional = ['paidFrameworksEnabled', 'ncscEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'evidenceUploadsEnabled', 'moreToolsPagesEnabled'].filter(key => Object.prototype.hasOwnProperty.call(input, key));
         fields(input, ['pool', 'clock', 'instanceId', 'historyBudget', 'captureRequest',
             'readExternalRuntimeEpoch', 'newId', 'resolveSubmissionQuota', ...optional]);
         if (optional.some(key => input[key] !== true)) throw new Error();
@@ -991,7 +991,8 @@ function prepareHostFacts(inv, context, input, resource, writeAuthority = null, 
         advisors, normal, resource, snapshot, jobTitle: currentUserProfile?.jobTitle ?? null,
         ncscEnabled: inv.options.ncscEnabled === true, ncscNormalWrite, ncscWriteAdvisors,
         paidFrameworksEnabled: inv.options.paidFrameworksEnabled === true,
-        improvementEnabled: inv.options.improvementEnabled === true });
+        improvementEnabled: inv.options.improvementEnabled === true,
+        moreToolsPagesEnabled: inv.options.moreToolsPagesEnabled === true });
 }
 
 function hostProjectionAt(frame, at, configured = true) {
@@ -1039,7 +1040,10 @@ function baseHostProjectionAt(frame, at, configured = true) {
         }
         return { key: item.key, entitled, eligible, permitted, state: !eligible ? 'disabled' :
             ['overview', 'services'].includes(item.key) || item.key === 'cyber_security' && ncscReady ||
-                item.key === 'improvement_plan' && improvementReady ? 'ready' : 'planned' };
+                item.key === 'improvement_plan' && improvementReady ||
+                // #1084: the Evidence and Board Reports pages read the plan and the NCSC check.
+                item.key === 'evidence' && improvementReady && frame.moreToolsPagesEnabled === true ||
+                item.key === 'board_reports' && ncscReady && frame.moreToolsPagesEnabled === true ? 'ready' : 'planned' };
     });
     const readable = item => item.eligible && item.permitted;
     const succeeded = Boolean(product && frame.flags.enabled.dashboard === true && (frame.resource.moduleKey === null
@@ -1202,7 +1206,7 @@ async function bufferedHost(inv, operation, facts) {
         const modules = operation.resource.moduleKey === null ? body.modules : [body.module];
         for (const item of modules) {
             const expected = projected.vector.modules.find(row => row.key === item.key);
-            if (['cyber_security', 'improvement_plan'].includes(item.key) && expected.state === 'ready') item.state = 'ready';
+            if (['cyber_security', 'improvement_plan', 'evidence', 'board_reports'].includes(item.key) && expected.state === 'ready') item.state = 'ready';
         }
         if (projected.vector.presentationMode !== null) {
             if (projected.vector.paidFrameworks !== null) body.paidFrameworks = projected.vector.paidFrameworks;

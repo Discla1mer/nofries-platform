@@ -215,7 +215,7 @@ function createDashboardRuntimeHandlers(configuration) {
     const ambiguousErrors = new WeakSet(), ambiguousResponses = new WeakSet();
     let supplied, authOptions, options, clock, budget, browser, operator, runtime, logout, resources, ncscQuota = null, customerBrowser = null, customerSession = null, customerLogout = null, activationBinding = null;
     let paidFrameworksEnabled = false;
-    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false, liveAssessmentEnabled = false, naReviewEnabled = false, assessmentReportEnabled = false, evidenceReviewsEnabled = false, evidenceContent = null;
+    let representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, shareLinksEnabled = false, consultantAssignmentsEnabled = false, activityLogEnabled = false, liveAssessmentEnabled = false, naReviewEnabled = false, assessmentReportEnabled = false, evidenceReviewsEnabled = false, moreToolsPagesEnabled = false, evidenceContent = null;
     let activationPort = null, adminSubjects = new Set(), customerIdentityProvider, improvementEnabled = false, contactRequestsEnabled = false, contactRequestEmail = null;
     let externalBrowser = null, externalSession = null, externalLogout = null, externalBinding = null, externalAuth = null;
 
@@ -291,7 +291,7 @@ function createDashboardRuntimeHandlers(configuration) {
     }
     try {
         const configurationKeys = dataKeys(configuration);
-        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'naReviewEnabled', 'assessmentReportEnabled', 'evidenceReviewsEnabled', 'evidenceUploads', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
+        fields(configuration, [...CONFIG, ...['ncsc', 'paidFrameworksEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'questionnaireExportGateEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'liveAssessmentEnabled', 'naReviewEnabled', 'assessmentReportEnabled', 'evidenceReviewsEnabled', 'moreToolsPagesEnabled', 'evidenceUploads', 'contactRequestEmail', 'customer', 'externalCustomer', 'activation'].filter(key => configurationKeys.includes(key))]);
         if (configurationKeys.includes('paidFrameworksEnabled')) {
             if (configuration.paidFrameworksEnabled !== true) throw unavailable();
             paidFrameworksEnabled = true;
@@ -349,6 +349,11 @@ function createDashboardRuntimeHandlers(configuration) {
         if (configurationKeys.includes('assessmentReportEnabled')) {
             if (configuration.assessmentReportEnabled !== true) throw unavailable();
             assessmentReportEnabled = true;
+        }
+        // Evidence and Board Reports pages (#1084): exactly true marks those modules ready. No migration.
+        if (configurationKeys.includes('moreToolsPagesEnabled')) {
+            if (configuration.moreToolsPagesEnabled !== true) throw unavailable();
+            moreToolsPagesEnabled = true;
         }
         if (configurationKeys.includes('activityLogEnabled')) {
             if (configuration.activityLogEnabled !== true) throw unavailable();
@@ -530,7 +535,8 @@ function createDashboardRuntimeHandlers(configuration) {
             ...(consultantAssignmentsEnabled ? { consultantAssignmentsEnabled: true } : {}),
             ...(activityLogEnabled ? { activityLogEnabled: true } : {}),
             ...(evidenceContent ? { evidenceUploadsEnabled: true, evidenceContent } : {}),
-            ...(evidenceReviewsEnabled ? { evidenceReviewsEnabled: true } : {}) });
+            ...(evidenceReviewsEnabled ? { evidenceReviewsEnabled: true } : {}),
+            ...(moreToolsPagesEnabled ? { moreToolsPagesEnabled: true } : {}) });
     } catch (_) { throw unavailable(); }
 
     function selectedCustomer(cookie) {

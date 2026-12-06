@@ -1084,3 +1084,38 @@ test('keyboard focus scrolls clear of the sticky organisation bar on wider scree
     // The bar stops being sticky at 48rem and below, exactly where the padding stops.
     assert.match(css, /@media screen and \(max-width: 48rem\) \{[\s\S]*?\.nofries-dashboard \.dashboard-topbar \{ position: static;/);
 });
+
+test('#1084: ready Evidence and Board Reports open the host page, and stay Coming next without one', () => {
+    for (const [key, option, route, title] of [['evidence', 'mountEvidence', 'evidence', 'Evidence'],
+        ['board_reports', 'mountBoardReports', 'board-reports', 'Board Reports']]) {
+        const model = clone(view());
+        const row = model.modules.find(item => item.key === key);
+        if (!row) continue;
+        row.state = 'ready';
+        let opened = null, destroyed = 0;
+        const dom = mount(model, { initialRoute: route, [option](root, presentation) {
+            opened = presentation; root.textContent = 'host page';
+            return { destroy() { destroyed++; } };
+        } });
+        assert.equal(dom.root.querySelector('h1').textContent, title);
+        assert.ok(opened && typeof opened.navigate === 'function');
+        assert.match(dom.root.querySelector('.dashboard-tool-workspace').textContent, /host page/);
+        const link = dom.root.querySelector('.dashboard-menu-other').querySelector('[data-module="' + key + '"]');
+        assert.match(link.textContent, /Available/);
+        dom.controller.destroy();
+        assert.equal(destroyed, 1);
+
+        const bare = mount(model, { initialRoute: route });
+        assert.match(bare.root.querySelector('.dashboard-menu-other').querySelector('[data-module="' + key + '"]').textContent, /Coming next/);
+        assert.equal(bare.root.querySelector('.dashboard-tool-workspace'), null);
+    }
+});
+
+test('#1084: a page that fails to mount says so instead of breaking the dashboard', () => {
+    const model = clone(view());
+    const row = model.modules.find(item => item.key === 'evidence');
+    if (!row) return;
+    row.state = 'ready';
+    const dom = mount(model, { initialRoute: 'evidence', mountEvidence() { throw new Error('boom'); } });
+    assert.match(dom.root.querySelector('.dashboard-tool-workspace').textContent, /Evidence could not load/);
+});
