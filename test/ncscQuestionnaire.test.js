@@ -1680,6 +1680,16 @@ describe('submitted assessment results', () => {
         });
         expect(resultModel(assessment, metadata(), h.organisationId)).toBeNull();
     });
+    test('#1127: all "I don\'t know" answers read as submitted, not as unanswered', async () => {
+        const h = await backend(), ui = await createInUi(h);
+        metadata().questions.forEach((_, index) => choose(ui, index, 'unknown'));
+        submitUi(ui); await until(() => ui.root.querySelector('.ncsc-result-metric'));
+        const total = metadata().questions.length;
+        const card = ui.root.querySelectorAll('.ncsc-result-metric').find(metric => metric.querySelector('h3').textContent === 'Questions submitted');
+        expect(card.textContent).toContain(total + ' submitted');
+        expect(card.textContent).toContain('0 of ' + total + ' answered Yes, Partial or No');
+        expect(ui.root.textContent).not.toMatch(/Questions answered/);
+    });
     test('new submission and reopening show separate measures and native drill-downs', async () => {
         const h = await backend(), ui = await createInUi(h);
         metadata().questions.forEach((_, index) => choose(ui, index, 'yes'));
@@ -1687,7 +1697,7 @@ describe('submitted assessment results', () => {
         const panel = ui.root.querySelector('.ncsc-results');
         expect(panel.getAttribute('aria-label')).toBe('Assessment results');
         const metrics = panel.querySelectorAll('.ncsc-result-metric');
-        expect(metrics.map(card => card.querySelector('h3').textContent)).toEqual(['Reported implementation', 'Questions answered']);
+        expect(metrics.map(card => card.querySelector('h3').textContent)).toEqual(['Reported implementation', 'Questions submitted']);
         expect(metrics[0].querySelector('.ncsc-result-value').textContent).toBe('100.0%');
         // One figure is shown, so the caption does not talk about a lower and a higher figure.
         expect(metrics[0].textContent).toContain('This is what you reported as in place.');
@@ -1728,7 +1738,7 @@ describe('submitted assessment results', () => {
         expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper', '']);
         expect(reported.querySelector('.ncsc-meter').getAttribute('aria-hidden')).toBe('true');
         expect(reported.textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
-        const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions answered');
+        const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions submitted');
         expect(resolved.textContent).toContain('12 of 14'); expect(resolved.textContent).toContain('85.7%');
         const assessment = (await h.client.read('assessment-a')).assessment;
         const projected = resultModel(assessment, metadata(), h.organisationId);

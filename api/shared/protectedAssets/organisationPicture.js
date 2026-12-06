@@ -1387,7 +1387,9 @@
                     (typeof options.openCyber === 'function' ? 'Start a new assessment once more answers are known. ' : '') + rangeHelp, true);
             // The donut and its legend show the answer counts, so the words add only
             // what the picture cannot: answers marked not applicable.
-            const completionMetric = metric('Questions answered', result.completion + ' answered', (awaitingReview ? result.pending + ' marked not applicable.' : '') + naNote.trim());
+            // #1127: lead with what was submitted, so an all-Unknown check does not read as unanswered.
+            const completionMetric = metric('Questions submitted', result.total + ' submitted', result.completed + ' of ' + result.total + ' answered Yes, Partial or No (' + result.completion + '). ' +
+                (awaitingReview ? result.pending + ' marked not applicable.' : '') + naNote.trim());
             const calculation = node('details', 'picture-calculation');
             const summary = node('summary', '', 'How the implementation range is calculated');
             summary.id = id + '-reading-guide';
