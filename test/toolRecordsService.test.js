@@ -112,6 +112,16 @@ test('updating a row needs its current stamp and can archive it', async () => {
     expect(h.events).toHaveLength(1);
 });
 
+test('a repeated clock still moves the stamp forward, so an old stamp then conflicts', async () => {
+    const h = harness([row(1, { updated_at: new Date('2026-12-06T08:00:05.000Z') })]);
+    // The harness clock returns 08:00:02, earlier than the stored stamp.
+    const first = await h.run('it_optimisation', { action: 'update', recordId: id(1), expectedUpdatedAt: '2026-12-06T08:00:05.000Z', payload: { name: 'A' }, archived: false });
+    expect(first.records[0].updatedAt).toBe('2026-12-06T08:00:05.001Z');
+    const second = await h.run('it_optimisation', { action: 'update', recordId: id(1), expectedUpdatedAt: '2026-12-06T08:00:05.000Z', payload: { name: 'B' }, archived: false });
+    expect(second.conflict.records[0].payload.name).toBe('A');
+    expect(h.events).toHaveLength(1);
+});
+
 test('a lost race resolves to a conflict with the current data', async () => {
     const h = harness();
     h.rows().push(row(1, { module: 'ai_governance', record_kind: 'ai_tool', display_order: 1 }));

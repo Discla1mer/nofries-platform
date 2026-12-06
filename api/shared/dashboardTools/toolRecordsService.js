@@ -140,7 +140,10 @@ async function toolRecords({ database, context: contextInput, clock, audit, newI
         const current = await readAll(tx, scope, moduleKey);
         if (!command) return current;
         const conflict = async () => Object.freeze({ conflict: await readAll(tx, scope, moduleKey) });
-        const at = new Date(clock()).toISOString();
+        // The stamp is the concurrency token, so every change must move it strictly forward,
+        // even when the clock repeats or steps back.
+        const latest = [current.answers, ...current.records].reduce((max, row) => row ? Math.max(max, Date.parse(row.updatedAt)) : max, 0);
+        const at = new Date(Math.max(Date.parse(new Date(clock()).toISOString()), latest + 1)).toISOString();
         const subject = context.identity.subjectKey;
         const base = [scope.tenantId, scope.organisationId, moduleKey];
         let result, recordId;
