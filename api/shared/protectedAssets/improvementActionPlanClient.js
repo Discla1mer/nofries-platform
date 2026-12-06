@@ -295,7 +295,7 @@
             target = null; selectedAction = actionId;
             if (openDraft('assignNamed')) draftForm?.inputs?.ownerLabel?.focus();
         };
-        const viewOptions = () => ({ actionEditorAbove: true, assignmentButton(id, name, isMounted) {
+        const viewOptions = () => ({ actionEditorBelow: true, assignmentButton(id, name, isMounted) {
             const item = button('Assign', () => { if (isMounted()) rowAssign(id); }, true);
             item.setAttribute('aria-label', 'Assign: ' + name); item.hidden = true; return item;
         }, ...(controlTitles ? { controlTitles } : {}),
@@ -381,8 +381,8 @@
             if (!current) { destroy(); return false; } return !denied;
         }
         function node(tag, value) { const item = doc.createElement(tag); if (value !== undefined) item.textContent = value; return item; }
-        function button(label, action, disabled) {
-            const item = node('button', label); item.type = 'button'; item.className = 'dashboard-button'; item.disabled = !!disabled;
+        function button(label, action, disabled, secondary) {
+            const item = node('button', label); item.type = 'button'; item.className = 'dashboard-button' + (secondary ? ' dashboard-button-secondary' : ''); item.disabled = !!disabled;
             item.addEventListener('click', function () { if (active() && !item.disabled) action(); }); return item;
         }
         const emptyListMessage = 'No saved improvement plans are available for this organisation.';
@@ -390,11 +390,13 @@
         toolbar.className = 'picture-toolbar'; toolbar.setAttribute('aria-label', 'Improvement plan controls');
         status.setAttribute('role', 'status'); picker.setAttribute('aria-label', 'Saved improvement plans');
         picker.addEventListener('change', function () { if (active() && !picker.disabled && picker.value) select(picker.value); });
-        const refreshControl = button('Refresh improvement plan', refresh), moreControl = button('More saved plans', function () { readPage(next, true); });
+        const refreshControl = button('Refresh improvement plan', refresh, false, true), moreControl = button('More saved plans', function () { readPage(next, true); });
         const EXISTING_NOTE = 'A plan already exists for this assessment, so it is shown below.', CREATED_NOTE = 'Your plan has been created and is shown below.';
         const existingNote = node('p', EXISTING_NOTE); existingNote.hidden = true;
         // True once this view's own create button was used, so the note confirms the new plan instead of calling it existing.
         let createdHere = false;
+        // True while the empty state shows a known answer (a latest assessment, or none yet).
+        let noPlanYet = false;
         const createControl = initialSource ? button('Create improvement plan for this assessment', generate) : null;
         const retryControl = button('Try saving again', retry);
         toolbar.append(picker, refreshControl, moreControl);
@@ -420,7 +422,7 @@
         });
         let focusAfterRead = null;
         function clearView() {
-            hideNewer();
+            hideNewer(); noPlanYet = false;
             if (rendered) rendered.destroy(); rendered = null; model = null; editor = null; content.replaceChildren();
         }
         function selectedDetail() { return model && model.actions.find(action => action.actionId === selectedAction); }
@@ -669,6 +671,8 @@
                     const option = node('option', planNames.get(row.planId) || 'Saved plan ' + (index + 1)); option.value = row.planId; picker.append(option);
                 });
                 picker.value = selected || ''; refreshControl.disabled = busy || !!pending || !!draft;
+                // #1096: with no saved plan there is nothing to choose or refresh; Create is the one button.
+                picker.hidden = refreshControl.hidden = noPlanYet && !available.length;
                 moreControl.hidden = next === null; moreControl.disabled = busy || !!pending || !!draft;
                 const planExists = sourcePlanId !== null && (selected === sourcePlanId || rows.some(row => row.planId === sourcePlanId));
                 if (createControl) { createControl.hidden = planExists; createControl.disabled = busy || !!pending || !!draft || scope === null; }
@@ -826,7 +830,7 @@
             return image;
         }
         function renderEmpty() {
-            clearView();
+            clearView(); noPlanYet = !!latest || latest === null;
             const panel = node('section'); panel.className = 'dashboard-panel'; panel.setAttribute('aria-label', 'No improvement plan yet');
             panel.append(planIllustration(), node('h2', 'No improvement plan yet'));
             if (latest) {
@@ -1075,7 +1079,8 @@
         let resolveReady;
         const ready = new Promise(resolve => { resolveReady = resolve; });
         controller = Object.freeze({ ready, destroy, requestLeave, refresh, select, openTarget, generate, execute, retry });
-        mounted.set(root, controller); root.replaceChildren(toolbar, status, newerStatus, editorPanel, jobs, content); render();
+        mounted.set(root, controller); // #1096: the plan summary and its ordered actions come first; jobs and the editor follow.
+        root.replaceChildren(toolbar, status, newerStatus, content, jobs, editorPanel); render();
         readPage(null, false).then(resolveReady, function () { resolveReady(false); });
         return controller;
     }
