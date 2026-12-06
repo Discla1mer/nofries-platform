@@ -29,6 +29,8 @@ const RESET_TABLES = Object.freeze([
     // Not applicable reviews (0044) name an assessment by id only (no foreign key).
     'dashboard_applicability_reviews',
     'dashboard_own_requirements',
+    // AI use check and IT review records (0047).
+    'dashboard_tool_records',
     'dashboard_ncsc_assessments', 'dashboard_ncsc_assessment_receipts', 'dashboard_ncsc_assessment_revisions'
 ]);
 // Delete also removes everything that records the organisation itself.
