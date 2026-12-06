@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('node:fs');
+const vm = require('node:vm');
 const request = require('supertest');
 const app = require('../server');
 const path = require('node:path');
@@ -38,6 +39,22 @@ test.each([
     const page = await land(search);
     expect(page.title).toBe(DEFAULT_TITLE);
     expect(page.lead).toMatch(/^A free check for New Zealand small businesses/);
+});
+
+test('the static homepage still applies campaign copy in the browser', () => {
+    const script = fs.readFileSync(path.join(__dirname, '../js/home.js'), 'utf8');
+    const headline = { textContent: DEFAULT_TITLE };
+    const lead = { classList: new Set() };
+    const document = {
+        body: { dataset: { page: 'dashboard-home' } },
+        addEventListener() {},
+        querySelectorAll: () => [],
+        getElementById: id => id === 'home-title' ? headline : lead
+    };
+    lead.classList.contains = lead.classList.has;
+    vm.runInNewContext(script, { document, window: { location: { search: '?utm_campaign=scam' } }, URLSearchParams });
+    expect(headline.textContent).toMatch(/fake invoice/);
+    expect(lead.classList.has('homepage-campaign-lead')).toBe(true);
 });
 
 test('pricing is unaffected by homepage campaign copy', async () => {
