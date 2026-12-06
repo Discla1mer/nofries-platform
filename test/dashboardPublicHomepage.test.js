@@ -212,6 +212,12 @@ test('screenshot marks keep tooltips on screen, show on tap and have a 44px hit 
     assert.match(css, /\.homepage-shot-frame \{ position: relative; overflow: visible; \}/);
 });
 
+test('the paper cards sit beside the logo on wide screens and after the buttons on phones', () => {
+    assert.match(css, /@media \(min-width: 981px\) \{\n    #gatewayPublic \.homepage-hero \{ align-items: start; \}\n    #gatewayPublic \.homepage-shot \{ align-self: start; margin-top: calc\(clamp\(4\.4rem, 8\.6vw, 7\.6rem\) \* -1\.97 \+ 56px\); \}/);
+    assert.match(css, /#gatewayPublic #main-content > \.homepage-intro \{ display: contents; \}/);
+    assert.match(css, /#gatewayPublic #main-content > \.homepage-shot \{ order: 3;/);
+});
+
 test('the invoice scam check is offered in the hero, not only the footer (#1075)', () => {
     const hero = html.match(/<section class="gateway-welcome homepage-hero"[\s\S]*?<\/section>/)[0];
     assert.match(hero, /<p class="homepage-scam-check">Checking changed bank details\? <a href="\/invoice-scams">Do the invoice scam check first<\/a>\.<\/p>/);
