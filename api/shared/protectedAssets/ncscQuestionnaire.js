@@ -735,14 +735,20 @@
         }, function () { /* No earlier result: retain the current report. */ });
         // The Results shortcut opens the paper. Overview owns its separate handoff layout.
         const manualCopy = inputId === 'ncsc-board-summary' ? node('div') : null;
+        // #1097: Overview shows the paper report first; the plain text is one click away.
+        const plainText = manualCopy ? null : node('details', 'board-plain-text');
         if (manualCopy) {
             manualCopy.hidden = true;
             manualCopy.append(boardLabel, board);
             boardBlock.append(manualCopy);
-        } else boardBlock.append(boardLabel, board, preview);
+        } else {
+            preview.open = true;
+            plainText.append(node('summary', '', 'Show as plain text'), boardLabel, board);
+            boardBlock.append(preview, plainText);
+        }
         const boardCopy = button('Copy board summary', () => {
             if (manualCopy) manualCopy.hidden = true;
-            copySummary(win, board, status, manualCopy && (() => { manualCopy.hidden = false; }));
+            copySummary(win, board, status, manualCopy ? () => { manualCopy.hidden = false; } : () => { plainText.open = true; });
         });
         boardCopy.classList.add('dashboard-button-secondary');
         const boardPrint = win && typeof win.print === 'function' ? button('Print board summary', () => {

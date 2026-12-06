@@ -1159,7 +1159,7 @@
             handoff.open = true;
             const prompt = options.reportDetails && options.reportDetails.prompt;
             const target = prompt && (prompt.querySelector('input') || prompt.querySelector('button')) ||
-                handoff.querySelector('[id="' + id + '-board-summary"]') || handoff.querySelector('summary');
+                handoff.querySelector('.board-paper-preview > summary') || handoff.querySelector('[id="' + id + '-board-summary"]') || handoff.querySelector('summary');
             target.focus();
         }
         // Fry's persona test (5 Dec 2026): on a phone the board summary sat about
