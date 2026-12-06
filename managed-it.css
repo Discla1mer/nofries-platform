@@ -651,7 +651,7 @@ body[data-page="dashboard-pricing"] .pricing-checks-note { font-size: max(.9375r
 body[data-page="dashboard-pricing"] .public-roadmap-intro { display: block; max-width: 780px; margin-bottom: 28px; }
 body[data-page="dashboard-pricing"] .public-roadmap-intro h1 { margin-bottom: 16px; }
 /* Two plans fill the row instead of leaving an empty third column. */
-.managed-it-tiers:has(> .managed-it-tier:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 861px) { .managed-it-tiers:has(> .managed-it-tier:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Keep each plan's notes with its list; the button alone sits at the bottom. */
 .managed-it-tier-features { flex: 0 0 auto; }
 /* The Recommended badge sits on the card's top edge, so both plan names line up. */
