@@ -858,11 +858,14 @@
         if (!isV2(metadata)) return [];
         return rankedGaps(result, metadata).filter(gap => gap.responseOptionId === 'unknown');
     }
+    // #1127: every submitted answer, including v2 Not applicable answers left out of the scoring total.
+    function submittedCount(result) { return result.total + (result.notApplicableExcluded ? result.notApplicable : 0); }
     function rankedGapSection(node, result, metadata, headingId, controls, gaps = topGaps(result, metadata), help = GAP_HELP) {
         const v2 = isV2(metadata);
         const unconfirmed = v2 ? confirmNext(result, metadata) : [];
         const section = node('section', 'picture-ranked-gaps');
-        const heading = node('h3', '', v2 ? gaps.length === V2_GAP_LIMIT ? 'Your top five gaps' : 'Your top gaps'
+        // #1127: v2 leads with what to check first, which also fits Unknown answers.
+        const heading = node('h3', '', v2 ? 'Start with these checks'
             : gaps.length === GAP_LIMIT ? 'Your top three gaps' : 'Your top gaps');
         heading.id = headingId; heading.tabIndex = -1; section.setAttribute('aria-labelledby', heading.id);
         const introduction = node('header', 'picture-top-gaps');
@@ -2101,7 +2104,9 @@
             content.append(meter, label, note, input, update, confirmReplace, help);
             refresh(false);
             const usage = allowanceNote(); if (usage) content.append(usage);
-            controls = node('div', 'ncsc-actions');
+            // Persona run (6 Dec 2026): on a phone the scope builder is about 3,850px tall, so the
+            // create button stays in view in a bar at the bottom of the screen (#1148).
+            controls = node('div', 'ncsc-actions ncsc-create-actions');
             const start = button('Create assessment', createAssessment);
             if (allowanceExhausted()) { start.disabled = true; start.setAttribute('aria-describedby', 'ncsc-allowance'); }
             else start.dataset.mutation = 'true';
@@ -2644,8 +2649,11 @@
                 children.splice(children.indexOf(value) + 1, 0, meter(displayTenths(results.lowerDisplay), displayTenths(results.upperDisplay)));
                 main.replaceChildren.apply(main, children);
             }
-            metric('Questions answered', results.completed + ' of ' + results.total + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
-                results.completion + ' answered Yes, Partial or No. This measures how much is known, not how much is implemented.');
+            // #1127 (persona run, 6 Dec 2026): a check answered all "I don't know" read
+            // "0 of 16 answered", as if nothing had been sent. Lead with what was submitted.
+            // v2 leaves a non-critical Not applicable answer out of total, so add it back to count what was submitted.
+            metric('Questions submitted', submittedCount(results) + ' submitted' + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
+                results.completed + ' of ' + results.total + ' answered Yes, Partial or No (' + results.completion + '). This measures how much is known, not how much is implemented.');
             if (results.domains.length) {
                 const functions = node('section', 'ncsc-function-scores');
                 const heading = node('h3', '', 'By NCSC function'); heading.id = 'ncsc-function-scores-heading';
@@ -3576,7 +3584,7 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut,
+    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, submittedCount, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut,
         notApplicableRule: notApplicableRule, notApplicableWeight: notApplicableWeight, notApplicableWeightNote: notApplicableWeightNote,
         notApplicableNotConfirmedItemIds: V2_NA_NOT_CONFIRMED });
 }));

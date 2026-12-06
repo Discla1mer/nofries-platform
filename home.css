@@ -933,7 +933,9 @@ body[data-page="operator-dashboard"]:not([data-dashboard-state="ready"]):not([da
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="selection"] #dashboardStatusPanel { max-width: 72rem; margin: 1rem auto 1.5rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5rem; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="selection"] #dashboardStatusPanel > :is(h1, h2, p) { grid-column: 1; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="selection"] #dashboardHeading { margin: .5rem 0 .75rem; font-size: clamp(1.75rem, 3vw, 2.5rem); }
-body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="selection"] #dashboardHeading:focus { outline: none; }
+/* #1121: the status heading takes focus on load for screen readers; only show a ring when the skip link sends you there. */
+#dashboardHeading:focus:not(:target) { outline: none; }
+#dashboardHeading:target:focus { outline: 3px solid #261f17; outline-offset: 4px; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="selection"] #dashboardMessage { margin: 0 0 .5rem; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="selection"] #dashboardStatus { margin: 0; color: var(--muted); font-size: .875rem; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="selection"] #dashboardStatusPanel > div { grid-column: 2; grid-row: 1 / 5; margin: 0; align-self: start; }

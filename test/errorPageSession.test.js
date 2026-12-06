@@ -14,14 +14,20 @@ function page(sessionResponse) {
     const navLogin = { hidden: false, previousSibling: null };
     const back = { className: 'panel-link' };
     const note = { hidden: true };
+    const home = { hidden: false };
+    const nav = { label: 'Main navigation', children: ['public'], setAttribute(name, value) { if (name === 'aria-label') this.label = value; },
+        replaceChildren(...nodes) { this.children = nodes; } };
+    const elements = { errorBackToDashboard: back, errorSignedIn: note, errorReturnHome: home };
     const document = {
         body: { dataset: { page: 'public-error' } },
         querySelectorAll: selector => selector === 'a[href^="/login"]' ? [navLogin, login] : [],
-        getElementById: id => id === 'errorBackToDashboard' ? back : id === 'errorSignedIn' ? note : null
+        getElementById: id => elements[id] || null,
+        querySelector: selector => selector === 'nav[aria-label="Main navigation"]' ? nav : null,
+        createElement: tag => ({ tagName: tag.toUpperCase(), href: '', textContent: '' })
     };
     const fetch = jest.fn(async () => sessionResponse);
     vm.runInNewContext(script, { document, fetch });
-    return { fetch, login, navLogin, separator, back, note };
+    return { fetch, login, navLogin, separator, back, note, home, nav };
 }
 const flush = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); };
 const json = (status, value) => ({ ok: status >= 200 && status < 300, json: async () => value });
@@ -32,6 +38,8 @@ test.each(['404.html', 'error.html'])('%s loads the session script and keeps Log
     expect(html).toContain('id="errorSignedIn" hidden');
     expect(html).toContain('id="errorBackToDashboard" href="/dashboard"');
     expect(html).toContain('href="/login?intent=login">Log in</a>');
+    expect(html).toContain('<p id="errorReturnHome"><a class="button" href="/">Return to No Fries</a></p>');
+    expect(html).toMatch(/Error code: (page_not_found|website_request_unavailable)/);
     expect(require('../lib/publicAssets').PUBLIC_SCRIPT_FILES).toContain('error-page.js');
 });
 
@@ -43,6 +51,9 @@ test('a signed-in visitor sees no Log in and a primary Back to your dashboard', 
     expect(view.separator.nodeValue).toBe('');
     expect(view.back.className).toBe('button');
     expect(view.note.hidden).toBe(false);
+    expect(view.home.hidden).toBe(true);
+    expect(view.nav.label).toBe('Dashboard navigation');
+    expect(view.nav.children.map(link => [link.href, link.textContent])).toEqual([['/dashboard', 'Your dashboard'], ['/contact.html', 'Contact']]);
 });
 
 test.each([
@@ -54,6 +65,7 @@ test.each([
     await flush();
     expect(view.login.hidden).toBe(false); expect(view.navLogin.hidden).toBe(false);
     expect(view.back.className).toBe('panel-link'); expect(view.note.hidden).toBe(true);
+    expect(view.home.hidden).toBe(false); expect(view.nav.children).toEqual(['public']);
 });
 
 test('a failed read leaves the page unchanged', async () => {
