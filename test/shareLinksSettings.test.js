@@ -53,7 +53,7 @@ test('an admin creates a link with the chosen expiry, sees it once and can revok
     h.submit(); await flush();
     expect(calls).toEqual([['create', 30]]);
     expect(h.byId('share-link-url').value).toBe('https://nofries.nz/api/share/' + 'A'.repeat(43));
-    expect(h.byId('share-links-list').textContent).toContain('1 view');
+    expect(h.byId('share-links-list').textContent).toContain('Opened once (link previews count too).');
     h.click('Revoke'); await flush();
     expect(calls).toHaveLength(1);
     h.click('Cancel'); expect(calls).toHaveLength(1);
@@ -106,5 +106,17 @@ test.each(['denied', 'error', 'other link'])('%s preserves the one-time URL and 
     expect(h.byId('share-link-url').value).toBe(url);
     expect(h.buttons().find(node => node.textContent === 'Copy link')).toBeTruthy();
     expect(h.buttons().filter(node => node.textContent === 'Revoke')).toHaveLength(outcome === 'other link' ? 1 : 2);
+    h.controller.destroy();
+});
+
+test('rows say how often a link was opened and when it was last opened (#921)', async () => {
+    const h = mount({ read: async () => listing({ links: [
+        link({ viewCount: 0 }),
+        link({ shareId: '77777777-7777-4777-8777-777777777777', viewCount: 4, lastViewedAt: '2026-12-04T01:00:00.000Z' })
+    ] }) }); await flush();
+    const text = h.byId('share-links-list').textContent;
+    expect(text).toContain('Not opened yet.');
+    expect(text).toContain('Opened 4 times, last on 4 Dec 2026 (link previews count too).');
+    expect(text).not.toMatch(/\d views/);
     h.controller.destroy();
 });

@@ -765,9 +765,12 @@
                 list.replaceChildren();
                 links.forEach(function (link) {
                     const item = element('li', '');
-                    const views = link.viewCount === 1 ? '1 view' : link.viewCount + ' views';
+                    // #921: the count includes link previews (chat apps, email
+                    // scanners), so it says "opens", and the last open is shown.
+                    const opens = link.viewCount === 0 ? 'Not opened yet.' : (link.viewCount === 1 ? 'Opened once' : 'Opened ' + link.viewCount + ' times') +
+                        (link.lastViewedAt ? ', last on ' + nzDate(link.lastViewedAt) : '') + ' (link previews count too).';
                     const state = link.status === 'live' ? 'Expires ' + nzDate(link.expiresAt) : link.status === 'revoked' ? 'Revoked ' + nzDate(link.revokedAt) : 'Expired ' + nzDate(link.expiresAt);
-                    item.append(element('span', '', 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + views + '.'));
+                    item.append(element('span', '', 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + opens));
                     if (link.status === 'live') item.append(revokeControl(link));
                     list.append(item);
                 });
