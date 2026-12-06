@@ -644,8 +644,8 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 /* Native workspace grouping; qualified spacing and focus rules above stay intact. */
 .nofries-dashboard .dashboard-menu-primary > .dashboard-eyebrow { margin: .6rem .7rem; font-size: var(--dashboard-font-small); }
 .nofries-dashboard .dashboard-menu-other { margin-top: .75rem; min-width: 0; }
-.nofries-dashboard .dashboard-menu-other > summary { min-height: 44px; padding: .6rem .7rem; cursor: pointer; }
-.nofries-dashboard .dashboard-menu-other > :is(a, summary) { scroll-margin-block: 8px; }
+.nofries-dashboard .dashboard-menu-other > .dashboard-eyebrow { margin: .6rem .7rem; font-size: var(--dashboard-font-small); }
+.nofries-dashboard .dashboard-menu-other > a { scroll-margin-block: 8px; }
 .nofries-dashboard .dashboard-menu-state { display: block; }
 @media (max-width: 48rem) {
     .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-primary { display: flex; flex-wrap: wrap; flex: 1 1 100%; min-width: 0; gap: .25rem; }
@@ -653,8 +653,10 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-primary > .dashboard-task { flex-basis: auto; padding-inline: .5rem; }
     /* #1116: keep Overview, Cyber Security and Services on one row on the narrowest phones. */
     @media (max-width: 22.5rem) { .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-primary > .dashboard-task { flex-basis: 0; min-width: 0; } }
-    .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-other { flex: 1 1 100%; margin-top: 0; }
-    /* The grouped menu grows when disclosed, so keep its full height in flow. */
+    .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-other { display: flex; flex-wrap: wrap; flex: 1 1 100%; min-width: 0; gap: .25rem; margin-top: 0; }
+    .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-other > .dashboard-eyebrow { flex-basis: 100%; }
+    .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-other > .dashboard-task { flex-basis: auto; padding-inline: .5rem; }
+    /* The grouped menu is taller than one row, so keep its full height in flow. */
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:has(#dashboardApp:not([hidden]) .dashboard-mobile-nav:not([hidden]) > .dashboard-menu-primary):not(:has(#dashboardApp .ncsc-questionnaire)) .dashboard-mobile-nav { position: static; }
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:has(#dashboardApp:not([hidden]) .dashboard-mobile-nav:not([hidden]) > .dashboard-menu-primary):not(:has(#dashboardApp .ncsc-questionnaire)) .dashboard-main { padding-block-end: 1.5rem; }
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:has(#dashboardApp:not([hidden]) .dashboard-mobile-nav:not([hidden]) > .dashboard-menu-primary):not(:has(#dashboardApp .ncsc-questionnaire))::after { height: 8px; }
