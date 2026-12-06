@@ -1858,6 +1858,44 @@ describe('explicit request-bound improvement operations', () => {
     });
 });
 
+describe('Evidence and Board Reports pages readiness (#1084)', () => {
+    function configured(more) {
+        const f = harness(); f.options.improvementEnabled = true;
+        if (more) f.options.moreToolsPagesEnabled = true;
+        const product = f.snapshot.entitlementState.grants.find(row => row.grantId === 'synthetic-product');
+        for (const key of ['improvement_plan', 'evidence', 'board_reports']) if (!product.modules.includes(key)) product.modules.push(key);
+        f.snapshot.entitlementState.grants.forEach(row => row.modules.sort());
+        for (const key of ['evidence', 'board_reports']) f.snapshot.flags.enabled[key] = true;
+        return f;
+    }
+    test('default-off keeps both pages planned', async () => {
+        const f = configured(false), result = await hostRead(f);
+        expect(result.body.modules.find(row => row.key === 'evidence').state).toBe('planned');
+        expect(result.body.modules.find(row => row.key === 'board_reports').state).toBe('planned');
+        expectHostSettled(f, true);
+    });
+    test('the opt-in marks Evidence ready with the plan, and leaves Board Reports to the NCSC check', async () => {
+        const f = configured(true), result = await hostRead(f);
+        expect(result.body.modules.find(row => row.key === 'evidence').state).toBe('ready');
+        // This harness has no NCSC check configured, so Board Reports stays planned.
+        expect(result.body.modules.find(row => row.key === 'board_reports').state).toBe('planned');
+        expectHostSettled(f, true);
+    });
+    test('with the NCSC check configured, the opt-in marks Board Reports ready', async () => {
+        const f = configured(true); f.options.ncscEnabled = true;
+        const result = await hostRead(f);
+        expect(result.body.modules.find(row => row.key === 'board_reports').state).toBe('ready');
+        expect(result.body.modules.find(row => row.key === 'evidence').state).toBe('ready');
+        expectHostSettled(f, true);
+    });
+    test('the opt-in without the Improvement Plan leaves Evidence planned', async () => {
+        const f = configured(true); delete f.options.improvementEnabled;
+        const result = await hostRead(f);
+        expect(result.body.modules.find(row => row.key === 'evidence').state).toBe('planned');
+        expectHostSettled(f, true);
+    });
+});
+
 describe('mounted Improvement Plan readiness projection', () => {
     function configured(options = {}) {
         const f = harness(options); f.options.improvementEnabled = true;

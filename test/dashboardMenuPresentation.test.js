@@ -70,7 +70,8 @@ test('planned and disabled modules stay secondary with truthful state labels, in
     model.modules.find(item => item.key === 'cyber_security').state = 'disabled';
     model.modules.find(item => item.key === 'board_reports').state = 'ready';
     model.summary = { state: 'empty', attention: [], metrics: [] };
-    const dom = mount(model);
+    // #1084: a ready Board Reports page is Available once the host supplies its renderer.
+    const dom = mount(model, { mountBoardReports() { return { destroy() {} }; } });
     for (const menu of menus(dom)) {
         assert.deepEqual(moduleKeys(primary(menu)), ['overview', 'services']);
         assert.match(linkFor(other(menu), 'cyber_security').textContent, /Cyber Security.*Unavailable/);
