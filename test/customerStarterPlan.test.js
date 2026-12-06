@@ -81,11 +81,15 @@ test('delayed consent starts a full fourteen-day term at activation and binds th
     assert.deepEqual(normaliseMembershipState(s.membershipState), s.membershipState);
     assert.ok(Object.isFrozen(r)); assert.ok(Object.isFrozen(s));
 });
-test('starter eligibility has no staff/adviser/provider, evidence, export or AI expansion and continues past the recorded end', () => {
+test('starter eligibility has no staff/adviser/provider, evidence-file, export or AI expansion and continues past the recorded end', () => {
     const f = fixture(), { nextState: s, activationIntent: r } = f.activate();
     const e = resolveEntitlements(s.entitlementState, s.tenantAggregate, f.preparation.scope, LATER, s.flags);
     assert.equal(e.product.code, 'dashboard_score'); assert.equal(e.modules.cyber_security.eligible, true);
-    for (const module of ['evidence', 'board_reports', 'ai_governance', 'it_optimisation', 'services']) assert.equal(e.modules[module].eligible, false);
+    for (const module of ['ai_governance', 'it_optimisation', 'services']) assert.equal(e.modules[module].eligible, false);
+    // Joel, 6 Dec 2026: the Evidence and Board Reports pages are free on every plan,
+    // but the starter allowance for evidence files, exports and AI stays zero.
+    for (const module of ['evidence', 'board_reports']) assert.equal(e.modules[module].eligible, true);
+    assert.equal(e.product.limits.evidence_bytes, 0); assert.equal(e.product.limits.report_exports, 0); assert.equal(e.product.limits.ai_requests, 0);
     assert.equal(e.admissionGranted, false); assert.equal(e.providerAccessGranted, false);
     assert.equal(e.governanceWorkflowEligible, false);
     // Accounts do not expire: the same product and limits apply after the recorded 14 days.

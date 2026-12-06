@@ -1019,11 +1019,16 @@ function baseHostProjectionAt(frame, at, configured = true) {
     const improvementReady = configured && frame.improvementEnabled;
     let presentationMode = null;
     const modules = registry.modules.map(item => {
-        const entitled = Boolean(product && product.modules.includes(item.key));
+        // Mirrors entitlementDomain's free tools: a plan that does not list Evidence or Board
+        // Reports gets it while the module it reads from is ordered and switched on.
+        const source = { evidence: 'improvement_plan', board_reports: 'cyber_security' }[item.key];
+        const free = Boolean(product && source && ['dashboard_score', 'dashboard_govern'].includes(product.code) &&
+            !product.modules.includes(item.key) && product.modules.includes(source) && frame.flags.enabled[source] === true);
+        const entitled = Boolean(product && (product.modules.includes(item.key) || free));
         const profile = !['ai_governance', 'cyber_security', 'it_optimisation'].includes(item.key) || Boolean(product &&
             product.frameworks.some(reference => reference.moduleId === item.key && frame.flags.frameworks.some(flag =>
                 flag.moduleId === reference.moduleId && flag.profileId === reference.profileId && flag.version === reference.version)));
-        const eligible = entitled && frame.flags.enabled.dashboard === true && frame.flags.enabled[item.key] === true && profile;
+        const eligible = entitled && frame.flags.enabled.dashboard === true && (frame.flags.enabled[item.key] === true || free) && profile;
         const assignment = frame.advisors[item.key], member = frame.member;
         const advisor = member.roles.includes('fractional_advisor') && fractional && assignment !== null &&
             assignment.status === 'active' && assignment.tenantId === frame.scope.tenantId && assignment.organisationId === frame.scope.organisationId &&

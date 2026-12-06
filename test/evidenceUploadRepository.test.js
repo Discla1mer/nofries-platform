@@ -77,6 +77,17 @@ test('U2 a viewer cannot upload, and nothing is stored', async () => {
 });
 
 test.each([
+    ['a zero allowance (the free plan)', 0], ['no allowance recorded', undefined]
+])('U2b %s cannot upload, even though the Evidence page is free, and nothing is stored', async (_, allowance) => {
+    const h = await harness({ role: 'editor' });
+    for (const grant of h.state.entitlementState.grants) {
+        if (allowance === undefined) delete grant.limits.evidence_bytes; else grant.limits.evidence_bytes = allowance;
+    }
+    await expect(h.repository.uploadEvidence(h.context, request())).rejects.toMatchObject({ code: 'evidence_access_denied', statusCode: 403 });
+    expect(h.content.put).not.toHaveBeenCalled(); expect(h.trace).not.toContain('commit');
+});
+
+test.each([
     ['personal at Internal', { classification: { level: 'Internal', tags: ['personal'] } }],
     ['high-risk below Restricted', { classification: { level: 'Confidential', tags: ['personal', 'high-risk-personal'] } }],
     ['unknown tag', { classification: { level: 'Restricted', tags: ['legal-hold'] } }],

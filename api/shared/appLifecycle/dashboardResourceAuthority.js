@@ -58,7 +58,9 @@ function resolveEvidenceAccess(snapshot, context, at, permission = 'evidence.rea
         const permissionDecision = resolvePortalPermission(snapshot.membershipState, snapshot.tenantAggregate,
             { ...scope, subjectKey, permission, module: 'evidence' }, assignment, at);
         const decision = resolveEntitlements(snapshot.entitlementState, snapshot.tenantAggregate, scope, at, snapshot.flags);
+        // Attaching a file also needs a paid evidence allowance; free plans read the register only.
         if (!decision.product || decision.modules.evidence.eligible !== true ||
+            permission === 'evidence.link' && !(Number.isSafeInteger(decision.product.limits?.evidence_bytes) && decision.product.limits.evidence_bytes > 0) ||
             (permissionDecision.role === 'fractional_advisor' && decision.services.fractional_advisory.enabled !== true)) throw new Error();
         return decision;
     } catch { throw new EvidenceMetadataError('evidence_access_denied', 403); }
