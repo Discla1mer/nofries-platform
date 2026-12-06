@@ -2640,7 +2640,7 @@ describe('ready Cyber composition', () => {
             expect(h.status).toBe('ready');
             expect(h.window.location.hash).toBe('#overview');
             expect(h.elements.dashboardApp.textContent).toContain('Couldn\'t open the plan. Try again.');
-            expect(h.elements.dashboardApp.textContent).toContain('Your top');
+            expect(h.elements.dashboardApp.querySelector('.picture-priority')).not.toBeNull();
             expect(control(h, 'Plan this').disabled).toBe(false);
             h.window.dispatch('pagehide');
         });
