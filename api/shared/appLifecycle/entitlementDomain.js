@@ -124,7 +124,7 @@ function resolveEntitlements(stateInput, aggregate, scopeInput, now, flagsInput)
         const profileAvailable = !ASSESSMENT_MODULES.includes(moduleId) || (!!product &&
             product.frameworks.some(f => f.moduleId === moduleId && flags.frameworks.some(active => tuple(active) === tuple(f))));
         const available = featureEnabled && profileAvailable;
-        modules[moduleId] = { entitled, available, eligible: entitled && available,
+        modules[moduleId] = { entitled, free, available, eligible: entitled && available,
             reason: !product ? 'product_required' : !entitled ? 'not_ordered' : !featureEnabled ? 'feature_disabled' :
                 !profileAvailable ? 'framework_unavailable' : 'entitled' };
     }
