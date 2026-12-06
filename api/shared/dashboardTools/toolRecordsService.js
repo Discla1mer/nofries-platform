@@ -18,10 +18,13 @@ const KINDS = Object.freeze({
 });
 const MODULES = Object.freeze(Object.keys(KINDS));
 const MAX_RECORDS = 200;
-const MAX_KEYS = 40;
+const MAX_KEYS = 60;
 const MAX_TEXT = 1000;
+const MAX_DEPTH = 3;
+const MAX_NODES = 600;
 const MAX_PAYLOAD_BYTES = 16384;
-const KEY = /^[a-z][A-Za-z0-9]{0,39}$/;
+// Keys are page-chosen names or finding ids such as seats:<uuid>.
+const KEY = /^[A-Za-z0-9][A-Za-z0-9_:.-]{0,79}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Strings: no control characters other than tab and line breaks.
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
@@ -50,24 +53,30 @@ const UPDATE_SQL = `UPDATE nofries.dashboard_tool_records SET payload=$5::jsonb,
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
 const exact = (value, keys) => plain(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 
-// A flat object of short named values: text, finite numbers, true/false, null,
-// or a list of up to 40 short texts. The page components own the meaning.
+// Plain objects nested at most three deep, holding short text, finite numbers,
+// true/false, null or lists of those. The page components own the meaning.
 function normalisePayload(value) {
-    if (!plain(value)) invalid();
-    const keys = Object.keys(value);
-    if (keys.length > MAX_KEYS) invalid();
-    const out = {};
-    for (const key of keys.sort()) {
-        if (!KEY.test(key)) invalid();
-        const item = value[key];
-        if (item === null || typeof item === 'boolean') out[key] = item;
-        else if (typeof item === 'number') { if (!Number.isFinite(item)) invalid(); out[key] = item; }
-        else if (typeof item === 'string') out[key] = text(item);
-        else if (Array.isArray(item)) { if (item.length > MAX_KEYS) invalid(); out[key] = item.map(text); }
-        else invalid();
+    let nodes = 0;
+    function walk(item, depth) {
+        if (++nodes > MAX_NODES) invalid();
+        if (item === null || typeof item === 'boolean') return item;
+        if (typeof item === 'number') { if (!Number.isFinite(item)) invalid(); return item; }
+        if (typeof item === 'string') return text(item);
+        if (Array.isArray(item)) {
+            if (item.length > MAX_KEYS) invalid();
+            return Object.freeze(item.map(entry => { if (entry !== null && typeof entry === 'object') invalid(); return walk(entry, depth); }));
+        }
+        if (!plain(item) || depth >= MAX_DEPTH) invalid();
+        const keys = Object.keys(item);
+        if (keys.length > MAX_KEYS) invalid();
+        const out = {};
+        for (const key of keys.sort()) { if (!KEY.test(key)) invalid(); out[key] = walk(item[key], depth + 1); }
+        return Object.freeze(out);
     }
+    if (!plain(value)) invalid();
+    const out = walk(value, 0);
     if (Buffer.byteLength(JSON.stringify(out)) > MAX_PAYLOAD_BYTES) invalid();
-    return Object.freeze(out);
+    return out;
 }
 function text(value) {
     if (typeof value !== 'string' || value.length > MAX_TEXT || CONTROL.test(value)) invalid();
