@@ -392,6 +392,20 @@
                 node('p', '', after !== null
                     ? 'More assessments are available. Showing one selected record; this list is not a complete organisation history.'
                     : 'Each assessment keeps its own scope and date. Scores from different scopes are not combined.'));
+            if (v2Profile(selectedMetadata())) {
+                const links = node('ul', 'picture-source-links');
+                for (const [label, href] of [
+                    ['NCSC Critical Controls', 'https://www.ncsc.govt.nz/protect-your-organisation/summary/'],
+                    ['Own Your Online', 'https://www.ownyouronline.govt.nz/']
+                ]) {
+                    const link = node('a', '', label);
+                    link.href = href;
+                    const item = node('li');
+                    item.append(link);
+                    links.append(item);
+                }
+                provenance.append(links);
+            }
             return provenance;
         }
         const liveOverview = options.liveAssessmentAvailable === true;
@@ -1439,7 +1453,7 @@
                     // Wide screens show a ring instead of the bar (CSS shows one or the other, never both).
                     const low = domain.lowerPercentTenths / 10, high = domain.upperPercentTenths / 10;
                     row.prepend(draw(doc, ringSpec(low, high, domain.title + ': ' + domain.attainment + ' reported as in place',
-                        high > low ? Math.round(low) + '–' + Math.round(high) : Math.round(low) + '%')));
+                        high > low ? Math.round(low) + '–' + Math.round(high) + (v2 ? '%' : '') : Math.round(low) + '%')));
                 }
                 row.append(node('p', 'picture-domain-detail', domain.completed + ' of ' + domain.total + ' answers confirmed'));
                 domains.append(row);
