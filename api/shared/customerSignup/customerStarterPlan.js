@@ -38,6 +38,11 @@ const PROVIDERS_POLICY = 'nz-north-v1';
 const TERMS_POLICY = 'short-2026-12-v1';
 const SHORT_TERMS_VERSION = 'nf-dashboard-2026-12-r4';
 const SHORT_TERMS_DIGEST = '37f5a24be6ed46a4dba703de50599ea3ebc2ba616843b8994da1e18c9c676266';
+// Owner decision, 6 Dec 2026 (#1106): report downloads are included in the free
+// plan; AI and evidence uploads are not (uploads need paid NIST or ISO access, #1103).
+// Additive like the policies above, and only with the one-page agreement:
+// schedules compiled without it keep their exact text and digest.
+const EXTRAS_POLICY = 'report-downloads-v1';
 const preparations = new WeakMap();
 const sha = value => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 const fail = () => { throw new Error('starter_plan_invalid'); };
@@ -129,7 +134,8 @@ function compileStarterSchedule(input) {
         ...(Object.hasOwn(input, 'accessPolicy') ? ['accessPolicy'] : []),
         ...(Object.hasOwn(input, 'detailsPolicy') ? ['detailsPolicy'] : []),
         ...(Object.hasOwn(input, 'providersPolicy') ? ['providersPolicy'] : []),
-        ...(Object.hasOwn(input, 'termsPolicy') ? ['termsPolicy'] : [])]);
+        ...(Object.hasOwn(input, 'termsPolicy') ? ['termsPolicy'] : []),
+        ...(Object.hasOwn(input, 'extrasPolicy') ? ['extrasPolicy'] : [])]);
     const open = Object.hasOwn(value, 'accessPolicy');
     if (open && value.accessPolicy !== ACCESS_POLICY) fail();
     uuid(value.tenantId); uuid(value.organisationId); uuid(value.grantId); uuid(value.scheduleId);
@@ -144,6 +150,8 @@ function compileStarterSchedule(input) {
     if (nzProviders && value.providersPolicy !== PROVIDERS_POLICY) fail();
     const shortTerms = Object.hasOwn(value, 'termsPolicy');
     if (shortTerms && (value.termsPolicy !== TERMS_POLICY || !nzProviders)) fail();
+    const reportDownloads = Object.hasOwn(value, 'extrasPolicy');
+    if (reportDownloads && (value.extrasPolicy !== EXTRAS_POLICY || !shortTerms)) fail();
     const contact = fields(value.contact, deferred ? ['email', 'authorityEvidenceId']
         : ['name', 'role', 'email', 'address', 'registrationId', 'authorityEvidenceId']);
     if (!deferred) { text(contact.name, 160); text(contact.role, 120); text(contact.address, 500); }
@@ -190,7 +198,8 @@ function compileStarterSchedule(input) {
                 // The 0036 product limit (none) is more generous than this wording.
                 `Consultant allowance: ${plan.consultantWorkspaces} workspace plus up to ${plan.consultantClientOrganisations} client organisations.`,
         'Price: NZ$0. No payment authority, automatic renewal or conversion to paid access.',
-        'AI, evidence uploads and report exports: disabled. Extra services require separate express agreement.',
+        reportDownloads ? 'Report downloads: included. AI and evidence uploads: not included; evidence uploads come with paid NIST CSF 2.0 or ISO 27001 access. Extra services require separate express agreement.' :
+            'AI, evidence uploads and report exports: disabled. Extra services require separate express agreement.',
         'Excluded: managed IT, monitoring, incident response, remediation, audit and certification.',
         'Support, availability and recovery: the standard dashboard agreement applies; no additional commitment.',
         open ? 'Suspension or the end of the agreement does not delete saved work. Existing retention and lawful-hold rules apply.' :
@@ -225,7 +234,8 @@ function compileStarterOrganisation(input, occurredAt = input.activatedAt) {
         ...(Object.hasOwn(input, 'accessPolicy') ? ['accessPolicy'] : []),
         ...(Object.hasOwn(input, 'detailsPolicy') ? ['detailsPolicy'] : []),
         ...(Object.hasOwn(input, 'providersPolicy') ? ['providersPolicy'] : []),
-        ...(Object.hasOwn(input, 'termsPolicy') ? ['termsPolicy'] : [])]);
+        ...(Object.hasOwn(input, 'termsPolicy') ? ['termsPolicy'] : []),
+        ...(Object.hasOwn(input, 'extrasPolicy') ? ['extrasPolicy'] : [])]);
     const { activatedAt, ...scheduleInput } = value;
     const offer = compileStarterSchedule(scheduleInput);
     const plan = starterOfferPlan(value), shared = accountWindow(activatedAt, plan.planId), framework = value.framework;
@@ -331,5 +341,5 @@ function compileStarterActivation(input) {
     return freeze({ nextState, activationIntent });
 }
 
-module.exports = { consultantClientLimit, DETAILS_POLICY, PROVIDERS_POLICY, TERMS_POLICY, SHORT_TERMS_VERSION, SHORT_TERMS_DIGEST, LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID, CONSULTANT_ORGANISATION_POLICY, ACCESS_POLICY, usesUnlimitedConsultantPolicy, approvedStarterPlan, starterOfferPlan, accountWindow,
+module.exports = { consultantClientLimit, DETAILS_POLICY, PROVIDERS_POLICY, TERMS_POLICY, EXTRAS_POLICY, SHORT_TERMS_VERSION, SHORT_TERMS_DIGEST, LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID, CONSULTANT_ORGANISATION_POLICY, ACCESS_POLICY, usesUnlimitedConsultantPolicy, approvedStarterPlan, starterOfferPlan, accountWindow,
     starterAuthorityExpiry, compileStarterSchedule, compileStarterPreparation, compileStarterActivation };
