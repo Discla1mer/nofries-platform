@@ -28,15 +28,15 @@ test('every non-zero price says + GST', () => {
 test('the cyber check is free and one NZ$9.90 + GST a month unlocks both NIST and ISO', () => {
     const checks = [...html.matchAll(/<li class="pricing-check" data-plan="([^"]+)">([\s\S]*?)<\/li>\s*(?=<li class="pricing-check"|<\/ul>)/g)]
         .map(match => [match[1], match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')]);
-    expect(checks.map(([plan]) => plan)).toEqual(['free', 'nist', 'iso']);
+    expect(checks.map(([plan]) => plan)).toEqual(['free', 'nist-iso']);
     expect(checks[0][1]).toContain('NZ$0. No card needed.');
     expect(checks[0][1]).toContain('Free dashboard; it doesn’t expire.');
-    expect(checks[1][1]).toMatch(/NIST CSF 2\.0 check NZ\$9\.90 \+ GST a month, with ISO 27001/);
-    expect(checks[2][1]).toMatch(/ISO 27001 check NZ\$9\.90 \+ GST a month, with NIST CSF 2\.0/);
-    expect(text).toContain('One NZ$9.90 + GST a month, per organisation, unlocks both checks.');
+    // #1132: one card, one price, so the two checks do not read as two upgrades.
+    expect(checks[1][1]).toMatch(/NIST CSF 2\.0 and ISO 27001 checks NZ\$9\.90 \+ GST a month per organisation, for both checks/);
+    expect(checks[1][1].match(/NZ\$9\.90/g)).toHaveLength(1);
     expect(text).not.toMatch(/19\.80|a month each/);
     expect(text).toContain('The ISO 27001 readiness self-assessment is not certification.');
-    expect(text).toContain('choose “Ask No Fries to set this up”');
+    expect(text).toContain('choose “Request both checks”');
 });
 
 test('the retired 90-day and assisted plans are gone', () => {

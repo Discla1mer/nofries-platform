@@ -59,7 +59,11 @@ module.exports = ({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, id
                 await page.clock.setFixedTime(new Date(f.state.now));
                 await page.goto(origin + '/dashboard#cyber-security');
                 const dialog = page.getByRole('dialog', { name: 'Ask No Fries' });
-                const link = ref => page.locator('.dashboard-panel').filter({ has: page.getByRole('heading', { name: ref.label, exact: true }) }).getByRole('link', { name: 'Ask No Fries to set this up', exact: true });
+                // #1132: one offer card. With one check locked it is headed by that check; with both,
+                // it asks for both checks in one enquiry.
+                const both = { label: 'both the NIST CSF 2.0 and ISO 27001 checks', heading: 'NIST CSF 2.0 and ISO 27001 checks', action: 'Request both checks' };
+                const link = ref => page.locator('.dashboard-framework-offer').filter({ has: page.getByRole('heading', { name: ref.heading || ref.label, exact: true }) })
+                    .getByRole('link', { name: ref.action || 'Ask No Fries to set this up', exact: true });
                 const message = dialog.locator('[name=message]'), organisation = dialog.locator('[name=organisation]');
                 async function open(ref, name) {
                     const plan = 'monthly';
@@ -88,12 +92,12 @@ module.exports = ({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, id
                         .send({ operationId: nextId(), bindingId: other.publication.binding.bindingId, expectedGeneration: session.body.generation }).expect(200);
                     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
                     await dialog.waitFor({ state: 'detached' });
-                    await open(nist, second);
+                    await open(both, second);
                     if (process.env.NOFRIES_TEST_ENQUIRY_EVIDENCE) {
                         await dialog.screenshot({ path: join(process.env.NOFRIES_TEST_ENQUIRY_EVIDENCE, 'consultant-375.png') });
                     }
                     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-                    await open(iso, second);
+                    await open(both, second);
                 }
                 await page.goto(origin + '/contact.html');
                 expect(await page.locator('#contact-message').inputValue()).toBe('');

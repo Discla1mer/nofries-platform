@@ -1181,8 +1181,11 @@
     function openFrameworkEnquiry(cycle, snapshot, included, link, ref, plan) {
         const template = document.getElementById('frameworkEnquiryForm');
         const registry = window.NoFriesDashboardRegistry;
-        const locked = registry.paidFrameworks.find(row => registry.sameFramework(row, ref) &&
-            !included.some(grant => registry.sameFramework(row, grant)));
+        const isLocked = row => !included.some(grant => registry.sameFramework(row, grant));
+        // #1132: the offer card can ask for both locked checks in one enquiry.
+        const bundle = ref && Array.isArray(ref.bundle) ? registry.paidFrameworks.filter(row => isLocked(row) && ref.bundle.some(item => registry.sameFramework(row, item))) : null;
+        const locked = bundle ? (bundle.length > 1 ? { label: 'both the NIST CSF 2.0 and ISO 27001 checks' } : bundle[0] || null)
+            : registry.paidFrameworks.find(row => registry.sameFramework(row, ref) && isLocked(row));
         const live = () => current(cycle) && !cycle.busy && !cycle.authorityPending && !cycle.revalidating && !cycle.quietRefreshFailed &&
             !unresolved && Date.parse(cycle.session?.expiresAt) > Date.now() && snapshot.selectedBindingId !== null &&
             cycle.session.selectedBindingId === snapshot.selectedBindingId && cycle.session.generation === snapshot.generation &&
