@@ -569,6 +569,14 @@ test('every v2 "Why it matters" line names a harm in 25 words or fewer and holds
     expect(client.gapWhy(accepted, accepted.questions[0])).toBe(accepted.questions[0].guidance.summary);
 });
 
+test('v2 payment guidance asks the owner to pause, call a number on record and wait for confirmation', () => {
+    const metadata = V2();
+    const question = metadata.questions.find(row => row.id === 'NF-NCSC-CC-SV-01-Q1');
+    expect(question.guidance.summary).toMatch(/pause the payment.*number already in your records.*do not pay/);
+    expect(question.guidance.startingActions[0]).toBe(question.guidance.summary);
+    expect(questionnaire.gapWhy(metadata, question)).toMatch(/Pause, call a number on record, and do not pay unless confirmed/);
+});
+
 test.each([['mfa_text_code', true], ['mfa_mixed', true], ['mfa_push', true], ['mfa_key', false]])(
     '#701: the coverage gap reports the saved method without changing the coverage answer (%s)', async (method, needsAdvice) => {
         const metadata = V2(), answers = metadata.questions.map(q => q.responseOptionIds[0]);

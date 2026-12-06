@@ -4119,7 +4119,7 @@ describe('campaign Results next steps', () => {
             const checks = Array.from(step.querySelector('ol').children).map(item => item.textContent);
             expect(checks).toEqual([
                 expect.stringMatching(/^Pause the payment/),
-                expect.stringContaining('known phone number or another trusted, separate route'),
+                expect.stringContaining('Call a number already in your records'),
                 expect.stringMatching(/^Record who confirmed/)
             ]);
             expect(step.querySelector('h3').textContent).toBe(option === 'no' ? 'Payment-check gap and next step' : 'Check payment changes safely');
