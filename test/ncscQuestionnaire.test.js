@@ -2018,7 +2018,9 @@ describe('questionnaire form accessibility', () => {
         const licence = ui.root.querySelector('.ncsc-provenance').querySelector('a');
         expect(licence.target).toBe('_blank'); expect(licence.rel).toBe('noopener noreferrer');
         const provenance = ui.root.querySelector('.ncsc-provenance').textContent;
-        expect(provenance).not.toContain('Paid or customer-facing release'); expect(provenance).toContain('does not test every cumulative Minimum Standard');
+        expect(provenance).not.toContain('Paid or customer-facing release'); expect(provenance).toContain('not every Minimum Standard requirement');
+        expect(provenance).toContain('licensed under CC BY 4.0. Changes were made.'); expect(provenance).toContain('not an NCSC certification, score or endorsement');
+        expect(provenance).not.toContain('version-pinned');
         expect(h.records).toHaveLength(1); ui.controller.destroy();
     });
 

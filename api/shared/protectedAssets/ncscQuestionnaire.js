@@ -1692,19 +1692,19 @@
         }
         function provenance() {
             const section = node('details', 'ncsc-provenance');
-            section.append(node('summary', '', 'About this questionnaire and its sources'));
-            [metadata.description, metadata.claim, metadata.attribution].forEach(function (text) { if (text) section.append(node('p', '', text)); });
-            // The legal-review limitation is an internal release condition, not reader guidance (#441 RANGI-16).
-            (Array.isArray(metadata.limitations) ? metadata.limitations : [metadata.limitations]).forEach(function (text) { if (text && !/^Paid or customer-facing release requires/.test(text)) section.append(node('p', '', text)); });
+            section.append(node('summary', '', 'About this questionnaire'));
+            // Joel (6 Dec 2026): a few plain lines. The full limitations stay in the profile metadata.
+            const licence = node('p', '', '\u00a9 Crown copyright, GCSB on behalf of the Crown, licensed under CC BY 4.0. Changes were made. This is not an NCSC certification, score or endorsement. ');
+            section.append(node('p', '', questions.length + ' questions adapted by No Fries Limited from the NCSC Cyber Security Framework and Minimum Cyber Security Standards 2025, for New Zealand businesses. They cover the main areas, not every Minimum Standard requirement.'), licence);
             if (metadata.licence) {
                 const link = node('a', '', metadata.licence.label + ' (opens in a new tab)');
                 if (metadata.licence.url === 'https://creativecommons.org/licenses/by/4.0/') link.href = metadata.licence.url;
                 link.target = '_blank'; link.rel = 'noopener noreferrer';
-                section.append(link);
+                licence.append(link);
             }
             if (isV2(metadata)) {
                 // NZISM starting points beside each question are No Fries interpretations.
-                const nzism = node('p', 'dashboard-muted', 'NZISM starting points are No Fries interpretations of NZISM v3.9, \u00a9 Crown copyright, GCSB, licensed under CC BY 4.0. Changes were made. No endorsement is implied. ');
+                const nzism = node('p', 'dashboard-muted', 'NZISM starting points are No Fries interpretations of NZISM v3.9 (CC BY 4.0, changes made). ');
                 const link = node('a', '', 'NZISM v3.9 (opens in a new tab)'); link.href = 'https://nzism.gcsb.govt.nz/ism-document/pdf';
                 link.target = '_blank'; link.rel = 'noopener noreferrer'; nzism.append(link); section.append(nzism);
             }
