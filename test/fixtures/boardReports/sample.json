@@ -1,0 +1,28 @@
+{
+    "organisationName": "Kōwhai Workshop (fictional)",
+    "now": "2026-12-05T11:30:00Z",
+    "latest": {
+        "assessmentId": "sample-dec", "submittedAt": "2026-12-04T22:15:00Z", "framework": "NCSC cyber check",
+        "score": { "kind": "range", "lower": 62, "upper": 75 },
+        "gaps": [
+            { "title": "Test recovery from a backup" },
+            { "title": "Update internet-facing systems" },
+            { "title": "Protect administrator sign-ins" },
+            { "title": "Confirm supplier payment changes" },
+            { "title": "Practise the incident response plan" },
+            { "title": "Review guest Wi-Fi access" }
+        ]
+    },
+    "previous": {
+        "assessmentId": "sample-sep", "submittedAt": "2026-09-03T22:15:00Z", "framework": "NCSC cyber check",
+        "score": { "kind": "range", "lower": 54, "upper": 80 }
+    },
+    "submitted": [],
+    "plan": [
+        { "status": "completed", "completion": { "nextReviewDate": "2026-12-06" } },
+        { "status": "completed", "completion": { "nextReviewDate": "2026-12-07" } },
+        { "status": "in_progress", "isOverdue": true },
+        { "status": "open", "isOverdue": false },
+        { "status": "open", "isOverdue": false }
+    ]
+}
