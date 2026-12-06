@@ -2870,6 +2870,7 @@
             read: async function () { const result = await send(undefined); remember(result.tools); return result.tools; },
             shown: function (recordId) { return base.records.get(recordId) || null; },
             shownRecords: function () { return Array.from(base.records.values()); },
+            shownAnswers: function () { return base.answers; },
             answers: async function (payload) {
                 const result = await send({ action: 'answers', expectedUpdatedAt: base.answers ? base.answers.updatedAt : null, payload: payload });
                 if (result.status === 'saved') base.answers = result.tools.answers;
@@ -3013,7 +3014,7 @@
                         }
                         for (const [key, record] of shown) if (!kept.has(key)) step(await port.update(record.recordId, record.payload, true));
                         const answers = { support: state.support || {}, actions: state.actions || {} };
-                        const before = tools.answers;
+                        const before = port.shownAnswers();
                         if (!before || !toolSame(before.payload, answers)) step(await port.answers(answers));
                     },
                     requestHelp: function () { nav.navigate('services'); return Promise.resolve(); } })];
