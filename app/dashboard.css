@@ -1037,3 +1037,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .improvement-detail-part h4 { margin: 0 0 .35rem; }
 .improvement-detail-part h5 { margin: .6rem 0 .2rem; font-size: 1rem; }
 @media print { .improvement-action-card::before { display: none; } .improvement-progress-bar > span { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+
+/* Sidebar brand: the No Fries sign in place of the yellow "NF" square (6 Dec). */
+.dashboard-brand-mark:has(> svg) { background: none; border-radius: 50%; }
+.dashboard-brand-mark > svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgb(72 54 22 / 20%)); }
