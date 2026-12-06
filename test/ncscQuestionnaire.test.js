@@ -1680,6 +1680,11 @@ describe('submitted assessment results', () => {
         });
         expect(resultModel(assessment, metadata(), h.organisationId)).toBeNull();
     });
+    test('#1127: the submitted count adds back v2 Not applicable answers left out of the scoring total', () => {
+        const { submittedCount } = require('../api/shared/protectedAssets/ncscQuestionnaire');
+        expect(submittedCount({ total: 15, notApplicable: 1, notApplicableExcluded: true })).toBe(16);
+        expect(submittedCount({ total: 14, notApplicable: 0, notApplicableExcluded: false })).toBe(14);
+    });
     test('#1127: all "I don\'t know" answers read as submitted, not as unanswered', async () => {
         const h = await backend(), ui = await createInUi(h);
         metadata().questions.forEach((_, index) => choose(ui, index, 'unknown'));

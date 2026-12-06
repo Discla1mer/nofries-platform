@@ -1388,7 +1388,7 @@
             // The donut and its legend show the answer counts, so the words add only
             // what the picture cannot: answers marked not applicable.
             // #1127: lead with what was submitted, so an all-Unknown check does not read as unanswered.
-            const completionMetric = metric('Questions submitted', result.total + ' submitted', result.completed + ' of ' + result.total + ' answered Yes, Partial or No (' + result.completion + '). ' +
+            const completionMetric = metric('Questions submitted', questionnaire.submittedCount(result) + ' submitted', result.completed + ' of ' + result.total + ' answered Yes, Partial or No (' + result.completion + '). ' +
                 (awaitingReview ? result.pending + ' marked not applicable.' : '') + naNote.trim());
             const calculation = node('details', 'picture-calculation');
             const summary = node('summary', '', 'How the implementation range is calculated');
