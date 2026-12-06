@@ -639,9 +639,9 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             expect((await repository.readNcscLive(example.context, { view: 'current' })).draft.assessmentId).toBe('draft-d2');
             const listed = (await repository.listNcscAssessments(example.context, { limit: 50, afterAssessmentId: null })).assessments.map(row => row.assessmentId);
             expect(listed).toContain('draft-d2'); expect(listed).not.toContain('draft-d'); expect(listed).toContain('assessment-a');
-            // A page holding only the replaced draft reads on to its successor.
+            // A page holding only the replaced draft reads on to its successor (the last assessment, so no cursor).
             expect(await repository.listNcscAssessments(example.context, { limit: 1, afterAssessmentId: 'assessment-s2' }))
-                .toMatchObject({ assessments: [{ assessmentId: 'draft-d2' }], nextAfterAssessmentId: 'draft-d2' });
+                .toMatchObject({ assessments: [{ assessmentId: 'draft-d2' }], nextAfterAssessmentId: null });
             expect((await capture(repository.executeNcscAssessment(example.context,
                 saveCommand('draft-d', 1, 'save-stale', [{ itemId: SECOND, optionId: 'no', rationale: null }])))).error.code).toBe('ncsc_state_conflict');
             // An empty draft moves too.
