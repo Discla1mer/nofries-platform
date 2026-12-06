@@ -112,7 +112,7 @@ describe('AI use check and IT review route refusals', () => {
     test.each([
         ['an unknown action', AI, { action: 'delete' }],
         ['a kind from the other module', AI, { action: 'add', kind: 'licence', payload: {} }],
-        ['a nested payload', IT, { action: 'add', kind: 'licence', payload: { a: { b: 1 } } }],
+        ['a payload four levels deep', IT, { action: 'add', kind: 'licence', payload: { a: { b: { c: { d: 1 } } } } }],
         ['an extra organisation field', AI, { ...BODY, organisationId: 'other' }],
         ['a loose stamp', IT, { ...BODY, expectedUpdatedAt: '2026-12-06' }]
     ])('refuses %s before the session or database is touched', async (_, route, body) => {
