@@ -1169,7 +1169,7 @@
                     both ? 'NZ$9.90 + GST a month for this organisation, for both checks.' : 'Part of the one NZ$9.90 + GST a month for both paid checks.');
                 offer.classList.add('dashboard-framework-offer');
                 const contact = element('a', 'dashboard-button dashboard-framework-contact', both ? 'Request both checks' : 'Ask No Fries to set this up');
-                contact.href = '/contact.html';
+                contact.href = '/contact.html?service=framework_readiness';
                 if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
                 contact.addEventListener('click', function (event) {
                     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
