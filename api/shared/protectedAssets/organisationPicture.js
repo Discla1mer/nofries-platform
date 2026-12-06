@@ -1381,7 +1381,7 @@
             });
             root.append(guide, metrics, informationSection(result));
             const domains = node('section', 'picture-domains');
-            domains.append(node('h3', '', 'Implementation by NCSC function'), node('p', 'dashboard-muted', 'NCSC is the NZ National Cyber Security Centre. Dark: in place. Light: to confirm.'));
+            domains.append(node('h3', '', 'Implementation by NCSC function'), node('p', 'dashboard-muted', 'Dark: in place. Light: to confirm.'));
             leadWithLowerBound(implementationMetric, result);
             const lowerPercent = percentNumber(result.lowerDisplay), upperPercent = percentNumber(result.upperDisplay);
             if (showGrid) implementationMetric.remove();
