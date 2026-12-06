@@ -59,8 +59,8 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         const steps = element('ol');
         for (const line of [
             'Microsoft sends a code to your email first. It comes from “No Fries Customers (via Microsoft)” and can take a few minutes.',
-            'Enter the code, then choose a password and add your details.',
-            'Microsoft asks to share your name and email with No Fries. It says the app is “not published by Microsoft”. That is expected: No Fries made the app, and Microsoft runs the sign-in. Accept to continue.'
+            'Enter the code, then choose a password and add your details. Tap Next once and wait: it can take a few seconds. If a page asks you to type your email or password again, that is normal.',
+            'Microsoft may ask “Stay signed in?”. Either answer works. It may also ask to share your name and email with No Fries, and can say the app is “not published by Microsoft”. That is expected: No Fries made the app, and Microsoft runs the sign-in. Accept to continue.'
         ]) steps.append(element('li', line));
         const trouble = element('details'); trouble.className = 'signup-handoff-help';
         const list = element('ul');
