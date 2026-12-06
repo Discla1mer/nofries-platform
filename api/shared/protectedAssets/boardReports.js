@@ -180,7 +180,10 @@
             const label = checkDate(row) + ' · ' + (text(row.framework) || 'Framework unavailable');
             const action = download(row);
             action.setAttribute('aria-label', 'Download report for ' + label);
-            item.append(node('h3', label), node('p', scoreLabel(scoreOf(row))), action);
+            // #1084: only the latest two checks are read in full; older rows list the date only.
+            item.append(node('h3', label));
+            if (scoreOf(row)) item.append(node('p', scoreLabel(scoreOf(row))));
+            item.append(action);
             list.append(item);
         }
         past.append(list);

@@ -1,0 +1,7 @@
+{
+    "device_group": [{"id": "d1", "name": "Workshop laptops", "count": 4, "age": "3–5 years", "windows10": "Yes", "warranty": "In warranty"}],
+    "licence": [{"id": "l1", "name": "Studio workspace", "paid": 12, "used": 9, "perSeat": 12.50, "job": "Storage"}],
+    "subscription": [{"id": "s1", "name": "File cupboard", "monthly": 38, "job": "Storage"}],
+    "support": {"method": "Our team", "monthly": 180, "restore": "No"},
+    "actions": {"seats:l1": {"owner": "Office team", "status": "Open", "dueDate": "2027-01-15"}}
+}

@@ -544,6 +544,10 @@ body[data-page="public-error"] .public-panel .button { max-width: 100%; color: v
 body.legal-page .public-panel > section { display: grid; gap: 10px; }
 body.legal-page .public-panel > section > h2 { margin-top: 12px; }
 body.legal-page .public-panel > section.terms-glance > h2 { margin-top: 0; }
+/* Headings sit with the text they introduce: 40px above, 12px below (6 Dec design review). */
+body.legal-page .public-panel h2 { margin-bottom: 0; }
+body.legal-page .public-panel > h2 { margin-top: 28px; }
+body.legal-page .public-panel > :is(p, ul, ol) { margin-bottom: 0; }
 body.legal-page .public-panel p,
 body.legal-page .public-panel li { max-width: 68ch; }
 .legal-contents { display: grid; gap: 4px; margin: 0; padding-left: 1.2em; }

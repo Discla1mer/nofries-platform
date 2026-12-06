@@ -14,7 +14,9 @@ function protectedDashboardApplication() {
         // #1008: the Not applicable review, used only while naReviewAvailable is true.
         'protectedAssets/naReviewPanel.js',
         'protectedAssets/organisationPicture.js', 'protectedAssets/improvementActionPlanView.js',
-        'protectedAssets/improvementActionPlanClient.js'];
+        'protectedAssets/improvementActionPlanClient.js',
+        // #1084: the Evidence and Board Reports pages, used only while those modules are ready.
+        'protectedAssets/evidenceRegister.js', 'protectedAssets/boardReports.js'];
     return sources.map(file => fs.readFileSync(path.join(__dirname, file), 'utf8')).join('\n');
 }
 module.exports = { protectedDashboardApplication };

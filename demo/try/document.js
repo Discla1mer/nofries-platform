@@ -15,6 +15,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const SOURCES = ['api/shared/protectedAssets/dashboardRegistry.js', 'api/shared/protectedAssets/dashboardShell.js',
     'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/reporting/questionnaireAnswerPack.js', 'api/shared/protectedAssets/ncscQuestionnaire.js',
     'api/shared/protectedAssets/assessmentExplanation.js', 'api/shared/protectedAssets/organisationPicture.js',
+    // #1084: Evidence and Board Reports show a fictional sample in the demo.
+    'api/shared/protectedAssets/evidenceRegister.js', 'api/shared/protectedAssets/boardReports.js',
     'demo/try/node-shims.js', 'demo/try/try-demo.js'];
 // Server modules bundled unchanged so the page scores with the real rules.
 const ENGINE_ENTRIES = ['api/shared/assessmentEngine/ncscProfileSet.js', 'api/shared/assessmentEngine/assessmentEvaluatorV2.js',

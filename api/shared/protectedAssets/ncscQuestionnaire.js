@@ -874,7 +874,15 @@
         introduction.append(node('p', 'dashboard-muted', v2
             ? 'Start with the first gap below. Gaps are ordered by how much each question counts and how far your answer is from fully in place. "I don\'t know" counts as a gap. This is a No Fries planning list from your answers, not an official NCSC priority.'
             : 'Start with the first gap below. Account sign-in checks, updates, backups and payment checks come first. The order is a guide based on your answers.'));
-        if (help) introduction.append(node('p', 'picture-gap-help', help));
+        if (help) {
+            const line = node('p', 'picture-gap-help', help);
+            // #1092: the company help line leads to a Managed IT enquiry.
+            if (help === GAP_HELP) {
+                const link = node('a', '', 'Talk to us about Managed IT'); link.href = '/contact.html?service=managed_it';
+                line.append(node('span', '', ' '), link);
+            }
+            introduction.append(line);
+        }
         // The review list removes the indent; the existing 32rem grid caps the reading width.
         const list = node('ol', 'ncsc-review-list dashboard-profile-form');
         list.setAttribute('role', 'list');
