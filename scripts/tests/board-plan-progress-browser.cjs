@@ -55,7 +55,8 @@ async function run() {
                 });
             }, { metadata, detail, actions, liveAssessmentAvailable, organisationId: demo.ORGANISATION_ID });
             await page.getByText('Copy or print a summary', { exact: true }).press('Enter');
-            await page.getByText('Preview board report', { exact: true }).press('Enter');
+            // #1097: the paper report is open by default.
+            assert.equal(await page.locator('.board-paper-preview').evaluate(node => node.open), true);
             const paper = page.locator('.board-paper');
             const next = paper.getByRole('heading', { name: 'Next steps' });
             await page.evaluate(() => document.fonts.ready);

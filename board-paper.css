@@ -18,6 +18,11 @@
 .board-paper dd { margin: 0 0 .4em; }
 .board-paper-next { white-space: pre-line; }
 .board-paper footer { margin-block-start: 1.2em; border-block-start: 1px solid currentColor; border-block-end: 0; font-size: .86em; }
+/* #1097: on screen the report reads as a cream paper card, in the site's paper style. */
+@media screen {
+    .board-paper { background: #fffdf8; color: #261f17; border-color: #d3c9b7; border-radius: 1rem; box-shadow: 0 2px 6px rgba(38, 31, 23, .08); }
+    .board-paper header strong { display: block; }
+}
 @page board-report { size: A4; margin: 14mm; }
 @media print {
     .board-paper.picture-print-only {
