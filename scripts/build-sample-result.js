@@ -49,7 +49,7 @@ function render() {
                     <ul>${metadata.responseOptions.filter(o => mix.has(o.id)).map(o => '<li>' + escape(o.label) + ': ' + mix.get(o.id) + '</li>').join('')}</ul></article>
             </div>
         </section>
-        <section aria-labelledby="sample-top-gaps"><h2 id="sample-top-gaps">Your top five gaps</h2>
+        <section aria-labelledby="sample-top-gaps"><h2 id="sample-top-gaps">Start with these checks</h2>
             <details class="sample-rank-note"><summary>How the gaps are ranked</summary><p>The check combines each question’s weight with how far the answer is from fully in place. “I don’t know” also counts as a gap. This order guides planning; it is not an official NCSC priority.</p></details>
             <ol class="public-roadmap-grid sample-result-gaps">
 ${gaps.map(g => `                <li data-gap-item="${escape(g.itemId)}"><h3>${escape(g.title)}</h3><p>Answer: ${escape(g.answer)}</p><p><strong>Why it matters:</strong> ${escape(g.why)}</p><p><strong>What to do next:</strong> ${escape(g.firstCheck)}</p></li>`).join('\n')}
