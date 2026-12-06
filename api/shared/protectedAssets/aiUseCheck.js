@@ -8,6 +8,10 @@
     const choices = { '': 'Unanswered', yes: 'Yes', partly: 'Partly', no: 'No', not_sure: 'Not sure' };
     const statuses = { open: 'Open', in_progress: 'In progress', completed: 'Done' };
     const cardClass = 'dashboard-panel improvement-action-card';
+    // Show a saved YYYY-MM-DD due date as "20 Dec 2026", the date itself in any time zone.
+    const dateFormat = new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const shownDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z'))
+        ? dateFormat.format(new Date(value + 'T00:00:00Z')) : value;
     // The host passes and saves the whole {version, answers, actions} payload.
     function mount(root, { answers = {}, canWrite, save, requestHelp }) {
         let record = { version: 1, ...answers };
@@ -86,7 +90,7 @@
             card.append(node('h4', title), node('p', 'Your answer: ' + choices[record.answers[questionId]], 'work-queue-checked'),
                 node('p', nextStep));
             if (action.owner || action.status || action.dueDate) card.append(node('p',
-                [statuses[action.status || 'open'], action.owner, action.dueDate && 'Due ' + action.dueDate].filter(Boolean).join(' · '), 'work-queue-checked'));
+                [statuses[action.status || 'open'], action.owner, action.dueDate && 'Due ' + shownDate(action.dueDate)].filter(Boolean).join(' · '), 'work-queue-checked'));
             if (writable) card.append(button('Edit action', () => {
                 start(title, true);
                 const form = node('div', null, cardClass + ' dashboard-profile-form');
