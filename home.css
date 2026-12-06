@@ -1651,7 +1651,7 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
     padding: 22px 26px; background: var(--paper); border: 1px solid var(--line); border-left: 8px solid var(--red); border-radius: var(--radius); box-sizing: border-box; }
 #gatewayPublic .homepage-ncsc-figure { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(3rem, 7vw, 4.6rem); line-height: 1; color: var(--red); }
 #gatewayPublic .homepage-ncsc h2 { margin: 0 0 6px; font-size: clamp(1.15rem, 2.2vw, 1.5rem); line-height: 1.25; }
-.homepage-ncsc p { margin: 0; font-size: .9rem; color: var(--ink-soft); }
+.homepage-ncsc p { margin: 0; font-size: max(15px, .9rem); color: #4b3a24; }
 .homepage-ncsc a { color: var(--green); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
 .homepage-steps { list-style: none; margin: 26px 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; position: relative; }
