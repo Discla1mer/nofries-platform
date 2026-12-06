@@ -4042,6 +4042,21 @@ describe('campaign Results next steps', () => {
         dom.window.fetch = jest.fn(async () => reply({ available: true }));
         return dom;
     };
+    test('mobile collapses secondary results and opens the answer report from its jump link', async () => {
+        const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
+        const dom = campaignDom('');
+        dom.window.matchMedia = jest.fn(query => ({ matches: query === '(max-width: 480px)' }));
+        const ui = await resumeUi(h, { dom });
+        try {
+            const disclosures = ui.root.querySelectorAll('.ncsc-mobile-results');
+            expect(disclosures).toHaveLength(2);
+            expect(disclosures.every(detail => !detail.open)).toBe(true);
+            control(ui, 'Insurer answers').click();
+            expect(disclosures[0].open).toBe(true);
+            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-questionnaire-answers-title'));
+            expect(byId(ui, 'ncsc-questionnaire-answer-text').rows).toBe(12);
+        } finally { ui.controller.destroy(); }
+    });
     test.each(cases)('%s changes DOM order only and retains existing actions and scores', async (campaign, order) => {
         const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
         const before = clone([...h.versions.values()]), dom = campaignDom(campaign), ui = await resumeUi(h, { dom });
