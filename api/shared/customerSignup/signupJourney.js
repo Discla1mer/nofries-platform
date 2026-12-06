@@ -61,8 +61,8 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             'Your code comes from “No Fries Customers (via Microsoft)”. It can take a few minutes. Check your junk or spam folder.',
             'If Microsoft rejects the code and returns to email entry, use the same email. If you already finished creating your account, choose Sign in. If you did not finish and cannot get back to the code box, choose Create one with that same email.',
             'No code after 5 minutes? Use the resend option on the Microsoft page. Still nothing? Email hello@nofries.nz.',
-            'New account: Microsoft sends a code to your email first. After the code, it asks you to choose a password and add your details.',
-            'Microsoft then asks to share your name and email with No Fries. It says the app is “not published by Microsoft”. That is expected: No Fries made the app, and Microsoft runs the sign-in. Accept to continue.',
+            'New account: Microsoft sends a code to your email first. After the code, it asks you to choose a password and add your details. Tap Next once and wait: it can take a few seconds. If a page asks you to type your email or password again, that is normal.',
+            'Microsoft may ask “Stay signed in?”. Either answer works. It may also ask to share your name and email with No Fries. It can say the app is “not published by Microsoft”. That is expected: No Fries made the app, and Microsoft runs the sign-in. Accept to continue.',
             'If a Microsoft page shows an error after you chose a password, your account is usually already made. Go to nofries.nz and choose Sign in with the same email and password.'
         ]) list.append(element('li', line));
         section.append(title, list);
