@@ -1089,13 +1089,17 @@ test('keyboard focus scrolls clear of the sticky organisation bar on wider scree
     assert.match(css, /@media screen and \(max-width: 48rem\) \{[\s\S]*?\.nofries-dashboard \.dashboard-topbar \{ position: static;/);
 });
 
-test('#1084: ready Evidence and Board Reports open the host page, and stay Coming next without one', () => {
+test('#1084: ready Evidence, Board Reports, AI and IT pages open the host page, and stay Coming next without one', () => {
+    const covered = [];
     for (const [key, option, route, title] of [['evidence', 'mountEvidence', 'evidence', 'Evidence'],
-        ['board_reports', 'mountBoardReports', 'board-reports', 'Board Reports']]) {
+        ['board_reports', 'mountBoardReports', 'board-reports', 'Board Reports'],
+        // #1082, #1083: the free AI use check and IT review use the same host hook.
+        ['ai_governance', 'mountAiGovernance', 'ai-governance', 'AI Governance and Strategy'],
+        ['it_optimisation', 'mountItOptimisation', 'it-optimisation', 'IT Optimisation']]) {
         const model = clone(view());
         const row = model.modules.find(item => item.key === key);
         if (!row) continue;
-        row.state = 'ready';
+        row.state = 'ready'; covered.push(key);
         let opened = null, destroyed = 0;
         const dom = mount(model, { initialRoute: route, [option](root, presentation) {
             opened = presentation; root.textContent = 'host page';
@@ -1113,6 +1117,7 @@ test('#1084: ready Evidence and Board Reports open the host page, and stay Comin
         assert.match(bare.root.querySelector('.dashboard-menu-other').querySelector('[data-module="' + key + '"]').textContent, /Coming next/);
         assert.equal(bare.root.querySelector('.dashboard-tool-workspace'), null);
     }
+    assert.deepEqual(covered, ['evidence', 'board_reports', 'ai_governance', 'it_optimisation']);
 });
 
 test('#1084: a page that fails to mount says so instead of breaking the dashboard', () => {

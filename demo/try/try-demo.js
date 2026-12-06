@@ -43,7 +43,7 @@
             schemaVersion: 1, context: { organisationId: ORGANISATION_ID, displayName: BUSINESS }, currentUser: { jobTitle: null },
             audience: 'IT manager', subscription: 'Score', admissionGranted: false, providerAccessGranted: false, generatedAt: now,
             modules: ['overview', 'ai_governance', 'cyber_security', 'it_optimisation', 'improvement_plan', 'evidence', 'board_reports', 'services']
-                .map(function (key) { return { key: key, state: ['overview', 'cyber_security', 'services', 'evidence', 'board_reports'].includes(key) ? 'ready' : 'planned' }; }),
+                .map(function (key) { return { key: key, state: key !== 'improvement_plan' ? 'ready' : 'planned' }; }),
             services: ['managed_endpoint', 'work_file_backup', 'microsoft_365_admin', 'fractional_advisory']
                 .map(function (key) { return { key: key, state: 'not_included', operational: false }; }),
             summary: { state: 'empty', attention: [], metrics: [] }
@@ -269,6 +269,38 @@
         return { destroy: function () { if (handle && typeof handle.destroy === 'function') handle.destroy(); note.remove(); holder.remove(); } };
     }
 
+    // #1082, #1083: fictional sample answers. Saves stay in this tab only.
+    const TRY_NOTE = 'Sample answers for Brightwater Joinery (fictional). You can change them here; changes are not saved. With an account, this page keeps your own.';
+    function sampleAi() {
+        return {
+            answers: { version: 1, answers: { inventory: 'partly', policy: 'no', information: 'not_sure', human_review: 'yes', supplier: 'no', accounts: 'partly', training: 'no' },
+                actions: { policy: { owner: 'Office manager', status: 'in_progress', dueDate: '2026-12-18' } } },
+            tools: [
+                { id: 'tool-1', name: 'ChatGPT (team plan)', usedFor: 'Drafting quotes and emails', owner: 'Office manager', data: 'Client names, job details', account: 'company', approved: true, reviewDate: '2027-03-01' },
+                { id: 'tool-2', name: 'Free image generator', usedFor: 'Social media pictures', owner: 'Not recorded', data: 'None', account: 'personal', approved: false, reviewDate: null }
+            ]
+        };
+    }
+    function sampleIt() {
+        return {
+            device_group: [{ id: 'dev-1', name: 'Workshop laptops', count: 6, age: 'Over 5 years', windows10: 'Yes', warranty: 'Expired' },
+                { id: 'dev-2', name: 'Office desktops', count: 3, age: '3–5 years', windows10: 'No', warranty: 'In warranty' }],
+            licence: [{ id: 'lic-1', name: 'Microsoft 365 Business Standard', paid: 14, used: 10, perSeat: 26.4, job: 'Storage' }],
+            subscription: [{ id: 'sub-1', name: 'Dropbox Business', monthly: 45, job: 'Storage' }],
+            support: { method: 'As needed', monthly: 180, restore: 'No', lastRestore: null },
+            actions: {}
+        };
+    }
+    function withTryNote(win, root, mountPage) {
+        const note = win.document.createElement('p');
+        note.className = 'dashboard-muted';
+        note.textContent = TRY_NOTE;
+        const holder = win.document.createElement('div');
+        root.append(note, holder);
+        mountPage(holder);
+        return { destroy: function () { note.remove(); holder.remove(); } };
+    }
+
     function mountOptions(win, backend) {
         const dashboard = win.NoFriesNcscAssessmentClient, questionnaire = win.NoFriesNcscQuestionnaire, picture = win.NoFriesOrganisationPicture;
         const client = dashboard.createClient({ metadata: backend.metadata, fetch: backend.fetch });
@@ -304,6 +336,27 @@
                     return win.NoFriesBoardReports.mount(holder, { latest: latest, previous: previous, submitted: [latest, previous],
                         plan: samplePlan().actions.map(function (action) { return { status: action.status, isOverdue: false, completion: action.completion }; }),
                         now: new Date('2026-12-06T00:00:00.000Z'), organisationName: BUSINESS });
+                });
+            } } : {}),
+            ...(win.NoFriesAiUseCheck && win.NoFriesAiToolRegister ? { mountAiGovernance: function (root, presentation) {
+                const sample = sampleAi();
+                let next = 3;
+                return withTryNote(win, root, function (holder) {
+                    const check = win.document.createElement('div'), register = win.document.createElement('div');
+                    holder.append(check, register);
+                    win.NoFriesAiUseCheck.mount(check, { answers: sample.answers, canWrite: true,
+                        save: function (record) { sample.answers = record; return Promise.resolve(true); },
+                        requestHelp: function () { presentation.navigate('services'); return Promise.resolve(); } });
+                    win.NoFriesAiToolRegister.mount(register, { records: sample.tools, canWrite: true,
+                        add: function () { return Promise.resolve({ id: 'tool-' + next++ }); },
+                        update: function () { return Promise.resolve({}); } });
+                });
+            } } : {}),
+            ...(win.NoFriesItReview ? { mountItOptimisation: function (root, presentation) {
+                return withTryNote(win, root, function (holder) {
+                    win.NoFriesItReview.mount(holder, { inputs: sampleIt(), canWrite: true,
+                        save: function () { return Promise.resolve(true); },
+                        requestHelp: function () { presentation.navigate('services'); return Promise.resolve(); } });
                 });
             } } : {})
         };

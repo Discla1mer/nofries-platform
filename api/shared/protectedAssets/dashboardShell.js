@@ -317,9 +317,11 @@
                 const labels = { ready: 'Available', planned: 'Coming next', disabled: 'Unavailable' };
                 // D-010: the Improvement Plan is part of every plan, so say so while it is planned.
                 // The public demo has no local plan, so its menu does not say the plan is coming next.
-                // #1084: a ready Evidence or Board Reports page still needs its renderer from the host.
+                // #1084: a ready Evidence, Board Reports, AI or IT page still needs its renderer from the host.
                 const unmounted = item.key === 'evidence' && typeof options.mountEvidence !== 'function' ||
-                    item.key === 'board_reports' && typeof options.mountBoardReports !== 'function';
+                    item.key === 'board_reports' && typeof options.mountBoardReports !== 'function' ||
+                    item.key === 'ai_governance' && typeof options.mountAiGovernance !== 'function' ||
+                    item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function';
                 const state = stateFor(item.key) === 'ready' && unmounted ? 'planned' : stateFor(item.key);
                 const plannedLabel = options.demoGuide === true ? 'With an account' : 'Included · coming next';
                 other.append(routeLink(item, null, item.key === 'improvement_plan' && state === 'planned' ? plannedLabel : labels[state]));
@@ -540,6 +542,9 @@
             else if (current.key === 'improvement_plan' && stateFor(current.key) === 'ready' && typeof options.mountImprovement === 'function') renderImprovement(sourceAssessment);
             else if (current.key === 'evidence' && stateFor(current.key) === 'ready' && typeof options.mountEvidence === 'function') renderTool(options.mountEvidence, 'Evidence');
             else if (current.key === 'board_reports' && stateFor(current.key) === 'ready' && typeof options.mountBoardReports === 'function') renderTool(options.mountBoardReports, 'Board Reports');
+            // #1082, #1083: the free AI use check and IT review, supplied by the host.
+            else if (current.key === 'ai_governance' && stateFor(current.key) === 'ready' && typeof options.mountAiGovernance === 'function') renderTool(options.mountAiGovernance, 'The AI use check');
+            else if (current.key === 'it_optimisation' && stateFor(current.key) === 'ready' && typeof options.mountItOptimisation === 'function') renderTool(options.mountItOptimisation, 'The IT review');
             else renderModule(planBaselineToken);
             const footer = element('footer', 'dashboard-provenance');
             const stamp = element('time');

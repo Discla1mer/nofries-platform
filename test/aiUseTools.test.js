@@ -69,6 +69,20 @@ test('keeps failed edits for retry, blocks overlapping saves and renders owner t
     expect(root.querySelector('b')).toBeNull();
 });
 
+test('a saved due date reads as a date, not as YYYY-MM-DD', () => {
+    const { root } = createDom();
+    check.mount(root, { answers: { ...draft, actions: { owner: { owner: 'Hana', status: 'open', dueDate: '2027-02-12' } } }, canWrite: false });
+    expect(root.textContent).toContain('Due 12 Feb 2027');
+    expect(root.textContent).not.toContain('2027-02-12');
+});
+
+test('a register review date reads as a date', () => {
+    const { root } = createDom();
+    register.mount(root, { records: [tool], canWrite: false });
+    expect(root.textContent).toContain('1 Mar 2027');
+    expect(root.textContent).not.toContain('2027-03-01');
+});
+
 test('read-only users can inspect answers and open help without writing', () => {
     const { root } = createDom(), save = jest.fn(), requestHelp = jest.fn();
     check.mount(root, { answers: draft, canWrite: false, save, requestHelp });
