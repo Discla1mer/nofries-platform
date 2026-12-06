@@ -22,7 +22,8 @@ test('uses current completed actions and distinguishes an upload, a location not
     const { root } = render([...sample, { title: 'No proof recorded', nextReviewDate: '2027-04-03' }, { title: 'Still open', open: true }]);
     expect(counts(root)).toEqual(['1', '1', '2']);
     expect(titles(root)).toEqual(sample.map(row => row.title));
-    expect(root.textContent).toContain(file);
+    expect(root.textContent).not.toContain(file);
+    expect(root.textContent).toContain('Attached file');
     expect(root.textContent).toContain(sample[1].reference);
     expect(root.textContent).toContain('Recovery lead');
     expect(root.textContent).toContain('Unassigned');

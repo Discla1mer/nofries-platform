@@ -77,7 +77,8 @@
             const { at, lastReviewedAt, nextReviewDate } = action.completion;
             fact('Owner', action.ownerLabel || (action.ownerSubjectKey ? 'Assigned to someone in your organisation' : 'Unassigned'));
             fact('Completed', dateLabel.format(new Date(at)));
-            if (file) fact('File reference', reference);
+            // The upload id means nothing to a reader; the button below fetches the file.
+            if (file) fact('Attached file', 'Yes, checked for malware before download');
             else fact('Where the proof is kept', reference || 'No reference recorded');
             fact('Last review', lastReviewedAt ? dateLabel.format(new Date(lastReviewedAt)) : 'No review recorded');
             fact('Next review', nextReviewDate ? calendarLabel.format(new Date(nextReviewDate + 'T00:00:00Z')) : 'Not scheduled');
@@ -127,7 +128,8 @@
             controls.set(label, control);
             group.append(control);
         }
-        section.append(node('h1', 'Evidence'), counts, group, results);
+        // The dashboard page heading already says Evidence.
+        section.append(counts, group, results);
         root.append(section);
         mounts.set(root, handle);
         select('All');
