@@ -1,0 +1,169 @@
+'use strict';
+
+// AI use check and IT review working data (#1082, #1083). Reads and saves one
+// organisation's answers and register rows in nofries.dashboard_tool_records
+// (migration 0047). Runs only inside the dashboard's locked, generation-bound
+// tenant transaction, which has already checked the signed-in member: reading
+// needs assessment.read and saving needs assessment.write for the module. The
+// 0047 row-level policy admits only the selected organisation and stamps
+// updated_by with the signed-in subject. Saves are optimistic on updated_at: a
+// stale form gets a conflict with the current data, never a silent overwrite.
+// Not wired to any route yet; the default-off routes come in the next change.
+const { randomUUID } = require('node:crypto');
+const { requireTenantRequestContext } = require('../appLifecycle/tenantRequestContext');
+
+const KINDS = Object.freeze({
+    ai_governance: Object.freeze(['ai_tool']),
+    it_optimisation: Object.freeze(['device_group', 'licence', 'subscription'])
+});
+const MODULES = Object.freeze(Object.keys(KINDS));
+const MAX_RECORDS = 200;
+const MAX_KEYS = 40;
+const MAX_TEXT = 1000;
+const MAX_PAYLOAD_BYTES = 16384;
+const KEY = /^[a-z][A-Za-z0-9]{0,39}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// Strings: no control characters other than tab and line breaks.
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+class ToolRecordsError extends Error {
+    constructor(code = 'tool_records_unavailable', statusCode = 503) {
+        super(code); this.code = code; this.statusCode = statusCode;
+    }
+}
+const fail = (code, status) => { throw new ToolRecordsError(code, status); };
+const invalid = () => fail('tool_records_invalid', 400);
+
+const READ_SQL = `SELECT record_kind, record_id::text AS record_id, display_order, payload, archived, updated_at
+    FROM nofries.dashboard_tool_records WHERE tenant_id=$1 AND organisation_id=$2 AND module_key=$3
+    ORDER BY display_order LIMIT ${MAX_RECORDS + 2}`;
+// The answers row always sits at display_order 0; register rows start at 1.
+const INSERT_ANSWERS_SQL = `INSERT INTO nofries.dashboard_tool_records
+    (tenant_id, organisation_id, module_key, record_kind, record_id, display_order, payload, archived, updated_at, updated_by)
+    VALUES ($1,$2,$3,'answers',$4::uuid,0,$5::jsonb,false,$6,$7) ON CONFLICT DO NOTHING`;
+const INSERT_RECORD_SQL = `INSERT INTO nofries.dashboard_tool_records
+    (tenant_id, organisation_id, module_key, record_kind, record_id, display_order, payload, archived, updated_at, updated_by)
+    VALUES ($1,$2,$3,$4,$5::uuid,$6,$7::jsonb,false,$8,$9) ON CONFLICT DO NOTHING`;
+const UPDATE_SQL = `UPDATE nofries.dashboard_tool_records SET payload=$5::jsonb, archived=$6, updated_at=$7, updated_by=$8
+    WHERE tenant_id=$1 AND organisation_id=$2 AND module_key=$3 AND record_id=$4::uuid AND updated_at=$9`;
+
+const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+const exact = (value, keys) => plain(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+
+// A flat object of short named values: text, finite numbers, true/false, null,
+// or a list of up to 40 short texts. The page components own the meaning.
+function normalisePayload(value) {
+    if (!plain(value)) invalid();
+    const keys = Object.keys(value);
+    if (keys.length > MAX_KEYS) invalid();
+    const out = {};
+    for (const key of keys.sort()) {
+        if (!KEY.test(key)) invalid();
+        const item = value[key];
+        if (item === null || typeof item === 'boolean') out[key] = item;
+        else if (typeof item === 'number') { if (!Number.isFinite(item)) invalid(); out[key] = item; }
+        else if (typeof item === 'string') out[key] = text(item);
+        else if (Array.isArray(item)) { if (item.length > MAX_KEYS) invalid(); out[key] = item.map(text); }
+        else invalid();
+    }
+    if (Buffer.byteLength(JSON.stringify(out)) > MAX_PAYLOAD_BYTES) invalid();
+    return Object.freeze(out);
+}
+function text(value) {
+    if (typeof value !== 'string' || value.length > MAX_TEXT || CONTROL.test(value)) invalid();
+    return value.trim();
+}
+const stamp = value => {
+    if (value === null) return null;
+    if (typeof value !== 'string' || Number.isNaN(Date.parse(value)) || new Date(value).toISOString() !== value) invalid();
+    return value;
+};
+
+// input undefined: read. Otherwise exactly one of:
+// { action: 'answers', expectedUpdatedAt: iso|null, payload }
+// { action: 'add', kind, payload }
+// { action: 'update', recordId, expectedUpdatedAt: iso, payload, archived }
+function normaliseToolCommand(moduleKey, input) {
+    if (!MODULES.includes(moduleKey)) fail('tool_records_not_found', 404);
+    if (input === undefined) return null;
+    if (!plain(input)) invalid();
+    if (input.action === 'answers' && exact(input, ['action', 'expectedUpdatedAt', 'payload'])) {
+        return Object.freeze({ action: 'answers', expectedUpdatedAt: stamp(input.expectedUpdatedAt), payload: normalisePayload(input.payload) });
+    }
+    if (input.action === 'add' && exact(input, ['action', 'kind', 'payload'])) {
+        if (!KINDS[moduleKey].includes(input.kind)) invalid();
+        return Object.freeze({ action: 'add', kind: input.kind, payload: normalisePayload(input.payload) });
+    }
+    if (input.action === 'update' && exact(input, ['action', 'recordId', 'expectedUpdatedAt', 'payload', 'archived'])) {
+        if (typeof input.recordId !== 'string' || !UUID.test(input.recordId) || typeof input.archived !== 'boolean') invalid();
+        const expectedUpdatedAt = stamp(input.expectedUpdatedAt);
+        if (expectedUpdatedAt === null) invalid();
+        return Object.freeze({ action: 'update', recordId: input.recordId, expectedUpdatedAt, payload: normalisePayload(input.payload), archived: input.archived });
+    }
+    return invalid();
+}
+
+function rowOut(moduleKey, row) {
+    try {
+        const kind = row.record_kind, order = Number(row.display_order);
+        if (kind !== 'answers' && !KINDS[moduleKey].includes(kind) || !UUID.test(row.record_id) ||
+            !Number.isSafeInteger(order) || order < 0 || (kind === 'answers') !== (order === 0) || typeof row.archived !== 'boolean') throw new Error();
+        const updatedAt = (row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at)).toISOString();
+        return Object.freeze({ recordId: row.record_id, kind, displayOrder: order, payload: normalisePayload(row.payload), archived: row.archived, updatedAt });
+    } catch (_) { return fail(); }
+}
+
+async function readAll(tx, scope, moduleKey) {
+    const { rows } = await tx.query(READ_SQL, [scope.tenantId, scope.organisationId, moduleKey]);
+    const all = rows.map(row => rowOut(moduleKey, row));
+    const answers = all.filter(row => row.kind === 'answers');
+    const records = all.filter(row => row.kind !== 'answers');
+    if (answers.length > 1 || records.length > MAX_RECORDS) fail();
+    return Object.freeze({ schemaVersion: 1, module: moduleKey, kinds: KINDS[moduleKey], maxRecords: MAX_RECORDS,
+        answers: answers[0] || null, records: Object.freeze(records) });
+}
+
+async function toolRecords({ database, context: contextInput, clock, audit, newId = randomUUID }, moduleKey, input) {
+    const context = requireTenantRequestContext(contextInput);
+    const command = normaliseToolCommand(moduleKey, input);
+    const scope = context.scope;
+    return database.withTenantTransaction(scope.tenantId, async tx => {
+        const current = await readAll(tx, scope, moduleKey);
+        if (!command) return current;
+        const conflict = async () => Object.freeze({ conflict: await readAll(tx, scope, moduleKey) });
+        const at = new Date(clock()).toISOString();
+        const subject = context.identity.subjectKey;
+        const base = [scope.tenantId, scope.organisationId, moduleKey];
+        let result, recordId;
+        if (command.action === 'answers') {
+            const existing = current.answers;
+            if ((existing ? existing.updatedAt : null) !== command.expectedUpdatedAt) return Object.freeze({ conflict: current });
+            if (existing && JSON.stringify(existing.payload) === JSON.stringify(command.payload)) return current;
+            recordId = existing ? existing.recordId : newId();
+            result = existing
+                ? await tx.query(UPDATE_SQL, [...base, recordId, JSON.stringify(command.payload), false, at, subject, existing.updatedAt])
+                : await tx.query(INSERT_ANSWERS_SQL, [...base, recordId, JSON.stringify(command.payload), at, subject]);
+        } else if (command.action === 'add') {
+            if (current.records.length >= MAX_RECORDS) fail('tool_records_full', 409);
+            recordId = newId();
+            const order = current.records.reduce((max, row) => Math.max(max, row.displayOrder), 0) + 1;
+            result = await tx.query(INSERT_RECORD_SQL, [...base, command.kind, recordId, order, JSON.stringify(command.payload), at, subject]);
+        } else {
+            const existing = current.records.find(row => row.recordId === command.recordId);
+            if (!existing) fail('tool_records_not_found', 404);
+            if (existing.updatedAt !== command.expectedUpdatedAt) return Object.freeze({ conflict: current });
+            if (existing.archived === command.archived && JSON.stringify(existing.payload) === JSON.stringify(command.payload)) return current;
+            recordId = existing.recordId;
+            result = await tx.query(UPDATE_SQL, [...base, recordId, JSON.stringify(command.payload), command.archived, at, subject, existing.updatedAt]);
+        }
+        if (result.rowCount !== 1) return conflict();
+        const saved = await readAll(tx, scope, moduleKey);
+        const row = saved.answers && saved.answers.recordId === recordId ? saved.answers : saved.records.find(item => item.recordId === recordId);
+        if (!row || row.updatedAt !== at || JSON.stringify(row.payload) !== JSON.stringify(command.payload)) fail();
+        await audit.writeEvent(audit.createEvent(context, { action: 'assessment.write', module: moduleKey, result: 'succeeded' }));
+        return saved;
+    });
+}
+
+module.exports = { ToolRecordsError, KINDS, MODULES, MAX_RECORDS, normaliseToolCommand, normalisePayload, toolRecords,
+    READ_SQL, INSERT_ANSWERS_SQL, INSERT_RECORD_SQL, UPDATE_SQL };
