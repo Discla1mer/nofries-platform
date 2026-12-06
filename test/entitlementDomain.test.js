@@ -476,3 +476,26 @@ for (const foreign of [{ tenantId: 'synthetic-b' }, { organisationId: 'org-2' }]
         rejects(() => resolve(state([product(), service(foreign)])), 'not_found', 404);
     });
 }
+
+// Joel, 6 Dec 2026: Evidence and Board Reports are free on every dashboard plan.
+test('a plan that does not list Evidence or Board Reports gets them while their source module is on', () => {
+    const starter = state([product({ modules: ['overview', 'cyber_security', 'improvement_plan'] })]);
+    const off = { evidence: false, board_reports: false };
+    const open = resolve(starter, flags(off));
+    assert.deepEqual([open.modules.evidence.eligible, open.modules.board_reports.eligible], [true, true]);
+    // The source module's own switch, the dashboard switch and the plan itself still close them.
+    const noPlan = resolve(starter, flags({ ...off, improvement_plan: false, cyber_security: false }));
+    assert.deepEqual([noPlan.modules.evidence.eligible, noPlan.modules.board_reports.eligible], [false, false]);
+    const noDashboard = resolve(starter, flags({ ...off, dashboard: false }));
+    assert.deepEqual([noDashboard.modules.evidence.eligible, noDashboard.modules.board_reports.eligible], [false, false]);
+    const unordered = resolve(state([product({ modules: ['overview'], frameworks: [] })]), flags(off));
+    assert.deepEqual([unordered.modules.evidence.eligible, unordered.modules.board_reports.eligible], [false, false]);
+    // AI and IT are not free tools here: they still need their own order, switch and profile.
+    assert.equal(open.modules.ai_governance.eligible, false); assert.equal(open.modules.it_optimisation.eligible, false);
+});
+
+test('a plan that lists Evidence or Board Reports keeps its own switch', () => {
+    const listed = resolve(state(), flags({ evidence: false, board_reports: false }));
+    assert.deepEqual([listed.modules.evidence.eligible, listed.modules.board_reports.eligible], [false, false]);
+    assert.equal(listed.modules.evidence.reason, 'feature_disabled');
+});

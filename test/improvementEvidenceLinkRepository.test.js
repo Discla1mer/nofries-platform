@@ -111,8 +111,8 @@ test('explicit latest version selection and repeated reads never upgrade an olde
     expect(Object.keys(h.repository)).toEqual(['resolveImprovementEvidenceLink']);
 });
 
-test.each(['viewer', 'membership', 'product', 'improvement-module', 'evidence-module', 'improvement-flag',
-    'evidence-flag', 'tenant', 'organisation'])('current %s denial precedes any object lookup or audit', async kind => {
+test.each(['viewer', 'membership', 'product', 'improvement-module', 'improvement-flag',
+    'evidence-flag', 'free-evidence-source-off', 'tenant', 'organisation'])('current %s denial precedes any object lookup or audit', async kind => {
     const h = await harness(kind === 'viewer' ? { role: 'viewer' } : {});
     if (kind === 'membership') h.state.membershipState.memberships[0].status = 'suspended';
     if (kind === 'product') h.state.entitlementState.grants = [];
@@ -120,11 +120,22 @@ test.each(['viewer', 'membership', 'product', 'improvement-module', 'evidence-mo
     if (kind === 'evidence-module') h.state.entitlementState.grants[0].modules = ['overview', 'improvement_plan'];
     if (kind === 'improvement-flag') h.state.flags.enabled.improvement_plan = false;
     if (kind === 'evidence-flag') h.state.flags.enabled.evidence = false;
+    // A plan without Evidence reads it free only while its Improvement Plan is switched on.
+    if (kind === 'free-evidence-source-off') {
+        h.state.entitlementState.grants[0].modules = ['overview', 'improvement_plan']; h.state.flags.enabled.improvement_plan = false;
+    }
     if (kind === 'tenant') h.state.tenantAggregate.tenant.recordStatus = 'suspended';
     if (kind === 'organisation') h.state.tenantAggregate.organisations[0].recordStatus = 'suspended';
     await expect(h.resolve()).rejects.toMatchObject({ statusCode: 403 });
     expect(actionStore.loadHistory).not.toHaveBeenCalled(); expect(h.readEvidence).not.toHaveBeenCalled();
     expect(h.auditEvents).toEqual([]);
+});
+
+test('a plan that does not list Evidence still reads it free (Joel, 6 Dec 2026)', async () => {
+    const h = await harness();
+    h.state.entitlementState.grants[0].modules = ['overview', 'improvement_plan'];
+    h.state.flags.enabled.evidence = false;
+    await expect(h.resolve()).resolves.toMatchObject({ evidence: expect.any(Object) });
 });
 
 test.each(['action', 'evidence', 'audit'])('membership suspension during %s withholds the complete candidate', async phase => {
