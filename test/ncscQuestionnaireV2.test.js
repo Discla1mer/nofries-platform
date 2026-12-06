@@ -99,7 +99,11 @@ describe('v2 questionnaire metadata', () => {
         expect(v2.questions.map(question => question.id)).toEqual(NCSC_V2_CONTEXT.questionIds);
         v2.questions.forEach(question => {
             const source = profile.questions.find(row => row.id === question.id);
-            expect(question.prompt).toBe(source.prompt); expect(question.guidance).toEqual(source.guidance);
+            expect(question.prompt).toBe(source.prompt);
+            if (question.id === 'NF-NCSC-CC-SV-01-Q1') {
+                const callback = 'When bank details change, pause the payment. Call a number already in your records. If you cannot confirm the change, do not pay.';
+                expect(question.guidance).toEqual({ ...source.guidance, summary: callback, startingActions: [callback] });
+            } else expect(question.guidance).toEqual(source.guidance);
             expect(question).not.toHaveProperty('smallBusiness');
         });
         expect(v2.limitations).toContain('This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.');
