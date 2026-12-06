@@ -332,9 +332,9 @@
             });
             nav.append(links);
             if (!secondary.length) return;
-            const other = element('details', 'dashboard-menu-other');
-            other.append(element('summary', '', 'More tools'));
-            closeOnEscape(other);
+            // Joel, 6 Dec 2026: show every page, not a collapsed "More tools" group.
+            const other = element('div', 'dashboard-menu-other');
+            other.append(element('p', 'dashboard-eyebrow', 'More tools'));
             secondary.forEach(function (item) {
                 const labels = { ready: 'Available', planned: 'Coming next', disabled: 'Unavailable' };
                 // D-010: the Improvement Plan is part of every plan, so say so while it is planned.
@@ -346,7 +346,9 @@
                     item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function';
                 const state = stateFor(item.key) === 'ready' && unmounted ? 'planned' : stateFor(item.key);
                 const plannedLabel = options.demoGuide === true ? 'With an account' : 'Included · coming next';
-                other.append(routeLink(item, null, item.key === 'improvement_plan' && state === 'planned' ? plannedLabel : labels[state]));
+                // Every page is listed now, so only pages that are not open yet carry a note.
+                other.append(routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null,
+                    state === 'ready' ? null : item.key === 'improvement_plan' && state === 'planned' ? plannedLabel : labels[state]));
             });
             nav.append(other);
         }
@@ -401,8 +403,6 @@
                     if (link.dataset.module === current.key) link.setAttribute('aria-current', 'page');
                     else link.removeAttribute('aria-current');
                 });
-                const other = nav.querySelector('.dashboard-menu-other');
-                if (other && secondary.includes(current)) other.open = true;
             });
         }
         function active() { return !disposed; }

@@ -29,14 +29,15 @@ const linkFor = (menu, key) => links(menu).find(item => item.dataset.module === 
 const currentKeys = menu => menu.querySelectorAll('[aria-current="page"]').map(item => item.dataset.module);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('ready workspace destinations lead both menus while other permitted routes use a native disclosure', () => {
+// Joel, 6 Dec 2026: every page is listed; "More tools" is a heading, not a collapsed group.
+test('ready workspace destinations lead both menus while every other permitted page is listed under More tools', () => {
     const dom = mount();
     for (const menu of menus(dom)) {
         assert.equal(primary(menu).querySelector('.dashboard-eyebrow').textContent, 'Workspace');
         assert.deepEqual(moduleKeys(primary(menu)), ['overview', 'cyber_security', 'services']);
-        assert.equal(other(menu).tagName, 'DETAILS');
-        assert.equal(other(menu).querySelector('summary').textContent, 'More tools');
-        assert.ok(!other(menu).open);
+        assert.equal(other(menu).tagName, 'DIV');
+        assert.equal(other(menu).querySelector('.dashboard-eyebrow').textContent, 'More tools');
+        assert.equal(other(menu).querySelector('summary'), null);
         assert.deepEqual(moduleKeys(other(menu)), ['ai_governance', 'it_optimisation', 'improvement_plan', 'evidence', 'board_reports']);
         assert.deepEqual(currentKeys(menu), ['overview']);
         assert.equal(menu.querySelectorAll('button').length, 0);
@@ -79,14 +80,15 @@ test('planned and disabled modules stay secondary with truthful state labels, in
         assert.doesNotMatch(linkFor(other(menu), 'ai_governance').textContent, /Included/);
         assert.equal(model.modules.find(item => item.key === 'improvement_plan').state, 'planned');
         assert.equal(linkFor(other(menu), 'improvement_plan').querySelector('.dashboard-menu-state').textContent, 'Included · coming next');
-        assert.match(linkFor(other(menu), 'board_reports').textContent, /Board Reports.*Available/);
+        // A ready page needs no note now that every page is listed.
+        assert.equal(linkFor(other(menu), 'board_reports').querySelector('.dashboard-menu-state'), null);
     }
     linkFor(menus(dom)[0], 'cyber_security').click();
     assert.match(dom.root.querySelector('main').textContent, /temporarily unavailable/);
     assert.equal(dom.root.querySelector('.ncsc-questionnaire'), null);
 });
 
-test('menu links retain canonical fragments and native anchor and disclosure semantics', () => {
+test('menu links retain canonical fragments and native anchor semantics', () => {
     const dom = mount();
     for (const menu of menus(dom)) {
         for (const link of links(menu)) {
@@ -96,28 +98,20 @@ test('menu links retain canonical fragments and native anchor and disclosure sem
             assert.equal(link.getAttribute('role'), null);
             assert.equal(link.getAttribute('tabindex'), null);
         }
-        const disclosure = other(menu);
-        assert.equal(disclosure.getAttribute('role'), null);
-        assert.equal(disclosure.querySelector('summary').getAttribute('role'), null);
+        assert.equal(other(menu).getAttribute('role'), null);
         assert.doesNotMatch(menu.textContent, /Settings|Billing|Users/);
     }
 });
 
-test('secondary deep links expose the current route and accepted navigation preserves user disclosure choices', async () => {
+test('secondary deep links expose the current route through accepted navigation', async () => {
     const dom = mount(ready(), { initialRoute: '#board-reports' });
     for (const menu of menus(dom)) {
-        assert.equal(other(menu).open, true);
         assert.deepEqual(currentKeys(menu), ['board_reports']);
-        other(menu).open = false;
     }
     await dom.controller.navigate('services', true);
-    for (const menu of menus(dom)) {
-        assert.ok(!other(menu).open);
-        assert.deepEqual(currentKeys(menu), ['services']);
-    }
+    for (const menu of menus(dom)) assert.deepEqual(currentKeys(menu), ['services']);
     await dom.controller.navigate('evidence', true);
     for (const menu of menus(dom)) {
-        assert.equal(other(menu).open, true);
         assert.deepEqual(currentKeys(menu), ['evidence']);
     }
     assert.equal(dom.window.location.hash, '#evidence');
@@ -142,10 +136,8 @@ test('secondary links retain the existing leave guard through Stay, repeated cli
     } });
     dom.window.location.hash = '#cyber-security';
     const menu = menus(dom)[1], disclosure = other(menu), evidence = linkFor(menu, 'evidence');
-    disclosure.open = true;
     evidence.focus(); evidence.click(); linkFor(menu, 'services').click(); await tick();
     assert.equal(requests, 1);
-    assert.equal(disclosure.open, true);
     assert.deepEqual(currentKeys(menu), ['cyber_security']);
     assert.equal(dom.root.querySelector('h1').textContent, 'Cyber Security');
     resolveDecision(false); await tick();
@@ -161,6 +153,5 @@ test('secondary links retain the existing leave guard through Stay, repeated cli
     assert.equal(dom.root.querySelector('h1').textContent, 'Evidence');
     assert.equal(dom.window.location.hash, '#evidence');
     assert.equal(dom.document.activeElement.textContent, 'Evidence');
-    assert.equal(other(menu).open, true);
     assert.deepEqual(currentKeys(menu), ['evidence']);
 });

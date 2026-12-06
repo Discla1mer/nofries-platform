@@ -1028,17 +1028,12 @@ test('the plan uses a customer-friendly name, not the stored code', () => {
     assert.doesNotMatch(services.root.querySelector('.dashboard-subscription-panel').textContent, /Score/);
 });
 
-test('Escape closes the More tools menu and returns focus to its summary', () => {
+test('More tools is always shown, not a collapsible menu (Joel, 6 Dec 2026)', () => {
     const dom = mount();
     const menu = dom.root.querySelector('.dashboard-menu-other');
-    assert.ok(menu);
-    menu.open = true;
-    for (const fn of menu.events.keydown) fn({ key: 'Escape', stopPropagation() {} });
-    assert.equal(menu.open, false);
-    assert.equal(dom.document.activeElement, menu.querySelector('summary'));
-    menu.open = false;
-    for (const fn of menu.events.keydown) fn({ key: 'Escape', stopPropagation() {} });
-    assert.equal(menu.open, false);
+    assert.equal(menu.tagName, 'DIV');
+    assert.equal(menu.querySelector('summary'), null);
+    assert.ok(menu.querySelector('[data-module="evidence"]'));
 });
 
 test('error summaries and scroll targets clear the sticky organisation bar', () => {
@@ -1114,7 +1109,7 @@ test('#1084: ready Evidence, Board Reports, AI and IT pages open the host page, 
         assert.ok(opened && typeof opened.navigate === 'function');
         assert.match(dom.root.querySelector('.dashboard-tool-workspace').textContent, /host page/);
         const link = dom.root.querySelector('.dashboard-menu-other').querySelector('[data-module="' + key + '"]');
-        assert.match(link.textContent, /Available/);
+        assert.doesNotMatch(link.textContent, /Coming next/);
         dom.controller.destroy();
         assert.equal(destroyed, 1);
 
