@@ -1362,8 +1362,6 @@
                         openCategory({ assessmentId: detail.assessmentId, revision: detail.revision, domainId }, false, opener, token));
                 }
             }
-            root.append(gapSection(result));
-            placeReview();
             const metrics = node('div', 'picture-metrics');
             function metric(label, value, copyText, primary) {
                 const card = node('section', primary ? 'picture-metric picture-primary' : 'picture-metric');
@@ -1399,7 +1397,8 @@
                 if (!live() || !root.contains(guide)) return;
                 calculation.open = true; summary.focus();
             });
-            root.append(guide, metrics, informationSection(result));
+            // #1098: the score and the NCSC function cards come first, then the top gaps.
+            root.append(guide, metrics);
             const domains = node('section', 'picture-domains');
             domains.append(node('h3', '', 'Implementation by NCSC function'), node('p', 'dashboard-muted', 'Dark: in place. Light: to confirm.'));
             leadWithLowerBound(implementationMetric, result);
@@ -1440,6 +1439,9 @@
                 domains.append(row);
             });
             if (!showGrid) root.append(domains);
+            root.append(gapSection(result));
+            placeReview();
+            root.append(informationSection(result));
             // #858: a consultant viewing a client sees no sales offer, so no help panel.
             if (displayedGaps.length && !questionnaire.consultantViewer(doc)) root.append(helpPanel());
             root.append(trendSection(result));

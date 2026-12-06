@@ -354,7 +354,7 @@ test('legacy Board options cannot expose another presentation mode or navigation
     assert.equal(dom.root.querySelector('.picture-follow-up-filter').querySelectorAll('select').length, 1);
     assert.equal(dom.root.querySelector('label').textContent, 'Saved assessment');
     assert.deepEqual(dom.root.querySelectorAll('button').map(button => button.textContent),
-        ['Refresh', 'Get your board or insurer summary', 'Copy summary', 'Copy board summary', 'Review 9 implementation gaps', 'Review 2 unresolved answers', 'Saved range', 'Unresolved answers', 'Framework starting actions', 'Explain this saved result', 'Clear saved explanation']);
+        ['Refresh', 'Get your board or insurer summary', 'Review 9 implementation gaps', 'Review 2 unresolved answers', 'Copy summary', 'Copy board summary', 'Saved range', 'Unresolved answers', 'Framework starting actions', 'Explain this saved result', 'Clear saved explanation']);
     assert.equal(opened, 0);
 });
 
@@ -1540,7 +1540,7 @@ function gapView(dom) {
         items: section.querySelectorAll('.picture-top-gap').map(item => ({ id: item.dataset.gapItem, title: item.querySelector('h4').textContent, text: item.textContent })) };
 }
 
-test('top three gaps put priority-tier controls first, then not-in-place before partial, above the metrics', async () => {
+test('top three gaps put priority-tier controls first, then not-in-place before partial, below the metrics (#1098)', async () => {
     const dom = setup(); await flush();
     const { section, heading, items } = gapView(dom), questions = dom.fixtures.metadata.questions;
     assert.equal(heading, 'Your top three gaps');
@@ -1558,7 +1558,8 @@ test('top three gaps put priority-tier controls first, then not-in-place before 
     assert.match(items[2].text, /Your answer: Partial/);
     const panel = dom.root.querySelector('.organisation-picture') || dom.root;
     const order = panel.querySelectorAll('section').map(node => node.className);
-    assert.ok(order.indexOf('picture-ranked-gaps') < order.indexOf('picture-metric picture-primary'));
+    assert.ok(order.indexOf('picture-ranked-gaps') > order.indexOf('picture-metric picture-primary'));
+    assert.ok(order.indexOf('picture-ranked-gaps') > order.indexOf('picture-domains'));
     assert.equal(section.getAttribute('aria-labelledby'), section.querySelector('h3').id);
     // The print-only copy of the shared provider summary carries the results
     // view's own disclaimer ("not a risk ranking or certification"), so check
