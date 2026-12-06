@@ -625,7 +625,9 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 @media (max-width: 48rem) {
     .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-primary { display: flex; flex-wrap: wrap; flex: 1 1 100%; min-width: 0; gap: .25rem; }
     .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-primary > .dashboard-eyebrow { flex-basis: 100%; }
-    .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-primary > .dashboard-task { flex-basis: 8rem; }
+    .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-primary > .dashboard-task { flex-basis: auto; padding-inline: .5rem; }
+    /* #1116: keep Overview, Cyber Security and Services on one row on the narrowest phones. */
+    @media (max-width: 22.5rem) { .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-primary > .dashboard-task { flex-basis: 0; min-width: 0; } }
     .nofries-dashboard .dashboard-mobile-nav .dashboard-menu-other { flex: 1 1 100%; margin-top: 0; }
     /* The grouped menu grows when disclosed, so keep its full height in flow. */
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:has(#dashboardApp:not([hidden]) .dashboard-mobile-nav:not([hidden]) > .dashboard-menu-primary):not(:has(#dashboardApp .ncsc-questionnaire)) .dashboard-mobile-nav { position: static; }
@@ -906,6 +908,9 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .ncsc-actions [hidden], .ncsc-question-navigation .ncsc-navigation-more-toggle[hidden] { display: none !important; }
 .ncsc-question-navigation .ncsc-navigation-ready { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ncsc-actions { margin-top: .5rem; }
+/* The scope builder is long on a phone; keep Create assessment in view while choosing. */
+.ncsc-create-actions { position: sticky; bottom: 0; z-index: 1; margin-bottom: 0; padding: .75rem 0;
+    background: var(--dashboard-paper); border-top: 1px solid var(--dashboard-line); }
 
 /* Talking points: the workshop slide for this question, beside the answers. */
 .ncsc-talking-points { margin: 0 0 1rem; padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-top: 4px solid var(--dashboard-yellow, #e2b13c); border-radius: .5rem; background: #fbf8f2; }
