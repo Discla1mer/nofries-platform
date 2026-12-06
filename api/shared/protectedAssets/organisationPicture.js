@@ -393,7 +393,7 @@
                     ? 'More assessments are available. Showing one selected record; this list is not a complete organisation history.'
                     : 'Each assessment keeps its own scope and date. Scores from different scopes are not combined.'));
             if (v2Profile(selectedMetadata())) {
-                const links = node('ul');
+                const links = node('ul', 'picture-source-links');
                 for (const [label, href] of [
                     ['NCSC Critical Controls', 'https://www.ncsc.govt.nz/protect-your-organisation/summary/'],
                     ['Own Your Online', 'https://www.ownyouronline.govt.nz/']
