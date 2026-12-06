@@ -1703,7 +1703,7 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
     #gatewayPublic #main-content .homepage-intro > .homepage-headline { order: 0; }
     #gatewayPublic #main-content .homepage-intro > #homepageLead { order: 1; }
     #gatewayPublic #main-content .homepage-intro > .homepage-actions { order: 2; }
-    #gatewayPublic #main-content > .homepage-shot { order: 3; width: min(100% + 12px, 640px); margin: 28px auto 4px; }
+    #gatewayPublic #main-content > .homepage-shot { order: 3; align-self: center; width: min(100%, 640px); margin: 28px 0 4px; }
 }
 @media (max-width: 420px) {
     #gatewayPublic #main-content .homepage-intro > #homepageLead:not(.homepage-campaign-lead) { order: 4; }
