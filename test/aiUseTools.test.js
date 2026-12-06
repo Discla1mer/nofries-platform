@@ -1,0 +1,147 @@
+'use strict';
+const { questions, score } = require('../api/shared/tools/aiUseCheckContent');
+const check = require('../api/shared/protectedAssets/aiUseCheck');
+const register = require('../api/shared/protectedAssets/aiToolRegister');
+const { createDom } = require('./fixtures/dashboardDom');
+
+const all = (root, tag) => Array.from(root.querySelectorAll(tag));
+const button = (root, text) => all(root, 'button').find(el => el.textContent === text);
+const flush = () => new Promise(resolve => setImmediate(resolve));
+function submit(form) {
+    if (form.dispatchEvent) form.dispatchEvent(new form.ownerDocument.defaultView.Event('submit', { cancelable: true }));
+    else for (const fn of form.events.submit) fn({ preventDefault() {} });
+}
+const draft = { version: 1, answers: { owner: 'not_sure', review: 'yes' },
+    actions: { review: { owner: 'Hana', status: 'completed', dueDate: null } } };
+const tool = { id: 'sample', name: '<b>Kōwhai</b>', usedFor: 'Draft notices', owner: 'Hana',
+    data: 'Public notices', account: 'company', approved: false, reviewDate: '2027-03-01' };
+
+test('scores only explicit answers, including uncertainty, with weighted half credit', () => {
+    expect(new Set(questions.map(q => q.id)).size).toBe(12);
+    expect(score({ owner: 'later', madeUp: 'yes' })).toEqual({ score: null, answered: 0, gaps: [] });
+    expect(score({ human_review: 'partly', purpose: 'yes' })).toMatchObject({ score: 63, answered: 2 });
+    expect(score({ purpose: 'not_sure' })).toMatchObject({ score: 0, answered: 1, gaps: [{ questionId: 'purpose' }] });
+    expect(score(Object.fromEntries(questions.map(q => [q.id, 'yes'])))).toEqual({ score: 100, answered: 12, gaps: [] });
+});
+
+test('orders five by weight times distance, breaking ties by question order', () => {
+    const answers = Object.freeze({ review: 'no', privacy: 'not_sure', training: 'no', supplier: 'partly',
+        accounts: 'no', policy: 'partly', information: 'no', inventory: 'no' });
+    expect(score(answers).gaps.map(gap => gap.questionId)).toEqual(['information', 'privacy', 'inventory', 'accounts', 'training']);
+    expect(score({ policy: 'no', supplier: 'partly' }).gaps[0]).toEqual({ questionId: 'policy', weight: 2,
+        title: questions[1].title, nextStep: questions[1].nextStep });
+});
+
+test('saves and clears answers while retaining module actions and version', async () => {
+    const { root } = createDom(), save = jest.fn();
+    check.mount(root, { answers: draft, canWrite: true, save });
+    button(root, 'Edit answers').click();
+    const fields = all(root, 'select');
+    expect(fields).toHaveLength(12);
+    fields[9].value = '';
+    fields[0].value = 'partly';
+    button(root, 'Save answers').click();
+    await flush();
+    expect(save).toHaveBeenCalledWith({ ...draft, answers: { inventory: 'partly', review: 'yes' } });
+    expect(root.textContent).toContain('2 of 12 answered');
+    expect(draft.answers.owner).toBe('not_sure');
+});
+
+test('keeps failed edits for retry, blocks overlapping saves and renders owner text literally', async () => {
+    const { root } = createDom(), save = jest.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce();
+    check.mount(root, { answers: draft, canWrite: true, save });
+    button(root, 'Edit action').click();
+    const [owner, dueDate] = all(root, 'input');
+    owner.value = '<b>Moana</b>';
+    dueDate.value = '2027-02-12';
+    all(root, 'select')[0].value = 'in_progress';
+    const saveButton = button(root, 'Save action');
+    saveButton.click();
+    saveButton.click();
+    await flush();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(root.textContent).toContain('Try again');
+    saveButton.click();
+    await flush();
+    expect(save).toHaveBeenLastCalledWith({ ...draft, actions: { ...draft.actions,
+        owner: { owner: owner.value, dueDate: dueDate.value, status: 'in_progress' } } });
+    expect(root.textContent).toContain(owner.value);
+    expect(root.querySelector('b')).toBeNull();
+});
+
+test('read-only users can inspect answers and open help without writing', () => {
+    const { root } = createDom(), save = jest.fn(), requestHelp = jest.fn();
+    check.mount(root, { answers: draft, canWrite: false, save, requestHelp });
+    button(root, 'Ask No Fries for help with AI').click();
+    expect(requestHelp).toHaveBeenCalledWith();
+    check.mount(root, { answers: draft, canWrite: false, save });
+    expect(button(root, 'Edit action')).toBeUndefined();
+    button(root, 'View answers').click();
+    expect(all(root, 'select').every(el => el.disabled)).toBe(true);
+    expect(button(root, 'Save answers')).toBeUndefined();
+    expect(save).not.toHaveBeenCalled();
+});
+
+test('register saves an addition and an edit under the id returned by the host', async () => {
+    const { root } = createDom(), add = jest.fn().mockResolvedValue({ id: tool.id }), update = jest.fn();
+    register.mount(root, { records: [], canWrite: true, add, update });
+    button(root, 'Add a tool').click();
+    const [name, usedFor, owner, data, date] = all(root, 'input');
+    [name.value, usedFor.value, owner.value, data.value, date.value] = [tool.name, tool.usedFor, tool.owner, tool.data, tool.reviewDate];
+    const [account, approved] = all(root, 'select');
+    account.value = 'company';
+    approved.value = 'no';
+    submit(root.querySelector('form'));
+    await flush();
+    const { id, ...payload } = tool;
+    expect(add).toHaveBeenCalledWith(payload);
+    expect(root.textContent).toContain(tool.name);
+    expect(root.querySelector('b')).toBeNull();
+    button(root, 'Edit tool').click();
+    all(root, 'select')[1].value = 'yes';
+    submit(root.querySelector('form'));
+    await flush();
+    expect(update).toHaveBeenCalledWith(id, { ...payload, approved: true });
+});
+
+test('register filters archived records and ignores detached controls after a read-only remount', () => {
+    const { root } = createDom(), records = [tool, { ...tool, archived: true }], update = jest.fn(), add = jest.fn();
+    register.mount(root, { records, canWrite: true, add, update });
+    button(root, 'Edit tool').click();
+    const form = root.querySelector('form');
+    register.mount(root, { records, canWrite: false, add, update });
+    submit(form);
+    expect(update).not.toHaveBeenCalled();
+    expect(all(root, 'article')).toHaveLength(1);
+    expect(all(root, 'button')).toHaveLength(0);
+});
+
+test('a rejected register save keeps the draft and can be retried once the host settles', async () => {
+    const { root } = createDom(), update = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce();
+    register.mount(root, { records: [tool], canWrite: true, update });
+    button(root, 'Edit tool').click();
+    const form = root.querySelector('form');
+    all(form, 'input')[0].value = 'Tūī Draft';
+    submit(form);
+    submit(form);
+    await flush();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(root.textContent).toContain('Try again');
+    submit(form);
+    await flush();
+    expect(root.textContent).toContain('Tūī Draft');
+    expect(tool.name).toBe('<b>Kōwhai</b>');
+});
+
+test('a host remount while a write is pending keeps the newer view', async () => {
+    let finish;
+    const { root } = createDom(), save = () => new Promise(resolve => { finish = resolve; });
+    check.mount(root, { canWrite: true, save });
+    all(root, 'select')[0].value = 'yes';
+    button(root, 'Save answers').click();
+    check.mount(root, { answers: draft, canWrite: false });
+    finish();
+    await flush();
+    expect(root.textContent).toContain('2 of 12 answered');
+    expect(button(root, 'Edit answers')).toBeUndefined();
+});
