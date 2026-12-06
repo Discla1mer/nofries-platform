@@ -76,16 +76,16 @@ test('U2 a viewer cannot upload, and nothing is stored', async () => {
     expect(h.content.put).not.toHaveBeenCalled(); expect(h.trace).not.toContain('commit');
 });
 
-test.each([
-    ['a zero allowance', grant => { grant.limits.evidence_bytes = 0; }],
-    ['the free Evidence page (plan does not list Evidence)', (grant, state) => {
-        grant.modules = grant.modules.filter(m => m !== 'evidence').concat('improvement_plan'); state.flags.enabled.improvement_plan = true;
-    }]
-])('U2b %s cannot upload, and nothing is stored', async (_, change) => {
+// Paid-only uploads are enforced per request by paidEvidenceUploads (dashboardRequestDatabase,
+// tested there); the repository lets the free Evidence page attach once that check has passed.
+test('U2b the free Evidence page (plan does not list Evidence, zero allowance) can attach a file', async () => {
     const h = await harness({ role: 'editor' });
-    for (const grant of h.state.entitlementState.grants) change(grant, h.state);
-    await expect(h.repository.uploadEvidence(h.context, request())).rejects.toMatchObject({ code: 'evidence_access_denied', statusCode: 403 });
-    expect(h.content.put).not.toHaveBeenCalled(); expect(h.trace).not.toContain('commit');
+    for (const grant of h.state.entitlementState.grants) {
+        grant.modules = grant.modules.filter(m => m !== 'evidence').concat('improvement_plan'); grant.limits.evidence_bytes = 0;
+    }
+    h.state.flags.enabled.improvement_plan = true;
+    await expect(h.repository.uploadEvidence(h.context, request())).resolves.toBeTruthy();
+    expect(h.content.put).toHaveBeenCalled();
 });
 
 test.each([
