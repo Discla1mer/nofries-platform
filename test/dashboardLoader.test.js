@@ -229,6 +229,30 @@ describe('mounted retained Improvement Plan', () => {
         await h.reply(3, 200, session); await h.reply(4, 200, empty(model));
         expect(h.improvementMounts).toHaveLength(1); return h.improvementMounts[0].input;
     }
+    // #1103: uploads also need paid NIST or ISO access, which the Cyber Security module reports.
+    async function evidencePaidReady(h, session, paidFrameworks) {
+        await flush(); await h.reply(0, 200, session); await h.reply(1, 200, listing());
+        const model = JSON.parse(JSON.stringify(projection()));
+        ['cyber_security', 'improvement_plan'].forEach(key => { model.modules.find(item => item.key === key).state = 'ready'; });
+        await h.reply(2, 200, model); h.load(0); h.load(1); await flush();
+        await h.reply(3, 200, { schemaVersion: 1, context: model.context, generatedAt: model.generatedAt, module: model.modules.find(item => item.key === 'cyber_security'),
+            summary: { state: 'empty', attention: [], metrics: [] }, services: [], admissionGranted: false, providerAccessGranted: false,
+            metadata: createNcscQuestionnaireMetadata(), presentationMode: 'editable', paidFrameworks });
+        await h.reply(4, 200, session);
+        const at = h.requests.findIndex(item => /^\/api\/dashboard\/improvement\/plans\?limit=/.test(item.url));
+        await h.reply(at, 200, empty(model));
+        expect(h.improvementMounts).toHaveLength(1); return h.improvementMounts[0].input;
+    }
+    test.each([['no paid access', [], false], ['paid NIST access', [0], true], ['paid ISO access', [1], true]])('#1103: with %s the plan client %s evidence helpers', async (_, included, offered) => {
+        const registry = require('../api/shared/protectedAssets/dashboardRegistry');
+        const h = harness({ cyber: true, improvement: true, hash: '#improvement-plan' });
+        h.window.NoFriesDashboardRegistry = registry;
+        const grants = included.map(i => { const { moduleId, profileId, version } = registry.paidFrameworks[i]; return { moduleId, profileId, version }; });
+        const input = await evidencePaidReady(h, state(A, GA, { purpose: 'customer', evidenceUploadsAvailable: true }), grants);
+        expect(input.evidenceUploads === true).toBe(offered);
+        expect(typeof input.uploadEvidence === 'function').toBe(offered);
+        h.window.dispatch('pagehide');
+    });
     test('#1000: without evidenceUploadsAvailable the plan client gets no evidence helpers', async () => {
         const h = harness({ improvement: true, hash: '#improvement-plan' });
         const input = await evidenceReady(h, state(A, GA, { purpose: 'customer' }));
@@ -236,8 +260,11 @@ describe('mounted retained Improvement Plan', () => {
         expect(input.readEvidence).toBeUndefined(); expect(input.downloadEvidence).toBeUndefined();
     });
     test('#1000: evidenceUploadsAvailable sends the raw file with the current generation and reads status as JSON', async () => {
-        const h = harness({ improvement: true, hash: '#improvement-plan' });
-        const input = await evidenceReady(h, state(A, GA, { purpose: 'customer', evidenceUploadsAvailable: true }));
+        const registry = require('../api/shared/protectedAssets/dashboardRegistry');
+        const h = harness({ cyber: true, improvement: true, hash: '#improvement-plan' });
+        h.window.NoFriesDashboardRegistry = registry;
+        const { moduleId, profileId, version } = registry.paidFrameworks[0];
+        const input = await evidencePaidReady(h, state(A, GA, { purpose: 'customer', evidenceUploadsAvailable: true }), [{ moduleId, profileId, version }]);
         expect(input.evidenceUploads).toBe(true);
         const file = { name: 'proof.pdf', size: 4, type: 'application/pdf' }, count = h.requests.length;
         const uploaded = input.uploadEvidence('/api/dashboard/evidence/upload?level=Internal', file, 'application/pdf'); await flush();

@@ -1381,6 +1381,41 @@ describe('request-bound evidence read settlement', () => {
     });
 });
 
+// #1103 (owner decision, 6 Dec 2026): evidence uploads come with paid NIST or ISO access.
+describe('evidence upload needs current paid framework access', () => {
+    const [nist, iso] = require('../api/shared/protectedAssets/dashboardRegistry').paidFrameworks
+        .map(({ moduleId, profileId, version }) => ({ moduleId, profileId, version }));
+    function uploadHarness({ grants = [], flags = grants, paidFrameworksEnabled = true } = {}) {
+        const f = harness(), product = f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product');
+        product.modules.push('evidence'); f.snapshot.entitlementState.grants.forEach(g => g.modules.sort());
+        f.snapshot.flags.enabled.evidence = true;
+        product.frameworks.push(...grants); f.snapshot.flags.frameworks.push(...flags);
+        f.options.evidenceUploadsEnabled = true;
+        if (paidFrameworksEnabled) f.options.paidFrameworksEnabled = true;
+        return f;
+    }
+    async function upload(f, binding) {
+        const pair = binding.createOperation('evidence.upload');
+        try { return await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => { f.stored = true; return 'stored'; }); }
+        finally { await pair.finish(); }
+    }
+    test.each([['NIST', [nist]], ['ISO', [iso]], ['both', [nist, iso]]])('an organisation with paid %s access can upload', async (_, grants) => {
+        const f = uploadHarness({ grants });
+        expect(await upload(f, await f.bind())).toBe('stored');
+    });
+    test.each([
+        ['the free plan', {}],
+        ['a purchase that is not switched on', { grants: [nist], flags: [] }],
+        ['paid frameworks switched off', { grants: [nist, iso], paidFrameworksEnabled: false }]
+    ])('%s cannot upload', async (_, options) => {
+        const f = uploadHarness(options), binding = await f.bind(), boundary = f.state.trace.length;
+        await expect(upload(f, binding)).rejects.toMatchObject({ statusCode: 403 });
+        // Refused before the callback runs, so no file is stored or scanned.
+        expect(f.stored).toBeUndefined();
+        expect(f.state.trace.slice(boundary).some(e => e.sql === 'COMMIT')).toBe(false);
+    });
+});
+
 describe('configured NCSC host presentation remains authority-bound', () => {
     function configured(options = {}) { const f = harness(options); f.options.ncscEnabled = true; return f; }
     test.each(['admin', 'editor'])('current %s authority receives accepted metadata and editable module', async role => {
