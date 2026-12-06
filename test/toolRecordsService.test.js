@@ -126,12 +126,13 @@ test('a lost race resolves to a conflict with the current data', async () => {
 test.each([
     ['unknown action', { action: 'delete' }],
     ['extra key', { action: 'add', kind: 'ai_tool', payload: {}, extra: 1 }],
-    ['nested object', { action: 'add', kind: 'ai_tool', payload: { a: { b: 1 } } }],
-    ['bad key', { action: 'add', kind: 'ai_tool', payload: { 'A-b': 1 } }],
+    ['four levels deep', { action: 'add', kind: 'ai_tool', payload: { a: { b: { c: { d: 1 } } } } }],
+    ['an object in a list', { action: 'add', kind: 'ai_tool', payload: { a: [{ b: 1 }] } }],
+    ['bad key', { action: 'add', kind: 'ai_tool', payload: { 'a b': 1 } }],
     ['control character', { action: 'add', kind: 'ai_tool', payload: { a: 'x\u0001' } }],
     ['long text', { action: 'add', kind: 'ai_tool', payload: { a: 'x'.repeat(1001) } }],
     ['infinite number', { action: 'add', kind: 'ai_tool', payload: { a: Infinity } }],
-    ['too many keys', { action: 'add', kind: 'ai_tool', payload: Object.fromEntries(Array.from({ length: 41 }, (_, i) => ['k' + i, 1])) }],
+    ['too many keys', { action: 'add', kind: 'ai_tool', payload: Object.fromEntries(Array.from({ length: 61 }, (_, i) => ['k' + i, 1])) }],
     ['loose stamp', { action: 'answers', expectedUpdatedAt: '2026-12-06', payload: {} }],
     ['update without stamp', { action: 'update', recordId: id(1), expectedUpdatedAt: null, payload: {}, archived: false }],
     ['bad record id', { action: 'update', recordId: 'nope', expectedUpdatedAt: '2026-12-01T00:00:00.000Z', payload: {}, archived: false }]
@@ -139,7 +140,16 @@ test.each([
     expect(() => normaliseToolCommand('ai_governance', input)).toThrow(ToolRecordsError);
 });
 
+test('the AI check and IT review page payloads are accepted as they are saved', () => {
+    const ai = { version: 1, answers: { inventory: 'yes', human_review: 'partly' },
+        actions: { human_review: { owner: 'Sam', status: 'in_progress', dueDate: '2026-12-20' } } };
+    expect(normaliseToolCommand('ai_governance', { action: 'answers', expectedUpdatedAt: null, payload: ai }).payload).toEqual(ai);
+    const it = { support: { method: 'As needed', monthly: 120, restore: 'No', lastRestore: null },
+        actions: { ['seats:' + id(3)]: { owner: 'Ana', status: 'Open', dueDate: null }, restore: { owner: '', status: 'Done', dueDate: null } } };
+    expect(normaliseToolCommand('it_optimisation', { action: 'answers', expectedUpdatedAt: null, payload: it }).payload).toEqual(it);
+});
+
 test('a stored row the service would not write fails closed', async () => {
-    const h = harness([row(1, { payload: { a: { nested: true } } })]);
+    const h = harness([row(1, { payload: { a: { b: { c: { d: true } } } } })]);
     await expect(h.run('it_optimisation')).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });
 });
