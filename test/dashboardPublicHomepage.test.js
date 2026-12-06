@@ -92,17 +92,14 @@ test('public customer links exclude the separate staff entry', () => {
         ['/', '/pricing.html', '/managed-it.html', '/roadmap.html', '/contact.html', '/login?intent=login']);
 });
 
-test('the homepage keeps only one compact MSP section below its Dashboard entry', () => {
+test('the homepage keeps one Managed IT offer below its Dashboard entry', () => {
     assert.doesNotMatch(html, /All services|Service pricing|Sales Agency|Luna game|Advisory|AI Governance|IT Optimisation|Datto/i);
     assert.doesNotMatch(html, /id="services"|data-start-discovery|id="discovery-dialog"|id="prospect-assistant"/);
     assert.doesNotMatch(html, /href="(?:https:\/\/(?:sales|luna)\.nofries\.nz\/|\/#services)"/);
-    assert.equal(html.split('id="other-services"').length - 1, 1);
-    const other = html.match(/<section class="gateway-other-services"[\s\S]*?<\/section>/)[0];
-    assert.deepEqual([...other.matchAll(/href="([^"]+)"/g)].map(match => match[1]), ['/managed-it.html']);
-    assert.match(other, /Compare plans for support/);
-    assert.doesNotMatch(other, /included from|included in/);
-    assert.ok(other.length < 650, 'secondary service information stays compact');
-    assert.ok(html.indexOf('id="other-services"') > html.indexOf('Create account'));
+    // Joel, 6 Dec 2026: the yellow "Need a hand with the day-to-day?" band repeated the Managed IT offer, so it was removed.
+    assert.doesNotMatch(html, /id="other-services"|gateway-other-services|Need a hand with the day-to-day/);
+    assert.equal(html.split('class="ad-managed homepage-offer"').length - 1, 1);
+    assert.ok(html.indexOf('id="homepage-offer"') > html.indexOf('Create account'));
     assert.match(html, /aria-label="How it works"/);
 });
 
