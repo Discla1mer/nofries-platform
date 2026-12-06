@@ -66,11 +66,17 @@ const CONSULTANT_OPERATIONS = ['consultant.read', 'consultant.remove'];
 // Own activity (#734 B): any member reads their own changes; nothing writes.
 const ACTIVITY_OPERATIONS = ['activity.read'];
 const WRITE_MANAGE_OPERATIONS = ['organisation.profile.write', 'share.link.write', 'consultant.remove'];
+// AI use check and IT review data (#1082, #1083): reading needs assessment.read
+// and saving needs assessment.write, both for that module. One flag per module.
+const TOOL_MODULE_FLAGS = Object.freeze({ ai_governance: 'aiGovernanceEnabled', it_optimisation: 'itOptimisationEnabled' });
+const TOOL_OPERATIONS = Object.keys(TOOL_MODULE_FLAGS).flatMap(key => ['tool.' + key + '.read', 'tool.' + key + '.write']);
+const toolModuleOf = name => name.split('.')[1];
 const { RepresentativeDetailsError } = require('../customerSignup/deferredRepresentativeDetails');
 const { OrganisationProfileError } = require('../organisationProfile/organisationProfileService');
 const { ShareLinkError } = require('../shareLinks/shareLinksService');
 const { ConsultantAssignmentError } = require('../consultantAssignments/consultantAssignmentService');
 const { ActivityLogError } = require('../activityLog/activityLogService');
+const { ToolRecordsError } = require('../dashboardTools/toolRecordsService');
 const SNAPSHOT_FIELDS = ['tenantAggregate', 'membershipState', 'entitlementState', 'flags', 'advisorAssignments', 'summary'];
 const deniedErrors = new WeakSet();
 const unavailableErrors = new WeakSet();
@@ -107,6 +113,10 @@ function mapped(error, operation = 'admission.read', denial = null) {
     if (PROFILE_OPERATIONS.includes(operation)) {
         if (isDenied) return new OrganisationProfileError('organisation_profile_access_denied', 403);
         return error instanceof OrganisationProfileError ? error : new OrganisationProfileError();
+    }
+    if (TOOL_OPERATIONS.includes(operation)) {
+        if (isDenied) return new ToolRecordsError('tool_records_access_denied', 403);
+        return error instanceof ToolRecordsError ? error : new ToolRecordsError();
     }
     if (SHARE_OPERATIONS.includes(operation)) {
         if (isDenied) return new ShareLinkError('share_links_access_denied', 403);
@@ -145,7 +155,7 @@ function mapped(error, operation = 'admission.read', denial = null) {
 function configuration(input) {
     try {
         if (!input || isProxy(input)) throw new Error();
-        const optional = ['paidFrameworksEnabled', 'ncscEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'evidenceUploadsEnabled', 'moreToolsPagesEnabled'].filter(key => Object.prototype.hasOwnProperty.call(input, key));
+        const optional = ['paidFrameworksEnabled', 'ncscEnabled', 'improvementEnabled', 'contactRequestsEnabled', 'representativeDetailsEnabled', 'organisationProfileEnabled', 'shareLinksEnabled', 'consultantAssignmentsEnabled', 'activityLogEnabled', 'evidenceUploadsEnabled', 'moreToolsPagesEnabled', 'aiGovernanceEnabled', 'itOptimisationEnabled'].filter(key => Object.prototype.hasOwnProperty.call(input, key));
         fields(input, ['pool', 'clock', 'instanceId', 'historyBudget', 'captureRequest',
             'readExternalRuntimeEpoch', 'newId', 'resolveSubmissionQuota', ...optional]);
         if (optional.some(key => input[key] !== true)) throw new Error();
@@ -436,6 +446,15 @@ function currentProfile(inv, operation, authority, at) {
             permission: WRITE_MANAGE_OPERATIONS.includes(operation.name) ? 'organisation.manage' : 'overview.read', module: 'overview' }, null, at);
     } catch (_) { inv.deny(); }
 }
+function currentTools(inv, operation, authority, at) {
+    if (!TOOL_OPERATIONS.includes(operation.name)) return;
+    try {
+        if (at < operation.context.resolvedAt) throw new Error();
+        resolvePortalPermission(authority.membershipState, authority.tenantAggregate, { ...operation.context.scope,
+            subjectKey: operation.context.identity.subjectKey,
+            permission: operation.name.endsWith('.write') ? 'assessment.write' : 'assessment.read', module: toolModuleOf(operation.name) }, null, at);
+    } catch (_) { inv.deny(); }
+}
 async function locator(inv) {
     let client, started = false, discard = false;
     inv.now();
@@ -516,6 +535,7 @@ function currentAuthorityAt(inv, operation, evidence, at) {
     currentImprovement(inv, operation, authority, at);
     currentContact(inv, operation, authority, at);
     currentProfile(inv, operation, authority, at);
+    currentTools(inv, operation, authority, at);
     currentPaidAccess(inv, operation, authority, at);
     currentPaidStatus(inv, operation, authority, at);
     if (operation.name === 'evidence.read' || operation.name === EVIDENCE_UPLOAD) {
@@ -656,12 +676,13 @@ async function writeAudit(inv, operation, event) {
     const evidenceRead = operation.name === 'evidence.read', evidenceUpload = operation.name === EVIDENCE_UPLOAD;
     const improvement = IMPROVEMENT_OPERATIONS.includes(operation.name), contact = operation.name === CONTACT_OPERATION, details = operation.name === 'representative.record';
     const profile = WRITE_MANAGE_OPERATIONS.includes(operation.name);
+    const toolWrite = TOOL_OPERATIONS.includes(operation.name) && operation.name.endsWith('.write');
     // #948 extras: an NCSC Still true confirmation has no receipt, so it audits here as a write.
-    const action = ['framework.write', 'ncsc.execute'].includes(operation.name) ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
+    const action = toolWrite || ['framework.write', 'ncsc.execute'].includes(operation.name) ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
         : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : evidenceUpload ? 'evidence.link' : 'assessment.read';
-    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) ||
+    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) && !toolWrite ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||
-        value.module !== (improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead || evidenceUpload ? 'evidence' : 'cyber_security') ||
+        value.module !== (toolWrite ? toolModuleOf(operation.name) : improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead || evidenceUpload ? 'evidence' : 'cyber_security') ||
         value.result !== 'succeeded') inv.unavailable();
     const current = () => {
         if (inv.owner !== operation || operation.finished || operation.active !== active || active.phase !== 'work') throw privateError(false);
@@ -696,16 +717,17 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
     const details = DETAILS_OPERATIONS.includes(name);
     const share = SHARE_OPERATIONS.includes(name), consultant = CONSULTANT_OPERATIONS.includes(name), activity = ACTIVITY_OPERATIONS.includes(name);
     const profile = PROFILE_OPERATIONS.includes(name) || share || consultant || activity;
-    const known = OPERATIONS.includes(name) || name === EVIDENCE_UPLOAD || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid;
+    const tool = TOOL_OPERATIONS.includes(name);
+    const known = OPERATIONS.includes(name) || name === EVIDENCE_UPLOAD || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool;
     if (!known || paid && inv.options.paidFrameworksEnabled !== true || IMPROVEMENT_OPERATIONS.includes(name) && inv.options.improvementEnabled !== true ||
         contact && inv.options.contactRequestsEnabled !== true || details && inv.options.representativeDetailsEnabled !== true || profile && !share && !consultant && !activity && inv.options.organisationProfileEnabled !== true || share && inv.options.shareLinksEnabled !== true ||
-        consultant && inv.options.consultantAssignmentsEnabled !== true || activity && inv.options.activityLogEnabled !== true ||
+        consultant && inv.options.consultantAssignmentsEnabled !== true || tool && inv.options[TOOL_MODULE_FLAGS[toolModuleOf(name)]] !== true || activity && inv.options.activityLogEnabled !== true ||
         name === EVIDENCE_UPLOAD && inv.options.evidenceUploadsEnabled !== true || inv.owner ||
         routing.portfolio && name !== 'improvement.list') {
         throw mapped(privateError(false), known ? name : 'admission.read');
     }
     try { inv.now(); } catch (error) { throw mapped(error, name); }
-    if (IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid) {
+    if (IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool) {
         try {
             requireTenantRequestContext(context);
             if (context.requestId !== inv.capture.requestId || !equal(context.scope, routing.scope) ||
@@ -778,6 +800,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
                     currentImprovement(inv, operation, authority, at);
                     currentContact(inv, operation, authority, at);
                     currentProfile(inv, operation, authority, at);
+                    currentTools(inv, operation, authority, at);
                     currentPaidAccess(inv, operation, authority, at);
                     active.phase = 'work';
                     const client = Object.freeze({
