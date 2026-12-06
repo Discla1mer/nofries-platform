@@ -410,6 +410,13 @@ function currentPaidAccess(inv, operation, authority, at) {
     if (operation.grantId && decision.product.grantId !== operation.grantId) inv.deny();
     operation.grantId = decision.product.grantId;
 }
+function paidEvidenceUploads(inv, authority, scope, resolvedAt, at) {
+    if (inv.options.paidFrameworksEnabled !== true) return false;
+    const context = { scope, identity: { authenticated: true, subjectKey: subjectOf(inv.capture.identityPayload) }, resolvedAt };
+    return paidStatus.PINS.some(pin => {
+        try { paidAccess(authority, context, false, statusRef(pin), at); return true; } catch { return false; }
+    });
+}
 // Every tuple that contributed a status row must still be exactly entitled
 // and readable. An empty assessment history is still a disclosed status.
 function currentPaidStatus(inv, operation, authority, at) {
@@ -477,7 +484,7 @@ async function loadAuthority(inv, operation, context, shared = false) {
     try {
         const snapshot = await (!shared && ['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
-        if (inv.options.paidFrameworksEnabled === true && ['framework.read', 'framework.write', 'framework.status'].includes(operation.name)) {
+        if (inv.options.paidFrameworksEnabled === true && ['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD].includes(operation.name)) {
             const tx = { query: (sql, params) => inv.query(context.tx, sql, params) };
             return await require('../appLifecycle/paidFrameworkDecisions').paidSnapshot(tx, context.scope, snapshot, inv.now());
         }
@@ -523,6 +530,10 @@ function currentAuthorityAt(inv, operation, evidence, at) {
             identity: { authenticated: true, subjectKey: subjectOf(inv.capture.identityPayload) }, resolvedAt }, at,
         operation.name === EVIDENCE_UPLOAD ? 'evidence.link' : 'evidence.read'); }
         catch (_) { inv.deny(); }
+        // #1103 (owner decision, 6 Dec 2026): uploads cost storage and scanning,
+        // so only an organisation with current paid NIST or ISO access may upload.
+        // Reading files already stored stays available to the free plan.
+        if (operation.name === EVIDENCE_UPLOAD && !paidEvidenceUploads(inv, authority, target, resolvedAt, at)) inv.deny();
     }
     if (NCSC_OPERATIONS.includes(operation.name)) {
         let decision;

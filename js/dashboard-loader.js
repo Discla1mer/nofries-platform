@@ -2669,7 +2669,8 @@
                 ...(cyber?.completedAnswer ? { completedAnswer: cyber.completedAnswer } : {}),
                 ...(cyber && typeof cyber.planWording === 'function' ? { planWording: cyber.planWording } : {}),
                 ...(cyber && typeof cyber.latestSubmitted === 'function' ? { latestSource: cyber.latestSubmitted } : {}),
-                ...evidenceOptions(cycle, snapshot),
+                // #1103: evidence uploads come with paid NIST or ISO access; the server re-checks.
+                ...(cyber && Array.isArray(cyber.paidFrameworks) && cyber.paidFrameworks.length > 0 ? evidenceOptions(cycle, snapshot) : {}),
                 newId: secureId,
                 isCurrent: function () { return current(cycle) && !cycle.authorityPending; },
                 request: async function (path, body) {
