@@ -1061,3 +1061,6 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 /* Sidebar brand: the No Fries sign in place of the yellow "NF" square (6 Dec). */
 .dashboard-brand-mark:has(> svg) { background: none; border-radius: 50%; }
 .dashboard-brand-mark > svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgb(72 54 22 / 20%)); }
+/* #1097: the board report shows first; its plain text sits in a small drop-down under it. */
+.board-plain-text { margin: 0 0 .75rem; }
+.board-plain-text > summary { padding: .6rem 0; cursor: pointer; }

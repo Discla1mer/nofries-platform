@@ -62,7 +62,7 @@ function engineBundle() {
 
 function buildTryDemoDocument() {
     const script = SOURCES.map(read).concat(engineBundle(), 'NoFriesTryDemo.start(window);').join('\n');
-    const style = read('app/dashboard.css') + '\n' + read('demo/try/try-demo.css');
+    const style = read('app/dashboard.css') + '\n' + read('board-paper.css') + '\n' + read('demo/try/try-demo.css');
     if (/<\/(?:script|style)/i.test(script + style)) throw new Error('try_demo_markup_token');
     const contentSecurityPolicy = ["default-src 'none'", 'script-src ' + hash(script), 'style-src ' + hash(style),
         "style-src-attr 'none'", "img-src 'none'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'"].join('; ');
