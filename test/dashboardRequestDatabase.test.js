@@ -2023,3 +2023,44 @@ describe('mounted Improvement Plan readiness projection', () => {
         expectHostSettled(f, true);
     });
 });
+
+describe('AI use check and IT review operations (#1082, #1083)', () => {
+    const { ToolRecordsError } = require('../api/shared/dashboardTools/toolRecordsService');
+    async function run(f, name, work) {
+        const binding = await f.bind(), context = await f.context(binding);
+        const pair = binding.createOperation(name, context);
+        try { return await pair.database.withTenantTransaction(binding.scope.tenantId, tx => work(pair, tx, context)); }
+        finally { pair.finish(); }
+    }
+    const write = moduleKey => async (pair, tx, context) => {
+        await tx.query('SELECT controlled_pending');
+        await pair.audit.writeEvent(pair.audit.createEvent(context, { action: 'assessment.write', module: moduleKey, result: 'succeeded' }));
+        return 'saved';
+    };
+    test('each operation is unknown until its own module flag is set', async () => {
+        const f = harness({ role: 'editor' });
+        const binding = await f.bind(), context = await f.context(binding);
+        expect(() => binding.createOperation('tool.ai_governance.read', context)).toThrow(ToolRecordsError);
+        const other = harness({ role: 'editor' }); other.options.itOptimisationEnabled = true;
+        const otherBinding = await other.bind(), otherContext = await other.context(otherBinding);
+        expect(() => otherBinding.createOperation('tool.ai_governance.write', otherContext)).toThrow(ToolRecordsError);
+        expect(() => otherBinding.createOperation('tool.unknown.read', otherContext)).toThrow();
+    });
+    test.each(['admin', 'editor'])('%s saves with one assessment.write audit event for the module', async role => {
+        const f = harness({ role }); f.options.aiGovernanceEnabled = true;
+        await expect(run(f, 'tool.ai_governance.write', write('ai_governance'))).resolves.toBe('saved');
+        expect([...f.state.auditRows.values()].map(row => [row.payload.action, row.payload.module])).toEqual([['assessment.write', 'ai_governance']]);
+    });
+    test('an audit event naming another module is refused', async () => {
+        const f = harness({ role: 'editor' }); f.options.itOptimisationEnabled = true;
+        await expect(run(f, 'tool.it_optimisation.write', write('ai_governance'))).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });
+        expect(f.state.auditRows.size).toBe(0);
+    });
+    test('a viewer cannot read or save', async () => {
+        for (const name of ['tool.it_optimisation.read', 'tool.it_optimisation.write']) {
+            const f = harness({ role: 'viewer' }); f.options.itOptimisationEnabled = true;
+            await expect(run(f, name, write('it_optimisation'))).rejects.toMatchObject({ code: 'tool_records_access_denied', statusCode: 403 });
+            expect(f.state.auditRows.size).toBe(0);
+        }
+    });
+});
