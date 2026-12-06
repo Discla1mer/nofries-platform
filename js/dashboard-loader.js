@@ -2362,7 +2362,7 @@
                 const score = attainment.status === 'scored'
                     ? { kind: 'range', lower: attainment.lowerPercentTenths / 10, upper: attainment.upperPercentTenths / 10 } : null;
                 return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: score,
-                    gaps: questionnaire.topGaps(model, metadata, 5).map(function (gap) { return { title: gap.title }; }),
+                    gaps: questionnaire.topGaps(model, metadata, 5).map(function (gap) { return { title: gap.title, itemId: gap.itemId }; }),
                     profileKey: JSON.stringify(assessment.profileRef) };
             };
             const latest = submitted[0] ? await detail(submitted[0]) : null;

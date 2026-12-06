@@ -114,3 +114,16 @@ test('history alone supplies the latest check and ignores scores from a differen
         '5 December 2026 · NCSC cyber check', '4 September 2026 · A different check'
     ]);
 });
+
+test('adds the saved assignment only to its matching ranked question, including in the copied paper', async () => {
+    const latest = { ...sample.latest, gaps: [{ title: 'Check access', itemId: 'coverage' }, { title: 'Check access', itemId: 'method' }] };
+    const plan = [{ itemId: 'method', ownerLabel: 'Example lead', dueDate: '2027-04-04', status: 'open' },
+        { itemId: 'other', ownerLabel: 'Different owner', status: 'open' }];
+    const { root, copied, button } = setup({ latest, plan });
+    const rows = Array.from(root.querySelector('article').querySelectorAll('li'), row => row.textContent);
+    expect(rows).toEqual(['Check access', 'Check access · Owner: Example lead · Due 4 April 2027']);
+    button('Copy board summary').click();
+    await Promise.resolve();
+    expect(copied.mock.calls[0][0]).toContain(rows[1]);
+    expect(root.querySelector('section').textContent).not.toContain('Example lead');
+});
