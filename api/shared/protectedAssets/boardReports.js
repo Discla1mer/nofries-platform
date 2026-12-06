@@ -201,6 +201,7 @@
                 const time = Number.isFinite(at(row)) ? ' · ' + timeFormat.format(at(row)) + ' NZ time' : '';
                 label += time + ' · Report ' + index + ' of ' + total;
             }
+            if (row.assessmentId === latest.assessmentId) label += ' · Current report';
             const action = download(row);
             action.setAttribute('aria-label', 'Download report for ' + label);
             // #1084: only the latest two checks are read in full; older rows list the date only.

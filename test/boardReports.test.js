@@ -111,7 +111,7 @@ test('history alone supplies the latest check and ignores scores from a differen
         submitted: [{ ...sample.previous, framework: 'A different check' }, sample.latest] });
     expect(root.textContent).toContain('no comparable score');
     expect(Array.from(root.querySelector('section').querySelectorAll('h3'), el => el.textContent)).toEqual([
-        '5 December 2026 · NCSC cyber check', '4 September 2026 · A different check'
+        '5 December 2026 · NCSC cyber check · Current report', '4 September 2026 · A different check'
     ]);
 });
 
@@ -125,6 +125,7 @@ test('same-day reports have distinct visible names and download the chosen asses
         const label = row.querySelector('h3').textContent;
         expect(label).toMatch(/5 December 2026.*11:15.*NZ time/);
         expect(label).toContain('Report ' + (2 - i) + ' of 2');
+        expect(label.includes('Current report')).toBe(i === 0);
         const button = row.querySelector('button');
         expect(button.getAttribute('aria-label')).toBe('Download report for ' + label);
         button.click();
