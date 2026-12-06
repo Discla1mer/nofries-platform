@@ -854,7 +854,9 @@
                 root.append(action);
             }
             const attribution = renderResult(result);
-            if (boardJump && !root.querySelector('.picture-summary')) boardJump.remove();
+            if (boardJump && !root.querySelector('.picture-summary')) {
+                boardJump.remove(); root.querySelector('.picture-board-jump-note')?.remove();
+            }
             if (explanation && typeof explanation.mount === 'function') {
                 const child = node('section', 'picture-explanation ncsc-results'); root.append(child);
                 // The explanation is optional. If it cannot start, keep the
@@ -1135,7 +1137,7 @@
             const panel = node('section', 'picture-next-steps'), token = epoch;
             panel.append(node('h3', '', 'Get help'));
             const handoff = root.querySelector('.picture-summary');
-            if (options.reportDetails && handoff) panel.append(button('Get your board summary', () => openBoardSummary(handoff)));
+            if (options.reportDetails && handoff) panel.append(button('Get your board or insurer summary', () => openBoardSummary(handoff)));
             const offer = questionnaire.managedSecurityOffer(node, gated, doc.defaultView, () => live(token));
             // The shared offer also serves the questionnaire. Keep its gated actions intact.
             const contactNote = Array.from(offer.children).find(child => child.classList.contains('dashboard-muted') &&
@@ -1152,7 +1154,7 @@
             return panel;
         }
         // Opens the summary drop-down and moves focus to the board summary (or
-        // the report details it needs first). Shared by both "Get your board summary" buttons.
+        // the report details it needs first). Shared by both "Get your board or insurer summary" buttons.
         function openBoardSummary(handoff) {
             handoff.open = true;
             const prompt = options.reportDetails && options.reportDetails.prompt;
@@ -1166,12 +1168,19 @@
         // Placed before the result renders; removed again when the result has no summary.
         function boardSummaryJump() {
             if (typeof questionnaire.boardSummary !== 'function') return null;
-            const jump = button('Get your board summary', () => {
+            const jump = button('Get your board or insurer summary', () => {
                 const handoff = root.querySelector('.picture-summary');
                 if (handoff) openBoardSummary(handoff);
             });
-            jump.classList.add('dashboard-button-secondary', 'picture-board-jump');
+            // #1119: the main action on the Overview, so it uses the primary button style.
+            jump.classList.add('picture-board-jump');
+            // Persona run (6 Dec 2026): say what the summary needs before the click, not after.
             root.append(jump);
+            if (options.reportDetails) {
+                const needs = node('p', 'dashboard-muted picture-board-jump-note', 'Uses your name, role and business address from your details.');
+                needs.id = id + '-board-jump-note'; jump.setAttribute('aria-describedby', needs.id);
+                root.append(needs);
+            }
             return jump;
         }
         function summaryHandoff() {

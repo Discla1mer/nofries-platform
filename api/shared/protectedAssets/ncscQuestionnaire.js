@@ -660,7 +660,7 @@
     // The summary shows at once and gains the supersedes lines when it arrives.
     // preparedBy (#655): { name, role } saved under "Add your details", when the host has it.
     function boardSummaryBlock(node, button, win, detail, metadata, inputId, status, boardBlock = node('div', 'picture-board-summary'), addPlanControls, gaps, previous, organisationName, score, preparedBy, liveAssessmentAvailable = false) {
-        const boardLabel = node('label', '', 'Summary for your board or insurer');
+        const boardLabel = node('label', '', 'Board or insurer summary');
         const board = node('textarea', 'ncsc-textarea'); board.id = inputId; boardLabel.htmlFor = board.id;
         board.readOnly = true; board.rows = 8;
         const preview = node('details', 'board-paper-preview');
@@ -2518,7 +2518,7 @@
             function appendBoardSummary() {
                 const section = node('section', 'ncsc-board-next-step picture-summary');
                 const copied = node('p', 'dashboard-muted'); copied.setAttribute('role', 'status');
-                const heading = node('h3', '', 'Summary for your board or insurer'); heading.id = 'ncsc-board-summary-heading';
+                const heading = node('h3', '', 'Board or insurer summary'); heading.id = 'ncsc-board-summary-heading';
                 section.append(heading,
                     boardExportGate(details => boardSummaryBlock(node, button, win, acknowledged, metadata, 'ncsc-board-summary', copied, undefined, undefined, topGaps(results, metadata), previousSubmission(), options.displayName, results, details, options.liveAssessmentAvailable)), copied);
                 if (campaign === 'board' && topGaps(results, metadata, 1).length) {

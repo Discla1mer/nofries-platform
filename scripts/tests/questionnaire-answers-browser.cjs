@@ -97,7 +97,7 @@ async function checkSharedDetails(browser, origin, artifacts) {
                 await prompt.waitFor();
                 const next = page.locator('.picture-next-steps');
                 assert.equal(await next.locator('.dashboard-button:not(.dashboard-button-secondary)').count(), 1);
-                await next.getByRole('button', { name: 'Get your board summary' }).click();
+                await next.getByRole('button', { name: 'Get your board or insurer summary' }).click();
                 assert.ok(await prompt.evaluate(el => el === document.activeElement));
                 await prompt.click();
                 await page.getByLabel('Your name', { exact: true }).fill('Synthetic Person');
