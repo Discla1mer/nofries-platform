@@ -110,7 +110,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         const primary = dom.root.querySelector('.picture-primary');
         expect(primary.textContent).toContain('26.1%');
         const gaps = dom.root.querySelector('.picture-ranked-gaps');
-        expect(gaps.querySelector('h3').textContent).toBe('Your top five gaps');
+        expect(gaps.querySelector('h3').textContent).toBe('Start with these checks');
         expect(gaps.querySelector('ol').children.map(item => item.dataset.gapItem)).toEqual(['NF-NCSC-MCSS-DR-01-Q2',
             'NF-NCSC-CC-SV-01-Q1', 'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1']);
         expect(gaps.textContent).toContain('This is a No Fries planning list from your answers, not an official NCSC priority.');
