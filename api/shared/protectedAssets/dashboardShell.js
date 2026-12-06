@@ -284,6 +284,28 @@
             if (text != null) node.textContent = String(text);
             return node;
         }
+        // The No Fries sign (same drawing as favicon.svg), built as inline SVG so it shows under every
+        // dashboard and demo CSP, including img-src 'none' (6 Dec 2026, replaces the "NF" square).
+        const BRAND_SIGN = [
+            ['circle', { cx: 32, cy: 32, r: 31, fill: '#f1e3bd' }],
+            ['path', { d: 'M21.5 26L22.5 15H25.5L25.5 26ZM25.5 26L27.5 11H30.5L29.5 26ZM30 26L32 9H35L34 26ZM34 26L37 11.5H40L38 26ZM38 26L41.5 15H44.5L41.5 27Z', fill: '#f2c23a', stroke: '#13565b', 'stroke-width': 1.6, 'stroke-linejoin': 'round' }],
+            ['path', { d: 'M18.5 24.5C27 28.5 37 28.5 45.5 24.5L42.5 50C42 53 22 53 21.5 50Z', fill: '#e3413d', stroke: '#13565b', 'stroke-width': 1.8, 'stroke-linejoin': 'round' }],
+            ['circle', { cx: 32, cy: 32, r: 26.5, fill: 'none', stroke: '#dc5257', 'stroke-width': 6.5 }],
+            ['path', { d: 'M13.3 13.3L50.7 50.7', stroke: '#dc5257', 'stroke-width': 6.5 }]
+        ];
+        function brandSign() {
+            const holder = element('span', 'dashboard-brand-mark');
+            if (typeof doc.createElementNS !== 'function') { holder.textContent = 'NF'; return holder; }
+            const ns = 'http://www.w3.org/2000/svg', svg = doc.createElementNS(ns, 'svg');
+            svg.setAttribute('viewBox', '0 0 64 64'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+            BRAND_SIGN.forEach(function (shape) {
+                const node = doc.createElementNS(ns, shape[0]);
+                Object.keys(shape[1]).forEach(function (key) { node.setAttribute(key, String(shape[1][key])); });
+                svg.append(node);
+            });
+            holder.append(svg);
+            return holder;
+        }
         function button(label, action, className) {
             const node = element('button', className || 'dashboard-button', label);
             node.type = 'button'; node.addEventListener('click', action); return node;
@@ -317,9 +339,11 @@
                 const labels = { ready: 'Available', planned: 'Coming next', disabled: 'Unavailable' };
                 // D-010: the Improvement Plan is part of every plan, so say so while it is planned.
                 // The public demo has no local plan, so its menu does not say the plan is coming next.
-                // #1084: a ready Evidence or Board Reports page still needs its renderer from the host.
+                // #1084: a ready Evidence, Board Reports, AI or IT page still needs its renderer from the host.
                 const unmounted = item.key === 'evidence' && typeof options.mountEvidence !== 'function' ||
-                    item.key === 'board_reports' && typeof options.mountBoardReports !== 'function';
+                    item.key === 'board_reports' && typeof options.mountBoardReports !== 'function' ||
+                    item.key === 'ai_governance' && typeof options.mountAiGovernance !== 'function' ||
+                    item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function';
                 const state = stateFor(item.key) === 'ready' && unmounted ? 'planned' : stateFor(item.key);
                 const plannedLabel = options.demoGuide === true ? 'With an account' : 'Included · coming next';
                 other.append(routeLink(item, null, item.key === 'improvement_plan' && state === 'planned' ? plannedLabel : labels[state]));
@@ -344,7 +368,7 @@
             const layout = element('div', 'dashboard-layout');
             rail = element('aside', 'dashboard-rail');
             const brand = element('div', 'dashboard-brand');
-            brand.append(element('span', 'dashboard-brand-mark', 'NF'), element('strong', '', 'No Fries'));
+            brand.append(brandSign(), element('strong', '', 'No Fries'));
             const context = element('div', 'dashboard-context');
             context.append(element('span', 'dashboard-eyebrow', 'Organisation'),
                 element('strong', '', model.context.displayName));
@@ -540,6 +564,9 @@
             else if (current.key === 'improvement_plan' && stateFor(current.key) === 'ready' && typeof options.mountImprovement === 'function') renderImprovement(sourceAssessment);
             else if (current.key === 'evidence' && stateFor(current.key) === 'ready' && typeof options.mountEvidence === 'function') renderTool(options.mountEvidence, 'Evidence');
             else if (current.key === 'board_reports' && stateFor(current.key) === 'ready' && typeof options.mountBoardReports === 'function') renderTool(options.mountBoardReports, 'Board Reports');
+            // #1082, #1083: the free AI use check and IT review, supplied by the host.
+            else if (current.key === 'ai_governance' && stateFor(current.key) === 'ready' && typeof options.mountAiGovernance === 'function') renderTool(options.mountAiGovernance, 'The AI use check');
+            else if (current.key === 'it_optimisation' && stateFor(current.key) === 'ready' && typeof options.mountItOptimisation === 'function') renderTool(options.mountItOptimisation, 'The IT review');
             else renderModule(planBaselineToken);
             const footer = element('footer', 'dashboard-provenance');
             const stamp = element('time');

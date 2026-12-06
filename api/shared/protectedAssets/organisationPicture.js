@@ -191,6 +191,15 @@
             svgNode('circle', { cx: 120, cy: 120, r: 8, fill: CHART_TONES.ink })
         ]);
     }
+    // "14 of 16" is wider than the hole, so the count sits large over a small "of 16" (6 Dec design review).
+    function donutCentre(text) {
+        const parts = /^(\d+) (of \d+)$/.exec(text), attrs = { x: 80, 'text-anchor': 'middle', fill: CHART_TONES.ink };
+        if (!parts) return svgNode('text', Object.assign({ y: 88, 'font-size': 28, 'font-weight': 600 }, attrs), [text]);
+        return svgNode('text', Object.assign({ y: 84 }, attrs), [
+            svgNode('tspan', { x: 80, 'font-size': 34, 'font-weight': 700 }, [parts[1]]),
+            svgNode('tspan', { x: 80, dy: 22, 'font-size': 15, 'font-weight': 600 }, [' ' + parts[2]])
+        ]);
+    }
     // Donut of answer counts; segments with no answers are left out.
     function donutSpec(segments, centre, label) {
         const total = segments.reduce((sum, segment) => sum + Math.max(0, segment.value || 0), 0);
@@ -203,7 +212,7 @@
         }) : [];
         return svgNode('svg', { viewBox: '0 0 160 160', class: 'nf-chart nf-chart-donut', role: 'img', 'aria-label': label }, [
             svgNode('circle', { cx: 80, cy: 80, r: 60, fill: 'none', stroke: CHART_TONES.track, 'stroke-width': 22 }), ...rings,
-            svgNode('text', { x: 80, y: 88, 'text-anchor': 'middle', 'font-size': 28, 'font-weight': 600, fill: CHART_TONES.ink }, [String(centre)])
+            donutCentre(String(centre))
         ]);
     }
     // Small ring for one NCSC function: reported figure solid, "up to" figure paler behind it.

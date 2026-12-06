@@ -1089,13 +1089,17 @@ test('keyboard focus scrolls clear of the sticky organisation bar on wider scree
     assert.match(css, /@media screen and \(max-width: 48rem\) \{[\s\S]*?\.nofries-dashboard \.dashboard-topbar \{ position: static;/);
 });
 
-test('#1084: ready Evidence and Board Reports open the host page, and stay Coming next without one', () => {
+test('#1084: ready Evidence, Board Reports, AI and IT pages open the host page, and stay Coming next without one', () => {
+    const covered = [];
     for (const [key, option, route, title] of [['evidence', 'mountEvidence', 'evidence', 'Evidence'],
-        ['board_reports', 'mountBoardReports', 'board-reports', 'Board Reports']]) {
+        ['board_reports', 'mountBoardReports', 'board-reports', 'Board Reports'],
+        // #1082, #1083: the free AI use check and IT review use the same host hook.
+        ['ai_governance', 'mountAiGovernance', 'ai-governance', 'AI Governance and Strategy'],
+        ['it_optimisation', 'mountItOptimisation', 'it-optimisation', 'IT Optimisation']]) {
         const model = clone(view());
         const row = model.modules.find(item => item.key === key);
         if (!row) continue;
-        row.state = 'ready';
+        row.state = 'ready'; covered.push(key);
         let opened = null, destroyed = 0;
         const dom = mount(model, { initialRoute: route, [option](root, presentation) {
             opened = presentation; root.textContent = 'host page';
@@ -1113,6 +1117,7 @@ test('#1084: ready Evidence and Board Reports open the host page, and stay Comin
         assert.match(bare.root.querySelector('.dashboard-menu-other').querySelector('[data-module="' + key + '"]').textContent, /Coming next/);
         assert.equal(bare.root.querySelector('.dashboard-tool-workspace'), null);
     }
+    assert.deepEqual(covered, ['evidence', 'board_reports', 'ai_governance', 'it_optimisation']);
 });
 
 test('#1084: a page that fails to mount says so instead of breaking the dashboard', () => {
@@ -1122,4 +1127,16 @@ test('#1084: a page that fails to mount says so instead of breaking the dashboar
     row.state = 'ready';
     const dom = mount(model, { initialRoute: 'evidence', mountEvidence() { throw new Error('boom'); } });
     assert.match(dom.root.querySelector('.dashboard-tool-workspace').textContent, /Evidence could not load/);
+});
+
+test('the sidebar shows the No Fries sign as inline SVG, not the old "NF" square (6 Dec 2026)', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../api/shared/protectedAssets/dashboardShell.js'), 'utf8');
+    assert.match(source, /brand\.append\(brandSign\(\), element\('strong', '', 'No Fries'\)\);/);
+    assert.doesNotMatch(source, /element\('span', 'dashboard-brand-mark', 'NF'\)/);
+    // Inline SVG needs no image fetch, so it shows under the demo's img-src 'none'.
+    assert.match(source, /doc\.createElementNS\(ns, 'svg'\)/);
+    const favicon = fs.readFileSync(path.join(__dirname, '../favicon.svg'), 'utf8');
+    for (const d of ['M18.5 24.5C27 28.5 37 28.5 45.5 24.5L42.5 50C42 53 22 53 21.5 50Z', 'M13.3 13.3L50.7 50.7']) {
+        assert.ok(favicon.includes(d) && source.includes(d), d);
+    }
 });

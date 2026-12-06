@@ -9,6 +9,10 @@
         ['account', 'Account', { company: 'Company', personal: 'Personal' }],
         ['approved', 'Approved', { yes: 'Yes', no: 'No' }], ['reviewDate', 'Review date']
     ];
+    // Show a saved YYYY-MM-DD review date as "1 Mar 2027", the date itself in any time zone.
+    const dateFormat = new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const shownDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z'))
+        ? dateFormat.format(new Date(value + 'T00:00:00Z')) : value;
     // Host rows are flat {id, ...payload}. add(payload) may return the saved row
     // with its id, or the host can remount with authoritative records after a write.
     function mount(root, { records = [], canWrite, add, update }) {
@@ -43,7 +47,7 @@
                 for (const [key, label, options] of fields.slice(1)) {
                     let value = row[key];
                     if (key === 'approved') value = typeof value === 'boolean' ? (value ? 'yes' : 'no') : '';
-                    const display = options ? options[value] : value;
+                    const display = options ? options[value] : key === 'reviewDate' ? shownDate(value) : value;
                     const detail = node('dd');
                     detail.append(node('span', display || 'Not recorded', 'work-queue-blocked-reason'));
                     facts.append(node('dt', label), detail);

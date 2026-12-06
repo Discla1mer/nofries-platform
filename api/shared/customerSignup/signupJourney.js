@@ -33,7 +33,7 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
     // the price, period and limits before the full schedule and agreement.
     function scheduleSummary(text) {
         if (typeof text !== 'string') return null;
-        const wanted = ['Price:', 'Access period:', 'Allowance:', 'Included:', 'AI, evidence uploads', 'Excluded:'];
+        const wanted = ['Price:', 'Access period:', 'Allowance:', 'Included:', 'AI, evidence uploads', 'Report downloads:', 'Excluded:'];
         const lines = text.split('\n').filter(line => wanted.some(prefix => line.startsWith(prefix)))
             .map(line => line.replace(/, as recorded in the canonical activation receipt\./, '.')
                 .replace(/ at the same UTC time, clamped to the final day of the target month/, ''));
