@@ -2701,13 +2701,18 @@
             for (const [label, id] of destinations) {
                 const heading = panel.querySelector('[id="' + id + '"]');
                 if (heading) reportJumps.append(button(label, () => {
+                    const disclosure = heading.closest('.ncsc-mobile-results');
+                    if (disclosure) disclosure.open = true;
                     const preview = heading.parentElement.querySelector('.board-paper-preview');
                     if (preview) preview.open = true;
                     focusTarget(heading);
                 }, 'dashboard-text-button'));
             }
             panel.append(scoreDetails(results));
-            panel.append(node('h3', '', 'Every question, by NCSC function'));
+            const questionDetails = win.matchMedia?.('(max-width: 480px)').matches
+                ? node('details', 'ncsc-guidance ncsc-mobile-results') : panel;
+            questionDetails.append(node(questionDetails === panel ? 'h3' : 'summary', '', 'Every question, by NCSC function'));
+            if (questionDetails !== panel) panel.append(questionDetails);
             results.domains.forEach(function (domain) {
                 const detail = node('details', 'ncsc-result-domain'); detail.append(node('summary', '', domain.title + ' — ' + domain.attainment));
                 // One drop-down per function. Topics inside it are headed sections, not more drop-downs.
@@ -2722,7 +2727,7 @@
                             item.append(heading); const list = node('ul'); group[1].forEach(function (text) { list.append(node('li', '', text)); }); item.append(list);
                         });
                     }); detail.append(item);
-                }); panel.append(detail);
+                }); questionDetails.append(detail);
             });
             if (showOffer && !offered) panel.append(resultHelp('', true));
         }
@@ -2884,7 +2889,7 @@
                 const text = [title.textContent, scope, ...pack.items.map(item => item.question + '\n' + item.answer), pack.note].join('\n\n');
                 const status = node('p', 'dashboard-muted'); status.setAttribute('role', 'status');
                 const input = node('textarea', 'ncsc-textarea'); input.id = 'ncsc-questionnaire-answer-text';
-                input.setAttribute('aria-label', 'Answers to copy'); input.readOnly = true; input.hidden = true;
+                input.setAttribute('aria-label', 'Answers to copy'); input.rows = 12; input.readOnly = true; input.hidden = true;
                 input.value = text;
                 function selectText() {
                     input.hidden = false; input.focus(); if (typeof input.select === 'function') input.select();
@@ -2939,7 +2944,12 @@
                 }
                 list.append(row);
             });
-            section.append(list, node('footer', '', pack.attribution)); panel.append(section);
+            section.append(list, node('footer', '', pack.attribution));
+            if (win.matchMedia?.('(max-width: 480px)').matches) {
+                const disclosure = node('details', 'ncsc-guidance ncsc-mobile-results');
+                disclosure.append(node('summary', '', title.textContent), section);
+                panel.append(disclosure);
+            } else panel.append(section);
         }
         function renderQuestion() {
             if (!live() || !questionRegion || !acknowledged) return;
