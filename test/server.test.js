@@ -411,14 +411,13 @@ describe('No Fries MSP discovery-to-onboarding workspace', () => {
             expect(links).toHaveLength(1);
             expect(links[0][1].replace(/<span aria-hidden="true">[^<]*<\/span>/g, '').trim()).toBe(label);
         }
-        expect(response.text).toContain('<p class="eyebrow">Optional support</p>');
-        expect(response.text).toContain('id="other-services-title">Need a hand with the day-to-day?</h2>');
+        expect(response.text).not.toContain('id="other-services"');
+        expect(response.text).toContain('id="homepage-offer-title">Managed IT</h2>');
         expect(response.text).not.toContain('Ask Fry');
         expect(response.text).not.toContain('Tell us about your people, devices and current set-up.');
         expect(response.text).not.toContain('one useful question at a time');
         expect(response.text).not.toContain('Plan your Lean Managed IT service.');
-        expect(response.text).toContain('Compare plans for support with users, work computers and business tools.');
-        expect(response.text).toContain('href="/managed-it.html">Explore Managed IT');
+        expect(response.text).toContain('href="/managed-it.html" data-dashboard-leave>Managed IT</a>');
         expect(response.text).not.toContain('Security hardening and alert review are included in Secure.');
         expect(response.text).not.toContain('id="managed-it-per-user-price"');
         expect(response.text).toContain('<title>No Fries | Dashboard. Managed IT.</title>');
