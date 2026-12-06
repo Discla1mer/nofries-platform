@@ -1396,7 +1396,7 @@ describe('evidence upload needs current paid framework access', () => {
     }
     async function upload(f, binding) {
         const pair = binding.createOperation('evidence.upload');
-        try { return await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => 'stored'); }
+        try { return await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => { f.stored = true; return 'stored'; }); }
         finally { await pair.finish(); }
     }
     test.each([['NIST', [nist]], ['ISO', [iso]], ['both', [nist, iso]]])('an organisation with paid %s access can upload', async (_, grants) => {
@@ -1410,6 +1410,8 @@ describe('evidence upload needs current paid framework access', () => {
     ])('%s cannot upload', async (_, options) => {
         const f = uploadHarness(options), binding = await f.bind(), boundary = f.state.trace.length;
         await expect(upload(f, binding)).rejects.toMatchObject({ statusCode: 403 });
+        // Refused before the callback runs, so no file is stored or scanned.
+        expect(f.stored).toBeUndefined();
         expect(f.state.trace.slice(boundary).some(e => e.sql === 'COMMIT')).toBe(false);
     });
 });

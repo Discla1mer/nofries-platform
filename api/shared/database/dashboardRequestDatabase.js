@@ -790,6 +790,8 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
                     currentContact(inv, operation, authority, at);
                     currentProfile(inv, operation, authority, at);
                     currentPaidAccess(inv, operation, authority, at);
+                    // #1103: refuse before the callback can store a file; finalCheck repeats it.
+                    if (operation.name === EVIDENCE_UPLOAD && !paidEvidenceUploads(inv, authority, routing.scope, resolvedAt, at)) inv.deny();
                     active.phase = 'work';
                     const client = Object.freeze({
                         query(sql, params) {
