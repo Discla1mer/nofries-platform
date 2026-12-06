@@ -4496,6 +4496,32 @@ describe('live editable scope', () => {
         } finally { ui.controller.destroy(); }
     });
 
+    test('an unknown outcome retries the same amendment, and an unsaved scope edit is protected on leaving', async () => {
+        const h = await backend();
+        await h.execute(createCommand('assessment-a', 'create-a'));
+        const { client, amend } = amendingClient(h), real = amend.getMockImplementation();
+        amend.mockImplementationOnce(async (...args) => { await real(...args); throw Object.assign(new Error('ncsc_outcome_ambiguous'), { code: 'ncsc_outcome_ambiguous', statusCode: 503 }); });
+        amend.mockImplementationOnce(async (supersedesAssessmentId, input) => ({ schemaVersion: 1, action: 'amend', supersedesAssessmentId,
+            assessment: (await h.repository.readNcscAssessment(h.context, { assessmentId: input.assessmentId })).assessment }));
+        const ui = mountUi(h, { client, liveAssessmentAvailable: true });
+        try {
+            await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
+            await until(() => control(ui, 'Edit scope')); control(ui, 'Edit scope').click();
+            await until(() => byId(ui, 'ncsc-scope-edit-text'));
+            enter(byId(ui, 'ncsc-scope-edit-text'), 'Two staff and their laptops.');
+            // Leaving with the edit open asks first; staying keeps it.
+            control(ui, 'Back to assessments').click(); await pause();
+            expect(control(ui, 'Stay here')).toBeDefined(); control(ui, 'Stay here').click(); await pause();
+            control(ui, 'Save scope').click();
+            await until(() => byId(ui, 'ncsc-scope-edit-error'));
+            expect(byId(ui, 'ncsc-scope-edit-error').textContent).toBe('The scope may not have saved. Try again.');
+            control(ui, 'Save scope').click();
+            await until(() => ui.root.textContent.includes('Scope saved.'));
+            expect(amend).toHaveBeenCalledTimes(2);
+            expect(amend.mock.calls[1][1]).toEqual(amend.mock.calls[0][1]);
+        } finally { ui.controller.destroy(); }
+    });
+
     test('without the live assessment there is no Edit scope and no lock-in wording', async () => {
         const h = await backend();
         await h.execute(createCommand('assessment-a', 'create-a'));

@@ -344,27 +344,34 @@ function createPostgresDashboardRepository(options) {
                 const decision = ncscAccess(snapshot, context, 'assessment.read', now());
                 let result;
                 if (listing) {
-                    const heads = await ncscStore.listHeads(tx, context.scope, selected);
                     const assessments = [];
-                    let versions = 0, read = 0, bound = false;
-                    for (const head of heads.slice(0, selected.limit)) {
-                        // listHeads validates all scoped head revisions first.
-                        // A complete 129-version history always fits an empty
-                        // page; never skip or partly validate an assessment.
-                        if (versions + head.revision + 1 > ncscStore.PAGE_VERSION_BUDGET) break;
-                        const scope = { ...context.scope, assessmentId: head.assessment_id };
-                        const history = await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate);
-                        const summary = ncscStore.projectNcscSummary(history.get(head.revision));
-                        versions += head.revision + 1; read += 1;
-                        // #1163: a draft replaced by a scope change is not listed; its successor is.
-                        if (summary.status !== 'submitted') {
-                            if (!bound) { await bindSuccessionScope(tx, context); bound = true; }
-                            if (await successorOf(tx, context.scope, NCSC_MODULE, summary.assessmentId) !== null) continue;
+                    let after = selected.afterAssessmentId, more = false, bound = false;
+                    // #1163: a draft replaced by a scope change is not listed; its successor is.
+                    // A page of only replaced drafts reads on (a few pages at most), so a cursor
+                    // always names the last listed assessment and nothing visible is skipped.
+                    for (let round = 0; round < 10 && !assessments.length; round += 1) {
+                        const heads = await ncscStore.listHeads(tx, context.scope, { ...selected, afterAssessmentId: after });
+                        let versions = 0, read = 0;
+                        for (const head of heads.slice(0, selected.limit)) {
+                            // listHeads validates all scoped head revisions first.
+                            // A complete 129-version history always fits an empty
+                            // page; never skip or partly validate an assessment.
+                            if (versions + head.revision + 1 > ncscStore.PAGE_VERSION_BUDGET) break;
+                            const scope = { ...context.scope, assessmentId: head.assessment_id };
+                            const history = await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate);
+                            const summary = ncscStore.projectNcscSummary(history.get(head.revision));
+                            versions += head.revision + 1; read += 1; after = summary.assessmentId;
+                            if (summary.status !== 'submitted') {
+                                if (!bound) { await bindSuccessionScope(tx, context); bound = true; }
+                                if (await successorOf(tx, context.scope, NCSC_MODULE, summary.assessmentId) !== null) continue;
+                            }
+                            assessments.push(summary);
                         }
-                        assessments.push(summary);
+                        more = heads.length > read;
+                        if (!more) break;
                     }
                     result = { schemaVersion: 1, assessments,
-                        nextAfterAssessmentId: heads.length > read && assessments.length ? assessments.at(-1).assessmentId : null,
+                        nextAfterAssessmentId: more && assessments.length ? assessments.at(-1).assessmentId : null,
                         submissionAllowance: submissionAllowance(snapshot, decision) };
                 } else {
                     const scope = { ...context.scope, assessmentId: selected.assessmentId };

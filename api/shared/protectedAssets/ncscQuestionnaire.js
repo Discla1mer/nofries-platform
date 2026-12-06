@@ -1360,6 +1360,9 @@
         let pending = null;
         // #1163: the scope being edited on an open assessment (null when not editing) and its error.
         let scopeEditing = null, scopeError = '';
+        // The last scope amendment sent: retried with the same IDs until its outcome is known.
+        let scopeAttempt = null;
+        function scopeDirty() { return scopeEditing !== null && !!acknowledged && scopeEditing !== acknowledged.scopePopulation.description; }
         let conflict = false;
         let currentChecked = true;
         let statusText = '';
@@ -1446,7 +1449,7 @@
 
         function live(expected) { return !disposed && mounted.get(root) === controller && (expected === undefined || expected === epoch); }
         function needsUnloadWarning() {
-            return live() && view !== 'denied' && (!!pending || (view === 'create' ? declaration.trim().length > 0 : dirtyEntries().length > 0));
+            return live() && view !== 'denied' && (!!pending || (view === 'create' ? declaration.trim().length > 0 : dirtyEntries().length > 0 || scopeDirty()));
         }
         function beforeUnload(event) {
             if (!needsUnloadWarning()) { syncUnloadWarning(); return; }
@@ -2203,44 +2206,54 @@
             const label = node('label', 'ncsc-scope-label', 'People, devices, places, online services and anything left out');
             label.setAttribute('for', 'ncsc-scope-edit-text');
             const input = node('textarea', 'ncsc-textarea'); input.id = 'ncsc-scope-edit-text'; input.value = scopeEditing; input.rows = 6;
-            input.readOnly = busy; input.addEventListener('input', function () { if (!busy) scopeEditing = input.value; });
+            input.readOnly = busy; input.addEventListener('input', function () { if (!busy) { scopeEditing = input.value; syncUnloadWarning(); } });
             panel.append(label, input);
             if (scopeError) { const error = node('p', 'ncsc-scope-error', scopeError); error.id = 'ncsc-scope-edit-error'; error.setAttribute('role', 'alert'); panel.append(error); }
             const actions = node('div', 'ncsc-scope-edit-actions');
-            const save = button(busy ? 'Saving scope' : 'Save scope', saveScope); save.id = 'ncsc-scope-save'; save.disabled = busy; save.dataset.mutation = 'true';
+            const save = button(busy ? 'Saving scope' : 'Save scope', function () { saveScope(true); }); save.id = 'ncsc-scope-save'; save.disabled = busy; save.dataset.mutation = 'true';
             const cancel = button('Cancel', function () { if (busy) return; scopeEditing = null; scopeError = ''; render(); }, 'dashboard-text-button');
             cancel.disabled = busy; actions.append(save, cancel); panel.append(actions);
             return panel;
         }
-        async function saveScope() {
-            if (busy || pending || !live() || scopeEditing === null || !scopeCanChange()) return;
+        // Returns true once the new scope is saved. `reopen` false (leaving the view) skips opening the new version.
+        async function saveScope(reopen = true) {
+            if (busy || pending || !live() || scopeEditing === null || !scopeCanChange()) return false;
             const description = scopeEditing;
-            if (!validText(description)) { scopeError = textError(description, true); render(); return; }
-            if (description === acknowledged.scopePopulation.description) { scopeEditing = null; scopeError = ''; render(); return; }
+            if (!validText(description)) { scopeError = textError(description, true); render(); return false; }
+            if (description === acknowledged.scopePopulation.description) { scopeEditing = null; scopeError = ''; render(); return true; }
             // Unsaved answers are not part of the saved assessment the new scope is recorded against.
-            if (dirtyEntries().length) { scopeError = 'Save your answers first, then save the scope.'; render(); return; }
+            if (dirtyEntries().length) { scopeError = 'Save your answers first, then save the scope.'; render(); return false; }
             const expected = epoch, source = acknowledged;
+            // A retry after an unknown outcome repeats the same amendment, so a committed one replays.
+            if (!scopeAttempt || scopeAttempt.sourceId !== source.assessmentId || scopeAttempt.revision !== source.revision ||
+                scopeAttempt.description !== description) {
+                scopeAttempt = { sourceId: source.assessmentId, revision: source.revision, description, assessmentId: newId(), idempotencyKey: newId() };
+            }
+            const attempt = scopeAttempt;
             busy = true; scopeError = ''; render();
             let receipt = null;
             try {
-                const assessmentId = newId();
-                receipt = await client.amend(source.assessmentId, { assessmentId, idempotencyKey: newId(),
+                receipt = await client.amend(source.assessmentId, { assessmentId: attempt.assessmentId, idempotencyKey: attempt.idempotencyKey,
                     expectedRevision: source.revision, responses: [], scopePopulation: { description } });
-                if (receipt?.assessment?.assessmentId !== assessmentId) receipt = null;
+                if (receipt?.assessment?.assessmentId !== attempt.assessmentId) receipt = null;
             } catch (error) {
-                if (live(expected) && error && (error.statusCode === 403 || error.code === 'ncsc_access_denied')) { busy = false; deny(); return; }
+                if (live(expected) && error && (error.statusCode === 403 || error.code === 'ncsc_access_denied')) { busy = false; deny(); return false; }
                 receipt = null;
+                // A definite refusal ends this attempt; anything else may have committed, so keep it for the retry.
+                if (error && error.statusCode >= 400 && error.statusCode < 500) scopeAttempt = null;
                 if (live(expected)) scopeError = error && error.statusCode === 409 && error.code !== 'ncsc_quota_exceeded'
                     ? 'This assessment changed in another window. Go back to your assessments, open it again, then change the scope.'
                     : error && error.code === 'ncsc_quota_exceeded' ? 'You have made a lot of changes today. Try again tomorrow.'
-                    : 'The scope was not saved. Try again.';
+                    : 'The scope may not have saved. Try again.';
             }
-            if (!live(expected)) return;
+            if (!live(expected)) return false;
             busy = false;
-            if (!receipt) { render(); return; }
-            scopeEditing = null; scopeError = '';
+            if (!receipt) { render(); return false; }
+            scopeAttempt = null; scopeEditing = null; scopeError = ''; syncUnloadWarning();
+            if (!reopen) return true;
             await openAssessment(receipt.assessment.assessmentId);
             if (live() && acknowledged && acknowledged.assessmentId === receipt.assessment.assessmentId) { statusText = 'Scope saved. Your earlier scope stays in your history.'; updateStatus(); }
+            return true;
         }
         function renderAssessment(observationsOpen) {
             const renderedEpoch = epoch;
@@ -3595,7 +3608,7 @@
             });
             panel.append(list);
         }
-        function hasDraft() { return view === 'create' ? declaration.length > 0 : dirtyEntries().length > 0; }
+        function hasDraft() { return view === 'create' ? declaration.length > 0 : dirtyEntries().length > 0 || scopeDirty(); }
         function requestLeave(commit) {
             if (!live()) return Promise.resolve(false);
             if (submitPrompt) { submitPrompt = false; removeDialog(); dialog = null; }
@@ -3616,11 +3629,13 @@
             const save = button('Save and leave', async function () {
                 const decision = leave; if (!decision) return;
                 save.disabled = true; discard.disabled = true;
-                const ok = view === 'create' ? await createAssessment() : await saveAll(true);
+                // #1163: answers first, then a changed scope (which is recorded against the saved answers).
+                let ok = view === 'create' ? await createAssessment() : !dirtyEntries().length || await saveAll(true);
+                if (ok && view !== 'create' && scopeDirty()) ok = await saveScope(false);
                 if (live(decision.epoch) && leave === decision) { decision.showErrors = !ok && errors.length > 0; finishLeave(ok); }
             });
             save.disabled = busy || !!pending;
-            const discard = button('Discard unsent changes', function () { if (pending || busy) return; if (acknowledged) resetDrafts(); declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; finishLeave(true); }, 'dashboard-text-button');
+            const discard = button('Discard unsent changes', function () { if (pending || busy) return; if (acknowledged) resetDrafts(); scopeEditing = null; scopeError = ''; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; finishLeave(true); }, 'dashboard-text-button');
             const stay = button('Stay here', function () { finishLeave(false); }, 'dashboard-text-button');
             discard.disabled = busy || !!pending; dialog.append(save, discard, stay);
             dialog.addEventListener('keydown', function (event) {
