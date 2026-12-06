@@ -119,6 +119,9 @@ test('a button beside the scope opens the board summary further down (#1069)', a
     const dom = setup({ records: [mixed()] }); await flush();
     const children = dom.root.children, jump = children.find(child => child.textContent === 'Get your board summary');
     assert.ok(jump, 'jump button present');
+    // #1119: it is the main action, so it is not a secondary (outline) button.
+    assert.equal(jump.classList.contains('dashboard-button-secondary'), false);
+    assert.equal(jump.classList.contains('dashboard-button'), true);
     assert.equal(children[children.indexOf(jump) - 1].classList.contains('picture-scope'), true);
     const handoff = dom.root.querySelector('.picture-summary');
     assert.ok(children.indexOf(jump) < children.indexOf(handoff.parentElement) || !children.includes(handoff));

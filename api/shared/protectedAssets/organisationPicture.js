@@ -1161,7 +1161,8 @@
                 const handoff = root.querySelector('.picture-summary');
                 if (handoff) openBoardSummary(handoff);
             });
-            jump.classList.add('dashboard-button-secondary', 'picture-board-jump');
+            // #1119: the main action on the Overview, so it uses the primary button style.
+            jump.classList.add('picture-board-jump');
             root.append(jump);
             return jump;
         }
