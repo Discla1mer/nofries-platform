@@ -179,7 +179,7 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
         await page.locator('.picture-ranked-gaps').evaluate(node => node.scrollIntoView({ block: 'start' }));
         await capture('05-first-result');
         await page.locator('.picture-summary > summary').click();
-        assert.equal(await page.getByText('Summary for your board or insurer', { exact: true }).count(), 0);
+        assert.equal(await page.getByText('Board or insurer summary', { exact: true }).count(), 0);
         const boardGate = page.locator('.picture-summary .dashboard-details-gate'); await boardGate.getByRole('button', { name: 'Add your details' }).waitFor();
         await capture('06-summary-gate', boardGate);
         // D has no flag. With E off, its original exports work even with outstanding details.
@@ -256,7 +256,7 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
         assert.ok(detailReads > readsBeforeReload); assert.equal(fs.readFileSync(evidenceFile, 'utf8'), storedBytes);
         await copyAnswers(section); await printEvidence('questionnaire-after-reload', section, true);
         await page.goto(origin + '/dashboard#overview'); await page.locator('.picture-summary > summary').click();
-        await page.getByText('Summary for your board or insurer', { exact: true }).waitFor();
+        await page.getByText('Board or insurer summary', { exact: true }).waitFor();
         await page.locator('.picture-board-summary').evaluate(node => node.scrollIntoView({ block: 'start' }));
         await capture('08-summary-ready');
         assert.equal(writes, 1); assert.equal(audits, 1); assert.equal(JSON.stringify([f.saved, f.receipt, f.activation]), before);

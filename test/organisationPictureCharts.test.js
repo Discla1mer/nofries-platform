@@ -35,6 +35,12 @@ describe('Overview chart kit', () => {
         expect(charts.donutSpec([], 0, 'None').children.filter(child => child.attrs && child.attrs['data-tone'])).toHaveLength(0);
     });
 
+    test('a "14 of 16" donut centre is split so it fits inside the ring', () => {
+        const text = charts.donutSpec([{ value: 1, tone: 'solid' }], '14 of 16', 'Answers').children.find(child => child.tag === 'text');
+        expect(text.children.map(span => [span.tag, span.attrs['font-size'], span.children[0]])).toEqual([['tspan', 34, '14'], ['tspan', 15, ' of 16']]);
+        expect(charts.donutSpec([], 4, 'Four').children.find(child => child.tag === 'text').children).toEqual(['4']);
+    });
+
     test('draw builds DOM nodes and marks charts as images that do not take focus', () => {
         const dom = createDom();
         const svg = charts.draw(dom.document, charts.donutSpec([{ value: 1, tone: 'solid' }], 1, 'One answer'));

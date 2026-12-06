@@ -55,17 +55,23 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         const section = element('section'); section.className = 'signup-handoff';
         section.setAttribute('aria-labelledby', 'signup-handoff-title');
         const title = element('h2', 'What happens on the Microsoft pages'); title.setAttribute('id', 'signup-handoff-title');
+        // Persona run (6 Dec 2026): the steps come first; problems and fixes wait in a closed list.
+        const steps = element('ol');
+        for (const line of [
+            'Microsoft sends a code to your email first. It comes from “No Fries Customers (via Microsoft)” and can take a few minutes.',
+            'Enter the code, then choose a password and add your details.',
+            'Microsoft asks to share your name and email with No Fries. It says the app is “not published by Microsoft”. That is expected: No Fries made the app, and Microsoft runs the sign-in. Accept to continue.'
+        ]) steps.append(element('li', line));
+        const trouble = element('details'); trouble.className = 'signup-handoff-help';
         const list = element('ul');
         for (const line of [
-            'Microsoft runs the sign-up page for No Fries. Its address starts with nofriescustomers.ciamlogin.com.',
-            'Your code comes from “No Fries Customers (via Microsoft)”. It can take a few minutes. Check your junk or spam folder.',
+            'The Microsoft page address starts with nofriescustomers.ciamlogin.com.',
+            'No code? Check your junk or spam folder. After 5 minutes, use the resend option on the Microsoft page. Still nothing? Email hello@nofries.nz.',
             'If Microsoft rejects the code and returns to email entry, use the same email. If you already finished creating your account, choose Sign in. If you did not finish and cannot get back to the code box, choose Create one with that same email.',
-            'No code after 5 minutes? Use the resend option on the Microsoft page. Still nothing? Email hello@nofries.nz.',
-            'New account: Microsoft sends a code to your email first. After the code, it asks you to choose a password and add your details.',
-            'Microsoft then asks to share your name and email with No Fries. It says the app is “not published by Microsoft”. That is expected: No Fries made the app, and Microsoft runs the sign-in. Accept to continue.',
             'If a Microsoft page shows an error after you chose a password, your account is usually already made. Go to nofries.nz and choose Sign in with the same email and password.'
         ]) list.append(element('li', line));
-        section.append(title, list);
+        trouble.append(element('summary', 'If something goes wrong'), list);
+        section.append(title, steps, trouble);
         return section;
     }
     // One tap opens an email that already quotes the reference shown on screen.

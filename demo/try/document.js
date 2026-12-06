@@ -17,6 +17,9 @@ const SOURCES = ['api/shared/protectedAssets/dashboardRegistry.js', 'api/shared/
     'api/shared/protectedAssets/assessmentExplanation.js', 'api/shared/protectedAssets/organisationPicture.js',
     // #1084: Evidence and Board Reports show a fictional sample in the demo.
     'api/shared/protectedAssets/evidenceRegister.js', 'api/shared/protectedAssets/boardReports.js',
+    // #1082, #1083: the free AI use check and IT review, with sample answers kept in the tab.
+    'api/shared/tools/aiUseCheckContent.js', 'api/shared/protectedAssets/aiUseCheck.js', 'api/shared/protectedAssets/aiToolRegister.js',
+    'api/shared/tools/itReviewContent.js', 'api/shared/protectedAssets/itReview.js',
     'demo/try/node-shims.js', 'demo/try/try-demo.js'];
 // Server modules bundled unchanged so the page scores with the real rules.
 const ENGINE_ENTRIES = ['api/shared/assessmentEngine/ncscProfileSet.js', 'api/shared/assessmentEngine/assessmentEvaluatorV2.js',

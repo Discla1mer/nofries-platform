@@ -1,0 +1,165 @@
+'use strict';
+
+// AI use check and IT review data service (#1082, #1083) against a scripted
+// transaction. The 0047 row-level policy and grants are covered natively in
+// test/integration/accountWipePostgres.js and the routes change that follows.
+const { ToolRecordsError, MAX_RECORDS, normaliseToolCommand, toolRecords, READ_SQL, INSERT_ANSWERS_SQL, INSERT_RECORD_SQL, UPDATE_SQL } =
+    require('../api/shared/dashboardTools/toolRecordsService');
+
+const SUBJECT = '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222';
+const context = () => ({ requestId: '33333333-3333-4333-8333-333333333333', resolvedAt: '2026-12-06T08:00:00.000Z',
+    scope: { tenantId: 'tenant-a', organisationId: 'org-a' }, identity: { authenticated: true, subjectKey: SUBJECT } });
+jest.mock('../api/shared/appLifecycle/tenantRequestContext', () => ({ requireTenantRequestContext: value => value }));
+
+const id = n => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`;
+
+function harness(initial = []) {
+    let rows = initial.map(row => ({ ...row }));
+    let ids = 100, now = Date.parse('2026-12-06T08:00:01.000Z');
+    const calls = [], events = [];
+    const tx = {
+        async query(sql, p) {
+            calls.push(sql);
+            if (sql === READ_SQL) {
+                expect(p).toEqual(['tenant-a', 'org-a', expect.any(String)]);
+                return { rows: rows.filter(r => r.module === p[2]).sort((a, b) => a.display_order - b.display_order).map(r => ({ ...r })) };
+            }
+            if (sql === INSERT_ANSWERS_SQL) {
+                if (rows.some(r => r.module === p[2] && r.record_kind === 'answers')) return { rowCount: 0 };
+                rows.push({ module: p[2], record_kind: 'answers', record_id: p[3], display_order: 0, payload: JSON.parse(p[4]), archived: false, updated_at: new Date(p[5]) });
+                return { rowCount: 1 };
+            }
+            if (sql === INSERT_RECORD_SQL) {
+                if (rows.some(r => r.module === p[2] && r.display_order === p[5])) return { rowCount: 0 };
+                rows.push({ module: p[2], record_kind: p[3], record_id: p[4], display_order: p[5], payload: JSON.parse(p[6]), archived: false, updated_at: new Date(p[7]) });
+                return { rowCount: 1 };
+            }
+            if (sql === UPDATE_SQL) {
+                const row = rows.find(r => r.module === p[2] && r.record_id === p[3] && r.updated_at.toISOString() === p[8]);
+                if (!row) return { rowCount: 0 };
+                expect(p[7]).toBe(SUBJECT);
+                Object.assign(row, { payload: JSON.parse(p[4]), archived: p[5], updated_at: new Date(p[6]) });
+                return { rowCount: 1 };
+            }
+            throw new Error('unexpected SQL');
+        }
+    };
+    const database = { withTenantTransaction: jest.fn(async (tenantId, work) => { expect(tenantId).toBe('tenant-a'); return work(tx); }) };
+    const audit = { createEvent: jest.fn((ctx, action) => action), writeEvent: jest.fn(async event => { events.push(event); }) };
+    const run = (moduleKey, input) => toolRecords({ database, context: context(), audit,
+        clock: () => { now += 1000; return new Date(now).toISOString(); }, newId: () => id(++ids) }, moduleKey, input);
+    return { run, calls, events, rows: () => rows, database };
+}
+const row = (n, values) => ({ module: 'it_optimisation', record_kind: 'licence', record_id: id(n), display_order: n,
+    payload: { name: 'Licence ' + n }, archived: false, updated_at: new Date('2026-12-01T00:00:00.000Z'), ...values });
+
+test('an organisation with nothing saved reads as no answers and no records', async () => {
+    const h = harness();
+    await expect(h.run('ai_governance')).resolves.toEqual({ schemaVersion: 1, module: 'ai_governance', kinds: ['ai_tool'],
+        maxRecords: MAX_RECORDS, answers: null, records: [] });
+    expect(h.events).toEqual([]);
+});
+
+test('only the two tool modules are served', async () => {
+    const h = harness();
+    await expect(h.run('cyber_security')).rejects.toMatchObject({ code: 'tool_records_not_found', statusCode: 404 });
+    expect(h.database.withTenantTransaction).not.toHaveBeenCalled();
+});
+
+test('saving answers inserts once, then updates only with the current stamp', async () => {
+    const h = harness();
+    const first = await h.run('ai_governance', { action: 'answers', expectedUpdatedAt: null, payload: { q1: 'yes', notes: ' Drafts only ' } });
+    expect(first.answers).toEqual({ recordId: id(101), kind: 'answers', displayOrder: 0, payload: { notes: 'Drafts only', q1: 'yes' },
+        archived: false, updatedAt: '2026-12-06T08:00:02.000Z' });
+    expect(h.events).toEqual([{ action: 'assessment.write', module: 'ai_governance', result: 'succeeded' }]);
+    const stale = await h.run('ai_governance', { action: 'answers', expectedUpdatedAt: null, payload: { q1: 'no' } });
+    expect(stale.conflict.answers.payload.q1).toBe('yes');
+    const second = await h.run('ai_governance', { action: 'answers', expectedUpdatedAt: first.answers.updatedAt, payload: { q1: 'no' } });
+    expect(second.answers).toMatchObject({ recordId: id(101), payload: { q1: 'no' } });
+    expect(h.events).toHaveLength(2);
+});
+
+test('saving the same answers again writes nothing', async () => {
+    const h = harness();
+    const first = await h.run('it_optimisation', { action: 'answers', expectedUpdatedAt: null, payload: { a: 1 } });
+    const again = await h.run('it_optimisation', { action: 'answers', expectedUpdatedAt: first.answers.updatedAt, payload: { a: 1 } });
+    expect(again).toEqual(first);
+    expect(h.calls.filter(sql => sql === UPDATE_SQL)).toHaveLength(0);
+    expect(h.events).toHaveLength(1);
+});
+
+test('adding register rows appends after the highest order and checks the kind for the module', async () => {
+    const h = harness([row(1), row(4, { record_kind: 'subscription' })]);
+    const added = await h.run('it_optimisation', { action: 'add', kind: 'device_group', payload: { name: 'Laptops', count: 12 } });
+    expect(added.records.map(r => [r.displayOrder, r.kind])).toEqual([[1, 'licence'], [4, 'subscription'], [5, 'device_group']]);
+    await expect(h.run('it_optimisation', { action: 'add', kind: 'ai_tool', payload: {} })).rejects.toMatchObject({ code: 'tool_records_invalid' });
+    await expect(h.run('ai_governance', { action: 'add', kind: 'licence', payload: {} })).rejects.toMatchObject({ code: 'tool_records_invalid' });
+});
+
+test('a full register refuses another row', async () => {
+    const h = harness(Array.from({ length: MAX_RECORDS }, (_, i) => row(i + 1)));
+    await expect(h.run('it_optimisation', { action: 'add', kind: 'licence', payload: {} })).rejects.toMatchObject({ code: 'tool_records_full', statusCode: 409 });
+});
+
+test('updating a row needs its current stamp and can archive it', async () => {
+    const h = harness([row(1)]);
+    const stale = await h.run('it_optimisation', { action: 'update', recordId: id(1), expectedUpdatedAt: '2026-11-01T00:00:00.000Z', payload: { name: 'X' }, archived: false });
+    expect(stale.conflict.records[0].payload.name).toBe('Licence 1');
+    const done = await h.run('it_optimisation', { action: 'update', recordId: id(1), expectedUpdatedAt: '2026-12-01T00:00:00.000Z', payload: { name: 'X' }, archived: true });
+    expect(done.records[0]).toMatchObject({ payload: { name: 'X' }, archived: true });
+    await expect(h.run('it_optimisation', { action: 'update', recordId: id(9), expectedUpdatedAt: '2026-12-01T00:00:00.000Z', payload: {}, archived: false }))
+        .rejects.toMatchObject({ code: 'tool_records_not_found', statusCode: 404 });
+    expect(h.events).toHaveLength(1);
+});
+
+test('a repeated clock still moves the stamp forward, so an old stamp then conflicts', async () => {
+    const h = harness([row(1, { updated_at: new Date('2026-12-06T08:00:05.000Z') })]);
+    // The harness clock returns 08:00:02, earlier than the stored stamp.
+    const first = await h.run('it_optimisation', { action: 'update', recordId: id(1), expectedUpdatedAt: '2026-12-06T08:00:05.000Z', payload: { name: 'A' }, archived: false });
+    expect(first.records[0].updatedAt).toBe('2026-12-06T08:00:05.001Z');
+    const second = await h.run('it_optimisation', { action: 'update', recordId: id(1), expectedUpdatedAt: '2026-12-06T08:00:05.000Z', payload: { name: 'B' }, archived: false });
+    expect(second.conflict.records[0].payload.name).toBe('A');
+    expect(h.events).toHaveLength(1);
+});
+
+test('a lost race resolves to a conflict with the current data', async () => {
+    const h = harness();
+    h.rows().push(row(1, { module: 'ai_governance', record_kind: 'ai_tool', display_order: 1 }));
+    // Another save takes order 2 between this read and this insert.
+    const sneak = { module: 'ai_governance', record_kind: 'ai_tool', record_id: id(99), display_order: 2, payload: {}, archived: false, updated_at: new Date() };
+    const result = h.run('ai_governance', { action: 'add', kind: 'ai_tool', payload: {} });
+    h.rows().push(sneak);
+    expect((await result).conflict.records).toHaveLength(2);
+    expect(h.events).toEqual([]);
+});
+
+test.each([
+    ['unknown action', { action: 'delete' }],
+    ['extra key', { action: 'add', kind: 'ai_tool', payload: {}, extra: 1 }],
+    ['four levels deep', { action: 'add', kind: 'ai_tool', payload: { a: { b: { c: { d: 1 } } } } }],
+    ['an object in a list', { action: 'add', kind: 'ai_tool', payload: { a: [{ b: 1 }] } }],
+    ['bad key', { action: 'add', kind: 'ai_tool', payload: { 'a b': 1 } }],
+    ['control character', { action: 'add', kind: 'ai_tool', payload: { a: 'x\u0001' } }],
+    ['long text', { action: 'add', kind: 'ai_tool', payload: { a: 'x'.repeat(1001) } }],
+    ['infinite number', { action: 'add', kind: 'ai_tool', payload: { a: Infinity } }],
+    ['too many keys', { action: 'add', kind: 'ai_tool', payload: Object.fromEntries(Array.from({ length: 61 }, (_, i) => ['k' + i, 1])) }],
+    ['loose stamp', { action: 'answers', expectedUpdatedAt: '2026-12-06', payload: {} }],
+    ['update without stamp', { action: 'update', recordId: id(1), expectedUpdatedAt: null, payload: {}, archived: false }],
+    ['bad record id', { action: 'update', recordId: 'nope', expectedUpdatedAt: '2026-12-01T00:00:00.000Z', payload: {}, archived: false }]
+])('rejects %s before any database work', (_, input) => {
+    expect(() => normaliseToolCommand('ai_governance', input)).toThrow(ToolRecordsError);
+});
+
+test('the AI check and IT review page payloads are accepted as they are saved', () => {
+    const ai = { version: 1, answers: { inventory: 'yes', human_review: 'partly' },
+        actions: { human_review: { owner: 'Sam', status: 'in_progress', dueDate: '2026-12-20' } } };
+    expect(normaliseToolCommand('ai_governance', { action: 'answers', expectedUpdatedAt: null, payload: ai }).payload).toEqual(ai);
+    const it = { support: { method: 'As needed', monthly: 120, restore: 'No', lastRestore: null },
+        actions: { ['seats:' + id(3)]: { owner: 'Ana', status: 'Open', dueDate: null }, restore: { owner: '', status: 'Done', dueDate: null } } };
+    expect(normaliseToolCommand('it_optimisation', { action: 'answers', expectedUpdatedAt: null, payload: it }).payload).toEqual(it);
+});
+
+test('a stored row the service would not write fails closed', async () => {
+    const h = harness([row(1, { payload: { a: { b: { c: { d: true } } } } })]);
+    await expect(h.run('it_optimisation')).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });
+});

@@ -339,9 +339,11 @@
                 const labels = { ready: 'Available', planned: 'Coming next', disabled: 'Unavailable' };
                 // D-010: the Improvement Plan is part of every plan, so say so while it is planned.
                 // The public demo has no local plan, so its menu does not say the plan is coming next.
-                // #1084: a ready Evidence or Board Reports page still needs its renderer from the host.
+                // #1084: a ready Evidence, Board Reports, AI or IT page still needs its renderer from the host.
                 const unmounted = item.key === 'evidence' && typeof options.mountEvidence !== 'function' ||
-                    item.key === 'board_reports' && typeof options.mountBoardReports !== 'function';
+                    item.key === 'board_reports' && typeof options.mountBoardReports !== 'function' ||
+                    item.key === 'ai_governance' && typeof options.mountAiGovernance !== 'function' ||
+                    item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function';
                 const state = stateFor(item.key) === 'ready' && unmounted ? 'planned' : stateFor(item.key);
                 const plannedLabel = options.demoGuide === true ? 'With an account' : 'Included · coming next';
                 other.append(routeLink(item, null, item.key === 'improvement_plan' && state === 'planned' ? plannedLabel : labels[state]));
@@ -562,6 +564,9 @@
             else if (current.key === 'improvement_plan' && stateFor(current.key) === 'ready' && typeof options.mountImprovement === 'function') renderImprovement(sourceAssessment);
             else if (current.key === 'evidence' && stateFor(current.key) === 'ready' && typeof options.mountEvidence === 'function') renderTool(options.mountEvidence, 'Evidence');
             else if (current.key === 'board_reports' && stateFor(current.key) === 'ready' && typeof options.mountBoardReports === 'function') renderTool(options.mountBoardReports, 'Board Reports');
+            // #1082, #1083: the free AI use check and IT review, supplied by the host.
+            else if (current.key === 'ai_governance' && stateFor(current.key) === 'ready' && typeof options.mountAiGovernance === 'function') renderTool(options.mountAiGovernance, 'The AI use check');
+            else if (current.key === 'it_optimisation' && stateFor(current.key) === 'ready' && typeof options.mountItOptimisation === 'function') renderTool(options.mountItOptimisation, 'The IT review');
             else renderModule(planBaselineToken);
             const footer = element('footer', 'dashboard-provenance');
             const stamp = element('time');
@@ -597,6 +602,19 @@
             if (model.currentUser.jobTitle) account.append(element('p', '', model.currentUser.jobTitle));
             // #721: the free plan has one sign-in per organisation; say so where people look for invites.
             account.append(element('p', 'dashboard-muted', 'Your plan includes 1 user for this organisation. Inviting colleagues is coming soon.'));
+            // #922: show the name and role saved under "Add your details", which the
+            // board summary uses. Saved details are locked, so changes go to No Fries.
+            if (options.representativeDetails && typeof options.representativeDetails.read === 'function') {
+                const saved = element('div', 'dashboard-saved-details'); saved.id = 'settings-saved-details'; saved.hidden = true;
+                account.append(saved);
+                Promise.resolve().then(function () { return options.representativeDetails.read(); }).then(function (value) {
+                    if (disposed || !main.contains(account) || !value || value.status !== 'ready' || !value.details) return;
+                    const change = element('a', '', 'Ask No Fries to change these'); change.href = '/contact.html';
+                    saved.append(element('p', '', 'On your board summary: ' + value.details.name + ', ' + value.details.role + '.'),
+                        element('p', 'dashboard-muted', 'Your saved name, role and organisation name are locked so past reports stay accurate.'), change);
+                    saved.hidden = false;
+                }, function () {});
+            }
             const notifications = panel('Notifications');
             const preferences = element('a', '', 'Manage lifecycle email preferences');
             preferences.href = '/account/email';
@@ -1115,6 +1133,7 @@
                 'nf-nist-csf-2-0-core': { href: '/fictional-nist-example.html', label: 'View a fictional NIST CSF 2.0 example' },
                 'nf-iso-27001-2022-readiness': { href: '/fictional-iso-example.html', label: 'View a fictional ISO 27001 example' }
             };
+            const lockedRefs = [];
             for (const ref of registry.paidFrameworks) {
                 const included = options.paidFrameworks.some(row => registry.sameFramework(row, ref));
                 const card = panel(ref.label, ref.description);
@@ -1135,18 +1154,27 @@
                         });
                         card.append(example);
                     }
-                    card.append(element('p', '', 'NZ$9.90 + GST a month for this organisation unlocks both NIST CSF 2.0 and ISO 27001.'));
-                    const contact = element('a', 'dashboard-button dashboard-button-secondary dashboard-framework-contact', 'Ask No Fries to set this up');
-                    contact.href = '/contact.html?service=framework_readiness';
-                    if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
-                    contact.addEventListener('click', function (event) {
-                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
-                            !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
-                        if (options.openFrameworkEnquiry(contact, ref, 'monthly')) event.preventDefault();
-                    });
-                    card.append(contact);
+                    lockedRefs.push(ref);
                 }
                 cards.append(card);
+            }
+            // #1132 (persona run, 6 Dec 2026): one price on each locked card read as two
+            // upgrades. One offer card carries the single price and one request for both.
+            if (lockedRefs.length) {
+                const both = lockedRefs.length > 1;
+                const offer = panel(both ? 'NIST CSF 2.0 and ISO 27001 checks' : lockedRefs[0].label,
+                    both ? 'NZ$9.90 + GST a month for this organisation, for both checks.' : 'Part of the one NZ$9.90 + GST a month for both paid checks.');
+                offer.classList.add('dashboard-framework-offer');
+                const contact = element('a', 'dashboard-button dashboard-framework-contact', both ? 'Request both checks' : 'Ask No Fries to set this up');
+                contact.href = '/contact.html?service=framework_readiness';
+                if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
+                contact.addEventListener('click', function (event) {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
+                        !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
+                    if (options.openFrameworkEnquiry(contact, both ? { bundle: lockedRefs.slice() } : lockedRefs[0], 'monthly')) event.preventDefault();
+                });
+                offer.append(contact);
+                cards.append(offer);
             }
             const terms = element('p', '', 'One NZ$9.90 + GST a month unlocks both the NIST CSF 2.0 and ISO 27001 readiness checks. We invoice monthly, then switch both checks on. No payment card is needed.');
             const resume = element('div');

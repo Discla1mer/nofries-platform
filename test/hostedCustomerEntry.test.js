@@ -339,6 +339,12 @@ test.each(['dynamic', 'hosted'].flatMap(kind => ['login', 'create'].map(intent =
                 expect(guide.querySelector('h2').textContent).toBe('What happens on the Microsoft pages');
                 for (const text of ['nofriescustomers.ciamlogin.com', '“No Fries Customers (via Microsoft)”', 'can take a few minutes',
                     'junk or spam', 'returns to email entry', 'choose Create one with that same email', 'resend option', 'hello@nofries.nz', '“not published by Microsoft”', 'sends a code to your email first', 'choose a password', 'your account is usually already made']) expect(guide.textContent).toContain(text);
+                // Persona run (6 Dec 2026): the three steps lead; troubleshooting is in a closed list after them.
+                expect(guide.children.map(node => node.tagName)).toEqual(['H2', 'OL', 'DETAILS']);
+                expect(guide.querySelector('ol').children).toHaveLength(3);
+                const trouble = guide.querySelector('details');
+                expect(trouble.open).toBeFalsy(); expect(trouble.querySelector('summary').textContent).toBe('If something goes wrong');
+                expect(trouble.textContent).toContain('junk or spam');
                 const children = [...page.root.children];
                 expect(children.indexOf(page.root.querySelector('button'))).toBeLessThan(children.indexOf(guide));
                 page.root.querySelectorAll('button').find(node => node.textContent === 'Create account').click();
