@@ -112,7 +112,7 @@ test('mount uses actual retained IDs and unchanged renderer through canonical re
     expect(h.request.mock.calls.map(args => args[0])).toEqual(['/api/dashboard/improvement/plans?limit=20', '/api/dashboard/improvement/view?planId=plan-a',
         '/api/dashboard/improvement/editor?planId=plan-a']);
     expect(h.root.textContent).toContain('Improvement action plan');
-    expect(h.root.textContent).toContain('Where available, use Update an improvement action above to make changes.');
+    expect(h.root.textContent).toContain('Where available, use Update an improvement action below the plan to make changes.');
     expect(h.root.textContent).not.toContain('Changes cannot be made in this view.');
     expect(h.root.textContent).toContain('Risk priority has not been calculated.');
     expect(h.root.querySelector('select').getAttribute('aria-label')).toBe('Saved improvement plans');
@@ -677,7 +677,7 @@ test.each(OPERATIONS)('actual $type form sends the retained command and refreshe
 test('read-only editor context retains the read-only view without forms or action commands', async () => {
     const h = harness({ canWrite: false }); expect(await h.controller.ready).toBe(true);
     expect(h.root.textContent).toContain('Improvement action plan');
-    expect(h.root.textContent).toContain('Where available, use Update an improvement action above to make changes.');
+    expect(h.root.textContent).toContain('Where available, use Update an improvement action below the plan to make changes.');
     expect(h.root.textContent).toContain('This plan is read-only for the current access.');
     for (const operation of OPERATIONS) expect(button(h, operation.label)).toBeUndefined();
     expect(form(h)).toBeUndefined(); expect(h.options.newId).not.toHaveBeenCalled();
@@ -1127,7 +1127,11 @@ describe('empty Improvement Plan tab', () => {
         expect(h.root.textContent).not.toContain('No saved improvement plans are available');
         const create = button(h, 'Create improvement plan from latest assessment');
         expect(create).toBeDefined();
+        // #1096: with no plan there is nothing to choose or refresh, so Create is the one button.
+        expect(button(h, 'Refresh improvement plan')).toBeUndefined();
+        expect(visible(h.root.querySelector('select'))).toBe(false);
         emit(create, 'click'); await settle(); await settle();
+        expect(button(h, 'Refresh improvement plan')).toBeDefined();
         expect(h.writes).toEqual([expect.objectContaining({ type: 'generate', planId: 'overview-plan-' + 'b'.repeat(64),
             payload: { assessmentId: input.assessmentId, assessmentRevision: 10, assessmentRevisionSha256: 'b'.repeat(64) } })]);
         expect(h.root.textContent).toContain('Improvement action plan');
@@ -1151,6 +1155,8 @@ describe('empty Improvement Plan tab', () => {
         expect(h.root.textContent).toContain('We could not check your submitted assessments just now.');
         expect(h.root.textContent).not.toContain('synthetic outage');
         expect(button(h, 'Create improvement plan from latest assessment')).toBeUndefined();
+        // The copy asks for Refresh, so it stays.
+        expect(button(h, 'Refresh improvement plan')).toBeDefined();
     });
 
     test('rejects a malformed latest assessment without offering creation', async () => {
@@ -1159,6 +1165,14 @@ describe('empty Improvement Plan tab', () => {
         expect(h.root.textContent).toContain('We could not check your submitted assessments just now.');
         expect(button(h, 'Create improvement plan from latest assessment')).toBeUndefined();
     });
+});
+
+test('#1096: the plan comes before jobs and the action editor, and Refresh is a secondary button', async () => {
+    const h = harness(); await h.controller.ready;
+    const text = h.root.textContent;
+    expect(text.indexOf('Improvement action plan')).toBeLessThan(text.indexOf('Jobs by owner'));
+    expect(text.indexOf('Jobs by owner')).toBeLessThan(text.indexOf('Update an improvement action', text.indexOf('Jobs by owner')));
+    expect(button(h, 'Refresh improvement plan').className).toBe('dashboard-button dashboard-button-secondary');
 });
 
 test('Refresh says the plan is up to date, or that it was updated', async () => {

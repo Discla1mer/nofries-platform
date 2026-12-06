@@ -356,9 +356,9 @@
                 'Visible overdue: ' + model.counts.visible.overdue + ' · Unassigned: ' + model.counts.visible.unassigned + '.'));
             panel.append(node('p', 'dashboard-muted',
                 'Self-reported progress: completing actions does not verify controls or change your score.'));
-            const guidance = options && options.actionEditorAbove === true ?
+            const guidance = options && options.actionEditorBelow === true ?
                 'Plan details are read-only. Review each action’s next step, owner and due date. ' +
-                    'Open Action history for earlier updates. Where available, use Update an improvement action above to make changes.' :
+                    'Open Action history for earlier updates. Where available, use Update an improvement action below the plan to make changes.' :
                 'Read-only plan. Review each action’s next step, owner and due date. ' +
                     'Open Action history for earlier updates. Changes cannot be made in this view.';
             // Only the whole, unfiltered plan is reordered: a filtered view of an accepted (v1) plan
