@@ -92,7 +92,9 @@
             if (validCheck(row)) unique.set(row.assessmentId, row);
         }
         const at = row => Number.isFinite(Date.parse(row.submittedAt)) ? Date.parse(row.submittedAt) : -Infinity;
-        const history = Array.from(unique.values()).sort((a, b) => at(b) - at(a) || a.assessmentId.localeCompare(b.assessmentId));
+        const history = Array.from(unique.values()).sort((a, b) => at(b) - at(a) ||
+            Number(b.assessmentId === options.latest?.assessmentId) - Number(a.assessmentId === options.latest?.assessmentId) ||
+            a.assessmentId.localeCompare(b.assessmentId));
         const latest = validCheck(options.latest) ? options.latest : history[0];
         if (!latest) {
             const empty = node('section', '', 'ncsc-scorecard');
@@ -101,7 +103,8 @@
             page.append(empty);
             return controller;
         }
-        const previous = history.find(row => row.assessmentId !== latest.assessmentId && at(row) < at(latest));
+        const previous = history.find(row => row.assessmentId !== latest.assessmentId &&
+            Number.isFinite(at(row)) && at(row) <= at(latest));
         const issuedLabels = new Map();
         const occurrences = new Map();
         for (const row of history) {

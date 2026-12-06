@@ -134,7 +134,9 @@ test('same-day reports have distinct visible names and download the chosen asses
 });
 
 test('downloads issued at the same instant have distinct file labels', () => {
-    const { buttons, downloadReport } = setup({ previous: { ...sample.previous, submittedAt: sample.latest.submittedAt } });
+    const { root, buttons, downloadReport } = setup({ latest: { ...sample.latest, assessmentId: 'z-current' },
+        previous: { ...sample.previous, submittedAt: sample.latest.submittedAt } });
+    expect(root.querySelector('article').textContent).toContain('rose by 8 percentage points');
     buttons().filter(b => b.textContent === 'Download report').forEach(b => b.click());
     const [current, first, second] = downloadReport.mock.calls;
     expect(current).toEqual(first);
