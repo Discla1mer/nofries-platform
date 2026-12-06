@@ -212,6 +212,11 @@ Checked against public main `114eb2b`, the release receipts on #151 and the
   and the Essential Eight results component are merged but unwired, so they are
   not listed as available.
 
+## 6 December 2026 review: dashboard More tools (#1080–#1084)
+
+- **Evidence and Board Reports pages** added to Now. The features are Done separately (uploads, reviews, report download); this card is the two pages that bring them together. Switch: `NOFRIES_MORE_TOOLS_PAGES_ENABLED`, default off (#1085).
+- **AI governance and IT optimisation** split. The AI use check and AI tool register (#1082) move to Now; the IT savings and risk review (#1083) moves to Next. Joel decided on 6 December that both are free.
+
 ## 5 December 2026 review: evening releases and board layout
 
 [Receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946) for `f9a4106`: the assessment report download, evidence reviews,
@@ -235,7 +240,7 @@ the N/A review and email reminders are switched on.
 ```json
 {
   "title": "Where the No Fries dashboard is heading",
-  "lastUpdated": "2026-12-05",
+  "lastUpdated": "2026-12-06",
   "lead": "What we are building now, what comes next and everything you can already use. Choose a line of work to follow just that thread.",
   "notice": "Planned work has no confirmed dates. Scope, order and availability may change, and planned work does not promise subscription inclusion.",
   "serviceNote": "Managed IT is a separate service from the dashboard.",
@@ -276,13 +281,15 @@ the N/A review and email reminders are switched on.
     {"id": "reminders", "lane": "Done", "theme": "fix", "short": "Reminders", "title": "Email reminders", "text": "Receive a reminder to finish an unfinished assessment, a reminder when it is time to reassess and a monthly status email. You can turn them off in Settings, and each email has an unsubscribe link.", "prs": [1017, 1024, 1048], "period": "Oct–Dec 2026", "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946"},
     {"id": "assessment-report", "lane": "Done", "theme": "prove", "short": "Download report", "period": "Oct–Dec 2026", "title": "Download your assessment report", "text": "On Overview, download a submitted cyber check as a report file to keep or share. The report says it is a self-assessment that has not been independently verified.", "prs": [1042, 1044], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946"},
     {"id": "evidence-reviews", "lane": "Done", "theme": "prove", "short": "Reviews", "period": "Oct–Dec 2026", "title": "Regular reviews of completed actions", "text": "Record a review on a completed improvement action: a note, where the proof is kept and when to review it next. Cards show when a review is due or overdue. A completed review does not independently verify a control.", "prs": [1053, 1057], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946"},
+    {"id": "evidence-board-pages", "lane": "In progress", "theme": "prove", "short": "Evidence & board", "title": "Evidence and Board Reports pages", "text": "One page listing every evidence file and review across your improvement actions, and one page with a board summary and your past reports to download or share. Being built; not available yet.", "prs": [1085]},
     {"id": "client-requirements", "lane": "In progress", "theme": "prove", "short": "Your requirements", "title": "Assess against your own requirements", "text": "Paste requirements from a contract or insurer, review each one, and track it with a source, owner and status. Results for your own requirements are kept separate from your NCSC result. Being built; not available yet. PDF, DOCX and scanned-document imports are later options.", "prs": [1023, 1047, 1050]},
     {"id": "consultant-services", "lane": "In progress", "theme": "fix", "short": "Client overview", "title": "Client and service overview", "text": "Planned status views for agreed No Fries services across all the client organisations a consultant is authorised to manage.", "prs": [527, 1022]},
     {"id": "assessment-types", "lane": "Next", "theme": "check", "short": "More frameworks", "title": "Separate assessment types", "text": "Planned CIS, Essential Eight and distinct ASD Essentials assessments, plus a view of how answers map to SMB1001, and a guide to when to use each assessment. Each assessment would keep its own version, scope and results; a mapping is not certification.", "prs": [3, 440, 1021]},
     {"id": "connected-evidence", "lane": "Later", "theme": "prove", "short": "Live evidence", "title": "Connected evidence and continuous checks", "text": "Planned connections to supported systems, with scope, freshness and missing data visible. Potential sources include Microsoft 365, Datto RMM and managed detection and response. These are not active integrations or included services.", "prs": [3, 440]},
     {"id": "controls-reviews", "lane": "Later", "theme": "prove", "short": "Controls", "title": "Controls, evidence and review workflows", "text": "Planned reusable controls, traceable evidence, risk exceptions, policies and approvals. Longer-term work covers assets, access, suppliers, people, recovery and technical reviews. Claims, technical checks and independent assurance would remain distinct.", "prs": [3, 440]},
     {"id": "questionnaires-privacy", "lane": "Later", "theme": "prove", "short": "Questionnaires", "title": "Questionnaires and privacy responsibilities", "text": "Planned reuse of reviewed answers for customer questionnaires and preparation for independent SOC 2 assessment. Track data handling, retention and deletion responsibilities. Legal decisions stay separate from technical evidence; No Fries does not issue an independent assurance opinion.", "prs": [3, 440]},
-    {"id": "ai-governance", "lane": "Later", "theme": "fix", "short": "AI & IT", "title": "AI governance and IT optimisation", "text": "Planned ways to understand AI use and identify opportunities to improve IT.", "prs": [3, 440]}
+    {"id": "ai-governance", "lane": "In progress", "theme": "fix", "short": "AI use", "title": "Check how your business uses AI", "text": "A free 12-question check on which AI tools staff use, what information goes into them and who reviews the output, with a register of your AI tools. Results suggest next steps. Being built; not available yet.", "prs": [3, 440]},
+    {"id": "it-optimisation", "lane": "Next", "theme": "fix", "short": "IT costs", "title": "Find IT savings and risks", "text": "A free review of your devices, licences and subscriptions that lists possible savings and risks, such as unused seats or computers past support. You enter the numbers; later versions could read them from supported systems.", "prs": [3, 440]}
   ]
 }
 ```

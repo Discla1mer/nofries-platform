@@ -95,10 +95,17 @@
     },
     {
       "id": "ai-governance",
-      "name": "AI governance and IT optimisation",
+      "name": "AI use check and AI tool register",
       "status": "planned",
-      "roadmapTitle": "AI governance and IT optimisation",
-      "availabilityClaims": ["AI governance", "IT optimisation"]
+      "roadmapTitle": "Check how your business uses AI",
+      "availabilityClaims": ["AI governance"]
+    },
+    {
+      "id": "it-optimisation",
+      "name": "IT savings and risk review",
+      "status": "planned",
+      "roadmapTitle": "Find IT savings and risks",
+      "availabilityClaims": ["IT optimisation"]
     }
   ]
 }
