@@ -19,10 +19,12 @@ function policyItems(section, headings) {
     return items.map(item => text(headings ? item[1].match(/<h3>([\s\S]*?)<\/h3>/)[1] : item[1]));
 }
 
-testCase('the standalone Managed IT page is linked from the shared navigation and the compact homepage service section', () => {
+testCase('the standalone Managed IT page is linked from the shared navigation and the homepage footer', () => {
     const mainNav = home.match(/<nav aria-label="Main navigation">([\s\S]*?)<\/nav>/)[1];
     assert.match(mainNav, /href="\/managed-it\.html" data-dashboard-leave>Managed IT</);
-    assert.match(home, /id="other-services"[\s\S]*href="\/managed-it\.html"/);
+    // Joel, 6 Dec 2026: the repeated "Need a hand?" band is gone; the homepage offer and footer link to Managed IT.
+    assert.doesNotMatch(home, /id="other-services"/);
+    assert.match(home, /<footer class="home-footer">[\s\S]*href="\/managed-it\.html"/);
     assert.match(html, /<title>No Fries Managed IT<\/title>/);
     assert.match(html, /<link rel="canonical" href="https:\/\/nofries\.nz\/managed-it\.html">/);
     assert.match(html, /<body data-page="managed-it-information">/);

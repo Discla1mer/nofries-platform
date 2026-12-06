@@ -177,3 +177,11 @@ test('#760: only External ID sign-ups get the New Zealand North providers wordin
     assert.doesNotMatch(current.offer.schedule.scheduleText, /Australia East|B2B/);
     assert.deepEqual(await service.read(external.proof), current);
 });
+test('#1106: new External ID sign-ups on the original plan get report downloads in the schedule', async () => {
+    const external = fixture('company'), service = createStarterSetupDetails({ ...external.options, nzProviders: true });
+    const current = await service.save(external.proof, DATA);
+    assert.equal(current.offerInput.termsPolicy, 'short-2026-12-v1');
+    assert.equal(current.offerInput.extrasPolicy, 'report-downloads-v1');
+    assert.match(current.offer.schedule.scheduleText, /Report downloads: included\./);
+    assert.doesNotMatch(current.offer.schedule.scheduleText, /report exports: disabled/);
+});
