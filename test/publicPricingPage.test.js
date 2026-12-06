@@ -107,3 +107,9 @@ test('both price lines are named at the top and jump to their sections (phone fi
     expect(jump).toMatch(/Dashboard checks<\/span> <span class="pricing-jump-price">Free/);
     expect(jump).toMatch(/NZ\$9\.90 \+ GST a month/);
 });
+
+test('#1134: the Managed IT estimate comes before the plan cards, next to the heading', () => {
+    const managed = html.match(/<section class="pricing-hero"[\s\S]*?<\/section>/)[0];
+    expect(managed.indexOf('<form class="it-estimate"')).toBeGreaterThan(managed.indexOf('id="pricing-managed-it"'));
+    expect(managed.indexOf('<form class="it-estimate"')).toBeLessThan(managed.indexOf('<ul class="managed-it-tiers"'));
+});
