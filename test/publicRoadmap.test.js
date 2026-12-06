@@ -184,7 +184,8 @@ test('every item belongs to one line of work with a short map label', () => {
 test('NCSC figures: latest quarter charted, survey population stated exactly, framework not credited with a question count (#672)', () => {
     const text = name => read(name).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     const roadmap = read('roadmap.html');
-    const chart = roadmap.match(/aria-label="Reported direct financial loss: ([^"]+)"/)[1].split(', ');
+    const chart = roadmap.match(/aria-label="Direct financial loss reported by individuals and organisations: ([^"]+)"/)[1].split(', ');
+    expect(roadmap).toContain("42 incidents of $10,000 or more made up 97% of the reported loss");
     // A rolling two years of NCSC quarterly reports, newest last. Add each new quarter here and in the chart.
     expect(chart).toEqual(['Q4 24 NZ$6.8 million', 'Q1 25 NZ$7.8 million', 'Q2 25 NZ$5.7 million', 'Q3 25 NZ$12.4 million',
         'Q4 25 NZ$3.2 million', 'Q1 26 NZ$5.6 million', 'Q2 26 NZ$2.7 million', 'Q3 26 NZ$5.9 million']);
