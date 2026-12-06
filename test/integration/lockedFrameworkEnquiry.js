@@ -102,7 +102,7 @@ module.exports = ({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, id
                 await page.goto(origin + '/contact.html');
                 expect(await page.locator('#contact-message').inputValue()).toBe('');
                 expect(await page.locator('#contact-organisation').inputValue()).toBe('');
-                await page.goBack(); await link(iso).waitFor(); expect(await dialog.count()).toBe(0);
+                await page.goBack(); await link(accountType === 'consultant' ? both : iso).waitFor(); expect(await dialog.count()).toBe(0);
                 expect(forbidden).toEqual([]);
                 const observed = JSON.stringify([traffic, writes, logs]);
                 for (const value of [first, second, iso.label, nist.label, 'Synthetic unsent']) expect(observed.includes(value)).toBe(false);
