@@ -478,6 +478,20 @@ describe('saved assessment list pagination and resume', () => {
         } finally { ui.controller.destroy(); }
     });
 
+    test('#1148: Create assessment sits in a bar that stays in view while the scope is built', async () => {
+        const h = await backend(), ui = mountUi(h);
+        try {
+            await until(() => control(ui, 'Start an assessment'));
+            control(ui, 'Start an assessment').click();
+            const bar = control(ui, 'Create assessment').parentElement;
+            expect(bar.className).toBe('ncsc-actions ncsc-create-actions');
+            expect(ui.root.querySelector('.ncsc-scope-builder')).not.toBeNull();
+        } finally { ui.controller.destroy(); }
+    });
+    test('#1148: the sticky bar style keeps the bar on screen', () => {
+        const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'app', 'dashboard.css'), 'utf8');
+        expect(css).toMatch(/\.ncsc-create-actions \{ position: sticky; bottom: 0;/);
+    });
     test('returning from invalid empty scope clears validation without creating an assessment', async () => {
         const h = await backend(), ui = mountUi(h);
         try {

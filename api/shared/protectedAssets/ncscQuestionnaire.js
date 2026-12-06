@@ -2095,7 +2095,9 @@
             content.append(meter, label, note, input, update, confirmReplace, help);
             refresh(false);
             const usage = allowanceNote(); if (usage) content.append(usage);
-            controls = node('div', 'ncsc-actions');
+            // Persona run (6 Dec 2026): on a phone the scope builder is about 3,850px tall, so the
+            // create button stays in view in a bar at the bottom of the screen (#1148).
+            controls = node('div', 'ncsc-actions ncsc-create-actions');
             const start = button('Create assessment', createAssessment);
             if (allowanceExhausted()) { start.disabled = true; start.setAttribute('aria-describedby', 'ncsc-allowance'); }
             else start.dataset.mutation = 'true';
