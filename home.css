@@ -1685,3 +1685,26 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
     .homepage-steps h3 { margin: 0; align-self: center; }
     .homepage-mark { width: 26px; height: 26px; }
 }
+
+/* Homepage hero (6 Dec): the logo lockup is tall, so on wide screens the paper
+   cards sat low beside the buttons and left the space beside the logo empty.
+   Lift them up under the menu (1.97em is the lockup height for its font size),
+   and on phones show them straight after the buttons. */
+@media (min-width: 981px) {
+    #gatewayPublic .homepage-hero { align-items: start; }
+    #gatewayPublic .homepage-shot { align-self: start; margin-top: calc(clamp(4.4rem, 8.6vw, 7.6rem) * -1.97 + 56px); }
+}
+@media (min-width: 1181px) { #gatewayPublic .homepage-shot { margin-left: -48px; } }
+@media (min-width: 981px) and (max-width: 1180px) { #gatewayPublic .homepage-shot { margin-inline: -36px -8px; } }
+@media (max-width: 980px) {
+    #gatewayPublic #main-content.homepage-hero { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+    #gatewayPublic #main-content > .homepage-intro { display: contents; }
+    #gatewayPublic #main-content .homepage-intro > * { order: 4; }
+    #gatewayPublic #main-content .homepage-intro > .homepage-headline { order: 0; }
+    #gatewayPublic #main-content .homepage-intro > #homepageLead { order: 1; }
+    #gatewayPublic #main-content .homepage-intro > .homepage-actions { order: 2; }
+    #gatewayPublic #main-content > .homepage-shot { order: 3; width: min(100% + 12px, 640px); margin: 28px auto 4px; }
+}
+@media (max-width: 420px) {
+    #gatewayPublic #main-content .homepage-intro > #homepageLead:not(.homepage-campaign-lead) { order: 4; }
+}
