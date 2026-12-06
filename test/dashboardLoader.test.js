@@ -2526,6 +2526,7 @@ describe('ready Cyber composition', () => {
             await h.reply(10, 200, view);
             expect(h.improvementMounts).toHaveLength(1);
             expect(h.improvementMounts[0].input.initialTarget).toEqual(target(planId));
+            expect(h.improvementMounts[0].input.openOwnerForm).toBe(true);
             // Plain topic titles come from the same validated Cyber metadata.
             const titles = h.improvementMounts[0].input.controlTitles;
             h.cyberProjection.metadata.controls.forEach(item => expect(titles[item.id]).toBe(item.title));
