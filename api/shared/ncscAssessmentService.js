@@ -163,18 +163,34 @@ function normaliseAssessmentWrite(input, maximumResponses, questionOptions) {
 // #948 live assessment: change answers on a submitted assessment. The server
 // seals a new assessment (assessmentId) carrying the earlier one's scope and
 // answers with these changes, and records that it supersedes the earlier one.
+// #1163: a new scope may replace the earlier one; on an unsealed draft that is
+// the only change allowed, and the successor stays an unsealed draft.
 // expectedRevision is the superseded assessment's current revision. The key is
 // shorter than a write key because each of the three sealed steps derives its
 // own key from it.
 function normaliseNcscAmend(input) {
     const row = record(detachInput(input), ['supersedesAssessmentId', 'assessmentId', 'idempotencyKey', 'expectedRevision', 'payload']);
     const supersedesAssessmentId = identifier(row.supersedesAssessmentId);
-    const save = normaliseNcscCommand({ assessmentId: row.assessmentId, action: 'save', idempotencyKey: row.idempotencyKey,
-        expectedRevision: row.expectedRevision, payload: row.payload });
+    // #1163: the payload may also carry a new scope. A scope change alone sends no
+    // answers. Normalised output names scopePopulation only when it is given.
+    if (!row.payload || typeof row.payload !== 'object' || Array.isArray(row.payload)) fail();
+    const keys = Object.keys(row.payload);
+    if (!keys.includes('responses') || keys.some(key => !['responses', 'scopePopulation'].includes(key))) fail();
+    const scopeSource = Object.hasOwn(row.payload, 'scopePopulation') ? row.payload.scopePopulation : null;
+    const scopePopulation = scopeSource === null ? null
+        : { description: text(record(scopeSource, ['description']).description) };
+    let save;
+    if (scopePopulation && Array.isArray(row.payload.responses) && !row.payload.responses.length) {
+        save = { assessmentId: identifier(row.assessmentId), idempotencyKey: identifier(row.idempotencyKey),
+            expectedRevision: revision(row.expectedRevision), payload: { responses: [] } };
+    } else {
+        save = normaliseNcscCommand({ assessmentId: row.assessmentId, action: 'save', idempotencyKey: row.idempotencyKey,
+            expectedRevision: row.expectedRevision, payload: { responses: row.payload.responses } });
+    }
     if (save.assessmentId === supersedesAssessmentId || save.idempotencyKey.length > 100 ||
         save.payload.responses.some(response => response.optionId === null)) fail();
     return freeze({ supersedesAssessmentId, assessmentId: save.assessmentId, idempotencyKey: save.idempotencyKey,
-        expectedRevision: save.expectedRevision, payload: save.payload });
+        expectedRevision: save.expectedRevision, payload: scopePopulation ? { responses: save.payload.responses, scopePopulation } : { responses: save.payload.responses } });
 }
 
 // #948: the live view. `current` is the newest sealed assessment that nothing

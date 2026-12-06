@@ -74,3 +74,24 @@ test.each([
     await expect(h.client.amend('assessment-1', value)).rejects.toMatchObject({ code: 'ncsc_input_invalid' });
     expect(h.calls).toHaveLength(0);
 });
+
+// #1163: a scope change goes alone (no answers) and must come back with that scope.
+test('a scope change posts no answers and accepts a sealed or draft successor with the new scope only', async () => {
+    const sealedSuccessor = await sealed('assessment-2', allResponses());
+    const scopePopulation = { description: sealedSuccessor.scopePopulation.description };
+    const scoped = { ...input(), responses: [], scopePopulation };
+    const h = clientReturning({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: 'assessment-1', assessment: sealedSuccessor });
+    await h.client.amend('assessment-1', scoped);
+    expect(JSON.parse(h.calls[0].init.body).payload).toEqual({ responses: [], scopePopulation });
+    const fixture = ncscFixture(), clock = createClock(), context = await createContext(fixture.scope, clock);
+    const command = createCommand('assessment-2', 'c-draft');
+    const draft = projectNcscDetail(makeVersion(stableIntent(context, command), command.idempotencyKey, null, fixture.state.tenantAggregate, clock.now()));
+    expect((await clientReturning({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: 'assessment-1', assessment: draft })
+        .client.amend('assessment-1', { ...scoped, scopePopulation: { description: draft.scopePopulation.description } })).assessment.status).toBe('created');
+    // Another scope, a draft for an answer change, or no answers and no scope are refused.
+    await expect(clientReturning({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: 'assessment-1', assessment: sealedSuccessor })
+        .client.amend('assessment-1', { ...scoped, scopePopulation: { description: 'Something else.' } })).rejects.toMatchObject({ code: 'ncsc_unavailable' });
+    await expect(clientReturning({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: 'assessment-1', assessment: draft })
+        .client.amend('assessment-1', input())).rejects.toMatchObject({ code: 'ncsc_unavailable' });
+    await expect(clientReturning({}).client.amend('assessment-1', { ...input(), responses: [] })).rejects.toBeTruthy();
+});

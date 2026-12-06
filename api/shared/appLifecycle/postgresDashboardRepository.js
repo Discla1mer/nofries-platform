@@ -346,7 +346,7 @@ function createPostgresDashboardRepository(options) {
                 if (listing) {
                     const heads = await ncscStore.listHeads(tx, context.scope, selected);
                     const assessments = [];
-                    let versions = 0;
+                    let versions = 0, read = 0, bound = false;
                     for (const head of heads.slice(0, selected.limit)) {
                         // listHeads validates all scoped head revisions first.
                         // A complete 129-version history always fits an empty
@@ -354,11 +354,17 @@ function createPostgresDashboardRepository(options) {
                         if (versions + head.revision + 1 > ncscStore.PAGE_VERSION_BUDGET) break;
                         const scope = { ...context.scope, assessmentId: head.assessment_id };
                         const history = await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate);
-                        assessments.push(ncscStore.projectNcscSummary(history.get(head.revision)));
-                        versions += head.revision + 1;
+                        const summary = ncscStore.projectNcscSummary(history.get(head.revision));
+                        versions += head.revision + 1; read += 1;
+                        // #1163: a draft replaced by a scope change is not listed; its successor is.
+                        if (summary.status !== 'submitted') {
+                            if (!bound) { await bindSuccessionScope(tx, context); bound = true; }
+                            if (await successorOf(tx, context.scope, NCSC_MODULE, summary.assessmentId) !== null) continue;
+                        }
+                        assessments.push(summary);
                     }
                     result = { schemaVersion: 1, assessments,
-                        nextAfterAssessmentId: heads.length > assessments.length ? assessments.at(-1).assessmentId : null,
+                        nextAfterAssessmentId: heads.length > read && assessments.length ? assessments.at(-1).assessmentId : null,
                         submissionAllowance: submissionAllowance(snapshot, decision) };
                 } else {
                     const scope = { ...context.scope, assessmentId: selected.assessmentId };
@@ -420,6 +426,11 @@ function createPostgresDashboardRepository(options) {
         if (reconcile) ncscFail('ncsc_outcome_ambiguous', 503);
         if (command.action === 'create' && head) ncscFail('ncsc_state_conflict', 409);
         if (command.action !== 'create' && !head) ncscFail('ncsc_not_found', 404);
+        // #1163: a draft replaced by a scope change takes no more writes (an older tab gets 409 and re-reads).
+        if (command.action !== 'create') {
+            await bindSuccessionScope(tx, context);
+            if (await successorOf(tx, context.scope, NCSC_MODULE, command.assessmentId) !== null) ncscFail('ncsc_state_conflict', 409);
+        }
         const version = ncscStore.makeVersion(intent, command.idempotencyKey,
             head ? history.get(head.revision) : null, snapshot.tenantAggregate, at,
             options.createContext || createProfileContext(decision.frameworks), options.approvals || []);
@@ -491,9 +502,12 @@ function createPostgresDashboardRepository(options) {
             const successor = await successorOf(tx, context.scope, NCSC_MODULE, amend.supersedesAssessmentId);
             const replay = successor === amend.assessmentId;
             if (successor !== null && !replay) ncscFail('ncsc_state_conflict', 409);
+            // #1163: an unsealed draft can change its scope only; its answers save as usual.
+            const draft = source.envelope.state.status !== 'submitted';
+            if (draft && (!['created', 'in-progress'].includes(source.envelope.state.status) ||
+                !amend.payload.scopePopulation || amend.payload.responses.length)) ncscFail('ncsc_state_conflict', 409);
             if (!replay) {
                 if (reconcile) ncscFail('ncsc_outcome_ambiguous', 503);
-                if (source.envelope.state.status !== 'submitted') ncscFail('ncsc_state_conflict', 409);
                 if (head.revision !== amend.expectedRevision) ncscFail('ncsc_revision_conflict', 409);
                 if (await recentAmendments(tx, context.scope) >= AMENDMENTS_PER_DAY) ncscFail('ncsc_quota_exceeded', 409);
             }
@@ -511,13 +525,15 @@ function createPostgresDashboardRepository(options) {
                 if (before.optionId !== change.optionId || (before.rationale?.text ?? null) !== (change.rationale?.text ?? null)) changedItems.push(change.itemId);
                 answers.set(change.itemId, change);
             }
-            if (!changedItems.length) ncscFail('ncsc_input_invalid', 400);
+            const scopePopulation = amend.payload.scopePopulation ?? detail.scopePopulation;
+            const scopeChanged = scopePopulation.description !== detail.scopePopulation.description;
+            if (!changedItems.length && !scopeChanged) ncscFail('ncsc_input_invalid', 400);
             // #1008 step 2: reviews decided before now carry into the seal. An approved
             // Not applicable answer kept with its reason is scored as approved; a rejected
             // one goes back to needing an answer, as I don't know, unless this change
             // gives it that rejected reason again. A replay finds the same answers sealed.
             let approvals = [], reset = [];
-            if (replay) {
+            if (draft) { /* nothing is sealed, so no reviews carry */ } else if (replay) {
                 const scope = { ...context.scope, assessmentId: amend.assessmentId }, sealedHead = await ncscStore.readHead(tx, scope);
                 const sealed = sealedHead && (await ncscStore.readHistory(tx, scope, sealedHead, [], snapshot.tenantAggregate)).get(sealedHead.revision);
                 const after = new Map((sealed ? sealed.envelope.state.responses : []).map(row => [row.itemId, row]));
@@ -550,11 +566,11 @@ function createPostgresDashboardRepository(options) {
                 if (batch.length && bytes + size > AMEND_SAVE_BYTES) { batches.push(batch); batch = []; bytes = 0; }
                 batch.push(response); bytes += size;
             }
-            batches.push(batch);
+            if (batch.length) batches.push(batch);
             const steps = [
-                { action: 'create', key: '.c', expectedRevision: null, payload: { scopePopulation: { description: detail.scopePopulation.description } } },
+                { action: 'create', key: '.c', expectedRevision: null, payload: { scopePopulation: { description: scopePopulation.description } } },
                 ...batches.map((part, index) => ({ action: 'save', key: '.s' + (index ? index + 1 : ''), expectedRevision: index, payload: { responses: part } })),
-                { action: 'submit', key: '.u', expectedRevision: batches.length, payload: {} }];
+                ...(draft ? [] : [{ action: 'submit', key: '.u', expectedRevision: batches.length, payload: {} }])];
             let result;
             for (const step of steps) {
                 const command = normaliseNcscCommand({ assessmentId: amend.assessmentId, action: step.action,
@@ -569,7 +585,7 @@ function createPostgresDashboardRepository(options) {
                     context.scope.organisationId, NCSC_MODULE, amend.assessmentId, amend.supersedesAssessmentId, context.identity.subjectKey]);
                 if (inserted.rowCount !== 1) ncscFail();
                 // Answer age (0042): each changed answer is new as of this assessment.
-                await recordAnswerEvents(tx, context, NCSC_MODULE, amend.assessmentId, 'changed', changedItems);
+                if (changedItems.length) await recordAnswerEvents(tx, context, NCSC_MODULE, amend.assessmentId, 'changed', changedItems);
             }
             ncscAccess(snapshot, context, 'assessment.write', now());
             return freeze({ schemaVersion: 1, action: 'amend', supersedesAssessmentId: amend.supersedesAssessmentId,
@@ -631,6 +647,8 @@ function createPostgresDashboardRepository(options) {
                         if (earlierId === null) break;
                         if (changes.length === HISTORY_PAGE) { more = true; break; }
                         const earlier = await detailOf(earlierId);
+                        // #1163: a draft replaced by a scope change is not a change of the live answers.
+                        if (earlier.status !== 'submitted') break;
                         changes.push(answerChange(earlier, later, sealedBy.get(later.assessmentId) === context.identity.subjectKey));
                         later = earlier;
                     }
@@ -672,7 +690,8 @@ function createPostgresDashboardRepository(options) {
             return !old || old.optionId !== row.optionId || (old.rationale?.text ?? null) !== (row.rationale?.text ?? null);
         }).map(row => ({ itemId: row.itemId, from: before.get(row.itemId)?.optionId ?? null, to: row.optionId }));
         return { assessmentId: later.assessmentId, supersedesAssessmentId: earlier.assessmentId,
-            changedAt: later.submission.submittedAt, byYou, answers };
+            changedAt: later.submission.submittedAt, byYou, answers,
+            scopeChanged: earlier.scopePopulation.description !== later.scopePopulation.description };
     }
     // #948 extras: confirm answers of the current assessment as still true. No
     // assessment changes; each answer gets a 'confirmed' event (0042).
@@ -796,6 +815,11 @@ function createPostgresDashboardRepository(options) {
                 UNION ALL SELECT s.supersedes_assessment_id, c.depth + 1 FROM chain c
                     JOIN nofries.dashboard_assessment_successions s ON s.tenant_id = $1 AND s.organisation_id = $2
                         AND s.module_id = $3 AND s.assessment_id = c.assessment_id
+                    -- #1163: only sealed links; a draft replaced by a scope change ends the chain.
+                    JOIN nofries.dashboard_ncsc_assessments h ON h.tenant_id = $1 AND h.organisation_id = $2
+                        AND h.assessment_id = s.supersedes_assessment_id
+                    JOIN nofries.dashboard_ncsc_assessment_revisions r ON r.tenant_id = h.tenant_id AND r.organisation_id = h.organisation_id
+                        AND r.assessment_id = h.assessment_id AND r.revision = h.revision AND r.payload #>> '{state,status}' = 'submitted'
                     WHERE c.depth < 100000)
             SELECT (SELECT assessment_id FROM chain ORDER BY depth DESC LIMIT 1) AS root, e.item_id, max(e.occurred_at) AS at
             FROM (SELECT 1) one LEFT JOIN nofries.dashboard_answer_events e ON e.tenant_id = $1 AND e.organisation_id = $2

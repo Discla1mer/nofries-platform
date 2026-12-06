@@ -49,6 +49,8 @@
                     title.tabIndex = -1;
                     first ||= title;
                     item.append(title);
+                    // #1163: a scope change is recorded like an answer change.
+                    if (change.scopeChanged === true) item.append(node('p', 'Changed the assessment scope'));
                     for (const answer of change.answers) {
                         item.append(node('p', questions.get(answer.itemId) || 'Question'),
                             node('p', (options.get(answer.from) || 'Answer unavailable') + ' → ' +

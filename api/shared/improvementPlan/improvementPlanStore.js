@@ -115,10 +115,10 @@ async function loadHistory(tx, scope, aggregate, operationId = null) {
         head.revision !== rows.length - 1 || head.payload_sha256 !== parentSha256) fail();
     return { state, source, history, result: output, revision: rows.length - 1, payloadSha256: parentSha256, replay };
 }
-// Owner decision: carry only from the latest earlier plan whose assessment
-// declared the same scope body (jsonb equality ignores key order), for the same
-// module, submitted no later than the new source. Scope record digests include
-// the assessment ID and time, so bodies are compared, not digests.
+// Carry from the latest earlier plan for the same module, submitted no later
+// than the new source. #1163 (Joel, 6 Dec 2026): scope is a live, editable
+// snapshot, so a scope change no longer starts the plan again (until then only a
+// plan whose assessment declared the same scope body was carried).
 const VERSIONS = 'nofries.dashboard_ncsc_assessment_revisions';
 const INPUT = column => `(${column}.payload#>>'{submission,input,scoreAsOf}') COLLATE "C"`;
 // Scoring v2 (#399): and only from a plan whose assessment stored the same
@@ -131,7 +131,6 @@ async function previousPlanId(tx, scope, source) {
         JOIN ${VERSIONS} a ON a.tenant_id=p.tenant_id AND a.organisation_id=p.organisation_id AND a.assessment_id=p.assessment_id AND a.revision=p.assessment_revision AND a.payload_sha256=p.assessment_sha256
         JOIN ${VERSIONS} n ON n.tenant_id=p.tenant_id AND n.organisation_id=p.organisation_id AND n.assessment_id=$4 AND n.revision=$5 AND n.payload_sha256=$6
         WHERE p.tenant_id=$1 AND p.organisation_id=$2 AND p.plan_id<>$3 AND p.revision=0 AND p.assessment_id<>$4
-        AND a.payload->'scopePopulation'->'body' = n.payload->'scopePopulation'->'body'
         AND a.payload#>>'{submission,input,moduleId}' = n.payload#>>'{submission,input,moduleId}'
         AND a.payload#>'{submission,input,profileRef}' = n.payload#>'{submission,input,profileRef}'
         AND ${INPUT('a')} <= ${INPUT('n')}

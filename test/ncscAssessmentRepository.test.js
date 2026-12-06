@@ -47,6 +47,10 @@ function memoryDatabase(seed = {}) {
                     const answer = { rows: [{ payload_bytes: syntheticJsonbTextBytes(JSON.parse(args[0])) }], rowCount: 1 };
                     await hooks.afterQuery(call, draft, answer); return answer;
                 }
+                // #1163: writes and lists bind the 0041 succession scope before reading successions.
+                if (sql.includes("set_config('nofries.organisation_id'")) {
+                    const answer = { rows: [{}], rowCount: 1 }; await hooks.afterQuery(call, draft, answer); return answer;
+                }
                 const table = sql.match(/nofries\.(dashboard_\w+)/)?.[1];
                 if (!table) throw new Error('Unexpected SQL contract');
                 const rows = draft[table] || (draft[table] = []);

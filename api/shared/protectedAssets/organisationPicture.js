@@ -586,7 +586,7 @@
             progress.max = detail.progress.total; progress.value = detail.progress.answered;
             progress.setAttribute('aria-label', 'Saved responses');
             const scope = node('section', 'picture-scope scope-copy');
-            scope.append(node('h3', '', 'Scope'), scopeText(detail.scopePopulation.description), node('p', 'dashboard-muted', 'Scope is fixed when an assessment starts. If it is wrong, start a new assessment with the corrected scope.'));
+            scope.append(node('h3', '', 'Scope'), scopeText(detail.scopePopulation.description), node('p', 'dashboard-muted', 'A snapshot of your IT when these answers were saved. Change it at any time from the assessment.'));
             draft.append(heading, saved, progress, scope);
             root.append(draft);
         }
@@ -836,7 +836,7 @@
                 root.append(sourceDetails()); return;
             }
             const scope = node('section', 'picture-scope scope-copy');
-            scope.append(node('h3', '', 'Scope'), scopeText(detail.scopePopulation.description), node('p', 'dashboard-muted', 'Scope is fixed when an assessment starts. If it is wrong, start a new assessment with the corrected scope.')); root.append(scope);
+            scope.append(node('h3', '', 'Scope'), scopeText(detail.scopePopulation.description), node('p', 'dashboard-muted', 'A snapshot of your IT when these answers were saved. Change it at any time from the assessment.')); root.append(scope);
             const result = questionnaire.resultModel(detail, selectedMetadata(), organisationId);
             if (!result) { root.append(node('p', 'ncsc-warning', 'Results are unavailable for this saved submission. No score has been inferred.'), sourceDetails()); return; }
             const boardJump = boardSummaryJump();

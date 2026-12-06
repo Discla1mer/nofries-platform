@@ -350,9 +350,9 @@
                 if (!Array.isArray(value.changes) || value.changes.length > 20 || typeof value.more !== 'boolean') invalid();
                 let previous = null;
                 for (const change of value.changes) {
-                    record(change, ['assessmentId', 'supersedesAssessmentId', 'changedAt', 'byYou', 'answers']);
+                    record(change, ['assessmentId', 'supersedesAssessmentId', 'changedAt', 'byYou', 'answers'], ['scopeChanged']);
                     identifier(change.assessmentId); identifier(change.supersedesAssessmentId); timestamp(change.changedAt);
-                    if (typeof change.byYou !== 'boolean' || !Array.isArray(change.answers) || change.answers.length > mostQuestions ||
+                    if (typeof change.byYou !== 'boolean' || (change.scopeChanged !== undefined && typeof change.scopeChanged !== 'boolean') || !Array.isArray(change.answers) || change.answers.length > mostQuestions ||
                         (previous && (previous.supersedesAssessmentId !== change.assessmentId || previous.changedAt < change.changedAt))) invalid();
                     for (const row of change.answers) {
                         record(row, ['itemId', 'from', 'to']); identifier(row.itemId); identifier(row.to);
@@ -419,8 +419,12 @@
                 // #948: a sealed successor carrying every earlier answer with the changes applied.
                 record(value, ['schemaVersion', 'action', 'supersedesAssessmentId', 'assessment']);
                 detail(value.assessment, selected.assessmentId);
+                // #1163: a scope change on an unsealed draft gives an unsealed draft with the new scope.
+                const scope = selected.payload.scopePopulation;
                 if (value.action !== 'amend' || value.supersedesAssessmentId !== selected.supersedesAssessmentId ||
-                    value.assessment.status !== 'submitted' || value.assessment.revision < 2) invalid();
+                    (value.assessment.status === 'submitted' ? value.assessment.revision < 2
+                        : !scope || selected.payload.responses.length || !['created', 'in-progress'].includes(value.assessment.status)) ||
+                    (scope && value.assessment.scopePopulation.description !== scope.description)) invalid();
                 for (const patch of selected.payload.responses) {
                     const saved = value.assessment.responses.find(row => row.itemId === patch.itemId);
                     if (!saved || saved.optionId !== patch.optionId ||
@@ -521,18 +525,22 @@
         async function amend(supersedesAssessmentId, input, settings) {
             identifier(supersedesAssessmentId);
             const config = record(settings === undefined ? {} : settings, [], ['signal']);
-            const row = record(copyJson(input, COMMAND_BYTES, 4096, 16).value, ['assessmentId', 'idempotencyKey', 'expectedRevision', 'responses']);
+            const row = record(copyJson(input, COMMAND_BYTES, 4096, 16).value, ['assessmentId', 'idempotencyKey', 'expectedRevision', 'responses'], ['scopePopulation']);
             const assessmentId = identifier(row.assessmentId), idempotencyKey = identifier(row.idempotencyKey);
             if (assessmentId === supersedesAssessmentId || idempotencyKey.length > 100) invalid();
             integer(row.expectedRevision, Number.MAX_SAFE_INTEGER);
             const profileEntry = assessmentProfile(supersedesAssessmentId);
-            if (!Array.isArray(row.responses) || !row.responses.length || row.responses.length > mostQuestions) invalid();
+            // #1163: a new scope may go with the answers, or alone (no answers).
+            const scopePopulation = row.scopePopulation === undefined || row.scopePopulation === null ? null
+                : { description: text(record(row.scopePopulation, ['description']).description) };
+            if (!Array.isArray(row.responses) || (!row.responses.length && !scopePopulation) || row.responses.length > mostQuestions) invalid();
             const responses = row.responses.map(item => answer(item, false, profileEntry));
             if (new Set(responses.map(item => item.itemId)).size !== responses.length) invalid();
             responses.sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
+            const payload = scopePopulation ? { responses, scopePopulation } : { responses };
             const selected = freeze({ supersedesAssessmentId, assessmentId, idempotencyKey,
-                expectedRevision: row.expectedRevision, payload: { responses } });
-            const body = JSON.stringify({ assessmentId, idempotencyKey, expectedRevision: row.expectedRevision, payload: { responses } });
+                expectedRevision: row.expectedRevision, payload });
+            const body = JSON.stringify({ assessmentId, idempotencyKey, expectedRevision: row.expectedRevision, payload });
             const result = await request(PREFIX + '/' + encodeURIComponent(supersedesAssessmentId) + '/amend', 'amend', selected, config.signal, body, false);
             if (profileEntry) profileByAssessment.set(assessmentId, profileEntry);
             return result;

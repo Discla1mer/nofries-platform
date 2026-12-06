@@ -592,9 +592,9 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             expect(history.more).toBe(false);
             expect(history.changes).toEqual([
                 { assessmentId: 'assessment-a3', supersedesAssessmentId: 'assessment-a2', changedAt: expect.any(String), byYou: true,
-                    answers: [{ itemId: SECOND, from: 'yes', to: 'partial' }] },
+                    answers: [{ itemId: SECOND, from: 'yes', to: 'partial' }], scopeChanged: false },
                 { assessmentId: 'assessment-a2', supersedesAssessmentId: 'assessment-a', changedAt: expect.any(String), byYou: true,
-                    answers: [{ itemId: FIRST, from: 'yes', to: 'no' }] }]);
+                    answers: [{ itemId: FIRST, from: 'yes', to: 'no' }], scopeChanged: false }]);
             expect(history.changes[0].changedAt > history.changes[1].changedAt).toBe(true);
             expect((await repository.readNcscLive(example.context, { view: 'history', before: 'assessment-a2' })).changes.map(row => row.assessmentId)).toEqual(['assessment-a2']);
             expect((await capture(repository.readNcscLive(example.context, { view: 'history', before: 'not-in-chain' }))).error.code).toBe('ncsc_not_found');
@@ -604,6 +604,48 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             const withDraft = await repository.readNcscLive(example.context, { view: 'current' });
             expect(withDraft.current.assessmentId).toBe('assessment-a3'); expect(withDraft.draft.assessmentId).toBe('draft-b');
             expect(withDraft.draft.status).toBe('created');
+        });
+
+        test('#1163 a scope change saves like an answer change: sealed successors keep answers, drafts move with theirs', async () => {
+            const example = await seed({ capacity: 5 }); await submitted(example);
+            const scope = { description: 'Five staff, laptops and phones, one office, Microsoft 365.' };
+            clock.advance(1000);
+            const sealed = await repository.amendNcscAssessment(example.context,
+                { ...amendCommand('assessment-a', 'assessment-s2', 2, 'scope-1', []), payload: { responses: [], scopePopulation: scope } });
+            expect(sealed.assessment).toMatchObject({ assessmentId: 'assessment-s2', status: 'submitted', scopePopulation: scope });
+            expect(sealed.assessment.responses).toHaveLength(allResponses().length);
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(1);
+            // The earlier scope stays on the earlier assessment; history names the scope change.
+            expect((await repository.readNcscAssessment(example.context, { assessmentId: 'assessment-a' })).assessment.scopePopulation.description)
+                .toBe('Synthetic office and cloud services.');
+            expect((await repository.readNcscLive(example.context, { view: 'history' })).changes).toEqual([{ assessmentId: 'assessment-s2',
+                supersedesAssessmentId: 'assessment-a', changedAt: expect.any(String), byYou: true, answers: [], scopeChanged: true }]);
+            const current = await repository.readNcscLive(example.context, { view: 'current' });
+            expect(current.current.assessmentId).toBe('assessment-s2'); expect(Object.keys(current.answeredAt)).toHaveLength(allResponses().length);
+            // The same scope again, with no answer change, is not a change.
+            expect((await capture(repository.amendNcscAssessment(example.context,
+                { ...amendCommand('assessment-s2', 'x-same', 2, 'scope-same', []), payload: { responses: [], scopePopulation: scope } }))).error.code).toBe('ncsc_input_invalid');
+            // A draft moves to a new draft with its saved answers and the new scope; the old draft is hidden and takes no writes.
+            clock.advance(1000);
+            await repository.executeNcscAssessment(example.context, createCommand('draft-d', 'create-draft-d'));
+            await repository.executeNcscAssessment(example.context, saveCommand('draft-d', 0, 'save-draft-d', [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            expect((await capture(repository.amendNcscAssessment(example.context, amendCommand('draft-d', 'draft-x', 1, 'scope-answers',
+                [{ itemId: SECOND, optionId: 'no', rationale: null }])))).error.code).toBe('ncsc_state_conflict');
+            clock.advance(1000);
+            const moved = await repository.amendNcscAssessment(example.context,
+                { ...amendCommand('draft-d', 'draft-d2', 1, 'scope-draft', []), payload: { responses: [], scopePopulation: scope } });
+            expect(moved.assessment).toMatchObject({ assessmentId: 'draft-d2', status: 'in-progress', scopePopulation: scope,
+                responses: [{ itemId: FIRST, optionId: 'no', rationale: null }] });
+            expect((await repository.readNcscLive(example.context, { view: 'current' })).draft.assessmentId).toBe('draft-d2');
+            const listed = (await repository.listNcscAssessments(example.context, { limit: 50, afterAssessmentId: null })).assessments.map(row => row.assessmentId);
+            expect(listed).toContain('draft-d2'); expect(listed).not.toContain('draft-d'); expect(listed).toContain('assessment-a');
+            expect((await capture(repository.executeNcscAssessment(example.context,
+                saveCommand('draft-d', 1, 'save-stale', [{ itemId: SECOND, optionId: 'no', rationale: null }])))).error.code).toBe('ncsc_state_conflict');
+            // An empty draft moves too.
+            await repository.executeNcscAssessment(example.context, createCommand('draft-e', 'create-draft-e'));
+            const empty = await repository.amendNcscAssessment(example.context,
+                { ...amendCommand('draft-e', 'draft-e2', 0, 'scope-empty', []), payload: { responses: [], scopePopulation: scope } });
+            expect(empty.assessment).toMatchObject({ status: 'created', revision: 0, responses: [] });
         });
 
         test('#948 extras: answer age follows changes and confirmations along the chain, and refuses stale or unknown confirmations', async () => {
