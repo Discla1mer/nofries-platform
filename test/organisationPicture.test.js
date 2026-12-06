@@ -437,7 +437,10 @@ test('#724: a consultant sees organisation wording, not owner wording, on first 
     withGaps.controller.destroy();
     // A company account keeps the owner wording.
     const company = setup({ accountType: 'company' }); await flush();
-    assert.equal(company.root.querySelector('.picture-gap-help').textContent, 'No Fries can help you fix any of these.');
+    const companyHelp = company.root.querySelector('.picture-gap-help');
+    assert.match(companyHelp.textContent, /^No Fries can help you fix any of these\.\s+Talk to us about Managed IT$/);
+    // #1092: the line links to a Managed IT enquiry.
+    assert.equal(companyHelp.querySelector('a').href, '/contact.html?service=managed_it');
     company.controller.destroy();
 });
 

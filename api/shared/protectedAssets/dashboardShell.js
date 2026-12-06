@@ -352,8 +352,11 @@
             const nav = element('nav'); nav.setAttribute('aria-label', 'Workspace');
             appendMenu(nav, false);
             const subscription = element('div', 'dashboard-subscription');
-            subscription.append(element('span', 'dashboard-eyebrow', 'Your plan'), element('strong', '', planNames[model.subscription]),
-                element('p', '', 'Managed IT and advisory services are arranged separately.'));
+            // #1092: point people to No Fries for Managed IT.
+            const managed = element('a', '', 'Ask No Fries about Managed IT'); managed.href = '/contact.html?service=managed_it';
+            const managedNote = element('p', '', 'Managed IT and advisory services are arranged separately. ');
+            managedNote.append(managed);
+            subscription.append(element('span', 'dashboard-eyebrow', 'Your plan'), element('strong', '', planNames[model.subscription]), managedNote);
             rail.append(brand, context, nav, subscription);
             const workspace = element('div', 'dashboard-workspace');
             const top = element('header', 'dashboard-topbar');
