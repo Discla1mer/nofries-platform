@@ -19,6 +19,7 @@
     const publicGateway = gateway ? document.getElementById('gatewayPublic') : null;
 
     const REQUEST_MS = 12000;
+    const CLIENT_SETUP_WRITE_MS = 45000;
     // #1000: an evidence file of up to 10 MB may take longer than a JSON read.
     const EVIDENCE_REQUEST_MS = 120000;
     // Fast 5xx and network failures on the opening session reads. Timeouts
@@ -674,6 +675,9 @@
         refresh.requests.forEach(function (cancel) { cancel(); });
         refresh.requests.clear();
     }
+    function clientSetupWrite(path, body) {
+        return path === '/api/customer-signup/clients' && ['create', 'accept', 'resume', 'resume_acceptance'].includes(body?.action);
+    }
     function request(cycle, path, body, generation, csrf, refresh, readBody) {
         if (!current(cycle) || refresh && !currentRefresh(cycle, refresh)) return Promise.reject(invalid());
         const abort = typeof AbortController === 'function' ? new AbortController() : null;
@@ -692,7 +696,7 @@
                 error.timeout = true;
                 finish(reject, error);
             };
-            const timer = window.setTimeout(cancel, REQUEST_MS);
+            const timer = window.setTimeout(cancel, clientSetupWrite(path, body) ? CLIENT_SETUP_WRITE_MS : REQUEST_MS);
             if (refresh) refresh.requests.add(cancel);
             else cycle.cleanup.push(cancel);
             const headers = { Accept: 'application/json' };
@@ -1337,7 +1341,7 @@
             cycle.busy = true; section.setAttribute('aria-busy', 'true');
             const controls = Array.from(content.querySelectorAll('button')).concat(Array.from(content.querySelectorAll('input')));
             const disabled = controls.map(function (control) { const previous = control.disabled; control.disabled = true; return [control, previous]; });
-            let submitted = false;
+            let submitted = false, savingNotice;
             status.textContent = body ? 'Saving your progress…' : 'Checking your saved client organisations…';
             if (body) {
                 pending = body; requestId = body.requestId;
@@ -1364,8 +1368,14 @@
                 }
                 submitted = !!body;
                 const selectedCursor = cursor === undefined ? listCursor : cursor;
-                let result = await request(cycle, '/api/customer-signup/clients' +
-                    (!body && selectedCursor ? '?cursor=' + encodeURIComponent(selectedCursor) : ''), body, undefined, csrf), refusal = null;
+                const path = '/api/customer-signup/clients' + (!body && selectedCursor ? '?cursor=' + encodeURIComponent(selectedCursor) : '');
+                if (clientSetupWrite(path, body)) {
+                    savingNotice = window.setTimeout(function () {
+                        if (current(cycle)) status.textContent = 'Still saving this client setup. Please keep this page open.';
+                    }, 8000);
+                }
+                let result = await request(cycle, path, body, undefined, csrf), refusal = null;
+                window.clearTimeout(savingNotice);
                 if (!current(cycle)) return;
                 if (result.status === 409 && fields(result.value, ['code']) &&
                     ['starter_client_limit', 'starter_details_locked', 'starter_client_discarded', 'starter_client_not_draft',
@@ -1435,11 +1445,14 @@
                 status.textContent = pending ? 'We could not confirm this step. Retry to check the same request.'
                     : 'We could not load your current client organisations. Retry to refresh the list.';
                 const retry = button('Retry', function () { retry.remove(); run(pending || undefined, cursor); }); content.replaceChildren(retry);
-            } finally { if (current(cycle)) {
-                disabled.forEach(function (entry) { entry[0].disabled = entry[1]; });
-                cycle.busy = false; section.setAttribute('aria-busy', 'false');
-                cycle.clientMutationPending = false; cycle.clientReadPending = false;
-            } }
+            } finally {
+                window.clearTimeout(savingNotice);
+                if (current(cycle)) {
+                    disabled.forEach(function (entry) { entry[0].disabled = entry[1]; });
+                    cycle.busy = false; section.setAttribute('aria-busy', 'false');
+                    cycle.clientMutationPending = false; cycle.clientReadPending = false;
+                }
+            }
         }
         function form(existing, draft) {
             if (writesClosed) return;
@@ -1466,7 +1479,7 @@
                 captureForm = null; cycle.clientDraft = null;
                 run().then(function () {
                     if (!current(cycle)) return;
-                    const add = Array.from(content.querySelectorAll('button')).find(function (node) { return node.textContent === 'Add organisation'; });
+                    const add = content.querySelector('.client-action-primary');
                     heading.tabIndex = -1;
                     (add || heading).focus();
                 });
@@ -1547,7 +1560,10 @@
                 else if (unlimitedList || state.remaining > 0) {
                     content.append(element('p', unlimitedList ? 'There is no product limit on the number of organisations you can manage. Each organisation needs its own authorised access and agreed scope.'
                         : state.remaining + (state.remaining === 1 ? ' client slot remains.' : ' client slots remain.') + slotRule));
-                    const add = button('Add organisation', function () { if (available()) form(); });
+                    const first = !clients.length && listCursor === null && !cycle.clientHasMore &&
+                        !cycle.directoryHasMore && cycle.directoryRows.length <= 1;
+                    const add = button(first ? 'Add your first client' : 'Add organisation', function () { if (available()) form(); });
+                    if (first) add.id = 'clientSetupFirstAdd';
                     add.classList.add('client-action-primary'); content.append(add);
                 } else {
                     content.append(element('p', 'No client slots remain.' + slotRule));
@@ -1603,7 +1619,7 @@
             } else if (state?.status === 'terms' && typeof state.termsText === 'string' && typeof state.scheduleText === 'string' &&
                 DIGEST.test(state.termsDigest) && DIGEST.test(state.scheduleDigest) && typeof state.scheduleId === 'string' && UUID.test(responseRequestId)) {
                 content.append(element('h3', 'Review the schedule and terms for ' + (clientNames.get(responseRequestId) || 'this client')));
-                content.append(element('p', 'This client setup is saved as a draft. Acceptance has not been confirmed, so the client dashboard is not created yet.'));
+                content.append(element('p', 'This draft has its own schedule. Your consultancy’s agreement covers your own organisation. To create this client’s dashboard, review and accept the schedule and terms for this client.'));
                 const steps = element('ol'); steps.className = 'client-draft-steps';
                 steps.append(element('li', 'Read the client schedule and dashboard terms below.'),
                     element('li', 'Tick that you accept them, then choose Accept and create client dashboard. We will check your recent sign-in before submitting; if confirmation is needed, return to this same client.'));
@@ -1632,13 +1648,33 @@
                 content.append(button('Complete client setup', function () {
                     run({ action: 'resume_acceptance', requestId: responseRequestId });
                 }));
-            } else if (state?.status === 'ready') {
+            } else if (state?.status === 'ready' && UUID.test(responseRequestId)) {
                 elements.choices.querySelectorAll('.client-workspace-row').forEach(function (row) {
                     if (row.dataset.requestId === responseRequestId) row.remove();
                 });
-                content.append(element('p', 'Client dashboard ready. Choose it from your organisations.'));
-                content.append(button('Refresh organisations', function () { const next = begin(); next.forcePortfolio = true;
-                    reconcile(next, 0, false).catch(function (error) { failure(next, error); }); }));
+                heading.textContent = 'Client setup complete';
+                status.textContent = 'Client dashboard ready. Look for the client in your organisations.';
+                const refresh = button('Back to organisations', function () {
+                    if (!available()) return;
+                    const next = begin(); next.forcePortfolio = true;
+                    reconcile(next, 0, false).catch(function (error) { failure(next, error); });
+                });
+                content.append(refresh);
+                // Re-read the directory through its normal authority checks. A ready
+                // setup is never used to manufacture a selectable workspace.
+                const previous = new Set(cycle.directoryRows.map(function (row) { return row.bindingId; }));
+                const name = state.organisationName || clientNames.get(responseRequestId);
+                revalidate(cycle);
+                // Discovery may lag a successful write. While this confirmation is
+                // open, retry reads only, stopping once a new matching row appears.
+                [5000, 20000, 60000].forEach(function (delay) {
+                    const timer = window.setTimeout(function () {
+                        if (available() && refresh.parentElement === content && !cycle.directoryRows.some(function (row) {
+                            return !previous.has(row.bindingId) && row.organisationLabel === name;
+                        })) revalidate(cycle);
+                    }, delay);
+                    cycle.cleanup.push(function () { window.clearTimeout(timer); });
+                });
             } else throw invalid();
         }
         // The directory is already authenticated. Defer until show() releases
@@ -3207,6 +3243,9 @@
     function renderDirectory(cycle, value, rows, nextAfterBindingId, pageCount) {
         cycle.directoryPageCount = pageCount;
         cycle.directoryHasMore = nextAfterBindingId !== null;
+        // A quiet directory refresh can discover another workspace while the add control is visible.
+        const firstAdd = document.getElementById('clientSetupFirstAdd');
+        if (firstAdd && (cycle.directoryHasMore || rows.length > 1)) firstAdd.textContent = 'Add organisation';
         const contract = JSON.stringify([value.generation, value.selectedBindingId, rows, nextAfterBindingId]);
         if (cycle.directoryContract === contract) return;
         cycle.directoryRows = rows;

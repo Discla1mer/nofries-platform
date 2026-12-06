@@ -439,11 +439,27 @@ describe('consultant client setup', () => {
         for (const client of clientQuota(used, remaining).state.clients.filter(client => client.status === 'ready')) {
             expect(h.elements.dashboardChoices.textContent).not.toContain(client.organisationName);
         }
-        expect(buttons(h).some(b => b.textContent === 'Add organisation')).toBe(remaining > 0);
+        expect(buttons(h).some(b => b.textContent === (used ? 'Add organisation' : 'Add your first client'))).toBe(remaining > 0);
         expect(buttons(h).some(b => b.textContent === 'Retry')).toBe(false);
         if (remaining === 0) expect(controls.textContent).toContain('No client slots remain.');
         if (remaining === 0) expect(controls.textContent).not.toContain('Add a client to review');
         expect(h.requests.every(r => r.init.method === 'GET')).toBe(true);
+    });
+    test('additional directory bindings replace the first-client label, even on a quiet refresh', async () => {
+        const h = await portfolio();
+        await h.reply(2, 200, clientQuota(0, 2));
+        const add = buttons(h).find(b => b.textContent === 'Add your first client');
+        expect(add).toBeDefined();
+        h.event('focus'); await flush();
+        await h.reply(3, 200, consultant()); await h.reply(4, 200, listing([A, B]));
+        await h.reply(5, 200, consultant());
+        expect(add.textContent).toBe('Add organisation');
+    });
+    test('an incomplete directory cannot establish a first client', async () => {
+        const h = harness({ hash: '#organisations' }); await flush();
+        await h.reply(0, 200, consultant()); await h.reply(1, 200, listing([A], A));
+        await h.reply(2, 200, clientQuota(0, 2));
+        expect(buttons(h).map(b => b.textContent)).toEqual(['Add organisation']);
     });
     const readerClients = (count, nextCursor = null, start = 1) => ({ csrfToken, state: {
         status: 'clients_read_only', remaining: null, nextCursor, clients: Array.from({length:count},(_,index)=>({
@@ -457,7 +473,7 @@ describe('consultant client setup', () => {
         expect(controls.textContent).toContain('Further setup steps are currently unavailable');
         expect(h.elements.dashboardChoices.querySelectorAll('.client-workspace-row')).toHaveLength(count);
         expect(h.elements.dashboardChoices.children.filter(node=>node.getAttribute('data-binding-id'))).toHaveLength(1);
-        expect(buttons(h).some(button=>/Add organisation|Continue|Accept|Complete|Retry previous/.test(button.textContent))).toBe(false);
+        expect(buttons(h).some(button=>/Add your first client|Add organisation|Continue|Accept|Complete|Retry previous/.test(button.textContent))).toBe(false);
         expect(controls.querySelector('input')).toBeNull();expect(controls.querySelector('form')).toBeNull();
         expect(controls.textContent).not.toContain('no product limit');expect(h.requests.every(request=>request.init.method==='GET')).toBe(true);
     });
@@ -486,7 +502,7 @@ describe('consultant client setup', () => {
         h.document.getElementById('consultantPortfolioControls').onclick();await flush();
         await h.reply(8,200,selected);await h.reply(9,200,listing([A]));await h.reply(10,200,readerClients(4));
         expect(h.status).toBe('selection');expect(String(h.window.location.hash)).toMatch(/#organisations$/);
-        expect(buttons(h).some(button=>/Add organisation|Continue|Accept/.test(button.textContent))).toBe(false);
+        expect(buttons(h).some(button=>/Add your first client|Add organisation|Continue|Accept/.test(button.textContent))).toBe(false);
         expect(h.requests.filter(request=>request.init.method==='POST')).toHaveLength(1);
     });
     test.each(['draft','pending'])('reader-floor response discards a cached %s after fresh return without submitting it',async kind=>{
@@ -500,7 +516,7 @@ describe('consultant client setup', () => {
         await h.reply(index,200,consultant());await h.reply(index+1,200,listing([A]));await h.reply(index+2,200,readerClients(4));
         const controls=h.document.getElementById('clientSetupControls');
         expect(controls.querySelector('form')).toBeNull();expect(controls.querySelector('input')).toBeNull();
-        expect(buttons(h).some(button=>/Add organisation|Continue|Accept|Retry previous|Check and resume/.test(button.textContent))).toBe(false);
+        expect(buttons(h).some(button=>/Add your first client|Add organisation|Continue|Accept|Retry previous|Check and resume/.test(button.textContent))).toBe(false);
         expect(h.requests.filter(request=>request.init.method==='POST')).toHaveLength(posts);
         if(kind==='pending')await h.reply(3,200,offeredTerms());
         expect(buttons(h).some(button=>button.textContent==='Accept and create client dashboard')).toBe(false);
@@ -559,7 +575,7 @@ describe('consultant client setup', () => {
         value=>{value.state.clients.push(value.state.clients[0]);},value=>{value.state.authorityGranted=true;}
     ])('malformed reader-floor client projection %# grants no setup controls',async change=>{
         const h=await portfolio(),value=readerClients(1);change(value);await h.reply(2,200,value);
-        expect(buttons(h).some(button=>/Add organisation|Continue|Accept/.test(button.textContent))).toBe(false);
+        expect(buttons(h).some(button=>/Add your first client|Add organisation|Continue|Accept/.test(button.textContent))).toBe(false);
         expect(h.elements.dashboardChoices.querySelectorAll('.client-workspace-row')).toHaveLength(0);
         expect(h.requests.every(request=>request.init.method==='GET')).toBe(true);
     });
@@ -704,7 +720,8 @@ describe('consultant client setup', () => {
     });
     test('preflight ready readback shows completion without an acceptance write', async () => {
         const h = await acceptingClient(), value = pendingClient(); value.state.clients[0].status = 'ready';
-        await h.reply(4, 200, value); expect(h.requests).toHaveLength(5);
+        await h.reply(4, 200, value); expect(h.requests[5].url).toBe('/api/dashboard/session');
+        expect(h.requests.filter(r => r.init.body && JSON.parse(r.init.body).action === 'accept')).toHaveLength(0);
         expect(h.document.getElementById('clientSetupControls').textContent).toContain('Client dashboard ready');
     });
     test('an abandoned identity preflight cannot submit acceptance in a changed generation', async () => {
@@ -718,7 +735,7 @@ describe('consultant client setup', () => {
         h.window.dispatch('focus'); await flush(); await recheck(h, 6);
         const recovery = buttons(h).find(b => b.textContent === 'Check and resume saved setup'); expect(recovery).toBeDefined();
         await h.reply(5, 200, { csrfToken, state: { status: 'ready' } });
-        expect(buttons(h).some(b => b.textContent === 'Refresh organisations')).toBe(false);
+        expect(buttons(h).some(b => b.textContent === 'Back to organisations')).toBe(false);
         recovery.click(); await flush(); expect(JSON.parse(h.requests[9].init.body)).toEqual({ action: 'resume', requestId: C });
         await h.reply(9, 200, { csrfToken, state: { status: 'ready' } });
         expect(h.document.getElementById('clientSetupControls').textContent).toContain('Client dashboard ready');
@@ -782,14 +799,14 @@ describe('consultant client setup', () => {
         buttons(h).find(b => b.textContent === 'Retry previous client setup').click(); await flush();
         expect(h.requests[8].init.body).toBe(original);
         await h.reply(4, 200, { csrfToken, state: { status: 'ready' } });
-        expect(buttons(h).some(b => b.textContent === 'Refresh organisations')).toBe(false);
+        expect(buttons(h).some(b => b.textContent === 'Back to organisations')).toBe(false);
         await h.reply(8, 200, { csrfToken, state: { status: 'ready' } });
-        expect(buttons(h).some(b => b.textContent === 'Refresh organisations')).toBe(true);
+        expect(buttons(h).some(b => b.textContent === 'Back to organisations')).toBe(true);
     });
     test('client setup presents an optional NZBN with an associated accessible description', async () => {
         const h = await portfolio();
         await h.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
-        buttons(h).find(b => b.textContent === 'Add organisation').click();
+        buttons(h).find(b => b.textContent === 'Add your first client').click();
         const controls = h.document.getElementById('clientSetupControls');
         const input = controls.querySelectorAll('input').find(node => node.name === 'registrationId');
         expect(input.parentElement.tagName).toBe('LABEL');
@@ -806,7 +823,7 @@ describe('consultant client setup', () => {
     test('records deliberate client details, retries the same request and requires terms acceptance', async () => {
         const h = await portfolio();
         await h.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
-        buttons(h).find(b => b.textContent === 'Add organisation').click();
+        buttons(h).find(b => b.textContent === 'Add your first client').click();
         const form = h.document.getElementById('clientSetupControls').querySelector('form');
         const values = { organisationName: 'Synthetic client', name: 'Synthetic User', role: 'Consultant', address: 'Synthetic address', registrationId: '9429000000000' };
         form.querySelectorAll('input').forEach(input => { if (input.type === 'checkbox') input.checked = true; else input.value = values[input.name]; });
@@ -825,7 +842,7 @@ describe('consultant client setup', () => {
         const status = setup.querySelector('.client-workspace-status');
         expect(status.getAttribute('role')).toBe('status');
         expect(status.textContent).toBe('Draft saved. Two steps left before this client dashboard is created.');
-        expect(setup.textContent).toContain('This client setup is saved as a draft. Acceptance has not been confirmed, so the client dashboard is not created yet.');
+        expect(setup.textContent).toContain('Your consultancy’s agreement covers your own organisation.');
         expect(setup.querySelector('.client-draft-steps').querySelectorAll('li').map(item => item.textContent)).toEqual([
             'Read the client schedule and dashboard terms below.',
             'Tick that you accept them, then choose Accept and create client dashboard. We will check your recent sign-in before submitting; if confirmation is needed, return to this same client.']);
@@ -838,7 +855,33 @@ describe('consultant client setup', () => {
         expect(JSON.parse(h.requests[6].init.body)).toMatchObject({ action: 'accept', requestId: JSON.parse(original).requestId,
             terms: { accepted: true, termsDigest: GA, scheduleDigest: GB } });
         await h.reply(6, 200, { csrfToken, state: { status: 'ready' } });
-        expect(buttons(h).some(b => b.textContent === 'Refresh organisations')).toBe(true);
+        expect(buttons(h).some(b => b.textContent === 'Back to organisations')).toBe(true);
+    });
+    test('a slow successful client write refreshes a lagging directory without repeating consent', async () => {
+        const h = await acceptingClient();
+        await h.reply(4, 200, pendingClient());
+        await jest.advanceTimersByTimeAsync(25000);
+        expect(h.requests[5].init.signal.aborted).toBe(false);
+        expect(h.document.getElementById('clientSetupControls').textContent).toContain('Still saving this client setup.');
+        await h.reply(5, 200, { csrfToken, state: { status: 'ready', organisationName: 'Saved client' } });
+        const updated = listing([A, B]);
+        updated.bindings[1].organisationLabel = 'Saved client';
+        await h.reply(6, 200, consultant()); await h.reply(7, 200, listing([A]));
+        await h.reply(8, 200, consultant());
+        await jest.advanceTimersByTimeAsync(5000);
+        await h.reply(9, 200, consultant()); await h.reply(10, 200, updated);
+        expect(h.elements.dashboardChoices.textContent).not.toContain('Saved client');
+        await h.reply(11, 200, consultant());
+        expect(h.elements.dashboardChoices.children.find(node => node.getAttribute('data-binding-id') === B).textContent).toBe('Saved client');
+        await jest.advanceTimersByTimeAsync(60000);
+        expect(h.requests).toHaveLength(12);
+        expect(h.requests.slice(6).every(r => r.init.method === 'GET')).toBe(true);
+        buttons(h).find(b => b.textContent === 'Back to organisations').click(); await flush();
+        await h.reply(12, 200, consultant()); await h.reply(13, 200, updated);
+        await h.reply(14, 200, { csrfToken, state: { status: 'clients', remaining: 2,
+            clients: [{ requestId: C, organisationName: 'Saved client', status: 'ready' }] } });
+        expect(buttons(h).map(b => b.textContent)).toContain('Add organisation');
+        expect(buttons(h).map(b => b.textContent)).not.toContain('Add your first client');
     });
     test('expired consent proof presents customer sign-in instead of an endless retry', async () => {
         const h = await portfolio(); await h.reply(2, 401, { code: 'starter_reauthentication_required' });
@@ -872,7 +915,7 @@ describe('consultant client setup', () => {
             removeItem: key => storage.delete(key) };
         const h = await portfolio(); h.window.sessionStorage = sessionStorage;
         await h.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
-        buttons(h).find(b => b.textContent === 'Add organisation').click();
+        buttons(h).find(b => b.textContent === 'Add your first client').click();
         const form = h.document.getElementById('clientSetupControls').querySelector('form');
         const values = { organisationName: 'Synthetic client', name: 'Synthetic User', role: 'Consultant', address: 'Synthetic address', registrationId: '' };
         form.querySelectorAll('input').forEach(input => { if (input.type === 'checkbox') input.checked = true; else input.value = values[input.name]; });
@@ -1007,7 +1050,7 @@ describe('consultant client setup', () => {
     async function unfinished() {
         const h = await portfolio(); await h.reply(2, 200, emptyClients());
         h.window.crypto.randomUUID.mockImplementation(() => C);
-        buttons(h).find(b => b.textContent === 'Add organisation').click();
+        buttons(h).find(b => b.textContent === 'Add your first client').click();
         const values = { organisationName: 'Unsubmitted client', name: 'Synthetic User', role: 'Consultant', address: 'Synthetic address', registrationId: '' };
         h.document.getElementById('clientSetupControls').querySelectorAll('input').forEach(input => {
             if (input.type === 'checkbox') input.checked = true; else input.value = values[input.name];
@@ -1323,7 +1366,7 @@ describe('consultant client setup', () => {
         const { h } = await unfinished(); h.window.dispatch('focus'); await flush();
         await recheck(h, 3, { ...consultant(), ...(changed === 'generation' ? { generation: GB } : { selectedBindingId: B }) });
         expect(h.document.getElementById('clientSetupControls').querySelector('form')).toBeNull();
-        expect(buttons(h).some(b => b.textContent === 'Add organisation')).toBe(true);
+        expect(buttons(h).some(b => b.textContent === 'Add your first client')).toBe(true);
     });
     test.each([401, 403])('unfinished client details are discarded after authoritative denial %s', async status => {
         const { h } = await unfinished(); h.window.dispatch('focus'); await flush();
