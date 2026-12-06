@@ -1123,3 +1123,15 @@ test('#1084: a page that fails to mount says so instead of breaking the dashboar
     const dom = mount(model, { initialRoute: 'evidence', mountEvidence() { throw new Error('boom'); } });
     assert.match(dom.root.querySelector('.dashboard-tool-workspace').textContent, /Evidence could not load/);
 });
+
+test('the sidebar shows the No Fries sign as inline SVG, not the old "NF" square (6 Dec 2026)', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../api/shared/protectedAssets/dashboardShell.js'), 'utf8');
+    assert.match(source, /brand\.append\(brandSign\(\), element\('strong', '', 'No Fries'\)\);/);
+    assert.doesNotMatch(source, /element\('span', 'dashboard-brand-mark', 'NF'\)/);
+    // Inline SVG needs no image fetch, so it shows under the demo's img-src 'none'.
+    assert.match(source, /doc\.createElementNS\(ns, 'svg'\)/);
+    const favicon = fs.readFileSync(path.join(__dirname, '../favicon.svg'), 'utf8');
+    for (const d of ['M18.5 24.5C27 28.5 37 28.5 45.5 24.5L42.5 50C42 53 22 53 21.5 50Z', 'M13.3 13.3L50.7 50.7']) {
+        assert.ok(favicon.includes(d) && source.includes(d), d);
+    }
+});
