@@ -237,6 +237,20 @@
             editTarget: assignable.has(action.actionId) ? { planId, planRevision: plan.planRevision, actionId: action.actionId } : null
         }));
     }
+    // #1084: the Evidence page reads the plan made from the latest submitted
+    // assessment (the host's latestSubmitted record). Null when there is none yet.
+    async function readPlanView(request, organisationId, latest) {
+        const selected = latestSource(latest);
+        if (selected === null) return null;
+        const planId = 'overview-plan-' + selected.revisionSha256;
+        const result = await request('/api/dashboard/improvement/view?planId=' + planId);
+        if (result.status === 404) return null;
+        if (result.status !== 200) invalid();
+        const plan = view.validate(result.value);
+        if (plan.scope.organisationId !== organisationId || plan.scope.planId !== planId ||
+            plan.source.assessmentId !== selected.assessmentId || plan.source.assessmentRevision !== 'rev-' + selected.revision) invalid();
+        return plan;
+    }
     function mount(root, options) {
         if (!root || !root.ownerDocument || typeof root.replaceChildren !== 'function' || !options ||
             typeof options.request !== 'function' || typeof options.isCurrent !== 'function' || typeof options.newId !== 'function' ||
@@ -1065,5 +1079,5 @@
         readPage(null, false).then(resolveReady, function () { resolveReady(false); });
         return controller;
     }
-    return Object.freeze({ mount, readBoardPlan });
+    return Object.freeze({ mount, readBoardPlan, readPlanView });
 }));
