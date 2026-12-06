@@ -3041,7 +3041,7 @@
                 const step = function (result) {
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                 };
-                return [review.mount(holder, { inputs: inputs, canWrite: canWrite,
+                return [review.mount(holder, { layout: 'findings-first', inputs: inputs, canWrite: canWrite,
                     save: async function (state) {
                         const shown = new Map(port.shownRecords().filter(function (row) { return IT_KINDS.includes(row.kind) && !row.archived; })
                             .map(function (row) { return [rowKey(row), row]; }));
