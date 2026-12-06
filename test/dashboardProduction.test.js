@@ -466,3 +466,20 @@ test.each([undefined, '', 'false', 'TRUE', '1', ' true ', 'true'])('more tools p
     expect(response.body.code).toBe('dashboard_authentication_required');
     expect(d.pool.connect).not.toHaveBeenCalled();
 });
+
+test.each([
+    ['NOFRIES_AI_GOVERNANCE_ENABLED', 'aiGovernanceEnabled'], ['NOFRIES_IT_OPTIMISATION_ENABLED', 'itOptimisationEnabled']
+])('%s is passed through only for exactly true (#1082, #1083)', async (name, key) => {
+    for (const enabled of [undefined, '', 'false', 'TRUE', '1', ' true ', 'true']) {
+        const d = dependencies(), env = environment();
+        if (enabled === undefined) delete env[name];
+        else env[name] = enabled;
+        const configuration = createProductionDashboardConfiguration(env, d);
+        if (enabled === 'true') expect(configuration[key]).toBe(true);
+        else expect(configuration).not.toHaveProperty(key);
+        const response = await require('supertest')(require('../server').createNoFriesApp({ dashboard: configuration }))
+            .get('/api/dashboard/organisations');
+        expect(response.body.code).toBe('dashboard_authentication_required');
+        expect(d.pool.connect).not.toHaveBeenCalled();
+    }
+});

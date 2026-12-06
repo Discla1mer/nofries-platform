@@ -37,6 +37,19 @@
             <h2 id="pricing-managed-it"><span class="roadmap-status roadmap-status-live">Our main service</span> Managed IT</h2>
             <p class="pricing-hero-lead">We run your computers, security and support, so you can get on with your work.</p>
             <p>Each option covers one site and one main work computer per user. Count a shared PC as an extra only if it is not already someone’s main work computer. See <a href="/managed-it.html#included">what the service includes</a>.</p>
+            <!-- #1134 (persona run, 6 Dec 2026): on a phone the estimate sat about 2,575px down, after both plan
+                 cards. It leads now, so both monthly prices and the gap between them show beside the heading. -->
+            <form class="it-estimate" hidden aria-labelledby="it-estimate-title" data-setup="750" data-extra-computer="20" data-extra-location="125">
+                <h3 id="it-estimate-title">Estimate your monthly Managed IT cost</h3>
+                <div class="it-estimate-inputs">
+                    <label>People<input type="number" name="users" min="1" max="200" value="8" inputmode="numeric"></label>
+                    <label>Extra computers<input type="number" name="computers" min="0" max="200" value="0" inputmode="numeric"></label>
+                    <label>Total sites<input type="number" name="sites" min="1" max="21" value="1" inputmode="numeric"></label>
+                </div>
+                <ol class="it-estimate-bars" aria-live="polite"></ol>
+                <p class="it-estimate-cap" role="status" hidden>The estimate goes up to 200 people, 200 extra computers and 21 sites. For more, <a href="/contact.html">ask us for a quote</a>.</p>
+                <p class="it-estimate-note"><strong class="it-estimate-setup"></strong> Your final price depends on the scope you agree with us.</p>
+            </form>
             <ul class="managed-it-tiers" data-policy-section="tiers">
                 <li class="managed-it-tier" data-tier="self_managed">
                     <div class="managed-it-tier-head">
@@ -72,17 +85,6 @@
                 </li>
             </ul>
             <p class="managed-it-tier-note">Set-up from NZ$750 + GST. Extra computers NZ$20 + GST each per month, extra locations NZ$125 + GST each per month. Support is remote, on a 12-month minimum term.</p>
-            <form class="it-estimate" hidden aria-labelledby="it-estimate-title" data-setup="750" data-extra-computer="20" data-extra-location="125">
-                <h3 id="it-estimate-title">Estimate your monthly Managed IT cost</h3>
-                <div class="it-estimate-inputs">
-                    <label>People<input type="number" name="users" min="1" max="200" value="8" inputmode="numeric"></label>
-                    <label>Extra computers<input type="number" name="computers" min="0" max="200" value="0" inputmode="numeric"></label>
-                    <label>Total sites<input type="number" name="sites" min="1" max="21" value="1" inputmode="numeric"></label>
-                </div>
-                <ol class="it-estimate-bars" aria-live="polite"></ol>
-                <p class="it-estimate-cap" role="status" hidden>The estimate goes up to 200 people, 200 extra computers and 21 sites. For more, <a href="/contact.html">ask us for a quote</a>.</p>
-                <p class="it-estimate-note"><strong class="it-estimate-setup"></strong> Your final price depends on the scope you agree with us.</p>
-            </form>
         </section>
         <section aria-labelledby="pricing-checks" data-plan="dashboard-checks">
             <h2 id="pricing-checks">Dashboard checks</h2>
