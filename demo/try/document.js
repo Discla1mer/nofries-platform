@@ -62,10 +62,11 @@ function engineBundle() {
 
 function buildTryDemoDocument() {
     const script = SOURCES.map(read).concat(engineBundle(), 'NoFriesTryDemo.start(window);').join('\n');
+    // #1117: same-origin images only, so the demo shows the site paper texture (owner decision 6 Dec 2026).
     const style = read('app/dashboard.css') + '\n' + read('board-paper.css') + '\n' + read('demo/try/try-demo.css');
     if (/<\/(?:script|style)/i.test(script + style)) throw new Error('try_demo_markup_token');
     const contentSecurityPolicy = ["default-src 'none'", 'script-src ' + hash(script), 'style-src ' + hash(style),
-        "style-src-attr 'none'", "img-src 'none'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'"].join('; ');
+        "style-src-attr 'none'", "img-src 'self'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'"].join('; ');
     const html = '<!doctype html><html lang="en-NZ"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
         '<meta name="robots" content="noindex,nofollow"><title>Try No Fries · Interactive demo (fictional data)</title><style>' + style + '</style></head><body>' +
         '<section class="try-demo-banner" aria-label="About this demo"><div class="try-demo-copy"><strong>Interactive demo · fictional business</strong>' +

@@ -78,12 +78,14 @@ test('the App Service never serves or packages the demo; only the static build p
     for (const value of [false, 'true', 1, {}]) assert.throws(() => app.createNoFriesApp({ tryDemo: value }), undefined, String(value));
 });
 
-test('enabled local route is self-contained, cookieless and blocks network, forms, frames and images', async () => {
+test('enabled local route is self-contained, cookieless, blocks network, forms and frames, and allows same-origin images only', async () => {
     const response = await request(app.createNoFriesApp({ tryDemo: true })).get('/try');
     assert.equal(response.status, 200);
     const csp = response.headers['content-security-policy'];
-    for (const directive of ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "frame-ancestors 'none'", "img-src 'none'", "base-uri 'none'", "style-src-attr 'none'"]) assert.ok(csp.includes(directive), directive);
+    for (const directive of ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "frame-ancestors 'none'", "img-src 'self'", "base-uri 'none'", "style-src-attr 'none'"]) assert.ok(csp.includes(directive), directive);
     assert.match(csp, /script-src 'sha256-[A-Za-z0-9+/]+=*'; /);
+    // #1117: only the site's own images (the paper texture), never data: or other hosts.
+    assert.match(csp, /img-src 'self'(;|$)/);
     assert.equal(response.headers['cache-control'], 'no-store');
     assert.match(response.headers['x-robots-tag'], /noindex/);
     assert.equal(response.headers['set-cookie'], undefined);
