@@ -1697,4 +1697,4 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
     #gatewayPublic #main-content .homepage-intro > #homepageLead:not(.homepage-campaign-lead) { order: 4; }
 }
 /* #1117: the signed-in app uses the same paper texture as the public pages; its cards keep solid surfaces. */
-body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]) .nofries-dashboard { background-image: var(--paper-texture); background-repeat: repeat; }
+@media screen { body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]) .nofries-dashboard { background-image: var(--paper-texture); background-repeat: repeat; } }
