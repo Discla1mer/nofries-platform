@@ -190,7 +190,9 @@
         return { headcount: '', sites: '', homeWorking: false, people: [], devices: [], services: [], excluded: [], otherServices: '' };
     }
     function listText(items) {
-        const words = items.map(item => item.split(' ').map(word => KEEP_CASE.test(word) ? word : word.toLowerCase()).join(' '));
+        // Only our own fixed choices are lower-cased; typed names keep their casing.
+        const presets = [].concat(SCOPE_CHOICES.people, SCOPE_CHOICES.devices, SCOPE_CHOICES.services, SCOPE_CHOICES.excluded);
+        const words = items.map(item => presets.includes(item) ? item.split(' ').map(word => KEEP_CASE.test(word) ? word : word.toLowerCase()).join(' ') : item);
         if (words.length < 2) return words.join('');
         // An item that already contains "and" gets a serial comma so the list still reads clearly.
         const last = words.some(word => word.includes(' and ')) ? ', and ' : ' and ';
@@ -198,7 +200,7 @@
     }
     function composeScope(choices) {
         const lines = [], services = choices.services.concat(choices.otherServices.split(',').map(item => item.trim()).filter(Boolean));
-        if (choices.headcount || choices.people.length) lines.push('People: ' + [choices.headcount, choices.people.length ? listText(choices.people) : ''].filter(Boolean).join(': ') + '.');
+        if (choices.headcount || choices.people.length) lines.push('People: ' + [choices.headcount, choices.people.length ? listText(choices.people) : ''].filter(Boolean).join(', ') + '.');
         if (choices.devices.length) lines.push('Devices: ' + listText(choices.devices) + '.');
         if (choices.sites || choices.homeWorking) lines.push('Places: ' + [choices.sites ? choices.sites.toLowerCase() : '', choices.homeWorking ? 'people working from home' : ''].filter(Boolean).join(', plus ') + '.');
         if (services.length) lines.push('Online services: ' + listText(services) + '.');
