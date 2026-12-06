@@ -142,11 +142,20 @@ async function publicHeader(page, route, width) {
         assert.ok(await page.locator('.lockup-logo').evaluate(el => el.complete && el.naturalWidth > 0), 'Hero image loaded');
         await page.locator('#dashboardSkipLink').focus();
         await page.keyboard.press('Tab');
-        // The small brand is hidden here, so the first header stop is the first page link (#670).
-        const firstLink = hiddenBrand ? header.locator('nav[aria-label="Main navigation"] > a').first() : brand;
+        // The small brand is hidden here, so the first header stop is the first visible header link (#670).
+        // On phones (700px and narrower) the header keeps only Log in; the page links are in the footer (Joel, 6 Dec 2026).
+        const phone = width <= 700;
+        const firstLink = !hiddenBrand ? brand : phone ? login : header.locator('nav[aria-label="Main navigation"] > a').first();
         if (hiddenBrand) for (const name of ['Home', 'Pricing', 'Managed IT', 'Roadmap', 'Contact']) {
-            const link = header.getByRole('link', { name, exact: true }), box = await link.boundingBox();
-            assert.ok(await link.isVisible() && box.height >= 44, route + ': ' + name + ' is a visible 44px header link at ' + width + 'px');
+            const link = header.getByRole('link', { name, exact: true });
+            if (phone) {
+                assert.ok(!await link.isVisible(), route + ': ' + name + ' is hidden from the phone header at ' + width + 'px');
+                const footerLink = page.locator('nav[aria-label="Footer links"]').getByRole('link', { name, exact: true }), box = await footerLink.boundingBox();
+                assert.ok(await footerLink.isVisible() && box.height >= 44, route + ': ' + name + ' is a visible 44px footer link at ' + width + 'px');
+            } else {
+                const box = await link.boundingBox();
+                assert.ok(await link.isVisible() && box.height >= 44, route + ': ' + name + ' is a visible 44px header link at ' + width + 'px');
+            }
         }
         assert.ok(await firstLink.evaluate(el => el === document.activeElement), 'Tab reaches the first visible header link');
         if (hiddenBrand) {
