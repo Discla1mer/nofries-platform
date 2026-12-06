@@ -16,7 +16,10 @@ function protectedDashboardApplication() {
         'protectedAssets/organisationPicture.js', 'protectedAssets/improvementActionPlanView.js',
         'protectedAssets/improvementActionPlanClient.js',
         // #1084: the Evidence and Board Reports pages, used only while those modules are ready.
-        'protectedAssets/evidenceRegister.js', 'protectedAssets/boardReports.js'];
+        'protectedAssets/evidenceRegister.js', 'protectedAssets/boardReports.js',
+        // #1082, #1083: the free AI use check and IT review, used only while those modules are ready.
+        'tools/aiUseCheckContent.js', 'protectedAssets/aiUseCheck.js', 'protectedAssets/aiToolRegister.js',
+        'tools/itReviewContent.js', 'protectedAssets/itReview.js'];
     return sources.map(file => fs.readFileSync(path.join(__dirname, file), 'utf8')).join('\n');
 }
 module.exports = { protectedDashboardApplication };

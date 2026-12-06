@@ -265,7 +265,7 @@ describe('dormant dashboard document', () => {
         expect(first.text).toMatch(/<body data-page="operator-dashboard" data-customer-provider="legacy">/);
         expect(first.text).toContain('id="dashboardSignIn" href="/login?provider=legacy"');
         expect(scripts[0][2]).toBe(loader);
-        const protectedApplication = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js']
+        const protectedApplication = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js']
             .map(file => fs.readFileSync(path.resolve(__dirname, '../api/shared/protectedAssets', file), 'utf8')).join('\n');
         const protectedStyle = fs.readFileSync(path.resolve(__dirname, '../app/dashboard.css'), 'utf8');
         for (const [id, source] of [['dashboardApplicationIntegrity', protectedApplication], ['dashboardStyleIntegrity', protectedStyle]]) {
@@ -306,7 +306,9 @@ describe('dormant dashboard document', () => {
             'modules/it_optimisation': ['GET'], 'modules/improvement_plan': ['GET'], 'modules/evidence': ['GET'],
             'modules/board_reports': ['GET'], 'modules/services': ['GET'],
             // #1000 evidence status, upload and download.
-            evidence: ['GET'], 'evidence/*': ['GET', 'POST']
+            evidence: ['GET'], 'evidence/*': ['GET', 'POST'],
+            // #1082, #1083 the free AI use check and IT review.
+            'tools/*': ['GET', 'POST']
         };
         const catchall = config.routes.findIndex(route => route.route === '/api/*');
         expect(catchall).toBeGreaterThan(0);
