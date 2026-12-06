@@ -810,7 +810,7 @@
         'NF-NCSC-MCSS-DR-01-Q2': 'A backup that has never been restored may not work when you need it. Testing shows how long recovery really takes.',
         'NF-NCSC-MCSS-RP-01-Q1': 'In the first hours of an incident, not knowing who to call or what to do costs time, money and data.',
         'NF-NCSC-CC-PM-01-Q1': 'Reused or shared passwords mean one leaked login can open several accounts. A password manager makes unique passwords practical.',
-        'NF-NCSC-CC-SV-01-Q1': 'Scammers pose as suppliers, managers or staff to get bank details or logins changed. A second check stops the payment or reset going to them.',
+        'NF-NCSC-CC-SV-01-Q1': 'A fake bank change can divert payments. Pause, call a number on record, and do not pay unless confirmed.',
         'NF-NCSC-CC-NS-01-Q1': 'A router with its default password, or Wi-Fi shared with guests, gives a stranger a way into your business systems.',
         'NF-NCSC-CC-SU-01-Q1': 'A supplier\'s stolen login can become a way into your data. Limits and an extra login step reduce what an attacker can reach.',
         'NF-NCSC-CC-EM-01-Q1': 'If others can send email that looks like yours, your customers and staff can be tricked into paying or sharing logins.'
@@ -2650,7 +2650,7 @@
                 const paymentChecks = node('ol');
                 paymentChecks.append(
                     node('li', '', 'Pause the payment when the account details change.'),
-                    node('li', '', 'Check payment and bank-detail changes using a known phone number or another trusted, separate route. Do not use contact details from the new request.'),
+                    node('li', '', 'Call a number already in your records. Do not use contact details from the new request.'),
                     node('li', '', 'Record who confirmed the details and when. If you cannot confirm the change, do not pay yet.'));
                 section.append(paymentChecks);
                 panel.append(section);
@@ -2998,6 +2998,8 @@
                 question.smallBusiness.checks.forEach(function (text) { checks.append(node('li', '', text)); });
                 help.append(node('h3', '', 'What to check'), checks,
                     node('h3', '', 'Full framework question'), node('p', '', question.prompt));
+            } else if (isV2(metadata) && question.id === 'NF-NCSC-CC-SV-01-Q1') {
+                help.append(node('p', '', question.guidance.summary));
             }
             const meanings = node('div', 'ncsc-help-answers'); meanings.append(node('h3', '', 'What the answers mean'));
             const meaningList = node('ul');

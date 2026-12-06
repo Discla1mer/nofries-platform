@@ -112,6 +112,9 @@ function createNcscQuestionnaireMetadataV2() {
     return project(createNcscFrameworkProfileV2(), null);
 }
 
+const PAYMENT_QUESTION = 'NF-NCSC-CC-SV-01-Q1';
+const PAYMENT_CALLBACK = 'When bank details change, pause the payment. Call a number already in your records. If you cannot confirm the change, do not pay.';
+
 function project(accepted, plainWording) {
     identifiers(accepted.sources);
     const sourceById = new Map(accepted.sources.map(source => [source.id, source]));
@@ -129,7 +132,7 @@ function project(accepted, plainWording) {
     const controlOrder = new Map(controls.map(control => [control.id, control.order]));
     const questions = ordered(accepted.questions).sort((left, right) =>
         (controlOrder.get(left.controlId) ?? -1) - (controlOrder.get(right.controlId) ?? -1)).map(question => ({ id: question.id, controlId: question.controlId,
-        order: question.order, prompt: displayText(question.prompt), guidance: guidance(question.guidance),
+        order: question.order, prompt: displayText(question.prompt), guidance: guidance(question.guidance, !plainWording && question.id === PAYMENT_QUESTION),
         ...(plainWording ? { smallBusiness: plainWording(question.id) } : {}),
         responseOptionIds: [...question.responseOptionIds], sources: questionSources(question, sourceById) }));
     const responseOptions = accepted.responseOptions.map(option => {
@@ -169,9 +172,9 @@ function identifiers(values) {
     }
     return ids;
 }
-function guidance(value) {
-    return { summary: displayText(value.summary), evidenceExamples: value.evidenceExamples.map(displayText),
-        startingActions: value.startingActions.map(displayText) };
+function guidance(value, paymentCallback) {
+    return { summary: displayText(paymentCallback ? PAYMENT_CALLBACK : value.summary), evidenceExamples: value.evidenceExamples.map(displayText),
+        startingActions: (paymentCallback ? [PAYMENT_CALLBACK, ...value.startingActions.slice(1)] : value.startingActions).map(displayText) };
 }
 function smallBusiness(id) {
     const value = SMALL_BUSINESS[id];

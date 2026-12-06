@@ -99,7 +99,11 @@ describe('v2 questionnaire metadata', () => {
         expect(v2.questions.map(question => question.id)).toEqual(NCSC_V2_CONTEXT.questionIds);
         v2.questions.forEach(question => {
             const source = profile.questions.find(row => row.id === question.id);
-            expect(question.prompt).toBe(source.prompt); expect(question.guidance).toEqual(source.guidance);
+            expect(question.prompt).toBe(source.prompt);
+            if (question.id === 'NF-NCSC-CC-SV-01-Q1') {
+                const callback = 'When bank details change, pause the payment. Call a number already in your records. If you cannot confirm the change, do not pay.';
+                expect(question.guidance).toEqual({ ...source.guidance, summary: callback, startingActions: [callback] });
+            } else expect(question.guidance).toEqual(source.guidance);
             expect(question).not.toHaveProperty('smallBusiness');
         });
         expect(v2.limitations).toContain('This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.');
@@ -567,6 +571,14 @@ test('every v2 "Why it matters" line names a harm in 25 words or fewer and holds
     // The earlier profile keeps its own text.
     const accepted = createNcscQuestionnaireMetadata();
     expect(client.gapWhy(accepted, accepted.questions[0])).toBe(accepted.questions[0].guidance.summary);
+});
+
+test('v2 payment guidance asks the owner to pause, call a number on record and wait for confirmation', () => {
+    const metadata = V2();
+    const question = metadata.questions.find(row => row.id === 'NF-NCSC-CC-SV-01-Q1');
+    expect(question.guidance.summary).toMatch(/pause the payment.*number already in your records.*do not pay/);
+    expect(question.guidance.startingActions[0]).toBe(question.guidance.summary);
+    expect(questionnaire.gapWhy(metadata, question)).toMatch(/Pause, call a number on record, and do not pay unless confirmed/);
 });
 
 test.each([['mfa_text_code', true], ['mfa_mixed', true], ['mfa_push', true], ['mfa_key', false]])(

@@ -621,8 +621,13 @@
                         card.append(node('h4', '', 'Start with these gaps'));
                         const list = node('ol');
                         ranked.forEach(gap => list.append(node('li', '', gap.title + ' — ' + gap.firstCheck)));
+                        const profile = selectedMetadata();
+                        const paymentQuestion = v2Profile(profile) && profile.questions.find(question => question.id === 'NF-NCSC-CC-SV-01-Q1');
+                        const paymentAdvice = paymentQuestion && (questionnaire.resultsCampaign(doc.defaultView) === 'scam' ||
+                            detail.responses.some(response => response.itemId === paymentQuestion.id && response.optionId === 'no'));
                         card.append(list, node('p', '', 'Why the first gap matters: ' + ranked[0].why),
-                            node('p', '', 'First safe step: Ask the person responsible to check what is already in place before changing settings.'));
+                            node('p', '', 'First safe step: ' + (paymentAdvice ? paymentQuestion.guidance.summary :
+                                'Ask the person responsible to check what is already in place before changing settings.')));
                     } else card.append(node('p', '', gaps.querySelector('p').textContent));
                 } else card.append(node('p', '', 'A first gap is only available for a submitted assessment with results.'));
             }
