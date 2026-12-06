@@ -19,3 +19,6 @@ body { margin: 0; background: var(--dashboard-paper, #ece6da); }
     .picture-toolbar select, .picture-toolbar select::picker(select) { appearance: base-select; }
     .picture-toolbar select { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* #1117: the demo uses the same paper texture as the signed-in app, on screen only. */
+@media screen { .nofries-dashboard { background-image: url("/images/paper-texture.webp"); background-repeat: repeat; } }
