@@ -4522,6 +4522,28 @@ describe('live editable scope', () => {
         } finally { ui.controller.destroy(); }
     });
 
+    test('an answer changed while the scope saves is carried into the new version', async () => {
+        const h = await backend();
+        await h.execute(createCommand('assessment-a', 'create-a'));
+        const { client, amend } = amendingClient(h), real = amend.getMockImplementation();
+        let release; const gate = new Promise(resolve => { release = resolve; });
+        amend.mockImplementationOnce(async (...args) => { await gate; return real(...args); });
+        const ui = mountUi(h, { client, liveAssessmentAvailable: true });
+        try {
+            await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
+            await until(() => control(ui, 'Edit scope')); control(ui, 'Edit scope').click();
+            await until(() => byId(ui, 'ncsc-scope-edit-text'));
+            enter(byId(ui, 'ncsc-scope-edit-text'), 'Two staff and their laptops.');
+            control(ui, 'Save scope').click(); await pause();
+            const question = metadata().questions[0], option = question.responseOptionIds[0];
+            choose(ui, 0, option);
+            release();
+            await until(() => ui.root.textContent.includes('Scope saved.'));
+            navigate(ui, 0);
+            expect(byId(ui, `ncsc-answer-${question.id}-${option}`).checked).toBe(true);
+        } finally { ui.controller.destroy(); }
+    });
+
     test('without the live assessment there is no Edit scope and no lock-in wording', async () => {
         const h = await backend();
         await h.execute(createCommand('assessment-a', 'create-a'));

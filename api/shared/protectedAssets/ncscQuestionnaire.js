@@ -2251,8 +2251,16 @@
             if (!receipt) { render(); return false; }
             scopeAttempt = null; scopeEditing = null; scopeError = ''; syncUnloadWarning();
             if (!reopen) return true;
+            // Answers changed while the scope was saving are carried into the new version as unsaved changes.
+            const carried = dirtyEntries().map(function (entry) { return entry.value; });
             await openAssessment(receipt.assessment.assessmentId);
-            if (live() && acknowledged && acknowledged.assessmentId === receipt.assessment.assessmentId) { statusText = 'Scope saved. Your earlier scope stays in your history.'; updateStatus(); }
+            if (live() && acknowledged && acknowledged.assessmentId === receipt.assessment.assessmentId) {
+                if (acknowledged.status !== 'submitted' && carried.length) {
+                    carried.forEach(function (value) { if (drafts.has(value.itemId)) drafts.set(value.itemId, { value: value, generation: ++editGeneration }); });
+                    scheduleAutosave(); render();
+                }
+                statusText = 'Scope saved. Your earlier scope stays in your history.'; updateStatus();
+            }
             return true;
         }
         function renderAssessment(observationsOpen) {
