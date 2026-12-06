@@ -1923,6 +1923,23 @@ describe('Evidence and Board Reports pages readiness (#1084)', () => {
         expect(result.body.modules.find(row => row.key === 'evidence').state).toBe('ready');
         expectHostSettled(f, true);
     });
+    test('a free-plan grant without Evidence or Board Reports still gets both pages (Joel, 6 Dec 2026)', async () => {
+        const f = configured(true); f.options.ncscEnabled = true;
+        const product = f.snapshot.entitlementState.grants.find(row => row.grantId === 'synthetic-product');
+        product.modules = product.modules.filter(key => !['evidence', 'board_reports'].includes(key));
+        for (const key of ['evidence', 'board_reports']) f.snapshot.flags.enabled[key] = false;
+        const result = await hostRead(f);
+        expect(result.body.modules.find(row => row.key === 'evidence').state).toBe('ready');
+        expect(result.body.modules.find(row => row.key === 'board_reports').state).toBe('ready');
+        expectHostSettled(f, true);
+        // With the Improvement Plan switched off for the organisation, the free Evidence page goes too.
+        const off = configured(true); off.options.ncscEnabled = true;
+        const offProduct = off.snapshot.entitlementState.grants.find(row => row.grantId === 'synthetic-product');
+        offProduct.modules = offProduct.modules.filter(key => !['evidence', 'board_reports'].includes(key));
+        off.snapshot.flags.enabled.evidence = false; off.snapshot.flags.enabled.improvement_plan = false;
+        const closed = await hostRead(off);
+        expect(closed.body.modules.some(row => row.key === 'evidence' && row.state === 'ready')).toBe(false);
+    });
     test('the opt-in without the Improvement Plan leaves Evidence planned', async () => {
         const f = configured(true); delete f.options.improvementEnabled;
         const result = await hostRead(f);
