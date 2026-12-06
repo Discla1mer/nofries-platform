@@ -21,14 +21,15 @@ test('public paid assessment copy states one NZ$9.90 monthly price for both chec
     expect(text).not.toMatch(/one plan|no per-framework charge|90-day|NZ\$99\b|NZ\$990/i);
     expect(text).not.toMatch(/planned|not available yet|will be published|\bquarters?\b|\bFY\d{2}\b/i);
     expect(text).not.toMatch(/\b(?:certified|compliant|audit)\b/i);
-    expect(text).toContain('choose “Ask No Fries to set this up”');
+    expect(text).toContain('choose “Request both checks”');
 });
 
-test('the dashboard shows the same single NZ$9.90 monthly price on each locked check', () => {
+test('the dashboard shows the same single NZ$9.90 monthly price once, with one request for both checks', () => {
     const dashboard = read('api/shared/protectedAssets/dashboardShell.js');
     const terms = dashboard.match(/const terms = element\('p', '', '([^']+)'\);/)[1];
     expect(terms).toBe(DASHBOARD_TERMS);
-    expect(dashboard).toContain("element('p', '', 'NZ$9.90 + GST a month for this organisation unlocks both NIST CSF 2.0 and ISO 27001.')");
+    expect(dashboard).toContain("'NZ$9.90 + GST a month for this organisation, for both checks.'");
+    expect(dashboard).toContain("'Request both checks'");
     expect(dashboard).not.toMatch(/NZ\$990|Invoice plan for|Choose a plan/);
     expect(dashboard).toContain("'Ask No Fries to set this up'");
 });

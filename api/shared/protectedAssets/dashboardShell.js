@@ -1120,6 +1120,7 @@
                 'nf-nist-csf-2-0-core': { href: '/fictional-nist-example.html', label: 'View a fictional NIST CSF 2.0 example' },
                 'nf-iso-27001-2022-readiness': { href: '/fictional-iso-example.html', label: 'View a fictional ISO 27001 example' }
             };
+            const lockedRefs = [];
             for (const ref of registry.paidFrameworks) {
                 const included = options.paidFrameworks.some(row => registry.sameFramework(row, ref));
                 const card = panel(ref.label, ref.description);
@@ -1140,18 +1141,27 @@
                         });
                         card.append(example);
                     }
-                    card.append(element('p', '', 'NZ$9.90 + GST a month for this organisation unlocks both NIST CSF 2.0 and ISO 27001.'));
-                    const contact = element('a', 'dashboard-button dashboard-button-secondary dashboard-framework-contact', 'Ask No Fries to set this up');
-                    contact.href = '/contact.html';
-                    if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
-                    contact.addEventListener('click', function (event) {
-                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
-                            !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
-                        if (options.openFrameworkEnquiry(contact, ref, 'monthly')) event.preventDefault();
-                    });
-                    card.append(contact);
+                    lockedRefs.push(ref);
                 }
                 cards.append(card);
+            }
+            // #1132 (persona run, 6 Dec 2026): one price on each locked card read as two
+            // upgrades. One offer card carries the single price and one request for both.
+            if (lockedRefs.length) {
+                const both = lockedRefs.length > 1;
+                const offer = panel(both ? 'NIST CSF 2.0 and ISO 27001 checks' : lockedRefs[0].label,
+                    both ? 'NZ$9.90 + GST a month for this organisation, for both checks.' : 'Part of the one NZ$9.90 + GST a month for both paid checks.');
+                offer.classList.add('dashboard-framework-offer');
+                const contact = element('a', 'dashboard-button dashboard-framework-contact', both ? 'Request both checks' : 'Ask No Fries to set this up');
+                contact.href = '/contact.html';
+                if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
+                contact.addEventListener('click', function (event) {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
+                        !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
+                    if (options.openFrameworkEnquiry(contact, both ? { bundle: lockedRefs.slice() } : lockedRefs[0], 'monthly')) event.preventDefault();
+                });
+                offer.append(contact);
+                cards.append(offer);
             }
             const terms = element('p', '', 'One NZ$9.90 + GST a month unlocks both the NIST CSF 2.0 and ISO 27001 readiness checks. We invoice monthly, then switch both checks on. No payment card is needed.');
             const resume = element('div');
