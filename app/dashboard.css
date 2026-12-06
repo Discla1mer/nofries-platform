@@ -387,6 +387,9 @@ progress.ncsc-saved-progress::-moz-progress-bar { background: var(--dashboard-bl
 .ncsc-scope, .ncsc-guidance, .ncsc-question-help, .ncsc-provenance { margin: 1rem 0; padding: 1rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-radius: .5rem; background: var(--dashboard-surface, #f6f2ea); }
 .ncsc-questionnaire summary { cursor: pointer; min-height: 2.75rem; padding: .5rem 0; font-weight: var(--dashboard-weight-regular); }
 .ncsc-guidance p, .ncsc-question-help p, .ncsc-provenance p, .ncsc-scope p { margin-top: .75rem; }
+.ncsc-scope-edit-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .75rem; }
+.ncsc-scope .ncsc-textarea { width: 100%; }
+.ncsc-scope-error { color: #a3352a; font-weight: 600; }
 .ncsc-question-help h3 { margin: 1rem 0 .4rem; font-size: var(--dashboard-font-body, 1rem); }
 .ncsc-question-help ul { margin: .4rem 0; padding-left: 1.25rem; }
 /* Wider screens show each answer's meaning under its choice instead. */

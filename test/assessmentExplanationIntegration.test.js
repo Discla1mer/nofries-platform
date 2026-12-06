@@ -85,6 +85,9 @@ async function backend(options = {}) {
     const database = { withTenantTransaction: async (tenantId, work) => work({ query: async (sql, args) => {
         queries.push({ sql, args: clone(args), tenantId });
         if (!sql.startsWith('SELECT')) return mutations(sql, args);
+        // #1163: listing a draft checks it was not replaced by a scope change (none are here).
+        if (sql.includes("set_config('nofries.organisation_id'")) return { rows: [{}], rowCount: 1 };
+        if (sql.includes('nofries.dashboard_assessment_successions')) return { rows: [], rowCount: 0 };
         const table = sql.match(/nofries\.(dashboard_\w+)/)?.[1];
         let rows = table === 'dashboard_ncsc_assessments' ? [...chains.values()].map(chain => versionRow(chain.at(-1)))
             : table === 'dashboard_ncsc_assessment_revisions' ? [...chains.values()].flatMap(chain => chain.map(versionRow)) : authority[table];

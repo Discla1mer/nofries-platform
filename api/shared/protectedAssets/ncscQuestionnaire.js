@@ -1358,6 +1358,11 @@
         let refreshing = false;
         let busy = false;
         let pending = null;
+        // #1163: the scope being edited on an open assessment (null when not editing) and its error.
+        let scopeEditing = null, scopeError = '';
+        // The last scope amendment sent: retried with the same IDs until its outcome is known.
+        let scopeAttempt = null;
+        function scopeDirty() { return scopeEditing !== null && !!acknowledged && scopeEditing !== acknowledged.scopePopulation.description; }
         let conflict = false;
         let currentChecked = true;
         let statusText = '';
@@ -1444,7 +1449,7 @@
 
         function live(expected) { return !disposed && mounted.get(root) === controller && (expected === undefined || expected === epoch); }
         function needsUnloadWarning() {
-            return live() && view !== 'denied' && (!!pending || (view === 'create' ? declaration.trim().length > 0 : dirtyEntries().length > 0));
+            return live() && view !== 'denied' && (!!pending || (view === 'create' ? declaration.trim().length > 0 : dirtyEntries().length > 0 || scopeDirty()));
         }
         function beforeUnload(event) {
             if (!needsUnloadWarning()) { syncUnloadWarning(); return; }
@@ -2005,7 +2010,7 @@
         async function openAssessment(id) {
             if (!live() || loading && view === 'assessment' && selected === id) return;
             abortRequests(); epoch += 1; const expected = epoch;
-            selected = id; acknowledged = null; drafts.clear(); assistanceNotes.clear(); conflict = false; reviewing = false; returnToReview = null; currentChecked = true; errors = []; pending = null; view = 'assessment';
+            selected = id; acknowledged = null; drafts.clear(); assistanceNotes.clear(); conflict = false; scopeEditing = null; scopeError = ''; reviewing = false; returnToReview = null; currentChecked = true; errors = []; pending = null; view = 'assessment';
             loading = true; statusText = ''; render();
             try {
                 const result = await call('read', id, expected);
@@ -2091,7 +2096,7 @@
             content.append(builder);
             const label = node('label', 'ncsc-scope-label', 'Your scope statement'); label.setAttribute('for', 'ncsc-scope');
             // Linked to the box so keyboard and screen reader users hear it when they reach the field.
-            const note = node('p', 'dashboard-muted', 'You can\'t edit the scope once the assessment starts. If it needs to change later, you can start a new assessment.'); note.id = 'ncsc-scope-note';
+            const note = node('p', 'dashboard-muted', 'It is a snapshot of your IT. You can change it at any time, like your answers.'); note.id = 'ncsc-scope-note';
             const input = node('textarea', 'ncsc-textarea'); input.id = 'ncsc-scope'; input.value = declaration; input.rows = 6; input.readOnly = busy || !!pending;
             input.setAttribute('aria-describedby', SCOPE_DESCRIBED_BY); input.required = true;
             input.addEventListener('input', function () { if (live(renderedEpoch) && !busy && !pending) { declaration = input.value; edited(); refresh(false); } });
@@ -2173,12 +2178,96 @@
                 return await perform(command, []);
             } catch (error) { fixedFailure(error); return false; }
         }
+        // #1163 (Joel, 6 Dec 2026): scope is a live snapshot of key IT information,
+        // editable at any time like the answers. Saving it records a new version
+        // (the earlier scope stays in history and on anything already shared).
+        function scopeCanChange() {
+            return editable && options.liveAssessmentAvailable === true && typeof client.amend === 'function' &&
+                ['created', 'in-progress', 'submitted'].includes(acknowledged.status);
+        }
+        function scopePanel() {
+            const panel = node('details', 'ncsc-scope'); panel.id = 'ncsc-scope-panel';
+            panel.open = scopeEditing !== null;
+            panel.append(node('summary', '', 'Assessment scope'));
+            if (scopeEditing === null) {
+                panel.append(node('p', 'ncsc-preserve-text', acknowledged.scopePopulation.description),
+                    node('p', 'dashboard-muted', 'A snapshot of your people, devices, places and online services. ' +
+                        (scopeCanChange() ? 'Change it whenever they change. Your answers stay as they are.' : '')));
+                if (scopeCanChange()) {
+                    const edit = button('Edit scope', function () {
+                        if (busy || pending || !live()) return;
+                        scopeEditing = acknowledged.scopePopulation.description; scopeError = ''; render();
+                        const box = content.querySelector('[id="ncsc-scope-edit-text"]'); if (box) box.focus();
+                    }, 'dashboard-button dashboard-button-secondary');
+                    edit.id = 'ncsc-scope-edit'; edit.dataset.mutation = 'true'; panel.append(edit);
+                }
+                return panel;
+            }
+            const label = node('label', 'ncsc-scope-label', 'People, devices, places, online services and anything left out');
+            label.setAttribute('for', 'ncsc-scope-edit-text');
+            const input = node('textarea', 'ncsc-textarea'); input.id = 'ncsc-scope-edit-text'; input.value = scopeEditing; input.rows = 6;
+            input.readOnly = busy; input.addEventListener('input', function () { if (!busy) { scopeEditing = input.value; syncUnloadWarning(); } });
+            panel.append(label, input);
+            if (scopeError) { const error = node('p', 'ncsc-scope-error', scopeError); error.id = 'ncsc-scope-edit-error'; error.setAttribute('role', 'alert'); panel.append(error); }
+            const actions = node('div', 'ncsc-scope-edit-actions');
+            const save = button(busy ? 'Saving scope' : 'Save scope', function () { saveScope(true); }); save.id = 'ncsc-scope-save'; save.disabled = busy; save.dataset.mutation = 'true';
+            const cancel = button('Cancel', function () { if (busy) return; scopeEditing = null; scopeError = ''; render(); }, 'dashboard-text-button');
+            cancel.disabled = busy; actions.append(save, cancel); panel.append(actions);
+            return panel;
+        }
+        // Returns true once the new scope is saved. `reopen` false (leaving the view) skips opening the new version.
+        async function saveScope(reopen = true) {
+            if (busy || pending || !live() || scopeEditing === null || !scopeCanChange()) return false;
+            const description = scopeEditing;
+            if (!validText(description)) { scopeError = textError(description, true); render(); return false; }
+            if (description === acknowledged.scopePopulation.description) { scopeEditing = null; scopeError = ''; render(); return true; }
+            // Unsaved answers are not part of the saved assessment the new scope is recorded against.
+            if (dirtyEntries().length) { scopeError = 'Save your answers first, then save the scope.'; render(); return false; }
+            const expected = epoch, source = acknowledged;
+            // A retry after an unknown outcome repeats the same amendment, so a committed one replays.
+            if (!scopeAttempt || scopeAttempt.sourceId !== source.assessmentId || scopeAttempt.revision !== source.revision ||
+                scopeAttempt.description !== description) {
+                scopeAttempt = { sourceId: source.assessmentId, revision: source.revision, description, assessmentId: newId(), idempotencyKey: newId() };
+            }
+            const attempt = scopeAttempt;
+            busy = true; scopeError = ''; render();
+            let receipt = null;
+            try {
+                receipt = await client.amend(source.assessmentId, { assessmentId: attempt.assessmentId, idempotencyKey: attempt.idempotencyKey,
+                    expectedRevision: source.revision, responses: [], scopePopulation: { description } });
+                if (receipt?.assessment?.assessmentId !== attempt.assessmentId) receipt = null;
+            } catch (error) {
+                if (live(expected) && error && (error.statusCode === 403 || error.code === 'ncsc_access_denied')) { busy = false; deny(); return false; }
+                receipt = null;
+                // A definite refusal ends this attempt; anything else may have committed, so keep it for the retry.
+                if (error && error.statusCode >= 400 && error.statusCode < 500) scopeAttempt = null;
+                if (live(expected)) scopeError = error && error.statusCode === 409 && error.code !== 'ncsc_quota_exceeded'
+                    ? 'This assessment changed in another window. Go back to your assessments, open it again, then change the scope.'
+                    : error && error.code === 'ncsc_quota_exceeded' ? 'You have made a lot of changes today. Try again tomorrow.'
+                    : 'The scope may not have saved. Try again.';
+            }
+            if (!live(expected)) return false;
+            busy = false;
+            if (!receipt) { render(); return false; }
+            scopeAttempt = null; scopeEditing = null; scopeError = ''; syncUnloadWarning();
+            if (!reopen) return true;
+            // Answers changed while the scope was saving are carried into the new version as unsaved changes.
+            const carried = dirtyEntries().map(function (entry) { return entry.value; });
+            await openAssessment(receipt.assessment.assessmentId);
+            if (live() && acknowledged && acknowledged.assessmentId === receipt.assessment.assessmentId) {
+                if (acknowledged.status !== 'submitted' && carried.length) {
+                    carried.forEach(function (value) { if (drafts.has(value.itemId)) drafts.set(value.itemId, { value: value, generation: ++editGeneration }); });
+                    scheduleAutosave(); render();
+                }
+                statusText = 'Scope saved. Your earlier scope stays in your history.'; updateStatus();
+            }
+            return true;
+        }
         function renderAssessment(observationsOpen) {
             const renderedEpoch = epoch;
             const sealed = acknowledged.status === 'submitted';
             content.append(button('Back to assessments', function () { requestLeave(returnToList); }, 'dashboard-text-button'));
-            const declarationPanel = node('details', 'ncsc-scope'); declarationPanel.append(node('summary', '', 'Assessment scope (saved declaration)'), node('p', 'ncsc-preserve-text', acknowledged.scopePopulation.description),
-                node('p', 'dashboard-muted', 'Answer every question for this scope. If it contains a mistake, go Back to assessments and start a new assessment with the corrected scope; this saved declaration stays with its original answers.')); content.append(declarationPanel);
+            content.append(scopePanel());
             if (sealed) {
                 const sealedNote = node('p', 'ncsc-sealed', 'Submitted ' + localDate(acknowledged.submission.submittedAt) + '. Your results are below, followed by your read-only answers.');
                 sealedNote.id = 'ncsc-sealed'; content.append(sealedNote);
@@ -3527,7 +3616,7 @@
             });
             panel.append(list);
         }
-        function hasDraft() { return view === 'create' ? declaration.length > 0 : dirtyEntries().length > 0; }
+        function hasDraft() { return view === 'create' ? declaration.length > 0 : dirtyEntries().length > 0 || scopeDirty(); }
         function requestLeave(commit) {
             if (!live()) return Promise.resolve(false);
             if (submitPrompt) { submitPrompt = false; removeDialog(); dialog = null; }
@@ -3548,11 +3637,13 @@
             const save = button('Save and leave', async function () {
                 const decision = leave; if (!decision) return;
                 save.disabled = true; discard.disabled = true;
-                const ok = view === 'create' ? await createAssessment() : await saveAll(true);
+                // #1163: answers first, then a changed scope (which is recorded against the saved answers).
+                let ok = view === 'create' ? await createAssessment() : !dirtyEntries().length || await saveAll(true);
+                if (ok && view !== 'create' && scopeDirty()) ok = await saveScope(false);
                 if (live(decision.epoch) && leave === decision) { decision.showErrors = !ok && errors.length > 0; finishLeave(ok); }
             });
             save.disabled = busy || !!pending;
-            const discard = button('Discard unsent changes', function () { if (pending || busy) return; if (acknowledged) resetDrafts(); declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; finishLeave(true); }, 'dashboard-text-button');
+            const discard = button('Discard unsent changes', function () { if (pending || busy) return; if (acknowledged) resetDrafts(); scopeEditing = null; scopeError = ''; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; finishLeave(true); }, 'dashboard-text-button');
             const stay = button('Stay here', function () { finishLeave(false); }, 'dashboard-text-button');
             discard.disabled = busy || !!pending; dialog.append(save, discard, stay);
             dialog.addEventListener('keydown', function (event) {

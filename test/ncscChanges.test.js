@@ -67,3 +67,11 @@ test('a response arriving after a context change removes the timeline', async ()
     await Promise.resolve();
     expect(root.children).toHaveLength(0);
 });
+
+test('#1163 a scope change shows in the timeline', async () => {
+    const { root, live, options } = setup();
+    live.mockResolvedValueOnce({ changes: [{ ...change(true, 'prior'), answers: [], scopeChanged: true }], more: false });
+    mount(root, options);
+    await Promise.resolve();
+    expect(root.textContent).toContain('Changed the assessment scope');
+});

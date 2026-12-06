@@ -802,23 +802,12 @@ test('native discovery accepts only explicit loopback test URLs and preserves th
             expect(read.history).toHaveLength(5);
         });
 
-        test('a different-scope plan is never carried from, and a same-scope plan behind it still is', async () => {
+        test('#1163 a plan carries across a scope change: scope is a live snapshot, not a new population', async () => {
             const { example, previous, before, generate } = await reassessed('Synthetic warehouse systems only.', { capacity: 3 });
-            const fresh = await repository.executeImprovementPlan(example.context, generate);
-            expect((await repository.readImprovementPlan(example.context, { planId: 'plan-b' })).history).toHaveLength(1);
-            expect(fresh.plan.counts.unassigned).toBe(fresh.plan.counts.total);
-            // assessment-c repeats assessment-a's scope: the newer plan-b is skipped.
-            clock.advance(1000);
-            await ncsc.executeNcscAssessment(example.context, createCommand('assessment-c', 'create-c'));
-            await ncsc.executeNcscAssessment(example.context, saveCommand('assessment-c', 0, 'save-c', allResponses('no')));
-            const third = await ncsc.executeNcscAssessment(example.context, submitCommand('assessment-c', 1, 'submit-c'));
-            clock.advance(1000);
-            await repository.executeImprovementPlan(example.context, { ...generate, planId: 'plan-c', operationId: 'generate-c',
-                payload: { assessmentId: 'assessment-c', assessmentRevision: third.assessment.revision,
-                    assessmentRevisionSha256: third.assessment.revisionSha256 } });
-            const stored = await planRows(example, 'plan-c');
-            expect(stored).toHaveLength(8);
-            expect(stored.slice(1).every(row => row.operation_id.startsWith(`carry:${before.at(-1).payload_sha256}:`))).toBe(true);
+            await repository.executeImprovementPlan(example.context, generate);
+            const stored = await planRows(example, 'plan-b'), sourceHead = before.at(-1).payload_sha256;
+            expect(stored.length).toBeGreaterThan(1);
+            expect(stored.slice(1).map(row => row.operation_id)).toEqual(stored.slice(1).map(row => `carry:${sourceHead}:${row.revision}`));
             expect(await planRows(example, previous.planId)).toEqual(before);
         });
 
@@ -866,12 +855,11 @@ test('native discovery accepts only explicit loopback test URLs and preserves th
         // The previous-plan query on main (2b00084) with the flag off, verbatim: it
         // had no profile condition. The query is now always profile-scoped; on
         // v1-only data both must pick the same plan, as each v1 assessment stores
-        // the full accepted profileRef.
+        // the full accepted profileRef. #1163 removed the scope-body condition from both.
         const MAIN_FLAG_OFF_SQL = `SELECT p.plan_id FROM nofries.dashboard_improvement_revisions p
         JOIN nofries.dashboard_ncsc_assessment_revisions a ON a.tenant_id=p.tenant_id AND a.organisation_id=p.organisation_id AND a.assessment_id=p.assessment_id AND a.revision=p.assessment_revision AND a.payload_sha256=p.assessment_sha256
         JOIN nofries.dashboard_ncsc_assessment_revisions n ON n.tenant_id=p.tenant_id AND n.organisation_id=p.organisation_id AND n.assessment_id=$4 AND n.revision=$5 AND n.payload_sha256=$6
         WHERE p.tenant_id=$1 AND p.organisation_id=$2 AND p.plan_id<>$3 AND p.revision=0 AND p.assessment_id<>$4
-        AND a.payload->'scopePopulation'->'body' = n.payload->'scopePopulation'->'body'
         AND a.payload#>>'{submission,input,moduleId}' = n.payload#>>'{submission,input,moduleId}'
         AND (a.payload#>>'{submission,input,scoreAsOf}') COLLATE "C" <= (n.payload#>>'{submission,input,scoreAsOf}') COLLATE "C"
         ORDER BY (a.payload#>>'{submission,input,scoreAsOf}') COLLATE "C" DESC, (p.payload->>'at') COLLATE "C" DESC, p.plan_id COLLATE "C" DESC LIMIT 1`;
@@ -888,7 +876,7 @@ test('native discovery accepts only explicit loopback test URLs and preserves th
                 sources['assessment-b'] = await submitAssessment(example, 'assessment-b');
                 sources['assessment-w'] = await submitAssessment(example, 'assessment-w', 'Synthetic warehouse systems only.');
                 sources['assessment-c'] = await submitAssessment(example, 'assessment-c');
-                // Plans generated out of assessment order, plus one for another scope.
+                // Plans generated out of assessment order, plus one for another scope (#1163: it carries like any other).
                 const order = [['plan-b', 'assessment-b'], ['plan-a', 'assessment-a'], ['plan-w', 'assessment-w'], ['plan-c', 'assessment-c'],
                     ['plan-b2', 'assessment-b']];
                 const chosen = [];
@@ -904,7 +892,7 @@ test('native discovery accepts only explicit loopback test URLs and preserves th
                     clock.advance(1000);
                     await repository.executeImprovementPlan(example.context, planFrom(planId, payload));
                 }
-                expect(chosen).toEqual([['plan-b', null], ['plan-a', null], ['plan-w', null], ['plan-c', 'plan-b'], ['plan-b2', 'plan-a']]);
+                expect(chosen).toEqual([['plan-b', null], ['plan-a', null], ['plan-w', 'plan-b'], ['plan-c', 'plan-w'], ['plan-b2', 'plan-a']]);
                 // Every v1 assessment stored the full accepted reference, so the profile condition holds for each pair.
                 const refs = (await ownerPool.query("SELECT DISTINCT payload#>'{submission,input,profileRef}' AS ref FROM nofries.dashboard_ncsc_assessment_revisions WHERE tenant_id=$1 AND payload->'submission' <> 'null'::jsonb",
                     [example.scope.tenantId])).rows.map(row => row.ref);

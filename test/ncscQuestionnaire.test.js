@@ -3823,7 +3823,7 @@ describe('reconciled persona journey', () => {
             await until(() => byId(ui, 'ncsc-scope'));
             expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-scope-headcount'));
             expect(control(ui, 'Create assessment')).toBeDefined();
-            expect(ui.root.textContent).toContain('You can\'t edit the scope once the assessment starts. If it needs to change later, you can start a new assessment.');
+            expect(ui.root.textContent).toContain('It is a snapshot of your IT. You can change it at any time, like your answers.');
             expect(ui.root.textContent).not.toMatch(/check it carefully|verified inventory|Auckland office/);
             control(ui, 'Back to assessments').click(); await until(() => control(ui, 'Start an assessment'));
             expect(byId(ui, 'ncsc-scope')).toBeUndefined();
@@ -3839,7 +3839,7 @@ describe('reconciled persona journey', () => {
                 const scope = byId(ui, 'ncsc-scope');
                 const described = scope.getAttribute('aria-describedby').split(' ');
                 expect(described).toEqual(['ncsc-scope-note', 'ncsc-scope-help']);
-                expect(byId(ui, 'ncsc-scope-note').textContent).toMatch(/^You can't edit the scope once the assessment starts\./);
+                expect(byId(ui, 'ncsc-scope-note').textContent).toBe('It is a snapshot of your IT. You can change it at any time, like your answers.');
                 expect(byId(ui, 'ncsc-scope-help').textContent).toContain('Ctrl+Enter');
                 expect(byId(ui, 'ncsc-scope-meter').textContent).toBe('0 of 5 sections chosen');
                 keydown(scope, { key: 'Enter' }); expect(h.records).toHaveLength(0);
@@ -4449,6 +4449,112 @@ describe('live first seal after the final persisted answer', () => {
                 expect(openOverview).not.toHaveBeenCalled();
             }
             expect(live).toHaveBeenCalledTimes(scenario === 'off' ? 0 : 1);
+        } finally { ui.controller.destroy(); }
+    });
+});
+
+// #1163 (Joel, 6 Dec 2026): scope is a live snapshot, editable like the answers.
+describe('live editable scope', () => {
+    function amendingClient(h) {
+        const amend = jest.fn(async (supersedesAssessmentId, input) => {
+            const source = (await h.repository.readNcscAssessment(h.context, { assessmentId: supersedesAssessmentId })).assessment;
+            await h.execute({ ...createCommand(input.assessmentId, 'create-' + input.assessmentId), payload: { scopePopulation: input.scopePopulation } });
+            if (source.responses.length) await h.execute(saveCommand(input.assessmentId, 0, 'save-' + input.assessmentId, source.responses));
+            if (source.status === 'submitted') await h.execute(submitCommand(input.assessmentId, 1, 'submit-' + input.assessmentId));
+            const assessment = (await h.repository.readNcscAssessment(h.context, { assessmentId: input.assessmentId })).assessment;
+            return { schemaVersion: 1, action: 'amend', supersedesAssessmentId, assessment };
+        });
+        return { client: { ...h.client, amend }, amend };
+    }
+
+    test.each(['in-progress', 'submitted'])('an %s assessment saves a new scope without starting again', async status => {
+        const h = await backend();
+        await h.execute(createCommand('assessment-a', 'create-a'));
+        await h.execute(saveCommand('assessment-a', 0, 'save-a', status === 'submitted' ? allResponses() : allResponses().slice(0, 2)));
+        if (status === 'submitted') await h.execute(submitCommand('assessment-a', 1, 'submit-a'));
+        const { client, amend } = amendingClient(h);
+        const ui = mountUi(h, { client, liveAssessmentAvailable: true });
+        try {
+            await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
+            await until(() => byId(ui, 'ncsc-scope-panel'));
+            const panel = byId(ui, 'ncsc-scope-panel');
+            expect(panel.textContent).toContain('Assessment scope');
+            expect(panel.textContent).toContain('Change it whenever they change.');
+            expect(ui.root.textContent).not.toMatch(/saved declaration|start a new assessment with the corrected scope/);
+            control(ui, 'Edit scope').click();
+            await until(() => byId(ui, 'ncsc-scope-edit-text'));
+            enter(byId(ui, 'ncsc-scope-edit-text'), '');
+            control(ui, 'Save scope').click(); await pause();
+            expect(byId(ui, 'ncsc-scope-edit-error').textContent).toBe('Enter the assessment scope.');
+            expect(amend).not.toHaveBeenCalled();
+            enter(byId(ui, 'ncsc-scope-edit-text'), 'Eight staff, laptops, one office, Microsoft 365. Not included: personal phones.');
+            control(ui, 'Save scope').click();
+            await until(() => ui.root.textContent.includes('Scope saved.'));
+            expect(amend).toHaveBeenCalledWith('assessment-a', { assessmentId: expect.any(String), idempotencyKey: expect.any(String),
+                expectedRevision: status === 'submitted' ? 2 : 1, responses: [],
+                scopePopulation: { description: 'Eight staff, laptops, one office, Microsoft 365. Not included: personal phones.' } });
+            expect(byId(ui, 'ncsc-scope-panel').textContent).toContain('Eight staff, laptops, one office');
+            expect(byId(ui, 'ncsc-scope-edit-text')).toBeUndefined();
+        } finally { ui.controller.destroy(); }
+    });
+
+    test('an unknown outcome retries the same amendment, and an unsaved scope edit is protected on leaving', async () => {
+        const h = await backend();
+        await h.execute(createCommand('assessment-a', 'create-a'));
+        const { client, amend } = amendingClient(h), real = amend.getMockImplementation();
+        amend.mockImplementationOnce(async (...args) => { await real(...args); throw Object.assign(new Error('ncsc_outcome_ambiguous'), { code: 'ncsc_outcome_ambiguous', statusCode: 503 }); });
+        amend.mockImplementationOnce(async (supersedesAssessmentId, input) => ({ schemaVersion: 1, action: 'amend', supersedesAssessmentId,
+            assessment: (await h.repository.readNcscAssessment(h.context, { assessmentId: input.assessmentId })).assessment }));
+        const ui = mountUi(h, { client, liveAssessmentAvailable: true });
+        try {
+            await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
+            await until(() => control(ui, 'Edit scope')); control(ui, 'Edit scope').click();
+            await until(() => byId(ui, 'ncsc-scope-edit-text'));
+            enter(byId(ui, 'ncsc-scope-edit-text'), 'Two staff and their laptops.');
+            // Leaving with the edit open asks first; staying keeps it.
+            control(ui, 'Back to assessments').click(); await pause();
+            expect(control(ui, 'Stay here')).toBeDefined(); control(ui, 'Stay here').click(); await pause();
+            control(ui, 'Save scope').click();
+            await until(() => byId(ui, 'ncsc-scope-edit-error'));
+            expect(byId(ui, 'ncsc-scope-edit-error').textContent).toBe('The scope may not have saved. Try again.');
+            control(ui, 'Save scope').click();
+            await until(() => ui.root.textContent.includes('Scope saved.'));
+            expect(amend).toHaveBeenCalledTimes(2);
+            expect(amend.mock.calls[1][1]).toEqual(amend.mock.calls[0][1]);
+        } finally { ui.controller.destroy(); }
+    });
+
+    test('an answer changed while the scope saves is carried into the new version', async () => {
+        const h = await backend();
+        await h.execute(createCommand('assessment-a', 'create-a'));
+        const { client, amend } = amendingClient(h), real = amend.getMockImplementation();
+        let release; const gate = new Promise(resolve => { release = resolve; });
+        amend.mockImplementationOnce(async (...args) => { await gate; return real(...args); });
+        const ui = mountUi(h, { client, liveAssessmentAvailable: true });
+        try {
+            await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
+            await until(() => control(ui, 'Edit scope')); control(ui, 'Edit scope').click();
+            await until(() => byId(ui, 'ncsc-scope-edit-text'));
+            enter(byId(ui, 'ncsc-scope-edit-text'), 'Two staff and their laptops.');
+            control(ui, 'Save scope').click(); await pause();
+            const question = metadata().questions[0], option = question.responseOptionIds[0];
+            choose(ui, 0, option);
+            release();
+            await until(() => ui.root.textContent.includes('Scope saved.'));
+            navigate(ui, 0);
+            expect(byId(ui, `ncsc-answer-${question.id}-${option}`).checked).toBe(true);
+        } finally { ui.controller.destroy(); }
+    });
+
+    test('without the live assessment there is no Edit scope and no lock-in wording', async () => {
+        const h = await backend();
+        await h.execute(createCommand('assessment-a', 'create-a'));
+        const ui = mountUi(h);
+        try {
+            await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
+            await until(() => byId(ui, 'ncsc-scope-panel'));
+            expect(control(ui, 'Edit scope')).toBeUndefined();
+            expect(ui.root.textContent).not.toMatch(/saved declaration|start a new assessment with the corrected scope/);
         } finally { ui.controller.destroy(); }
     });
 });

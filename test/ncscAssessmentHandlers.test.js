@@ -334,6 +334,20 @@ describe('amend route (#948)', () => {
         expect(h.service.execute).not.toHaveBeenCalled();
     });
 
+    test('#1163 passes a scope change alone, or with answers, and refuses an empty change or a bad scope', async () => {
+        const h = amendHarness(true), scopePopulation = { description: 'Eight staff, laptops, one office.' };
+        for (const responses of [[], [{ itemId, optionId: 'no', rationale: null }]]) {
+            const body = amendBody(); body.payload = { responses, scopePopulation };
+            expect((await h.handlers.handleRequest({ method: 'POST', body }, 'assessment-1/amend')).status).toBe(200);
+            expect(h.service.amend).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ payload: { responses, scopePopulation } }));
+        }
+        for (const payload of [{ responses: [] }, { responses: [], scopePopulation: { description: '  ' } },
+            { responses: [], scopePopulation: { description: 'x', extra: 1 } }, { responses: [], scopePopulation, other: 1 }, { scopePopulation }]) {
+            const body = amendBody(); body.payload = payload;
+            expectError(await h.handlers.handleRequest({ method: 'POST', body }, 'assessment-1/amend'), 400, 'ncsc_input_invalid');
+        }
+    });
+
     test('refuses a denied guard, GET, a cleared answer, the same assessment, a long key and extra fields', async () => {
         const h = amendHarness(true);
         h.guardMutation.mockReturnValueOnce(false);
