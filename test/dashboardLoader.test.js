@@ -2035,7 +2035,7 @@ describe('ready Cyber composition', () => {
             };
             for (const [index, ref] of registry.paidFrameworks.entries()) {
                 const card = root.querySelectorAll('.dashboard-panel').find(panel => panel.querySelector('h2')?.textContent === ref.label);
-                const enquiries = card.querySelectorAll('a').filter(link => link.href === '/contact.html');
+                const enquiries = card.querySelectorAll('a').filter(link => link.href === '/contact.html?service=framework_readiness');
                 expect(enquiries.map(link => link.textContent)).toEqual(included.includes(index) ? [] : ['Ask No Fries to set this up']);
                 for (const price of ['NZ$9.90 + GST a month']) expect(card.textContent.includes(price)).toBe(!included.includes(index));
                 const links = card.querySelectorAll('a').filter(link => link.href.startsWith('/fictional-'));
@@ -2066,7 +2066,7 @@ describe('ready Cyber composition', () => {
         expect(root.textContent.match(/Locked/g)).toHaveLength(2);
         expect(root.textContent).toContain('This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.');
         const link = root.querySelectorAll('a').find(a => a.textContent === 'Ask No Fries to set this up');
-        expect(link.href).toBe('/contact.html'); expect(h.requests).toHaveLength(6);
+        expect(link.href).toBe('/contact.html?service=framework_readiness'); expect(h.requests).toHaveLength(6);
         pickButton(h, 'Open NCSC check').click(); await flush();
         expect(h.requests[6].url).toMatch(/^\/api\/dashboard\/ncsc\/assessments/);
         pickButton(h, 'Back to assessment choices').click(); await flush();
