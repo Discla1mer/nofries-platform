@@ -3848,8 +3848,8 @@ describe('reconciled persona journey', () => {
                 control(ui, 'Microsoft 365').click(); control(ui, 'Xero').click(); enter(byId(ui, 'ncsc-scope-other'), 'Payroll app');
                 control(ui, 'Staff personal phones').click();
                 expect(control(ui, 'Laptops').getAttribute('aria-pressed')).toBe('true');
-                expect(scope.value).toBe(['People: 6 to 20 people: office staff.', 'Devices: laptops and company phones.',
-                    'Places: two sites, plus people working from home.', 'Online services: Microsoft 365, Xero and payroll app.',
+                expect(scope.value).toBe(['People: 6 to 20 people, office staff.', 'Devices: laptops and company phones.',
+                    'Places: two sites, plus people working from home.', 'Online services: Microsoft 365, Xero and Payroll app.',
                     'Not included: staff personal phones.'].join('\n'));
                 expect(byId(ui, 'ncsc-scope-meter').textContent).toBe('Scope ready');
                 keydown(scope, { key: 'Enter', [modifier]: true });
