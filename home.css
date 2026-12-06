@@ -890,7 +890,9 @@ body[data-dashboard-state="ready"] #dashboardMessage, body[data-dashboard-state=
 .signup-glance p { margin: 0; font-size: 0.95rem; }
 .signup-handoff { margin-block: 20px 0; padding: clamp(14px, 3vw, 20px); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--page); }
 .signup-handoff h2 { margin: 0 0 10px; font-size: 1.05rem; }
-.signup-handoff ul { margin: 0; padding-left: 1.2em; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font-size: .95rem; }
+.signup-handoff ul, .signup-handoff ol { margin: 0; padding-left: 1.2em; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font-size: .95rem; }
+.signup-handoff-help { margin-top: 12px; }
+.signup-handoff-help summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 /* A long sign-in hostname wraps inside the panel on 320px screens. */
 .signup-handoff li { min-width: 0; overflow-wrap: anywhere; }
 .signup-progress { margin-block: 16px; font-weight: 600; }
