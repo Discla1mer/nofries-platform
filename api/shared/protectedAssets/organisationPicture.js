@@ -610,7 +610,7 @@
                         const profile = selectedMetadata();
                         const paymentQuestion = v2Profile(profile) && profile.questions.find(question => question.id === 'NF-NCSC-CC-SV-01-Q1');
                         const paymentAdvice = paymentQuestion && (questionnaire.resultsCampaign(doc.defaultView) === 'scam' ||
-                            detail.responses.some(response => response.itemId === paymentQuestion.id && response.responseOptionId === 'no'));
+                            detail.responses.some(response => response.itemId === paymentQuestion.id && response.optionId === 'no'));
                         card.append(list, node('p', '', 'Why the first gap matters: ' + ranked[0].why),
                             node('p', '', 'First safe step: ' + (paymentAdvice ? paymentQuestion.guidance.summary :
                                 'Ask the person responsible to check what is already in place before changing settings.')));

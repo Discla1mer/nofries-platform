@@ -97,6 +97,19 @@ function serialise(node) {
         node.value === undefined ? null : String(node.value), node.children.map(serialise)];
 }
 
+test('the Overview first safe step advises calling back after a saved No for payment checks', async () => {
+    const h = await backend();
+    const questionId = 'NF-NCSC-CC-SV-01-Q1';
+    const responses = NCSC_V2_CONTEXT.questionIds.map((id, index) => id === questionId ? 'no' : EXAMPLE[index]);
+    await h.submitted('assessment-payment', NCSC_V2_CONTEXT, responses);
+    const dom = mountPicture(h, { options: { openImprovement: () => true, readActions: async () => ({ more: false, lists: [] }) } });
+    try {
+        await until(() => loaded(dom) && dom.root.querySelector('.picture-actions'));
+        const steps = dom.root.querySelector('.picture-actions').querySelectorAll('p').map(node => node.textContent);
+        expect(steps).toContain('First safe step: When bank details change, pause the payment. Call a number already in your records. If you cannot confirm the change, do not pay.');
+    } finally { dom.controller.destroy(); }
+});
+
 describe('Overview with v1 and v2 results in one organisation', () => {
     test('a tenant with a v2 result keeps its Overview and v1 history, each shown with its own profile', async () => {
         const h = await backend();
