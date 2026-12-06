@@ -1414,7 +1414,7 @@
                     // Wide screens show a ring instead of the bar (CSS shows one or the other, never both).
                     const low = domain.lowerPercentTenths / 10, high = domain.upperPercentTenths / 10;
                     row.prepend(draw(doc, ringSpec(low, high, domain.title + ': ' + domain.attainment + ' reported as in place',
-                        high > low ? Math.round(low) + '–' + Math.round(high) + '%' : Math.round(low) + '%')));
+                        high > low ? Math.round(low) + '–' + Math.round(high) : Math.round(low) + '%')));
                 }
                 row.append(node('p', 'picture-domain-detail', domain.completed + ' of ' + domain.total + ' answers confirmed'));
                 domains.append(row);
