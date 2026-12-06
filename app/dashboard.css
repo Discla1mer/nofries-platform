@@ -818,7 +818,8 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .organisation-picture > .picture-metrics { grid-column: 1 / span 7; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; }
     .organisation-picture > .picture-domains { grid-column: 8 / -1; margin-top: 0; }
     .picture-top-gaps-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; counter-reset: gap; }
-    .picture-top-gaps-list > .picture-top-gap { counter-increment: gap; margin: 0; padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-radius: 1rem; background: #fffdf8; }
+    .picture-top-gaps-list > .picture-top-gap { counter-increment: gap; margin: 0; padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-radius: 1rem; background: #fffdf8; display: flex; flex-direction: column; }
+    .picture-top-gaps-list > .picture-top-gap > .picture-gap-plan { margin-top: auto; align-self: flex-start; }
     .picture-top-gaps-list > .picture-top-gap > h4::before { content: counter(gap); display: inline-grid; place-items: center; width: 2rem; height: 2rem; margin-right: .6rem; border-radius: 50%; background: #f2e4bc; color: #4d360a; font-weight: 700; }
 }
 /* NCSC function rings and Overview illustrations (#603). Rings replace the bars on wide screens; one view at a time. */
