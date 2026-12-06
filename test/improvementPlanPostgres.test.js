@@ -106,6 +106,62 @@ test('native discovery accepts only explicit loopback test URLs and preserves th
         const selected = example || await seed();
         return { example: selected, initial: await repository.executeImprovementPlan(selected.context, generate(selected)) };
     }
+    test('Board and Evidence retain applicable work after an unrelated live amendment', async () => {
+        const { readApplicableActions } = require('../api/shared/protectedAssets/improvementActionPlanClient');
+        const { createPostgresImprovementActionListRepository } = require('../api/shared/improvementPlan/postgresImprovementActionListRepository');
+        const { projectImprovementActionPlanPresentation } = require('../api/shared/improvementPlan/improvementActionPlanPresentation');
+        const { renderSubmittedAssessmentReportHtml } = require('../api/shared/reporting/boardReportPreview');
+        const { createDom } = require('./fixtures/dashboardDom');
+        const example = await seed(), context = example.context, original = example.submitted.assessment;
+        const report = detail => renderSubmittedAssessmentReportHtml(detail.submission.evaluation, { generatedAt: NOW });
+        const issued = report(original);
+        const planId = 'overview-plan-' + original.revisionSha256;
+        let { plan } = await repository.executeImprovementPlan(context, generate(example, 'generate-original', planId));
+        const first = plan.actions[0], other = plan.actions[1];
+        plan = (await repository.executeImprovementPlan(context, command(plan, 'assign', 'assign-original',
+            { ownerLabel: 'Example lead', dueDate: '2026-09-20' }))).plan;
+        const amended = await ncsc.amendNcscAssessment(context, { supersedesAssessmentId: original.assessmentId,
+            assessmentId: 'assessment-b', expectedRevision: original.revision, idempotencyKey: 'amend-other',
+            payload: { responses: [{ itemId: other.itemId, optionId: 'yes', rationale: null }] } });
+        plan = (await repository.executeImprovementPlan(context, command(plan, 'start'))).plan;
+        await repository.executeImprovementPlan(context, command(plan, 'complete', 'complete-original',
+            { note: 'Access reviewed.', evidenceReference: 'Example ticket 204', nextReviewDate: '2026-09-21' }));
+
+        const reads = createPostgresImprovementActionListRepository({ database, clock: clock.now, audit: createNcscAdapters(clock).audit });
+        const requestFor = selection => async path => {
+            const url = new URL(path, 'https://fixture.invalid'), q = url.searchParams;
+            if (url.pathname.endsWith('/plans')) return { status: 200, value: await reads.listImprovementPlans(selection,
+                { limit: Number(q.get('limit')), afterPlanId: q.get('afterPlanId') }) };
+            expect(url.pathname).toBe('/api/dashboard/improvement/view');
+            const list = await reads.readImprovementActionList(selection, { planId: q.get('planId'),
+                filters: { status: 'all', owner: 'all', overdueOnly: false } });
+            return { status: 200, value: projectImprovementActionPlanPresentation(list) };
+        };
+        const read = async id => (await ncsc.readNcscAssessment(context, { assessmentId: id })).assessment;
+        const { current } = await ncsc.readNcscLive(context, { view: 'current' });
+        expect(current.assessmentId).toBe(amended.assessment.assessmentId);
+        const sources = [current, original].map(a => ({ assessmentId: a.assessmentId, revision: a.revision,
+            revisionSha256: a.revisionSha256, profileRef: a.profileRef, submittedAt: a.submission.submittedAt }));
+        const history = before => ncsc.readNcscLive(context, { view: 'history', ...(before ? { before } : {}) });
+        const actions = await readApplicableActions(requestFor(context), example.scope.organisationId, sources, history, read);
+        expect(actions.some(action => action.itemId === other.itemId)).toBe(false);
+        expect(actions.find(action => action.itemId === first.itemId)).toMatchObject({ status: 'completed', ownerLabel: 'Example lead',
+            completion: { nextReviewDate: '2026-09-21' }, evidence: { completionReference: 'Example ticket 204' } });
+        const board = createDom().root, evidence = createDom().root;
+        require('../api/shared/protectedAssets/boardReports').mount(board, { latest: sources[0], plan: actions, now: '2026-09-21' });
+        require('../api/shared/protectedAssets/evidenceRegister').mount(evidence, { plan: { actions }, now: '2026-09-21' });
+        expect(board.textContent).toContain('1 done');
+        expect(board.textContent).toContain('1 review is due');
+        expect(evidence.textContent).toContain('Example ticket 204');
+        expect(evidence.textContent).toContain('21 Sept 2026');
+        expect(report(await read(original.assessmentId))).toBe(issued);
+        const otherOrganisation = await seed({ organisationId: 'separate-example' });
+        await expect(readApplicableActions(requestFor(otherOrganisation.context), example.scope.organisationId,
+            sources, history, read)).rejects.toThrow();
+        await removeMember(example);
+        await expect(readApplicableActions(requestFor(context), example.scope.organisationId, sources, history, read)).rejects.toThrow();
+    });
+
     async function authority(example) {
         return (await ownerPool.query('SELECT payload FROM nofries.dashboard_membership_states WHERE tenant_id=$1 AND organisation_id=$2',
             [example.scope.tenantId, example.scope.organisationId])).rows[0].payload;
