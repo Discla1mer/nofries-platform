@@ -2298,6 +2298,16 @@
         function plainQuestion(question) { return question.smallBusiness ? question.smallBusiness.question : question.prompt; }
         // The four controls No Fries adds carry a framework label in the pinned profile. On screen the
         // control is named the same way as in the Improvement Plan; the label stays in the source details.
+        // Plain-words helper lines for terms people stumble on. They sit beside the pinned
+        // control titles on screen only; the profile and its hashes are not touched.
+        const PLAIN_MEANING = {
+            'NF-NCSC-MCSS-LP-01': 'In plain words: give each person only the access their job needs, so one stolen login cannot open everything.',
+            'NF-NCSC-MCSS-SC-01': 'In plain words: change the settings that come with new software and devices so they are safer from the start.',
+            'NF-NCSC-MCSS-AI-01': 'In plain words: know what devices, accounts and information you have, and which matter most.',
+            'NF-NCSC-MCSS-DU-01': 'In plain words: notice odd activity early, such as logins from places you do not expect.',
+            'NF-NCSC-CC-AC-01': 'In plain words: only let approved programs run on business computers, so unknown programs cannot start.',
+            'NF-NCSC-CC-NS-01': 'In plain words: keep important systems and backups on a separate part of your network from guests and everyday devices.'
+        };
         function plainControlTitle(title) {
             return String(title || '').replace(/^No Fries Critical Control extension\s*[—–·:-]\s*/i, '').trim() || String(title || '');
         }
@@ -2859,6 +2869,7 @@
             if (draftColumn) draftColumn.append(answers);
             layout.append(draftColumn || answers); questionRegion.append(layout);
             answers.append(node('p', 'dashboard-eyebrow', [domain && domain.title, control && plainControlTitle(control.title)].filter(Boolean).join(' · ')));
+            if (control && PLAIN_MEANING[control.id]) answers.append(node('p', 'dashboard-muted ncsc-plain-meaning', PLAIN_MEANING[control.id]));
             // A stable id lets a save that re-renders the page keep focus on the
             // question text instead of dropping it to the page heading.
             const legend = node('legend', '', plainQuestion(question));
