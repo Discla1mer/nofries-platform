@@ -117,6 +117,14 @@ function harness(options = {}) {
     prototype.close = function () { this.open = false; };
     prototype.removeChild = function (node) { this.children = this.children.filter(item => item !== node); node.parentElement = null; };
     elements.dashboardEntry.append(elements.dashboardStatusPanel, elements.dashboardChooser, elements.dashboardApp);
+    if (options.accountMenu) {
+        const menu = document.createElement('div');
+        menu.id = 'dashboardAccountMenu';
+        const toggle = document.createElement('button');
+        toggle.id = 'dashboardAccountToggle';
+        menu.append(toggle);
+        elements.dashboardStatusPanel.append(menu);
+    }
     document.head = document.createElement('head');
     const native = [];
     document.head.append = node => { node.parentNode = document.head; native.push(node); document.head.children.push(node); };
@@ -3205,8 +3213,8 @@ test('company completion opens its organisation and an operator cannot claim a c
 });
 
 test.each(['return', 'navigation'])('a consultant resumes the selected organisation and keeps the module through %s', async path => {
-    const h = harness(); await flush();
-    const selected = state(A, GA, { purpose: 'customer', accountType: 'consultant' });
+    const h = harness({ accountMenu: true }); await flush();
+    const selected = state(A, GA, { purpose: 'customer', accountType: 'consultant', accountLabel: 'switch-test@example.invalid' });
     await h.open(selected, 'First client');
     expect(h.status).toBe('ready');
     h.window.location.hash = '#cyber-security';
@@ -3219,8 +3227,12 @@ test.each(['return', 'navigation'])('a consultant resumes the selected organisat
     expect(h.status).toBe('selection');
     h.elements.dashboardChoices.children[1].click(); await flush();
     expect(h.elements.dashboardStatus.textContent).toContain('Opening ');
+    const accountMenu = h.document.getElementById('dashboardAccountMenu');
+    expect(accountMenu.hidden).toBe(false);
+    expect(h.document.getElementById('dashboardAccountIdentity').textContent).toContain('switch-test@example.invalid');
+    expect(h.document.getElementById('dashboardAccountToggle').hidden).toBe(true);
     await h.reply(first + 2, 200, { schemaVersion: 1, generation: GB, selectedBindingId: B });
-    await h.open(state(B, GB, { purpose: 'customer', accountType: 'consultant' }), 'Second client', first + 3);
+    await h.open(state(B, GB, { purpose: 'customer', accountType: 'consultant', accountLabel: 'switch-test@example.invalid' }), 'Second client', first + 3);
     expect(h.status).toBe('ready');
     expect(h.window.location.hash).toBe('#cyber-security');
     expect(h.mounts.at(-1).config.initialRoute).toBe('#cyber-security');

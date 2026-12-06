@@ -479,7 +479,7 @@
         }
         elements.heading.textContent = copy[0];
         elements.message.textContent = copy[1];
-        elements.status.textContent = copy[2];
+        elements.status.textContent = state === 'loading' && cycle.openingOrganisation || copy[2];
         elements.retry.hidden = !['unavailable', 'signout', 'denied'].includes(state);
         elements.retry.disabled = false;
         elements.signIn.hidden = !['unauthenticated', 'expired', 'denied', 'setup'].includes(state);
@@ -495,7 +495,12 @@
         if (settings) settings.hidden = state !== 'ready' || cycle.session?.purpose !== 'customer';
         if (cycle.session || state === 'unauthenticated' || state === 'expired') renderAccountIdentity(cycle);
         if (accountMenu) {
-            accountMenu.hidden = elements.signOut.hidden;
+            // A selection changes the organisation, while the account identity
+            // already shown in the header can stay visible during the wait.
+            const pendingSelection = state === 'loading' && unresolved?.kind === 'selection' &&
+                !!document.getElementById('dashboardAccountIdentity');
+            if (accountToggle) accountToggle.hidden = pendingSelection;
+            accountMenu.hidden = elements.signOut.hidden && !pendingSelection;
             if (accountMenu.hidden) setAccountMenuOpen(false);
         }
         if (['ready', 'selection', 'queue'].includes(state) && cycle.session?.accountType === 'consultant') consultantNavigation(cycle, state);
@@ -605,6 +610,7 @@
         if (cycle.clientDraft && (value.accountType !== 'consultant' || !value.clientSetupAvailable ||
             cycle.clientDraft.generation !== value.generation || cycle.clientDraft.bindingId !== value.selectedBindingId)) cycle.clientDraft = null;
         cycle.session = value;
+        renderAccountIdentity(cycle);
         if (value.activationAvailable === true) activationControls(cycle);
         // This clock only removes content; the server remains the authority.
         window.clearTimeout(cycle.expiryTimer);
@@ -909,6 +915,7 @@
             cycle.workQueueFilters = continuation.filters;
             cycle.workQueueFocus = continuation.focus;
         }
+        if (pending.kind === 'selection') show(cycle, 'loading', false);
         const paths = { initialize: '/api/dashboard/session', selection: '/api/dashboard/selection', logout: '/api/dashboard/logout' };
         const result = await request(cycle, paths[pending.kind], pending.body);
         if (!current(cycle)) return;
