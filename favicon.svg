@@ -1,11 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="No Fries">
-  <rect width="64" height="64" rx="12" fill="#ece6da"/>
-  <g transform="translate(5.5 5.5) scale(.83)">
-    <g transform="rotate(-42 32 32)">
-      <rect x="26.6" y="4.8" width="11" height="54.6" rx="1.6" fill="#d9a536" stroke="#8c5b10" stroke-width="1.2"/>
-    </g>
-    <g transform="rotate(42 32 32)">
-      <rect x="26.4" y="4.6" width="11" height="54.6" rx="1.6" fill="#e9bb4c" stroke="#8c5b10" stroke-width="1.2"/>
-    </g>
+  <circle cx="32" cy="32" r="31" fill="#f1e3bd"/>
+  <g stroke="#13565b" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" fill="#f2c23a">
+    <path d="M21.5 26L22.5 15H25.5L25.5 26Z"/>
+    <path d="M25.5 26L27.5 11H30.5L29.5 26Z"/>
+    <path d="M30 26L32 9H35L34 26Z"/>
+    <path d="M34 26L37 11.5H40L38 26Z"/>
+    <path d="M38 26L41.5 15H44.5L41.5 27Z"/>
   </g>
+  <path d="M18.5 24.5C27 28.5 37 28.5 45.5 24.5L42.5 50C42 53 22 53 21.5 50Z" fill="#e3413d" stroke="#13565b" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="32" cy="32" r="26.5" fill="none" stroke="#dc5257" stroke-width="6.5"/>
+  <path d="M13.3 13.3L50.7 50.7" stroke="#dc5257" stroke-width="6.5"/>
 </svg>
