@@ -2683,14 +2683,15 @@ function registerRealPostgresTests() {
                 }
                 expect(f.quota.policySelections).toEqual([]);
             });
+            // The AI use check is free on every plan now; Evidence is still denied to this plan (no Improvement Plan ordered).
             test('HN-P04 stable known module denial commits one denied event before403', async () => {
-                const f = await resourceSetup(), call = host(f, 'modules/ai_governance'), before = await exportAll(), observed = observeHost(f, call);
+                const f = await resourceSetup(), call = host(f, 'modules/evidence'), before = await exportAll(), observed = observeHost(f, call);
                 wire(await call.invoke(), 'dashboard_access_denied', 403); f.state.hook = null;
                 expect(observed.markers).toBe(1); expect(observed.commits).toBe(1);
-                await onlyEvent(before, call, 'readDashboardAdmission', 'module:ai_governance', 'denied'); await loginClean();
+                await onlyEvent(before, call, 'readDashboardAdmission', 'module:evidence', 'denied'); await loginClean();
             });
             test('HN-P05 required audit failure outranks stable module denial with known rollback', async () => {
-                const f = await resourceSetup(), call = host(f, 'modules/ai_governance'), before = await exportAll(), observed = observeHost(f, call);
+                const f = await resourceSetup(), call = host(f, 'modules/evidence'), before = await exportAll(), observed = observeHost(f, call);
                 let faults = 0; observed.onEvent = event => { if (event.phase === 'before' && observed.isTarget(event)) { faults++; throw new Error('driver-private audit credential'); } };
                 wire(await call.invoke(), 'dashboard_unavailable', 503); f.state.hook = null;
                 expect(faults).toBe(1); noBusinessCommit(observed); expect(await exportAll()).toEqual(before); await loginClean();
