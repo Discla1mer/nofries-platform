@@ -2179,6 +2179,8 @@
             const header = node('div', 'ncsc-focus-header');
             functionSteps = node('ol', 'ncsc-function-steps');
             functionSteps.setAttribute('aria-label', 'Assessment functions');
+            const stepsCaption = node('p', 'dashboard-muted ncsc-function-steps-caption', 'Jump to a section'); stepsCaption.id = 'ncsc-function-steps-caption';
+            functionSteps.setAttribute('aria-labelledby', stepsCaption.id); functionSteps.removeAttribute('aria-label');
             for (const domain of metadata.domains) {
                 const item = node('li');
                 const step = button(domain.title, () => {
@@ -2203,7 +2205,7 @@
             progressArc.setAttribute('transform', 'rotate(-90 20 20)');
             questionProgress = node('span'); questionProgress.id = 'ncsc-draft-progress';
             const progress = node('div', 'ncsc-focus-progress'); progress.append(ring, questionProgress);
-            header.append(functionSteps, progress); content.append(header);
+            header.append(stepsCaption, functionSteps, progress); content.append(header);
             questionRegion = node('div', 'ncsc-question'); content.append(questionRegion); renderQuestion();
             controls = node('div', 'ncsc-actions');
             if (editable && !sealed) {
@@ -3293,6 +3295,7 @@
         function acceptSubmit() {
             if (!live() || !submitPrompt || submitLocked) return;
             submitLocked = true; submitPrompt = false; removeDialog(); dialog = null;
+            statusText = 'Submitting your assessment. This can take a few seconds.'; updateStatus();
             Promise.resolve(submitAssessment()).finally(function () { submitLocked = false; });
         }
         function cancelSubmit() {
