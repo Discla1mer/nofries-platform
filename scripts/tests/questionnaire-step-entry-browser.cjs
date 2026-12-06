@@ -63,6 +63,25 @@ async function run() {
             await activate('Start your cyber check');
             await page.waitForFunction(() => document.activeElement.id === 'ncsc-scope-headcount');
             await visible('#ncsc-title'); await visible('#ncsc-scope-headcount'); await visible('#ncsc-scope-sites');
+            if (phone) {
+                const extra = page.locator('details.ncsc-scope-more');
+                const toggle = extra.locator('summary');
+                const phoneChoice = page.getByRole('button', { name: 'Company phones', exact: true });
+                assert.equal(await extra.getAttribute('open'), null);
+                assert.equal(await phoneChoice.isVisible(), false);
+                await visible('#ncsc-scope-meter');
+                await visible('.ncsc-scope-actions .dashboard-button');
+                const toggleChoices = () => keyboard ? toggle.press('Enter') : toggle.tap();
+                await toggleChoices();
+                assert.equal(await phoneChoice.isVisible(), true);
+                await activate('Company phones');
+                await visible('.ncsc-scope-actions .dashboard-button');
+                await toggleChoices();
+                assert.equal(await phoneChoice.isVisible(), false);
+                assert.match(await page.locator('#ncsc-scope').inputValue(), /company phones/);
+            } else {
+                assert.equal(await page.getByRole('button', { name: 'Company phones', exact: true }).isVisible(), true);
+            }
             await shot('scope');
             await page.locator('#ncsc-scope').fill('Fictional test organisation, all staff and company devices.');
             await activate('Create assessment');

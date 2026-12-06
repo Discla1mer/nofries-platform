@@ -2057,6 +2057,15 @@
             home.append(homeBox, node('span', '', 'People work from home'));
             basics.append(select('headcount', 'How many people use your systems?'), select('sites', 'Sites'), home);
             builder.append(basics);
+            const compact = win?.matchMedia?.('(max-width: 36rem)')?.matches;
+            const more = node(compact ? 'details' : 'div', 'ncsc-scope-more');
+            if (compact) {
+                more.append(node('summary', '', 'More scope choices'));
+                more.open = SCOPE_GROUPS.some(([key]) => scopeChoices[key].length > 0) || Boolean(scopeChoices.otherServices);
+            }
+            const groups = node('div', 'ncsc-scope-groups');
+            more.append(groups);
+            builder.append(more);
             SCOPE_GROUPS.forEach(function (group) {
                 const set = node('fieldset', 'ncsc-scope-group'); set.append(node('legend', '', group[1]));
                 const chips = node('div', 'ncsc-scope-chips');
@@ -2077,7 +2086,7 @@
                     otherInput.addEventListener('input', function () { if (locked()) return; scopeChoices.otherServices = otherInput.value; refresh(true); });
                     other.append(otherInput); set.append(other);
                 }
-                builder.append(set);
+                groups.append(set);
             });
             content.append(builder);
             const label = node('label', 'ncsc-scope-label', 'Your scope statement'); label.setAttribute('for', 'ncsc-scope');
@@ -2104,7 +2113,7 @@
             }, 'dashboard-text-button');
             confirmReplace.append(node('legend', '', 'Replace your edited statement?'), keep, replace);
             const help = node('p', 'dashboard-muted', 'Press Ctrl+Enter, or Cmd+Enter on a Mac, to start.'); help.id = 'ncsc-scope-help';
-            content.append(meter, label, note, input, update, confirmReplace, help);
+            content.append(label, note, input, update, confirmReplace, help);
             refresh(false);
             const usage = allowanceNote(); if (usage) content.append(usage);
             // Persona run (6 Dec 2026): on a phone the scope builder is about 3,850px tall, so the
@@ -2114,7 +2123,9 @@
             if (allowanceExhausted()) { start.disabled = true; start.setAttribute('aria-describedby', 'ncsc-allowance'); }
             else start.dataset.mutation = 'true';
             controls.append(start, button('Back to assessments', function () { requestLeave(returnToList); }, 'dashboard-text-button'));
-            content.append(controls);
+            const actionBar = node('div', 'ncsc-scope-actions');
+            actionBar.append(meter, controls);
+            content.append(actionBar);
             if (pending) renderPending();
         }
         // #732: "Correct answers" on a submitted assessment. Submitted records stay
