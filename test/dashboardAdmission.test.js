@@ -107,12 +107,19 @@ test('purchased disabled modules can show an unavailable notice but cannot suppl
     await denied(() => admit(request, 'cyber_security'));
 });
 
-test('Score membership cannot enter the unpurchased Govern modules', async () => {
-    const { adapters } = admissionFixture({ tier: 'dashboard_score' });
+test('a plan without Overview cannot enter the AI or IT checks it did not order', async () => {
+    const { adapters } = admissionFixture({ modules: ['cyber_security', 'improvement_plan'] });
     const admit = createDashboardAdmission(adapters);
     assert.ok(!keys(await admit(request)).includes('ai_governance'));
     await denied(() => admit(request, 'ai_governance'));
     await denied(() => admit(request, 'it_optimisation'));
+});
+
+test('Score membership gets the free AI use check and IT review (Joel, 6 Dec 2026)', async () => {
+    const { adapters } = admissionFixture({ tier: 'dashboard_score' });
+    const admit = createDashboardAdmission(adapters);
+    assert.ok(keys(await admit(request)).includes('ai_governance'));
+    assert.ok(keys(await admit(request, 'it_optimisation')).includes('it_optimisation'));
 });
 
 test('each request observes committed membership removal and old projections cannot override it', async () => {
@@ -315,7 +322,8 @@ test('HN-A02 canonical missing member and inactive owners are genuine typed refu
 
 test('HN-A03 lawful entitlement and feature refusals remain policy outcomes', async () => {
     for (const kind of ['product absent', 'dashboard disabled', 'module disabled', 'not entitled', 'profile unavailable']) {
-        const f = admissionFixture(kind === 'not entitled' ? { tier: 'dashboard_score' } : {});
+        // Not entitled: a plan that neither orders AI governance nor gets it free (no Overview).
+        const f = admissionFixture(kind === 'not entitled' ? { modules: ['cyber_security', 'improvement_plan'] } : {});
         if (kind === 'product absent') f.state.input.entitlementState.grants = [];
         if (kind === 'dashboard disabled') f.state.input.flags.enabled.dashboard = false;
         if (kind === 'module disabled') f.state.input.flags.enabled.ai_governance = false;

@@ -50,7 +50,8 @@ test('Score resolves ordered dashboard modules without provider identifiers', ()
     const result = resolve();
     assert.equal(result.product.code, 'dashboard_score');
     assert.equal(result.modules.cyber_security.eligible, true);
-    assert.equal(result.modules.ai_governance.eligible, false);
+    // The AI use check is a free check on every plan, not an ordered framework module.
+    assert.deepEqual([result.modules.ai_governance.eligible, result.modules.ai_governance.free], [true, true]);
     assert.equal(result.frameworks[0].version, '1.0');
     assert.equal(result.admissionGranted, false);
     assert.equal(result.providerAccessGranted, false);
@@ -61,7 +62,9 @@ test('Govern is not an implicit grant of every module or service', () => {
     const result = resolve(state([product({ code: 'dashboard_govern', modules: ['overview'], frameworks: [] })]));
     assert.equal(result.modules.overview.eligible, true);
     assert.equal(result.modules.cyber_security.reason, 'not_ordered');
-    assert.equal(result.modules.ai_governance.eligible, false);
+    assert.equal(result.modules.evidence.reason, 'not_ordered');
+    // Only the free AI and IT checks come with every plan, and only while Overview is on.
+    assert.equal(result.modules.ai_governance.free, true);
     assert.equal(result.services.fractional_advisory.entitled, false);
 });
 
@@ -490,12 +493,26 @@ test('a plan that does not list Evidence or Board Reports gets them while their 
     assert.deepEqual([noDashboard.modules.evidence.eligible, noDashboard.modules.board_reports.eligible], [false, false]);
     const unordered = resolve(state([product({ modules: ['overview'], frameworks: [] })]), flags(off));
     assert.deepEqual([unordered.modules.evidence.eligible, unordered.modules.board_reports.eligible], [false, false]);
-    // AI and IT are not free tools here: they still need their own order, switch and profile.
-    assert.equal(open.modules.ai_governance.eligible, false); assert.equal(open.modules.it_optimisation.eligible, false);
+    // AI and IT are free checks on every plan while Overview is on, with no framework profile.
+    assert.equal(open.modules.ai_governance.eligible, true); assert.equal(open.modules.it_optimisation.eligible, true);
 });
 
 test('a plan that lists Evidence or Board Reports keeps its own switch', () => {
     const listed = resolve(state(), flags({ evidence: false, board_reports: false }));
     assert.deepEqual([listed.modules.evidence.eligible, listed.modules.board_reports.eligible], [false, false]);
     assert.equal(listed.modules.evidence.reason, 'feature_disabled');
+});
+
+// Joel, 6 Dec 2026: the AI use check and IT review are free on every plan.
+test('the free AI and IT checks follow the Overview and dashboard switches and need a plan', () => {
+    const starter = state([product({ modules: ['overview', 'cyber_security', 'improvement_plan'] })]);
+    const off = { ai_governance: false, it_optimisation: false };
+    const open = resolve(starter, flags(off));
+    for (const key of ['ai_governance', 'it_optimisation']) assert.deepEqual([open.modules[key].eligible, open.modules[key].reason], [true, 'entitled']);
+    for (const closed of [flags({ ...off, overview: false }), flags({ ...off, dashboard: false })]) {
+        const result = resolve(starter, closed);
+        assert.deepEqual([result.modules.ai_governance.eligible, result.modules.it_optimisation.eligible], [false, false]);
+    }
+    const noOverview = resolve(state([product({ modules: ['cyber_security'] })]), flags(off));
+    assert.equal(noOverview.modules.ai_governance.eligible, false);
 });
