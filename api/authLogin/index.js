@@ -65,8 +65,9 @@ function createAuthLoginFunction(options = {}) {
                 ...(intent === 'create' ? { registration: true } : {}),
                 ...(accountChoice ? { selectAccount: true } : {})
             });
+            // Saved-results support can already supply a separate cookie to clear.
             context.res = redirect(result.location, intent === 'create'
-                ? [result.cookie, registrationResumeCookie()] : result.cookie, rateLimitHeaders(rateLimit), 302);
+                ? [].concat(result.cookie, registrationResumeCookie()) : result.cookie, rateLimitHeaders(rateLimit), 302);
         } catch (error) {
             if (options.customerEntry) logSafeFailure(context, error);
             else logStaffFailure(context, error);
