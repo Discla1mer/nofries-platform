@@ -1893,6 +1893,33 @@ describe('explicit request-bound improvement operations', () => {
     });
 });
 
+describe('AI use check and IT review readiness (#1082, #1083)', () => {
+    const state = (result, key) => result.body.modules.find(row => row.key === key).state;
+    test('the free checks stay planned until their switches are on', async () => {
+        const f = harness(), result = await hostRead(f);
+        expect([state(result, 'ai_governance'), state(result, 'it_optimisation')]).toEqual(['planned', 'planned']);
+        expectHostSettled(f, true);
+    });
+    test('each switch marks its check ready on a plan that lists neither, with no framework profile', async () => {
+        const f = harness(); f.options.aiGovernanceEnabled = true;
+        const product = f.snapshot.entitlementState.grants.find(row => row.grantId === 'synthetic-product');
+        expect(product.modules.includes('ai_governance') || product.modules.includes('it_optimisation')).toBe(false);
+        const result = await hostRead(f);
+        expect([state(result, 'ai_governance'), state(result, 'it_optimisation')]).toEqual(['ready', 'planned']);
+        expectHostSettled(f, true);
+        const g = harness(); g.options.itOptimisationEnabled = true;
+        const other = await hostRead(g);
+        expect([state(other, 'ai_governance'), state(other, 'it_optimisation')]).toEqual(['planned', 'ready']);
+    });
+    test('switching Overview off for the organisation closes both checks', async () => {
+        const f = harness(); f.options.aiGovernanceEnabled = true; f.options.itOptimisationEnabled = true;
+        f.snapshot.flags.enabled.overview = false;
+        const result = await hostRead(f).catch(error => error);
+        const rows = result && result.body ? result.body.modules : [];
+        expect(rows.some(row => ['ai_governance', 'it_optimisation'].includes(row.key) && row.state === 'ready')).toBe(false);
+    });
+});
+
 describe('Evidence and Board Reports pages readiness (#1084)', () => {
     function configured(more) {
         const f = harness(); f.options.improvementEnabled = true;

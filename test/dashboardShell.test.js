@@ -59,8 +59,12 @@ test('connected picture Overview omits the unused metric grid and the repeated n
 test('server projection reuses product entitlement and permission policy without provider identifiers', () => {
     assert.equal(keys(view()).length, 8);
     const score = view({ tier: 'dashboard_score' });
-    assert.ok(!keys(score).includes('ai_governance'));
-    assert.ok(!keys(score).includes('it_optimisation'));
+    // Joel, 6 Dec 2026: the AI use check and IT review are free on every plan, Score included.
+    assert.ok(keys(score).includes('ai_governance'));
+    assert.ok(keys(score).includes('it_optimisation'));
+    // A Score plan that orders neither the plan nor the cyber check still gets no Evidence or Board Reports.
+    const bare = view({ tier: 'dashboard_score', modules: ['overview', 'services'] });
+    assert.ok(!keys(bare).includes('evidence')); assert.ok(!keys(bare).includes('board_reports'));
     assert.ok(score.services.every(item => item.operational === false));
     assert.equal(score.admissionGranted, false); assert.equal(score.providerAccessGranted, false);
 });
@@ -163,7 +167,8 @@ test('foreign summary is refused rather than relabelled for the current organisa
 });
 
 test('unpermitted summary modules cannot leak through overview', () => {
-    const input = clone(fixture({ tier: 'dashboard_score' }));
+    // The plan lists AI governance but the organisation's switch for it is off.
+    const input = clone(fixture({ enabled: { ai_governance: false } }));
     input.summary.attention.push({ module: 'ai_governance', title: 'private-AI-record' });
     assert.ok(!JSON.stringify(projectDashboard(input)).includes('private-AI-record'));
 });

@@ -1028,7 +1028,8 @@ function prepareHostFacts(inv, context, input, resource, writeAuthority = null, 
         ncscEnabled: inv.options.ncscEnabled === true, ncscNormalWrite, ncscWriteAdvisors,
         paidFrameworksEnabled: inv.options.paidFrameworksEnabled === true,
         improvementEnabled: inv.options.improvementEnabled === true,
-        moreToolsPagesEnabled: inv.options.moreToolsPagesEnabled === true });
+        moreToolsPagesEnabled: inv.options.moreToolsPagesEnabled === true,
+        aiGovernanceEnabled: inv.options.aiGovernanceEnabled === true, itOptimisationEnabled: inv.options.itOptimisationEnabled === true });
 }
 
 function hostProjectionAt(frame, at, configured = true) {
@@ -1056,12 +1057,14 @@ function baseHostProjectionAt(frame, at, configured = true) {
     let presentationMode = null;
     const modules = registry.modules.map(item => {
         // Mirrors entitlementDomain's free tools: a plan that does not list Evidence or Board
-        // Reports gets it while the module it reads from is ordered and switched on.
-        const source = { evidence: 'improvement_plan', board_reports: 'cyber_security' }[item.key];
-        const free = Boolean(product && source && ['dashboard_score', 'dashboard_govern'].includes(product.code) &&
+        // Reports gets it while the module it reads from is ordered and switched on; the AI use
+        // check and IT review are free on every plan that does not list them while Overview is on.
+        const source = { evidence: 'improvement_plan', board_reports: 'cyber_security', ai_governance: 'overview', it_optimisation: 'overview' }[item.key];
+        const check = ['ai_governance', 'it_optimisation'].includes(item.key);
+        const free = Boolean(product && source && (check || ['dashboard_score', 'dashboard_govern'].includes(product.code)) &&
             !product.modules.includes(item.key) && product.modules.includes(source) && frame.flags.enabled[source] === true);
         const entitled = Boolean(product && (product.modules.includes(item.key) || free));
-        const profile = !['ai_governance', 'cyber_security', 'it_optimisation'].includes(item.key) || Boolean(product &&
+        const profile = free || !['ai_governance', 'cyber_security', 'it_optimisation'].includes(item.key) || Boolean(product &&
             product.frameworks.some(reference => reference.moduleId === item.key && frame.flags.frameworks.some(flag =>
                 flag.moduleId === reference.moduleId && flag.profileId === reference.profileId && flag.version === reference.version)));
         const eligible = entitled && frame.flags.enabled.dashboard === true && (frame.flags.enabled[item.key] === true || free) && profile;
@@ -1084,7 +1087,9 @@ function baseHostProjectionAt(frame, at, configured = true) {
                 item.key === 'improvement_plan' && improvementReady ||
                 // #1084: the Evidence and Board Reports pages read the plan and the NCSC check.
                 item.key === 'evidence' && improvementReady && frame.moreToolsPagesEnabled === true ||
-                item.key === 'board_reports' && ncscReady && frame.moreToolsPagesEnabled === true ? 'ready' : 'planned' };
+                item.key === 'board_reports' && ncscReady && frame.moreToolsPagesEnabled === true ||
+                item.key === 'ai_governance' && configured && frame.aiGovernanceEnabled === true ||
+                item.key === 'it_optimisation' && configured && frame.itOptimisationEnabled === true ? 'ready' : 'planned' };
     });
     const readable = item => item.eligible && item.permitted;
     const succeeded = Boolean(product && frame.flags.enabled.dashboard === true && (frame.resource.moduleKey === null
@@ -1242,12 +1247,12 @@ async function bufferedHost(inv, operation, facts) {
     const original = bufferedHostVector(operation.resource, buffered), baseline = hostProjectionAt(facts, evaluatedAt, false);
     if (baseline.outcome !== buffered.outcome || !sameHostVector(baseline.vector, original)) throw privateError(false);
     const projected = hostProjectionAt(facts, evaluatedAt);
-    if (buffered.outcome === 'succeeded' && operation.resource.requiresGeneration && (facts.ncscEnabled || facts.improvementEnabled)) {
+    if (buffered.outcome === 'succeeded' && operation.resource.requiresGeneration && (facts.ncscEnabled || facts.improvementEnabled || facts.aiGovernanceEnabled || facts.itOptimisationEnabled)) {
         const body = copy(buffered.response.body, MAX_ENVELOPE);
         const modules = operation.resource.moduleKey === null ? body.modules : [body.module];
         for (const item of modules) {
             const expected = projected.vector.modules.find(row => row.key === item.key);
-            if (['cyber_security', 'improvement_plan', 'evidence', 'board_reports'].includes(item.key) && expected.state === 'ready') item.state = 'ready';
+            if (['cyber_security', 'improvement_plan', 'evidence', 'board_reports', 'ai_governance', 'it_optimisation'].includes(item.key) && expected.state === 'ready') item.state = 'ready';
         }
         if (projected.vector.presentationMode !== null) {
             if (projected.vector.paidFrameworks !== null) body.paidFrameworks = projected.vector.paidFrameworks;

@@ -13,10 +13,18 @@ const ASSESSMENT_MODULES = Object.freeze(['cyber_security', 'ai_governance', 'it
 // organisation (Evidence reads the Improvement Plan, Board Reports the cyber
 // check). A plan that lists it keeps its own switch. Uploading evidence files
 // still needs an evidence_bytes allowance (see dashboardResourceAuthority).
-const FREE_TOOL_SOURCES = Object.freeze({ evidence: 'improvement_plan', board_reports: 'cyber_security' });
+// The AI use check and the IT review are free checks on every plan, Score
+// included (Joel, 6 Dec 2026). Given free, they need no framework profile and
+// follow the Overview switch; a plan that lists one keeps its own switch and
+// profile. Their app-wide switches are NOFRIES_AI_GOVERNANCE_ENABLED and
+// NOFRIES_IT_OPTIMISATION_ENABLED.
+const FREE_TOOL_SOURCES = Object.freeze({ evidence: 'improvement_plan', board_reports: 'cyber_security',
+    ai_governance: 'overview', it_optimisation: 'overview' });
+const FREE_CHECKS = Object.freeze(['ai_governance', 'it_optimisation']);
 function freeTool(product, flags, moduleId) {
     const source = own(FREE_TOOL_SOURCES, moduleId) ? FREE_TOOL_SOURCES[moduleId] : null;
-    return !!product && source !== null && TIERS[product.code].includes(moduleId) && !product.modules.includes(moduleId) &&
+    const check = FREE_CHECKS.includes(moduleId);
+    return !!product && source !== null && (check || TIERS[product.code].includes(moduleId)) && !product.modules.includes(moduleId) &&
         product.modules.includes(source) && flags.enabled[source] === true;
 }
 const TIERS = freeze({
@@ -121,7 +129,7 @@ function resolveEntitlements(stateInput, aggregate, scopeInput, now, flagsInput)
         const free = freeTool(product, flags, moduleId);
         const entitled = !!product && (product.modules.includes(moduleId) || free);
         const featureEnabled = flags.enabled.dashboard === true && (flags.enabled[moduleId] === true || free);
-        const profileAvailable = !ASSESSMENT_MODULES.includes(moduleId) || (!!product &&
+        const profileAvailable = !ASSESSMENT_MODULES.includes(moduleId) || free || (!!product &&
             product.frameworks.some(f => f.moduleId === moduleId && flags.frameworks.some(active => tuple(active) === tuple(f))));
         const available = featureEnabled && profileAvailable;
         modules[moduleId] = { entitled, free, available, eligible: entitled && available,

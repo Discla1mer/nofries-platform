@@ -85,7 +85,9 @@ test('starter eligibility has no staff/adviser/provider, evidence-file, export o
     const f = fixture(), { nextState: s, activationIntent: r } = f.activate();
     const e = resolveEntitlements(s.entitlementState, s.tenantAggregate, f.preparation.scope, LATER, s.flags);
     assert.equal(e.product.code, 'dashboard_score'); assert.equal(e.modules.cyber_security.eligible, true);
-    for (const module of ['ai_governance', 'it_optimisation', 'services']) assert.equal(e.modules[module].eligible, false);
+    assert.equal(e.modules.services.eligible, false);
+    // The AI use check and IT review are free checks on every plan (Joel, 6 Dec 2026), with no AI allowance.
+    for (const module of ['ai_governance', 'it_optimisation']) assert.deepEqual([e.modules[module].eligible, e.modules[module].free], [true, true]);
     // Joel, 6 Dec 2026: the Evidence and Board Reports pages are free on every plan,
     // but the starter allowance for evidence files, exports and AI stays zero.
     for (const module of ['evidence', 'board_reports']) assert.equal(e.modules[module].eligible, true);
