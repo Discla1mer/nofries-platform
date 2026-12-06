@@ -41,6 +41,7 @@
         managed_it_essentials: 'Managed IT',
         managed_it_managed: 'Managed IT',
         managed_it_secure: 'Managed IT',
+        framework_readiness: 'NIST CSF 2.0 and ISO 27001 readiness checks',
         fractional_advisory: 'Fractional CIO, CTO and CISO',
         managed_endpoint: 'Patching and monitoring (RMM)',
         endpoint_security: 'MDR / endpoint security',

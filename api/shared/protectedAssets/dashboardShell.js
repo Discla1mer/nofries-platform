@@ -1137,7 +1137,7 @@
                     }
                     card.append(element('p', '', 'NZ$9.90 + GST a month for this organisation unlocks both NIST CSF 2.0 and ISO 27001.'));
                     const contact = element('a', 'dashboard-button dashboard-button-secondary dashboard-framework-contact', 'Ask No Fries to set this up');
-                    contact.href = '/contact.html';
+                    contact.href = '/contact.html?service=framework_readiness';
                     if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
                     contact.addEventListener('click', function (event) {
                         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
