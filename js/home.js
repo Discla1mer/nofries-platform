@@ -1,4 +1,6 @@
 (function () {
+    if (typeof document === 'undefined') return;
+
     function selectDetailTab(dialog, tab, focus) {
         const tabs = Array.from(dialog.querySelectorAll('[data-detail-tab]'));
         const panels = Array.from(dialog.querySelectorAll('[data-detail-panel]'));
@@ -105,7 +107,7 @@
 // Carry campaign labels only on public ad pages. Reuse this script:
 // no storage, click IDs, requests or changes to sign-in/service parameters.
 (function () {
-    if (!document.body || document.body.dataset.page !== 'ad-landing') return;
+    if (typeof document === 'undefined' || !document.body || document.body.dataset.page !== 'ad-landing') return;
     const params = new URLSearchParams(window.location.search);
     const sector = document.body.dataset.sector;
     let campaign;
@@ -130,10 +132,6 @@
     });
 }());
 
-// Ad landing (#441): match the headline to the trigger a Meta campaign was
-// written for. Reads only utm_campaign from this page's address and checks
-// it against a closed list; only fixed sentences are written. Nothing is
-// stored or sent. Any other visitor sees the page unchanged.
 (function () {
     const MESSAGES = {
         insurance: ['Get your cyber insurance answers right in about 15 minutes.',
@@ -145,17 +143,37 @@
         scam: ['Would your business stop a fake invoice? Find out in about 15 minutes.',
             'If bank details change, call your supplier on a number you already know to verify the change before paying. Do not use the number on the invoice. The free check covers New Zealand’s National Cyber Security Centre (NCSC) guidance.']
     };
-    try {
-        if (!document.body || document.body.dataset.page !== 'dashboard-home') return;
-        const campaign = String(new URLSearchParams(window.location.search).get('utm_campaign') || '').toLowerCase();
-        const key = campaign.split(/[-_ ]/)[0];
-        if (!Object.prototype.hasOwnProperty.call(MESSAGES, key)) return;
-        const headline = document.getElementById('home-title');
-        const lead = document.getElementById('homepageLead');
-        if (headline) headline.textContent = MESSAGES[key][0];
-        if (lead) {
-            lead.textContent = MESSAGES[key][1];
-            lead.classList.add('homepage-campaign-lead');
-        }
-    } catch (_) { /* leave the page unchanged */ }
+
+    // Render only fixed copy before the first paint. The query value is used only to
+    // pick a campaign and never goes into the document.
+    function campaignMessage(search) {
+        const campaign = new URLSearchParams(search).get('utm_campaign') || '';
+        const key = campaign.toLowerCase().split(/[-_ ]/)[0];
+        return Object.hasOwn(MESSAGES, key) ? MESSAGES[key] : null;
+    }
+
+    function renderHomeCampaign(html, search) {
+        const message = campaignMessage(search);
+        if (!message) return html;
+        const [headline, lead] = message;
+        return html.replace(/(<h1 id="home-title" class="homepage-headline">)[^<]*/, (_, tag) => tag + headline)
+            .replace(/<p class="homepage-lead" id="homepageLead">[^<]*/, '<p class="homepage-lead homepage-campaign-lead" id="homepageLead">' + lead);
+    }
+
+    if (typeof module === 'object' && module.exports) {
+        module.exports = { renderHomeCampaign };
+        return;
+    }
+    // The static site cannot render per request, so retain its browser fallback.
+    if (document.body?.dataset.page !== 'dashboard-home') return;
+    const lead = document.getElementById('homepageLead');
+    if (lead?.classList.contains('homepage-campaign-lead')) return;
+    const message = campaignMessage(window.location.search);
+    if (!message) return;
+    const headline = document.getElementById('home-title');
+    if (headline) headline.textContent = message[0];
+    if (lead) {
+        lead.textContent = message[1];
+        lead.classList.add('homepage-campaign-lead');
+    }
 }());
