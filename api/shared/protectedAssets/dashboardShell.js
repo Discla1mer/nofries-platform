@@ -407,9 +407,16 @@
             revealCurrentTab();
         }
         // Phones show the pages as one sideways row; keep the open page's tab in view.
-        function revealCurrentTab() {
+        // The first navigation runs before the loader un-hides the dashboard, so a hidden row
+        // measures zero; retry for a short while until it has a width.
+        function revealCurrentTab(attempt = 0) {
             const tab = groups && groups.querySelector('[aria-current="page"]');
-            if (!tab || typeof groups.getBoundingClientRect !== 'function' || !(groups.scrollWidth > groups.clientWidth)) return;
+            if (!tab || typeof groups.getBoundingClientRect !== 'function') return;
+            if (groups.clientWidth === 0) {
+                if (attempt < 30 && typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (active()) revealCurrentTab(attempt + 1); });
+                return;
+            }
+            if (!(groups.scrollWidth > groups.clientWidth)) return;
             const row = groups.getBoundingClientRect(), box = tab.getBoundingClientRect();
             if (box.left < row.left || box.right > row.right - 32) groups.scrollLeft += box.left - row.left - 16;
         }

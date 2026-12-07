@@ -38,6 +38,8 @@ test('phone Account sits in the header row and shows who is signed in only when 
 });
 
 test('the open page tab is scrolled into view in the phone row', () => {
-    expect(shell).toContain('function revealCurrentTab()');
+    expect(shell).toContain('function revealCurrentTab(attempt = 0)');
+    // A deep link mounts before the dashboard is visible: retry until the row has a width.
+    expect(shell).toMatch(/groups\.clientWidth === 0[\s\S]*requestAnimationFrame\(\(\) => \{ if \(active\(\)\) revealCurrentTab\(attempt \+ 1\)/);
     expect(shell).toMatch(/revealCurrentTab\(\);\s*\}\s*\/\/ Phones show the pages/);
 });
