@@ -24,10 +24,10 @@
             review: 'Revisit when you offer a new service or a customer changes an important deadline.',
             scopeNote: 'One customer conversation can miss other groups, such as a partner that relies on your deliveries.',
             serviceProfile: {
-                prompt: 'Use the name of a critical service you run. What can you deliver today? What will the people who depend on it need next time? Agree who will close the gap and by when.',
+                prompt: 'Use the name of a critical service you run. Who relies on it and what do they expect during an outage? Write down who knows that today, who else needs to know and when you will brief them.',
                 service: 'Example: taking workshop bookings',
-                current: 'Only the owner can see the diary when online booking goes down. Staff cannot confirm the next appointment.',
-                target: 'Before the next busy Saturday, the shift lead can confirm appointments from a protected fallback diary during a 30-minute practice outage.'
+                current: 'Customers rely on us to confirm workshop bookings during an outage. Only the owner knows how long they can wait.',
+                target: 'Before the next busy Saturday, agree a confirmation time with customers and brief the shift lead. Ask the lead to explain what we promised.'
             }
         },
         'GV.RR-02-Q1': {
@@ -69,9 +69,9 @@
         'PR.AA-03-Q1': {
             nextStep: 'Start with email, banking and the admin account for your critical service. Check that each person must use MFA. Ask how connected apps and devices prove their identity too.',
             examples: {
-                yes: 'We checked sign-in for people, connected apps and devices across our scope. Higher-risk human accounts require MFA.',
+                yes: 'Across our service, each person signs in and high-risk accounts require MFA. Connected apps use their own credentials and devices must prove their identity before connecting.',
                 partial: 'The owner uses MFA for email. A second administrator can still sign in with a password alone.',
-                no: 'Anyone on the shop network can use the order terminal and its connected service without proving who or what they are.',
+                no: 'Our check covers the depot order system. It accepts any person, app or device on the network without checking identity.',
                 unknown: 'The provider offers MFA. I cannot tell who must use it or how the booking integration signs in.'
             },
             proof: 'Note the service, date, number of accounts checked and how the integration authenticates. Omit names, keys and recovery codes.',
@@ -110,19 +110,19 @@
                 no: 'We decide from scratch each time whether a warning counts as an incident.',
                 unknown: 'I found an alert, but cannot tell whether anyone checked it against our triggers.'
             },
-            proof: 'Record the trigger, a fictional event, the decision and the role that made it.',
+            proof: 'Date the decision. Note whether it was a drill or a real event, which trigger was checked, who decided by role and whether they declared an incident.',
             review: 'Review the triggers after a missed incident or a false alarm.',
             scopeNote: 'One payment trigger leaves other incidents to consider, including a lost device or an unavailable service.'
         },
         'RS.MA-02-Q1': {
-            nextStep: 'Practise with a fictional report of changed bank details. Check it using a trusted contact route, then decide how quickly someone needs to act.',
+            nextStep: 'Practise with a fictional change of bank details. If payment is pending, pause it while you call the supplier on a number you already trust. Decide whether the report needs incident response.',
             examples: {
                 yes: 'Reports get an initial urgency check and someone validates the facts before deciding the next response.',
                 partial: 'We flag payment reports as urgent, but nobody checks whether the change was genuine.',
                 no: 'Reports sit in the shared inbox without anyone checking their urgency or accuracy.',
                 unknown: 'Support handles reports for us. I cannot find out how the last one was checked.'
             },
-            proof: 'Keep a fictional ticket with time received, urgency, check performed and decision.',
+            proof: 'In a dated ticket, mark drill or real report. Record the urgency, how the change was checked, which role decided and whether incident response was needed. Omit bank details.',
             review: 'Repeat after a slow response or when the reporting inbox changes hands.',
             scopeNote: 'A verified payment report tests one route. Also check reports from staff, customers and providers.'
         },
@@ -134,7 +134,7 @@
                 no: 'We have no arrangement to tell affected people when an incident occurs.',
                 unknown: 'The supplier may send notices, but we have never checked which groups it contacts.'
             },
-            proof: 'Keep a dated notification checklist with recipient roles, channels and sending times. Leave out addresses and incident details.',
+            proof: 'Date the record and mark drill or real incident. Note which role decided whom to notify, which groups received a notice, how and when. Omit names and addresses.',
             review: 'Revisit when contact roles, contracts or notification obligations change.',
             scopeNote: 'An internal update covers staff. Check which customers, partners or authorities need a separate notice for this incident.'
         },

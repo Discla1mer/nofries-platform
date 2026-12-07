@@ -49,6 +49,6 @@ test('the owner exercise pairs two observable states of the same named service',
     const { serviceProfile } = guidance.get(publication, 'GV.OC-04-Q1');
     expect(serviceProfile.prompt).toMatch(/service you run/);
     expect(serviceProfile.service).toMatch(/bookings/);
-    expect(serviceProfile.current).toMatch(/appointment/);
-    expect(serviceProfile.target).toMatch(/confirm appointments/);
+    expect(serviceProfile.current).toMatch(/Customers rely on us to confirm workshop bookings/);
+    expect(serviceProfile.target).toMatch(/agree a confirmation time with customers and brief the shift lead/);
 });
