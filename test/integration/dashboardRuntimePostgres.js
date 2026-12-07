@@ -4604,6 +4604,62 @@ function registerRealPostgresTests() {
                 await h.login();
                 return h;
             }
+            test.each([
+                ['essential-eight-ml1', 'ml1-os-find'], ['nz-privacy', 'ipp3a'], ['au-privacy', 'scope']
+            ])('free readiness HTTP %s follows client selection and record versions', async (slug, key) => {
+                const h = await httpSetup({ customerProvider: true, customerAccountType: 'consultant' });
+                await h.initialize();
+                const session = await h.get('session');
+                httpJson(session, 200);
+                const generation = session.body.generation, path = 'tools/' + slug, moduleKey = slug.replaceAll('-', '_');
+                const answers = { [key]: key === 'scope' ? 'unsure' : 'yes' };
+                const save = (gen, values, stamp = null) => h.post(path, {
+                    action: 'answers', expectedUpdatedAt: stamp, payload: { answers: values }
+                }).set(generationHeader, gen);
+                const read = async gen => {
+                    const result = await h.get(path, gen);
+                    httpJson(result, 200);
+                    expect(result.body).toMatchObject({ module: moduleKey, kinds: [], maxRecords: 0, records: [] });
+                    return result.body.answers;
+                };
+                expect(await read(generation)).toBeNull();
+                // The independent 0048 storage migration can land on either side of this PR.
+                const installed = await ownerPool.query(
+                    'SELECT 1 FROM nofries.schema_migrations WHERE migration_id=$1', ['0048_readiness_tool_records.sql']);
+                const saved = await save(generation, answers);
+                if (installed.rowCount === 1) {
+                    httpJson(saved, 200);
+                    expect((await read(generation)).payload).toEqual({ answers });
+                    const conflict = await save(generation, {});
+                    expect(conflict.status).toBe(409);
+                    expect(conflict.body.tools.answers).toEqual(saved.body.answers);
+                } else {
+                    httpJson(saved, 503, 'tool_records_unavailable');
+                    expect(await read(generation)).toBeNull();
+                }
+                const other = await h.addBinding({ tenantId: 'other-client', organisationId: 'other-org' });
+                const current = await h.select(other, generation);
+                expect(await read(current)).toBeNull();
+                httpJson(await h.get(path, generation), 403, 'tool_records_access_denied');
+                httpJson(await save(generation, {}), 403, 'tool_records_access_denied');
+                if (installed.rowCount === 1) {
+                    const foreignStamp = await save(current, {}, saved.body.answers.updatedAt);
+                    expect(foreignStamp.status).toBe(409);
+                    expect(foreignStamp.body.tools.answers).toBeNull();
+                    const second = await save(current, {});
+                    httpJson(second, 200);
+                    expect((await read(current)).payload).toEqual({ answers: {} });
+                    const restored = await h.select(h.binding, current);
+                    expect(await read(restored)).toEqual(saved.body.answers);
+                    const changed = await save(restored, {}, saved.body.answers.updatedAt);
+                    httpJson(changed, 200);
+                    expect(changed.body.answers.updatedAt).not.toBe(saved.body.answers.updatedAt);
+                }
+                const audits = await rows('dashboard_runtime_audit', 'session_sha256', h.sessionSha256);
+                expect(audits.filter(row => row.payload.module === moduleKey && row.payload.action === 'assessment.write'))
+                    .toHaveLength(installed.rowCount ? 3 : 0);
+                await loginClean();
+            });
             function evidenceSeedDatabase(h) {
                 const seedPool = { end: () => h.f.restrictedPool.end(), async connect() {
                     const client = await h.f.restrictedPool.connect();

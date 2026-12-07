@@ -2095,6 +2095,16 @@ describe('AI use check and IT review operations (#1082, #1083)', () => {
         await expect(run(f, 'tool.ai_governance.write', write('ai_governance'))).resolves.toBe('saved');
         expect([...f.state.auditRows.values()].map(row => [row.payload.action, row.payload.module])).toEqual([['assessment.write', 'ai_governance']]);
     });
+    test.each(['essential_eight_ml1', 'nz_privacy', 'au_privacy'])('%s uses the current assessment role without an opt-in', async key => {
+        for (const action of ['read', 'write']) {
+            const f = harness({ role: 'viewer' }), work = jest.fn();
+            await expect(run(f, 'tool.' + key + '.' + action, work)).rejects.toMatchObject({ code: 'tool_records_access_denied', statusCode: 403 });
+            expect(work).not.toHaveBeenCalled();
+        }
+        const f = harness({ role: 'editor' });
+        await expect(run(f, 'tool.' + key + '.write', write(key))).resolves.toBe('saved');
+        expect([...f.state.auditRows.values()].map(row => row.payload.module)).toEqual([key]);
+    });
     test('an audit event naming another module is refused', async () => {
         const f = harness({ role: 'editor' }); f.options.itOptimisationEnabled = true;
         await expect(run(f, 'tool.it_optimisation.write', write('ai_governance'))).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });

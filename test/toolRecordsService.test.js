@@ -60,7 +60,7 @@ test('an organisation with nothing saved reads as no answers and no records', as
     expect(h.events).toEqual([]);
 });
 
-test('only the two tool modules are served', async () => {
+test('a dashboard module with no tool records is refused', async () => {
     const h = harness();
     await expect(h.run('cyber_security')).rejects.toMatchObject({ code: 'tool_records_not_found', statusCode: 404 });
     expect(h.database.withTenantTransaction).not.toHaveBeenCalled();
@@ -162,4 +162,43 @@ test('the AI check and IT review page payloads are accepted as they are saved', 
 test('a stored row the service would not write fails closed', async () => {
     const h = harness([row(1, { payload: { a: { b: { c: { d: true } } } } })]);
     await expect(h.run('it_optimisation')).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });
+});
+
+const saveAnswers = (answers, expectedUpdatedAt = null) => ({ action: 'answers', expectedUpdatedAt, payload: { answers } });
+const profile = require('../api/shared/assessmentEngine/essentialEightFrameworkProfile').createEssentialEightFrameworkProfile();
+const questions = prefix => Array.from({ length: 13 }, (_, i) => prefix + (i + 1));
+test.each([
+    ['essential_eight_ml1', profile.questions.map(q => q.id), ['yes', 'partial', 'no', 'unknown']],
+    ['nz_privacy', [...questions('ipp'), 'ipp3a', 'breach', 'officer'], ['yes', 'partly', 'no', 'unknown']],
+    ['au_privacy', [...questions('app'), 'ndb'], ['yes', 'partly', 'no', 'unknown']]
+])('%s stores canonical answers, rejects stale saves and supports clearing', async (module, keys, options) => {
+    const h = harness();
+    for (const option of options) {
+        const answers = Object.fromEntries(keys.map(key => [key, option]));
+        expect(normaliseToolCommand(module, saveAnswers(answers)).payload).toEqual({ answers });
+    }
+    const first = await h.run(module, saveAnswers({ [keys[0]]: options[1] }));
+    expect(first).toMatchObject({ module, kinds: [], maxRecords: 0, records: [] });
+    expect((await h.run(module, saveAnswers({}))).conflict).toEqual(first);
+    const reset = await h.run(module, saveAnswers({}, first.answers.updatedAt));
+    expect(reset.answers.payload).toEqual({ answers: {} });
+    expect(h.events).toEqual(Array(2).fill({ action: 'assessment.write', module, result: 'succeeded' }));
+    for (const action of [{ action: 'add', kind: 'ai_tool', payload: {} },
+        { action: 'update', recordId: first.answers.recordId, archived: true, expectedUpdatedAt: first.answers.updatedAt, payload: {} }]) {
+        expect(() => normaliseToolCommand(module, action)).toThrow(ToolRecordsError);
+    }
+});
+test.each(['covered', 'potentially_exempt', 'unsure'])('AU accepts scope %s', scope => {
+    expect(normaliseToolCommand('au_privacy', saveAnswers({ scope })).payload.answers.scope).toBe(scope);
+});
+test.each([
+    ['au_privacy', { scope: 'yes' }], ['au_privacy', { app1: 'covered' }], ['au_privacy', { ipp3a: 'yes' }],
+    ['au_privacy', { app14: 'no' }], ['nz_privacy', { scope: 'unsure' }], ['nz_privacy', { ipp3: 'partial' }],
+    ['nz_privacy', { officer: 'other' }], ['nz_privacy', { ipp3a: ' yes' }], ['nz_privacy', { ipp1: { value: 'yes' } }],
+    ['essential_eight_ml1', { 'ml1-os-find': 'partly' }], ['essential_eight_ml1', { 'ml1-backup-other': 'no' }]
+])('%s rejects noncanonical answers on input and on read', async (module, answers) => {
+    const command = saveAnswers(answers);
+    expect(() => normaliseToolCommand(module, command)).toThrow(ToolRecordsError);
+    const h = harness([row(1, { module, record_kind: 'answers', display_order: 0, payload: command.payload })]);
+    await expect(h.run(module)).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });
 });

@@ -1,5 +1,6 @@
 'use strict';
 
+const { READINESS_MODULES } = require('../dashboardTools/toolModules');
 const { PERMISSIONS } = require('./portalPermissions');
 const { requireTenantRequestContext } = require('./tenantRequestContext');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -27,8 +28,9 @@ function createDashboardAudit(adapters) {
         try {
             const context = requireTenantRequestContext(contextInput);
             const operation = record(operationInput, ['action', 'module', 'result']);
+            const readinessWrite = operation.action === 'assessment.write' && READINESS_MODULES.includes(operation.module);
             if (typeof operation.action !== 'string' || !own(PERMISSIONS, operation.action) ||
-                !PERMISSIONS[operation.action].includes(operation.module) ||
+                (!readinessWrite && !PERMISSIONS[operation.action].includes(operation.module)) ||
                 !['succeeded', 'denied', 'failed'].includes(operation.result)) unavailable();
             const eventId = dependencies.createEventId(), occurredAt = instant(dependencies.clock());
             if (typeof eventId !== 'string' || !UUID.test(eventId) || occurredAt < context.resolvedAt) unavailable();
