@@ -8,10 +8,11 @@ const { createIso27001FrameworkProfile } = require('../api/shared/assessmentEngi
 const publication = createIso27001FrameworkProfile();
 const coachedIds = [
     'C4.1', 'C4.2', 'C4.3', 'C6.1.2', 'C6.1.3', 'C7.2',
-    'A.5.23', 'A.8.4', 'A.8.13', 'A.8.30'
+    'C8.2', 'C8.3', 'C9.1', 'A.5.19', 'A.5.20', 'A.5.21', 'A.5.22', 'A.5.23',
+    'A.6.8', 'A.8.4', 'A.8.13', 'A.8.30'
 ].map(id => id + '-Q1');
 
-test('the browser lookup selects only the ten reviewed question IDs and preserves the publication', () => {
+test('the browser lookup selects only the reviewed question IDs and preserves the publication', () => {
     const before = JSON.stringify(publication);
     const browser = {};
     vm.runInNewContext(fs.readFileSync(require.resolve('../api/shared/protectedAssets/isoQuestionCoaching'), 'utf8'), browser);
@@ -79,4 +80,21 @@ test('backup examples use the published implementation choices and identify evid
     expect(entry.steps[0].text).toMatch(/backup is still untested/);
     expect(entry.steps[1].text).toMatch(/every data source in the declared scope/);
     expect(entry.steps[2].text).toMatch(/dated restore log for those sources/);
+});
+
+test.each(['C8.2', 'C8.3', 'C9.1', 'A.5.19', 'A.5.20', 'A.5.21', 'A.5.22', 'A.6.8'])(
+    '%s compares the three implementation choices available for its published question', controlId => {
+        const question = publication.questions.find(q => q.controlId === controlId);
+        const implementationChoices = publication.responseOptions.filter(option =>
+            question.responseOptionIds.includes(option.id) &&
+            ['partly_in_place', 'in_place', 'in_place_with_evidence'].includes(option.id));
+        expect(get(publication, question.id).steps.map(step => step.label))
+            .toEqual(implementationChoices.map(option => option.label));
+    }
+);
+
+test('treatment, measurement and event reporting give distinct ways to check the work', () => {
+    expect(get(publication, 'C8.3-Q1').firstAction).toMatch(/^Carry out the agreed treatment and record the result/);
+    expect(get(publication, 'C9.1-Q1').firstAction).toMatch(/each weekend drill.*dispatcher records.*Each month the owner compares/);
+    expect(get(publication, 'A.6.8-Q1').firstAction).toMatch(/acknowledgement is one way/);
 });

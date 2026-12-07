@@ -64,6 +64,69 @@
             ],
             limit: 'The deputy demonstrated recovery skill. The driver and dispatcher showed awareness of the reporting route. The relief driver’s understanding is still unchecked until the follow-up.'
         }],
+        ['C8.2-Q1', {
+            firstAction: 'A new weekend round starts before depot support opens. Revisit the likelihood and impact of losing the run sheet then. An unchanged rating is useful if the reason is recorded.',
+            steps: [
+                ['Partly in place', 'We review risks each quarter but skipped the weekend change.'],
+                ['In place', 'Owners reassess affected risks both on schedule and after significant changes.'],
+                ['In place with evidence', 'Our dated risk log records scheduled and change-triggered reviews. The weekend entry shows the previous and current rating and why the owner kept or changed it.']
+            ],
+            limit: 'The weekend entry shows one reassessment. Check separate records for any agreed fix and its result.'
+        }],
+        ['C8.3-Q1', {
+            firstAction: 'Carry out the agreed treatment and record the result. For weekend cover, give the deputy the agreed access to the run sheet. A handover with a dummy sheet is one way to check it works.',
+            steps: [
+                ['Partly in place', 'We gave the deputy access. Another agreed action, arranging cover when both dispatchers are away, is still open.'],
+                ['In place', 'Owners carry out the agreed actions across the treatment plan, record their results and review the risk that remains.'],
+                ['In place with evidence', 'Our dated treatment log links each action to its owner, result and remaining risk. For weekend cover it records when the deputy successfully opened the sheet during handover.']
+            ],
+            limit: 'A test or an observed handover can support the access decision. Check the other treatments in the plan separately.'
+        }],
+        ['C9.1-Q1', {
+            firstAction: 'After each weekend drill, the dispatcher records whether a usable run sheet was ready by the target time. Each month the owner compares planned, missed and completed drills and decides what needs attention.',
+            steps: [
+                ['Partly in place', 'We count drills but nobody checks whether the sheets were usable.'],
+                ['In place', 'For each measure we agree what to check and how, who records it and when, and who interprets the results and when.'],
+                ['In place with evidence', 'We can show the measures and dated reviews. Last month the dispatcher recorded two on-time sheets, one late and one missed drill. The owner reviewed the delay and assigned a follow-up.']
+            ],
+            limit: 'A missed drill leaves the recovery time unknown. Keep drill results identifiable when comparing them with actual incidents.'
+        }],
+        ['A.5.19-Q1', {
+            firstAction: 'Before switching the driver messaging service, identify what delivery information the supplier can see, who relies on it and what would happen if it failed.',
+            steps: [
+                ['Partly in place', 'We checked the booking provider but overlooked the service sending the runs.'],
+                ['In place', 'We assess exposure before relying on each relevant supplier.'],
+                ['In place with evidence', 'A dated assessment links each supplier to its access, service dependency, risk and owner’s decision.']
+            ],
+            limit: 'An invoice identifies a supplier. Look for the separate assessment of exposure. Revisit if its access expands.'
+        }],
+        ['A.5.20-Q1', {
+            firstAction: 'For a lost booking record, find the agreed terms covering who investigates, who notifies dispatch and how records can be recovered or returned.',
+            steps: [
+                ['Partly in place', 'We agreed access duties but incident notice remains an unanswered request.'],
+                ['In place', 'The applicable agreements set out the security duties each side accepted for the identified risks.'],
+                ['In place with evidence', 'The owner can point to the accepted version, date and relevant clauses, with a reference for each duty.']
+            ],
+            limit: 'Check whether a proposed term was accepted. Recheck the agreed version at renewal.'
+        }],
+        ['A.5.21-Q1', {
+            firstAction: 'Ask which upstream service sends the driver messages. If it fails, agree who activates the fallback and set a date to check it.',
+            steps: [
+                ['Partly in place', 'We know the upstream dependency, but the fallback action is still unconfirmed.'],
+                ['In place', 'We and our technology suppliers identify relevant upstream risks and check agreed actions to completion.'],
+                ['In place with evidence', 'A dated supplier response identifies the dependency, and a follow-up records the outcome of a dummy-message test.']
+            ],
+            limit: 'One dummy message checks one delivery chain. Revisit when an upstream service changes. A paper-only trial might be excluded if no supplied technology supports it, even indirectly. A sheet printed from bookings would rule out that reason.'
+        }],
+        ['A.5.22-Q1', {
+            firstAction: 'The messaging provider changes its support hours. Compare them with the courier’s dispatch times, check recent performance and decide what must change for weekend cover.',
+            steps: [
+                ['Partly in place', 'We reviewed uptime but filed the support change without assessing its effect.'],
+                ['In place', 'Owners review actual service and assess relevant changes throughout the supplier relationship.'],
+                ['In place with evidence', 'A dated supplier review records observed service, the changed hours, the decision and follow-up owner.']
+            ],
+            limit: 'The renewal date is a reminder. Look for the completed review and decision.'
+        }],
         ['A.5.23-Q1', {
             firstAction: 'Check the booking service agreement for who can recover your records and what you can take away when you leave.',
             steps: [
@@ -72,6 +135,15 @@
                 ['Review', 'Before renewal, the owner checks the export still works and confirms the deadline to collect records after cancellation.']
             ],
             limit: 'The working export shows which fields you can take with you. Service selection, account access, retention and the provider’s recovery arrangements need separate checks.'
+        }],
+        ['A.6.8-Q1', {
+            firstAction: 'Give the relief driver a fictional misdirected route sheet. Ask them to find the reporting route and use it in a drill. An acknowledgement is one way to check the message reached the duty role.',
+            steps: [
+                ['Partly in place', 'Office staff can report, but the weekend driver cannot reach the listed contact.'],
+                ['In place', 'People on every shift know how to report a suspected event promptly and can reach the role that handles it.'],
+                ['In place with evidence', 'We can point to dated duty logs covering each shift. For example, the weekend drill entry records when the duty lead received the report and what they did. Real reports are labelled separately.']
+            ],
+            limit: 'A receipt or a duty log can show that one report arrived. Check other shifts and routes when the roster changes.'
         }],
         ['A.8.13-Q1', {
             firstAction: 'Restore a representative sample somewhere separate and ask the person who uses it to open it.',
