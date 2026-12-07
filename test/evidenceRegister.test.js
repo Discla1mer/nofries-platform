@@ -8,7 +8,7 @@ const btn = (root, label) => Array.from(root.querySelectorAll('button')).find(bu
 const titles = root => Array.from(root.querySelectorAll('h2'), el => el.textContent);
 const counts = root => Array.from(root.querySelectorAll('strong'), el => el.textContent);
 const disclaimer = 'An attached file does not independently verify a control.';
-const empty = 'No evidence yet. When you complete an action in the Improvement Plan, attach a file or note where the proof is kept.';
+const empty = 'No evidence yet. When you complete an action in the Improvement Plan, enter where the proof is kept, for example a ticket number. This is free. With paid NIST or ISO access, you can also attach a file.';
 // CI uses its existing DOM fixture. Set EVIDENCE_TEST_DOM=jsdom with jsdom on NODE_PATH
 // to run these same assertions against the browser DOM implementation.
 const doc = process.env.EVIDENCE_TEST_DOM === 'jsdom' ? new (require('jsdom').JSDOM)().window.document : null;

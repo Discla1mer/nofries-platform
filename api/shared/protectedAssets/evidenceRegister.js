@@ -13,7 +13,7 @@
     const dayKey = new Intl.DateTimeFormat('sv-SE', { timeZone: nz, year: 'numeric', month: '2-digit', day: '2-digit' });
     const dateLabel = new Intl.DateTimeFormat('en-NZ', { timeZone: nz, dateStyle: 'medium' });
     const calendarLabel = new Intl.DateTimeFormat('en-NZ', { timeZone: 'UTC', dateStyle: 'medium' });
-    const empty = 'No evidence yet. When you complete an action in the Improvement Plan, attach a file or note where the proof is kept.';
+    const empty = 'No evidence yet. When you complete an action in the Improvement Plan, enter where the proof is kept, for example a ticket number. This is free. With paid NIST or ISO access, you can also attach a file.';
 
     function mount(root, { plan, now = new Date(), downloadEvidence, openPlan, readOnly = false }) {
         mounts.get(root)?.destroy();
