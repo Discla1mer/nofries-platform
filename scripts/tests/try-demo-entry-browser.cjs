@@ -25,6 +25,10 @@ async function checkEntry(browser, origin, width, height) {
         assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= height, 'whole example fits in the first viewport');
         const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
         assert.ok(await fits(), 'opening view reflows');
+        const banner = page.getByRole('region', { name: 'About this demo' });
+        assert.match(await banner.innerText(), /Saved Cyber check progress stays in this browser\. AI and IT edits last until you leave each tool\./);
+        const bannerBounds = await banner.boundingBox();
+        assert.ok(bannerBounds.y + bannerBounds.height <= height, 'save guidance and account link fit in the first viewport');
         assert.equal(await page.getByRole('link', { name: 'Create your account' }).getAttribute('href'), '/login?intent=create');
 
         const report = example.getByRole('link', { name: 'See a later snapshot in December’s sample board report' });

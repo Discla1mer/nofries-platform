@@ -77,7 +77,7 @@ function buildTryDemoDocument() {
         '<dt>Example proof</dt><dd>Test note, 16 July: “Restored the cabinet drawing in eight minutes. The workshop lead opened it and checked the dimensions.”</dd></dl>' +
         '<a href="#board-reports">See a later snapshot in December’s sample board report</a></div></section>' +
         '<section class="try-demo-banner" aria-label="About this demo"><div class="try-demo-copy"><strong>Interactive demo · fictional business</strong>' +
-        '<p>Try the full assessment without an account. Your answers stay in this browser.</p></div>' +
+        '<p>No account needed. Saved Cyber check progress stays in this browser. AI and IT edits last until you leave each tool.</p></div>' +
         '<div class="try-demo-controls"><button type="button" id="try-demo-reset">Reset demo</button><a class="try-demo-cta" href="/login?intent=create">Create your account</a>' +
         '<a href="/contact.html">Talk to No Fries</a><a href="/">No Fries home</a></div>' +
         '<p id="try-demo-status" class="try-demo-status" role="status"></p></section><div id="try-demo-dashboard"></div><script>' + script + '</script></body></html>';
