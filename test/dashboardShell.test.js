@@ -1140,3 +1140,22 @@ test('the sidebar shows the No Fries sign as inline SVG, not the old "NF" square
         assert.ok(favicon.includes(d) && source.includes(d), d);
     }
 });
+
+test('wide desktop layouts spread cards and long lists across the screen, and only from 1220px', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../app/dashboard.css'), 'utf8');
+    const start = css.indexOf('/* Wide desktop layouts:');
+    assert.ok(start > 0, 'the wide layout block exists');
+    const wide = css.slice(start);
+    assert.match(wide, /^[^@]*@media screen and \(min-width: 1220px\) \{/);
+    // Improvement Plan actions, Overview's first row and the answer pack no longer stack in one column.
+    assert.match(wide, /\.improvement-plan-content > \.dashboard-panel:has\(> \.improvement-action-card\) \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 26rem\), 1fr\)\);/);
+    assert.match(wide, /> :not\(\.improvement-action-card\) \{ grid-column: 1 \/ -1; \}/);
+    assert.match(wide, /\.organisation-picture > div:has\(> \.picture-priority\):has\(> \.picture-actions\) \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(wide, /\.ncsc-questionnaire-answers > ol, \.nofries-dashboard \.ncsc-next-steps > ol \{ columns: 2 24rem;/);
+    assert.match(wide, /> li \{ break-inside: avoid; \}/);
+    // The demo matches the signed-in page width, and form controls keep a sensible size.
+    assert.match(wide, /\.nofries-dashboard \.dashboard-main \{ max-width: none; \}/);
+    assert.match(wide, /\.ncsc-questionnaire :is\(select, textarea, input:not\(\[type="checkbox"\], \[type="radio"\]\)\) \{ max-width: 48rem; \}/);
+    // All five NCSC functions share one row only on very wide screens.
+    assert.match(wide, /@media screen and \(min-width: 100rem\) \{\s*\/\*[^*]*\*\/\s*\.nofries-dashboard \.picture-live-grid \{ grid-template-columns: minmax\(0, 1\.4fr\) repeat\(5, minmax\(0, 1fr\)\); \}/);
+});

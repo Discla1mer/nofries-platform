@@ -1183,3 +1183,33 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .nofries-dashboard .dashboard-main { padding-top: 1rem; }
     body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .nofries-dashboard .dashboard-page-heading { padding-bottom: .75rem; margin-bottom: 1rem; }
 }
+
+/* Wide desktop layouts: use the full screen on desktop the way data-heavy tools do. Phones and tablets keep the single column.
+   Prose keeps a readable line length; only cards, lists and grids spread out. Reading order follows the DOM. */
+@media screen and (min-width: 1220px) {
+    /* The fictional demo has no ready page state, so lift its 90rem cap here too. */
+    .nofries-dashboard .dashboard-main { max-width: none; }
+    /* Overview: the priority check and the plan actions sit side by side. */
+    .nofries-dashboard .organisation-picture > div:has(> .picture-priority):has(> .picture-actions) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: stretch; margin-bottom: 1.25rem; }
+    .nofries-dashboard .organisation-picture > div:has(> .picture-priority):has(> .picture-actions) > * { margin: 0; }
+    /* Recommended checks stretch across the row instead of leaving empty tracks. */
+    .nofries-dashboard :is(.ncsc-results, .organisation-picture) .picture-ranked-gaps > ol.ncsc-review-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+    /* Results: long answer lists read in two columns. */
+    .nofries-dashboard .ncsc-questionnaire-answers > ol, .nofries-dashboard .ncsc-next-steps > ol { columns: 2 24rem; column-gap: 3rem; }
+    .nofries-dashboard .ncsc-questionnaire-answers > ol > li, .nofries-dashboard .ncsc-next-steps > ol > li { break-inside: avoid; }
+    .nofries-dashboard .ncsc-questionnaire-answers > ol > li:first-child { margin-top: 0; }
+    .nofries-dashboard .ncsc-result-domain[open] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1rem; align-items: start; }
+    .nofries-dashboard .ncsc-result-domain[open] > summary { grid-column: 1 / -1; }
+    /* Assessment lists and scope use the page width; form controls keep a sensible size. */
+    .nofries-dashboard .ncsc-questionnaire { max-width: none; }
+    .nofries-dashboard .ncsc-questionnaire :is(select, textarea, input:not([type="checkbox"], [type="radio"])) { max-width: 48rem; }
+    .nofries-dashboard .ncsc-assessment-filters { max-width: 64rem; }
+    .nofries-dashboard .ncsc-assessment-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); }
+    /* Improvement Plan: action cards form a grid instead of one long column. */
+    .nofries-dashboard .improvement-plan-content > .dashboard-panel:has(> .improvement-action-card) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); column-gap: 1.25rem; align-items: start; }
+    .nofries-dashboard .improvement-plan-content > .dashboard-panel:has(> .improvement-action-card) > :not(.improvement-action-card) { grid-column: 1 / -1; }
+}
+@media screen and (min-width: 100rem) {
+    /* Overview scores: the headline and all five NCSC functions on one row. */
+    .nofries-dashboard .picture-live-grid { grid-template-columns: minmax(0, 1.4fr) repeat(5, minmax(0, 1fr)); }
+}
