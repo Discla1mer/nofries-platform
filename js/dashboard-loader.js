@@ -510,6 +510,8 @@
     function failure(cycle, error) {
         if (!current(cycle)) return;
         const firstRead = !cycle.session && !hadSession;
+        const loadingSelection = document.body.dataset.dashboardState === 'loading' &&
+            (cycle.openSelection || cycle.retrySelectionLoad);
         const revoked = error && (error.expired || [401, 403].includes(error.status));
         cycle = begin(revoked ? null : clientDraft(cycle));
         cycle.busy = false;
@@ -520,7 +522,17 @@
             show(cycle, hadSession ? 'expired' : 'unauthenticated');
         } else if (unresolved && unresolved.kind === 'logout') show(cycle, 'signout');
         else {
-            show(cycle, error && error.status === 403 ? 'denied' : 'unavailable');
+            const denied = error && error.status === 403;
+            show(cycle, denied ? 'denied' : 'unavailable');
+            if (!denied && unresolved?.kind === 'selection') {
+                elements.message.textContent = 'We could not confirm your organisation selection. Choose Retry to try the same selection again.';
+            } else if (!denied && loadingSelection && !unresolved) {
+                // Retry reads the current session again. Keep only the stage for the error message.
+                cycle.retrySelectionLoad = true;
+                elements.message.textContent = error?.timeout
+                    ? 'Your organisation selection was confirmed, but the dashboard took too long to open. Choose Retry to load it again.'
+                    : 'Your organisation selection was confirmed, but the dashboard could not open. Choose Retry to load it again.';
+            }
             if (error && error.status >= 500 && error.supportReference) elements.status.textContent += ' Support reference: ' + error.supportReference + '.';
             if (error && error.status === 403 && setupResumeEntry && firstRead) offerSetupResume(cycle);
         }
@@ -3435,8 +3447,9 @@
         return Promise.all([load('script', 'dashboardApplicationIntegrity', '/api/dashboard/app.js'),
             load('link', 'dashboardStyleIntegrity', '/api/dashboard/dashboard.css')]);
     }
-    function start() {
+    function start(retrySelectionLoad = false) {
         const cycle = begin(active && active.clientDraft);
+        cycle.retrySelectionLoad = retrySelectionLoad;
         const work = unresolved ? execute(cycle, unresolved) : reconcile(cycle, 0, true);
         work.catch(function (error) { failure(cycle, error); });
     }
@@ -3444,7 +3457,7 @@
         if (!active || active.busy) return;
         if (active.quietRefreshFailed) revalidate(active);
         else if (active.authorityPending) revalidate(active);
-        else start();
+        else start(active.retrySelectionLoad);
     });
     elements.signOut.addEventListener('click', function () {
         if (!active || active.busy || active.authorityPending || unresolved || blockPendingClientNavigation(active)) return;
