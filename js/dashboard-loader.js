@@ -1112,9 +1112,9 @@
         const improvementReady = model.modules.some(function (item) { return item.key === 'improvement_plan' && item.state === 'ready'; });
         const improvement = improvementReady ? improvementOptions(cycle, snapshot, model.context.organisationId, cyber) : null;
         const evidenceReady = model.modules.some(function (item) { return item.key === 'evidence' && item.state === 'ready'; });
-        const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, model.context.organisationId, cyber) : null;
+        const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, cyber) : null;
         const boardReady = model.modules.some(function (item) { return item.key === 'board_reports' && item.state === 'ready'; });
-        const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, model.context.organisationId, cyber, improvement) : null;
+        const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, cyber, improvement) : null;
         // #1082, #1083: customer sessions only; editors and admins can save, the server checks again.
         const toolReady = function (key) { return value.purpose === 'customer' && model.modules.some(function (item) { return item.key === key && item.state === 'ready'; }); };
         const toolWrite = model.audience === 'IT manager';
@@ -2329,18 +2329,11 @@
             return latest && plain({ assessmentId: latest.assessmentId, revision: latest.revision, revisionSha256: latest.revisionSha256,
                 profileRef: plain(latest.profileRef), submittedAt: latest.updatedAt });
         };
-        // #1084: Board Reports. The list gives every submitted check's date; only
-        // the latest and the one before it are read in full (each read is audited),
-        // to show their score and the latest check's top five gaps.
-        mountCyber.readBoardChecks = async function () {
-            const plain = function (value) { return Object.assign(Object.create(null), value); };
-            const profiles = [value.metadata].concat(Array.isArray(value.profileMetadata) ? value.profileMetadata : []);
-            const keys = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
-            const metadataFor = function (ref) {
-                return ref && profiles.find(function (candidate) {
-                    return Object.keys(ref).length === keys.length && keys.every(function (key) { return ref[key] === candidate.profileRef[key]; });
-                }) || null;
-            };
+        // A single bounded list supplies both the displayed report and its candidate plan sources.
+        const plain = row => Object.assign(Object.create(null), row);
+        const toolSource = row => plain({ assessmentId: row.assessmentId, revision: row.revision,
+            revisionSha256: row.revisionSha256, profileRef: plain(row.profileRef), submittedAt: row.updatedAt });
+        async function submittedForTools() {
             let after = null, complete = false;
             const submitted = [];
             for (let pageCount = 0; pageCount < 100; pageCount++) {
@@ -2355,11 +2348,49 @@
             }
             if (!complete) throw invalid();
             submitted.sort(function (a, b) { return b.updatedAt.localeCompare(a.updatedAt) || a.assessmentId.localeCompare(b.assessmentId); });
+            let currentAssessment = null;
+            if (cycle.session?.liveAssessmentAvailable === true) {
+                currentAssessment = (await client.live(plain({ view: 'current' }))).current;
+                if (!current(cycle) || cycle.authorityPending || Boolean(currentAssessment) !== Boolean(submitted.length)) throw invalid();
+                if (currentAssessment) {
+                    const index = submitted.findIndex(row => row.assessmentId === currentAssessment.assessmentId &&
+                        row.revisionSha256 === currentAssessment.revisionSha256);
+                    if (index < 0) throw invalid();
+                    submitted.unshift(submitted.splice(index, 1)[0]);
+                }
+            }
+            return { submitted, currentAssessment };
+        }
+        const profiles = [value.metadata].concat(Array.isArray(value.profileMetadata) ? value.profileMetadata : []);
+        const keys = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
+        const metadataFor = function (ref) {
+            return ref && profiles.find(function (candidate) {
+                return Object.keys(ref).length === keys.length && keys.every(function (key) { return ref[key] === candidate.profileRef[key]; });
+            }) || null;
+        };
+        mountCyber.readToolActions = async function (read, context) {
+            const { submitted, currentAssessment } = context || await submittedForTools();
+            if (!submitted.length) return null;
+            const plans = window.NoFriesImprovementActionPlanClient;
+            const history = cycle.session?.liveAssessmentAvailable === true ? function (before) {
+                return client.live(plain(before ? { view: 'history', before } : { view: 'history' }));
+            } : null;
+            async function assessment(id) {
+                const detail = currentAssessment?.assessmentId === id ? currentAssessment : (await client.read(id)).assessment;
+                if (!current(cycle) || cycle.authorityPending ||
+                    !questionnaire.resultModel(detail, metadataFor(detail.profileRef), organisationId)) throw invalid();
+                return detail;
+            }
+            return plans.readApplicableActions(read, organisationId, submitted.map(toolSource), history, assessment);
+        };
+        mountCyber.readBoardChecks = async function () {
+            const context = await submittedForTools();
+            const { submitted, currentAssessment } = context;
             const framework = 'NCSC cyber check';
             const detail = async function (row) {
-                const read = await client.read(row.assessmentId);
+                const assessment = currentAssessment?.assessmentId === row.assessmentId ? currentAssessment : (await client.read(row.assessmentId)).assessment;
                 if (!current(cycle) || cycle.authorityPending) throw invalid();
-                const assessment = read && read.assessment, metadata = assessment && metadataFor(assessment.profileRef);
+                const metadata = assessment && metadataFor(assessment.profileRef);
                 const model = metadata && questionnaire.resultModel(assessment, metadata, organisationId);
                 // No gaps field: an unreadable result must not read as "no priority gaps".
                 if (!model) return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: null };
@@ -2374,9 +2405,7 @@
             let previous = submitted[1] ? await detail(submitted[1]) : null;
             // Scores from different question sets are never compared.
             if (previous && latest && previous.profileKey !== latest.profileKey) previous = null;
-            return { latest: latest, previous: previous, latestRecord: submitted[0] ? plain({ assessmentId: submitted[0].assessmentId,
-                revision: submitted[0].revision, revisionSha256: submitted[0].revisionSha256, profileRef: plain(submitted[0].profileRef),
-                submittedAt: submitted[0].updatedAt }) : null,
+            return { latest: latest, previous: previous, context,
                 submitted: submitted.map(function (row) { return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: null }; }) };
         };
         const picture = window.NoFriesOrganisationPicture;
@@ -2805,12 +2834,11 @@
             return result;
         };
     }
-    // #1084: the Evidence page lists files and reviews from the plan made from
-    // the latest submitted assessment. Read-only; any failure stays on the page.
-    function evidencePageOptions(cycle, snapshot, organisationId, cyber) {
+    // #1084: the Evidence page lists files and reviews from applicable completed actions. Read-only; any failure stays on the page.
+    function evidencePageOptions(cycle, snapshot, cyber) {
         const register = window.NoFriesEvidenceRegister, client = window.NoFriesImprovementActionPlanClient;
-        if (!register || typeof register.mount !== 'function' || !client || typeof client.readPlanView !== 'function' ||
-            !cyber || typeof cyber.latestSubmitted !== 'function') return null;
+        if (!register || typeof register.mount !== 'function' || !client || typeof client.readApplicableActions !== 'function' ||
+            !cyber || typeof cyber.readToolActions !== 'function') return null;
         const files = evidenceOptions(cycle, snapshot);
         const read = async function (path) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
@@ -2829,11 +2857,10 @@
             root.replaceChildren(loading);
             (async function () {
                 try {
-                    const latest = await cyber.latestSubmitted();
-                    const plan = latest ? await client.readPlanView(read, organisationId, latest) : null;
-                    if (!alive || !current(cycle)) return;
+                    const actions = await cyber.readToolActions(read);
+                    if (!alive || !current(cycle) || cycle.authorityPending) return;
                     root.replaceChildren();
-                    handle = register.mount(root, { plan: plan || { actions: [] }, now: new Date(),
+                    handle = register.mount(root, { plan: { actions: actions || [] }, now: new Date(),
                         ...(typeof files.downloadEvidence === 'function' ? { downloadEvidence: files.downloadEvidence } : {}),
                         openPlan: function () { presentation.navigate('improvement_plan'); } });
                     informationRead(cycle);
@@ -2845,8 +2872,8 @@
         };
     }
     // #1084: Board Reports. Built from the NCSC checks the client has already
-    // validated; plan progress comes from the plan of the latest submitted check.
-    function boardReportsPageOptions(cycle, snapshot, organisationId, cyber, improvement) {
+    // validated; plan progress uses the same applicable actions as Evidence.
+    function boardReportsPageOptions(cycle, snapshot, cyber, improvement) {
         const reports = window.NoFriesBoardReports, planClient = window.NoFriesImprovementActionPlanClient;
         if (!reports || typeof reports.mount !== 'function' || !cyber || typeof cyber.readBoardChecks !== 'function') return null;
         const downloads = reportDownloadOptions(cycle, snapshot);
@@ -2869,11 +2896,11 @@
                 try {
                     const checks = await cyber.readBoardChecks();
                     let plan = null;
-                    if (improvement && planClient && typeof planClient.readPlanView === 'function' && checks.latestRecord) {
-                        try { const view = await planClient.readPlanView(read, organisationId, checks.latestRecord); plan = view ? view.actions : null; }
+                    if (improvement && planClient && typeof planClient.readApplicableActions === 'function' && checks.latest) {
+                        try { plan = await cyber.readToolActions(read, checks.context); }
                         catch (_) { plan = null; /* The summary says plan progress is unavailable. */ }
                     }
-                    if (!alive || !current(cycle)) return;
+                    if (!alive || !current(cycle) || cycle.authorityPending) return;
                     root.replaceChildren();
                     handle = reports.mount(root, { latest: checks.latest, previous: checks.previous, submitted: checks.submitted, plan: plan,
                         now: new Date(), organisationName: cycle.selectedOrganisationName || '',
