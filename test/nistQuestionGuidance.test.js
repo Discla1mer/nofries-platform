@@ -6,8 +6,9 @@ const { createNistFrameworkProfile } = require('../api/shared/assessmentEngine/n
 const guidance = require('../api/shared/protectedAssets/nistQuestionGuidance');
 const publication = createNistFrameworkProfile();
 const selected = [
-    'GV.OC-04', 'GV.RR-02', 'ID.AM-02', 'ID.AM-04', 'PR.AA-03', 'PR.DS-11',
-    'DE.CM-06', 'DE.AE-08', 'RS.MA-02', 'RS.CO-02', 'RC.RP-03', 'RC.RP-05'
+    'GV.OC-04', 'GV.RR-02', 'GV.SC-04', 'ID.AM-02', 'ID.AM-04', 'ID.AM-05', 'ID.IM-04',
+    'PR.AA-03', 'PR.AA-05', 'PR.DS-11', 'PR.PS-02', 'DE.CM-06', 'DE.AE-04', 'DE.AE-08',
+    'RS.MA-02', 'RS.MA-05', 'RS.CO-02', 'RC.RP-02', 'RC.RP-03', 'RC.RP-05'
 ];
 
 test('the browser lookup matches the reviewed slice of the real publication', () => {
@@ -53,4 +54,12 @@ test('the owner exercise pairs two observable states of the same named service',
     expect(serviceProfile.service).toMatch(/bookings/);
     expect(serviceProfile.current).toMatch(/Customers rely on us to confirm workshop bookings/);
     expect(serviceProfile.target).toMatch(/agree a confirmation time with customers and brief the shift lead/);
+});
+
+test('plans reach backup staff and practice recovery decisions remain identifiable', () => {
+    const plans = guidance.get(publication, 'ID.IM-04-Q1');
+    expect(plans.examples.yes).toMatch(/incident response, continuity and recovery plans.*reach staff and their backups/);
+    const recovery = guidance.get(publication, 'RS.MA-05-Q1');
+    expect(recovery.examples.yes).toMatch(/incidents we handled/);
+    expect(recovery.scopeNote).toMatch(/no incident.*label the practice decision as a drill/);
 });
