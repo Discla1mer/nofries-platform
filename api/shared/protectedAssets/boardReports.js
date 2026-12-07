@@ -1,10 +1,10 @@
 // mount(root, options) displays host-projected, submitted checks only.
 // latest and previous: optional check objects. submitted: checks in any order (including latest).
 // Check: { assessmentId, submittedAt (ISO), framework (display name), status? ('submitted'),
-//   score, gaps: [{ title }] (already ranked) }. Only compare scores from the same framework.
+//   score, gaps: [{ title, itemId? }] (already ranked) }. Only compare scores from the same framework.
 // score: { kind: 'range', lower, upper } in percent, { kind: 'points', value, max }, or null.
 // The host passes a range only when there are enough answers to estimate it. Nothing is rescored.
-// plan: current actions [{ status: 'completed'|'in_progress'|'blocked'|'open', isOverdue,
+// plan: current actions [{ itemId, ownerLabel?, ownerSubjectKey?, dueDate?, status: 'completed'|'in_progress'|'blocked'|'open', isOverdue,
 //   completion?: { nextReviewDate: 'YYYY-MM-DD' } }], or null when unavailable.
 // now: optional ISO timestamp or Date for NZ review dates. organisationName: optional display text.
 // Host actions: downloadReport(assessmentId, issuedLabel), optional openShare(assessmentId) and openCyber().
@@ -133,12 +133,21 @@
         }
         line(paper, 'p', change(latest, previous));
         line(paper, 'h3', 'What needs attention first');
-        const titles = Array.isArray(latest.gaps) && latest.gaps.map(gap => text(gap?.title)).filter(Boolean).slice(0, 5);
-        if (titles?.length) {
+        const gaps = Array.isArray(latest.gaps) && latest.gaps.filter(gap => text(gap?.title)).slice(0, 5);
+        if (gaps?.length) {
             const list = node('ol');
-            titles.forEach(title => line(list, 'li', title));
+            for (const gap of gaps) {
+                const action = text(gap.itemId) && Array.isArray(options.plan) && options.plan.find(row => row.itemId === gap.itemId);
+                const parts = [text(gap.title)];
+                if (action) {
+                    if (text(action.ownerLabel)) parts.push('Owner: ' + text(action.ownerLabel));
+                    else if (action.ownerSubjectKey) parts.push('Assigned in Improvement Plan');
+                    if (action.dueDate) parts.push('Due ' + dateFormat.format(new Date(action.dueDate + 'T00:00:00Z')));
+                }
+                line(list, 'li', parts.join(' · '));
+            }
             paper.append(list);
-        } else line(paper, 'p', titles ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.');
+        } else line(paper, 'p', gaps ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.');
         line(paper, 'h3', 'Improvement Plan');
         for (const value of planLines(options.plan, options.now)) line(paper, 'p', value);
         const footer = node('footer');
