@@ -20,7 +20,7 @@
         const progress = el('p'), actions = el('div'), buttons = el('div', '', 'ncsc-actions');
         const feedback = el('p');
         feedback.setAttribute('role', 'status');
-        const saveButton = el('button', 'Save answers');
+        const saveButton = el('button', 'Save answers', 'dashboard-button');
         saveButton.type = 'button';
         saveButton.disabled = true;
         function update() {
@@ -39,10 +39,12 @@
         groups.forEach(group => {
             const details = el('details', '', 'dashboard-panel');
             details.append(el('summary', group.title));
+            const form = el('div', '', 'dashboard-profile-form');
+            details.append(form);
             group.questions.forEach(q => {
                 const saved = record?.answers?.[q.id];
                 if (Object.hasOwn(choices, saved)) answers[q.id] = saved;
-                const label = el('label', q.prompt);
+                const label = el('label', q.prompt, 'dashboard-field');
                 const select = el('select');
                 select.append(Object.assign(el('option', 'Unanswered'), { value: '' }));
                 for (const [key, name] of Object.entries(choices)) select.append(Object.assign(el('option', name), { value: key }));
@@ -57,7 +59,7 @@
                     update();
                 });
                 label.append(select);
-                details.append(label);
+                form.append(label);
             });
             section.append(details);
         });
@@ -74,7 +76,7 @@
             buttons.append(saveButton);
         }
         if (typeof requestHelp === 'function') {
-            const help = el('button', 'Ask No Fries for help');
+            const help = el('button', 'Ask No Fries for help', 'dashboard-button');
             help.type = 'button';
             help.addEventListener('click', async () => {
                 try { await requestHelp(); }
