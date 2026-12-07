@@ -182,3 +182,13 @@ test('a host remount while a write is pending keeps the newer view', async () =>
     expect(root.textContent).toContain('2 of 12 answered');
     expect(button(root, 'Edit answers')).toBeUndefined();
 });
+
+
+test('the public Brightwater sample opens with its first AI action before the score', () => {
+    const dom = createDom();
+    const demo = require('../demo/try/try-demo');
+    const win = { document: dom.document, NoFriesAiUseCheck: check, NoFriesAiToolRegister: register,
+        NoFriesNcscAssessmentClient: { createClient: () => ({}) } };
+    demo.mountOptions(win, {}).mountAiGovernance(dom.root, {});
+    expect(dom.root.textContent).toMatch(/Start here[\s\S]*Set limits on what goes in[\s\S]*7 of 12 answered[\s\S]*Other next steps/);
+});
