@@ -34,45 +34,62 @@ body[data-page="managed-it-information"] {
     line-height: 1.5;
 }
 
+/* Hero (7 Dec): framed on handing over your IT, in the homepage style: one Fraunces
+   headline and the promise drawn as taped paper cards (scripts/art/draw-managed-it-hero.py). */
 .managed-it-hero {
     display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, .8fr);
-    gap: clamp(32px, 6vw, 88px);
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    gap: clamp(28px, 4vw, 56px);
     align-items: center;
-    padding-block: 64px 80px;
+    padding-block: 48px 40px;
 }
 
 .managed-it-intro {
     display: grid;
-    gap: 22px;
+    gap: 20px;
+    align-content: start;
 }
 
 .managed-it-intro h1 {
+    max-width: 22ch;
     font-family: var(--font-display);
-    font-size: clamp(2.8rem, 4.5vw, 4.8rem);
-    font-weight: 700;
-    line-height: 1.02;
+    font-size: clamp(2rem, 3.3vw, 2.85rem);
+    font-weight: 600;
+    line-height: 1.08;
     letter-spacing: -.02em;
 }
 
 .managed-it-intro h1 em {
-    color: var(--ink-soft);
-    font-family: var(--font-serif);
-    font-weight: 400;
+    display: block;
+    margin-top: .25em;
+    color: #4b3a24;
+    font-family: var(--font-display);
+    font-size: .72em;
+    font-style: italic;
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -.01em;
 }
 
 .managed-it-intro .managed-it-lead {
+    max-width: 44ch;
     color: var(--ink-soft);
-    font-size: 1.16rem;
-    line-height: 1.6;
+    font-size: 1.12rem;
+    line-height: 1.65;
 }
 
 .managed-it-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 18px 24px;
+    gap: 18px 26px;
     margin-top: 6px;
+}
+
+.managed-it-main .managed-it-actions .button {
+    min-height: 54px;
+    gap: 26px;
+    padding: 14px 22px;
 }
 
 .managed-it-main .button {
@@ -81,44 +98,125 @@ body[data-page="managed-it-information"] {
     text-align: center;
 }
 
-.managed-it-scope-note {
+.managed-it-main .managed-it-reassurance {
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.55;
+}
+
+.managed-it-shot {
+    margin: 0 -40px 0 0;
+}
+
+.managed-it-shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+/* 24x7 MDR band, the same shape as the homepage NCSC figure. */
+.managed-it-mdr {
     display: grid;
-    gap: 20px;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 28px;
+    align-items: center;
+    margin: 0 0 40px;
+    padding: 24px 28px;
     border: 1px solid var(--line);
-    border-top: 6px solid var(--yellow);
-    border-radius: 6px;
-    padding: clamp(22px, 3vw, 32px);
+    border-left: 8px solid var(--red);
+    border-radius: var(--radius);
     background: var(--paper);
 }
 
-.managed-it-scope-note h2 {
-    font-size: 1.65rem;
-}
-
-.managed-it-scope-note dl {
-    display: grid;
-    gap: 16px;
+.managed-it-main .managed-it-mdr-figure {
     margin: 0;
+    color: var(--red);
+    font-family: var(--font-display);
+    font-size: clamp(3rem, 7vw, 4.6rem);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -.02em;
 }
 
-.managed-it-scope-note dt {
-    margin-bottom: 3px;
-    color: var(--ink-soft);
-    font-size: .85rem;
-    font-weight: 800;
+.managed-it-main .managed-it-mdr h2 {
+    margin-bottom: 8px;
+    font-size: clamp(1.15rem, 2.2vw, 1.5rem);
+    line-height: 1.25;
 }
 
-.managed-it-scope-note dd {
-    margin: 0;
-    color: var(--muted);
-    font-size: .85rem;
+.managed-it-main .managed-it-mdr h2::first-letter {
+    text-transform: uppercase;
+}
+
+.managed-it-main .managed-it-mdr > div p {
+    color: #4b3a24;
+    font-size: max(15px, .95rem);
+    font-weight: 500;
     line-height: 1.6;
 }
 
-.managed-it-scope-note > p:last-child {
+/* Three steps from handing over IT to focusing on clients, like the homepage path. */
+.managed-it-focus {
     border-top: 1px solid var(--line);
-    padding-top: 16px;
-    font-size: .78rem;
+    padding-block: 48px 56px;
+}
+
+.managed-it-focus-steps {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+    margin: 26px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.managed-it-focus-steps::before {
+    content: "";
+    position: absolute;
+    top: 23px;
+    left: 24px;
+    right: calc(33.3% - 24px);
+    border-top: 4px solid var(--green);
+    border-radius: 4px;
+}
+
+.managed-it-focus-steps li {
+    position: relative;
+    display: grid;
+    gap: 6px;
+    align-content: start;
+}
+
+.managed-it-main .managed-it-focus-steps h3 {
+    margin-top: 6px;
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+}
+
+.managed-it-main .managed-it-focus-steps p {
+    color: #4b3a24;
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.55;
+}
+
+.managed-it-focus-node {
+    display: grid;
+    place-items: center;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: var(--green);
+    color: var(--paper);
+    font: 700 1.3rem var(--font-display);
+    box-shadow: 0 0 0 6px var(--page);
+}
+
+.managed-it-focus-steps li:last-child .managed-it-focus-node {
+    background: var(--yellow);
+    color: var(--ink);
 }
 
 .managed-it-section {
@@ -301,17 +399,25 @@ body[data-page="managed-it-information"] .home-footer nav a {
 @media (max-width: 980px) {
     .managed-it-hero {
         grid-template-columns: minmax(0, 1fr);
-        gap: 36px;
-        padding-block: 40px 56px;
+        gap: 28px;
+        padding-block: 36px 32px;
     }
 
     .managed-it-intro {
         max-width: 720px;
     }
 
-    .managed-it-scope-note dl {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 24px;
+    .managed-it-shot {
+        width: min(100%, 640px);
+        margin: 0 auto;
+    }
+}
+
+@media (max-width: 620px) {
+    /* The cards run edge to edge on phones so their writing stays as large as it can. */
+    .managed-it-shot {
+        width: calc(100% + 24px);
+        margin-inline: -12px;
     }
 
     .managed-it-section-heading {
@@ -344,22 +450,17 @@ body[data-page="managed-it-information"] .home-footer nav a {
     }
 
     .managed-it-intro h1 {
-        font-size: clamp(2.3rem, 10vw, 3.8rem);
+        font-size: clamp(1.75rem, 8.4vw, 2.3rem);
     }
 
     .managed-it-intro .managed-it-lead {
         font-size: 1.05rem;
     }
 
-    .managed-it-scope-note dl,
     .managed-it-included,
     .managed-it-option-list,
     .managed-it-process {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .managed-it-scope-note dl {
-        gap: 16px;
     }
 
     .managed-it-section {
@@ -666,4 +767,13 @@ body[data-page="dashboard-pricing"] .public-roadmap-intro h1 { margin-bottom: 16
 @media (max-width: 560px) { .it-stairs:has(> li:nth-child(2):last-child) { grid-template-columns: minmax(0, 1fr); } }
 /* Text on the paper texture: deep or mid brown, medium weight, at least 15px (site rule, #1060). */
 .managed-it-main .managed-it-section-heading > p { color: #4b3a24; font-size: 1rem; font-weight: 500; line-height: 1.55; }
-.managed-it-main .managed-it-scope-note p:not(.eyebrow) { font-size: .9375rem; }
+@media (max-width: 760px) {
+    .managed-it-mdr { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 18px; }
+    .managed-it-focus { padding-block: 36px 42px; }
+    .managed-it-focus-steps { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .managed-it-focus-steps::before { display: none; }
+    .managed-it-focus-steps li { grid-template-columns: 50px 1fr; column-gap: 14px; }
+    .managed-it-focus-steps li:not(:last-child)::after { content: ""; position: absolute; left: 23px; top: 50px; bottom: -18px; border-left: 4px solid var(--green); }
+    .managed-it-focus-node { grid-row: 1 / span 2; }
+    .managed-it-main .managed-it-focus-steps h3 { margin: 0; align-self: center; }
+}

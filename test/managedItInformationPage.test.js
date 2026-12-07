@@ -123,6 +123,25 @@ testCase('dashboard access and planned automation are stated without new service
     assert.doesNotMatch(text(html), /24\/7|guaranteed|unlimited|certified|response time|service-level agreement/i);
 });
 
+testCase('the hero offers to look after IT, with 24x7 MDR through a global SOC and business-hours user support (Joel, 7 Dec 2026)', () => {
+    const hero = html.match(/<section class="managed-it-hero"[\s\S]*?<\/section>/)[0];
+    assert.match(text(hero), /Let us look after your IT\. You focus on your clients and growing your business\./);
+    assert.match(text(hero), /24x7 managed detection and response through a global security operations centre/);
+    assert.match(text(hero), /Self managed NZ\$39 \+ GST or Fully managed NZ\$99 \+ GST, per user each month\./);
+    assert.match(hero, /<img src="\/images\/managed-it\/hero\.webp" width="1320" height="711" alt="Sketch of three paper cards\./);
+    assert.ok(fs.existsSync(path.join(__dirname, '../images/managed-it/hero.webp')));
+    const band = html.match(/<section class="managed-it-mdr"[\s\S]*?<\/section>/)[0];
+    assert.match(text(band), /managed detection and response \(MDR\) through a global security operations centre \(SOC\)\./);
+    // 24x7 belongs to security monitoring only; people support stays in NZ business hours.
+    assert.match(text(band), /day-to-day support during NZ business hours, Monday to Friday\./);
+    for (const [, sentence] of text(html).matchAll(/([^.]*24x7[^.]*)/g)) {
+        assert.match(sentence, /managed detection and response|24x7 clock|^\s*24x7\s+managed/i, `24x7 outside MDR: ${sentence}`);
+        assert.doesNotMatch(sentence, /help ?desk|user support|phone/i);
+    }
+    // Site copy names no supplier and never refers to a customer's existing IT provider.
+    assert.doesNotMatch(html, /datto|kaseya|your (?:current|existing) (?:IT )?provider/i);
+});
+
 testCase('the plans and pricing section renders the two options with GST-exclusive copy and a recommended badge', () => {
     const plansText = text(pricing);
     const policyTiers = MANAGED_IT_POLICY.pricing.tiers;
