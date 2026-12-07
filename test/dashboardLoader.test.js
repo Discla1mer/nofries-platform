@@ -1737,6 +1737,52 @@ describe('internal dashboard loader protocol', () => {
         expect(h.elements.dashboardStatus.textContent).not.toMatch(/cancelled|rolled back|not submitted/i);
     });
 
+    test('an unconfirmed organisation selection retries the same command and shows no read receipt', async () => {
+        const h = harness({ external: true }); await flush();
+        const consultant = { purpose: 'customer', accountType: 'consultant' };
+        await h.reply(0, 200, state(null, GA, consultant)); await h.reply(1, 200, listing());
+        h.elements.dashboardChoices.children[0].click(); await flush();
+        const selection = h.requests[2];
+        await h.reply(2, 503, { code: 'dashboard_unavailable' });
+        expect(h.status).toBe('unavailable');
+        expect(h.elements.dashboardMessage.textContent).toContain('could not confirm your organisation selection');
+        expect(h.elements.dashboardStatus.textContent).not.toContain('Support reference');
+        h.click('dashboardRetry'); await flush();
+        expect(h.requests[3].url).toBe(selection.url);
+        expect(h.requests[3].init).toMatchObject({ method: 'POST', body: selection.init.body });
+        await h.reply(3, 200, { schemaVersion: 1, generation: GB, selectedBindingId: A });
+        await h.open(state(A, GB, consultant));
+        expect(h.status).toBe('ready');
+    });
+
+    test('after selection is confirmed a load timeout retries reads and keeps only the current read receipt', async () => {
+        const h = harness({ external: true }); await flush();
+        const consultant = { purpose: 'customer', accountType: 'consultant' };
+        await h.reply(0, 200, state(null, GA, consultant)); await h.reply(1, 200, listing());
+        h.elements.dashboardChoices.children[0].click(); await flush();
+        await h.reply(2, 200, { schemaVersion: 1, generation: GB, selectedBindingId: A });
+        const selected = state(A, GB, consultant);
+        await h.reply(3, 200, selected); await h.reply(4, 200, listing());
+        expect(h.requests[5].url).toBe('/api/dashboard/bootstrap');
+        jest.advanceTimersByTime(12000); await flush();
+        expect(h.status).toBe('unavailable');
+        expect(h.elements.dashboardMessage.textContent).toContain('dashboard took too long to open');
+        expect(h.elements.dashboardStatus.textContent).not.toContain('Support reference');
+        h.click('dashboardRetry'); await flush();
+        await h.reply(6, 200, selected); await h.reply(7, 200, listing());
+        const ref = 'NF-0123456789ABCDEF';
+        await h.reply(8, 503, { code: 'dashboard_unavailable' }, { headers: { get: key =>
+            key === 'content-type' ? 'application/json' : key === 'x-nofries-support-reference' ? ref : null } });
+        expect(h.elements.dashboardMessage.textContent).toContain('organisation selection was confirmed');
+        expect(h.elements.dashboardMessage.textContent).not.toContain('too long');
+        expect(h.elements.dashboardStatus.textContent).toContain(ref);
+        h.click('dashboardRetry'); await flush();
+        expect(h.elements.dashboardStatus.textContent).not.toContain(ref);
+        await h.open(selected);
+        expect(h.status).toBe('ready');
+        expect(h.requests.slice(3).every(request => request.init.method === 'GET')).toBe(true);
+    });
+
     test.each([true, false])('requires secure UUID generation for initialization/selection (initial=%s)', async initial => {
         const h = harness({ noCrypto: true }); await flush();
         if (initial) await h.reply(0, 409, { code: 'dashboard_initialization_required' });
