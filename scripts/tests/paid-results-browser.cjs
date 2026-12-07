@@ -52,11 +52,11 @@ async function run() {
             assert.equal(await page.locator('.paid-results').isVisible(), false);
             await page.emulateMedia({ media: 'screen' });
             if (!iso) assert.equal(await page.getByRole('button', { name: /^(Copy|Print) / }).count(), 0);
-            for (const name of iso ? ['board summary', 'statement of applicability'] : []) {
+            for (const name of iso ? ['board summary', 'issued statement of applicability'] : []) {
                 const board = name === 'board summary';
                 const copy = page.getByRole('button', { name: 'Copy ' + name });
                 if (!board) {
-                    await page.getByRole('heading', { name: 'Statement of Applicability' }).evaluate(el => el.scrollIntoView());
+                    await page.getByRole('heading', { name: 'Draft Statement of Applicability' }).evaluate(el => el.scrollIntoView());
                     await page.screenshot({ path: path.join(out, 'iso-statement-375.png') });
                 }
                 await page.evaluate(() => { window.copied = window.printSnapshot = null; });

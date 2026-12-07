@@ -75,12 +75,30 @@ test.each([true, false])('sealed grouped results on screen, ISO=%s', iso => {
     }
 });
 
+test('draft Annex A groups distinguish the saved answer, missing fields and exclusion reasons', () => {
+    const view = render(fixture(true));
+    expect(view.root.textContent).toContain('Draft Statement of Applicability');
+    expect(view.root.textContent).toContain('does not collect reasons for inclusion');
+    expect(view.root.textContent).toContain('This view has no links to supporting evidence.');
+    expect(view.root.textContent).not.toContain('No reason recorded');
+    const themes = view.root.querySelectorAll('details');
+    expect(themes.map(theme => theme.querySelector('summary').textContent)).toEqual([
+        'Practice group A.5 (37)', 'Practice group A.6 (8)', 'Practice group A.7 (14)', 'Practice group A.8 (34)'
+    ]);
+    expect(themes[0].textContent).toContain('Reported implementation: In place with evidence');
+    expect(themes[0].textContent).not.toContain('Exclusion reason');
+    expect(themes[1].textContent).toContain('Exclusion reason: ' + reason);
+    expect(themes[1].textContent).not.toContain('Reported implementation');
+    expect(view.root.querySelector('a')).toBeNull();
+    expect(render(fixture(false)).root.textContent).not.toContain('Draft Statement of Applicability');
+});
+
 test('clicks carry the independently issued report ID and the sealed intent', async () => {
     const data = fixture(true), issued = issuedFixture(data);
     const view = render(data, { issuedExports: issued });
     expect(issued.read).not.toHaveBeenCalled();
     expect(view.buttons().map(b => b.textContent)).toEqual(['Copy board summary', 'Print board summary',
-        'Copy statement of applicability', 'Print statement of applicability']);
+        'Copy issued statement of applicability', 'Print issued statement of applicability']);
     const keys = new Set();
     for (let i = 0; i < 4; i++) {
         await click(view, i);

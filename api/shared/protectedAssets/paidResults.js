@@ -291,14 +291,24 @@
         }
         exportControls(board, 'Board summary', boardKind);
         if (model.iso) {
-            const section = node('section'), title = 'Statement of Applicability';
-            section.append(node('h3', title));
-            exportControls(section, title, statementKind);
-            for (const row of model.statement) {
-                const label = row.id + ' · ' + row.title;
-                const item = node('article');
-                item.append(node('h4', label), node('p', rowDetail(row)));
-                section.append(item);
+            const section = node('section', undefined, 'picture-calculation');
+            section.append(node('h3', 'Draft Statement of Applicability'),
+                node('p', 'This Annex A view shows your team’s answers. The questionnaire requires a reason for each exclusion and does not collect reasons for inclusion.'),
+                node('p', '“In place with evidence” is a self-reported answer. This view has no links to supporting evidence.'));
+            exportControls(section, 'Issued statement of applicability', statementKind);
+            for (const domain of inOrder(publication.domains)) {
+                const rows = model.statement.filter(row => row.domainId === domain.id);
+                if (!rows.length) continue;
+                const details = node('details');
+                details.append(node('summary', domain.title + ' (' + rows.length + ')'));
+                for (const row of rows) {
+                    const item = node('article');
+                    item.append(node('h4', row.id + ' · ' + row.title),
+                        node('p', row.applies ? 'Applicable · Reported implementation: ' + row.status : 'Marked not applicable'));
+                    if (!row.applies) item.append(node('p', 'Exclusion reason: ' + row.reason));
+                    details.append(item);
+                }
+                section.append(details);
             }
             panel.append(section);
         }
