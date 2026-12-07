@@ -97,16 +97,16 @@ function serialise(node) {
         node.value === undefined ? null : String(node.value), node.children.map(serialise)];
 }
 
-test('the Overview first safe step advises calling back after a saved No for payment checks', async () => {
+test('the Overview advises calling back after a saved No for payment checks', async () => {
     const h = await backend();
     const questionId = 'NF-NCSC-CC-SV-01-Q1';
     const responses = NCSC_V2_CONTEXT.questionIds.map((id, index) => id === questionId ? 'no' : EXAMPLE[index]);
     await h.submitted('assessment-payment', NCSC_V2_CONTEXT, responses);
     const dom = mountPicture(h, { options: { openImprovement: () => true, readActions: async () => ({ more: false, lists: [] }) } });
     try {
-        await until(() => loaded(dom) && dom.root.querySelector('.picture-actions'));
-        const steps = dom.root.querySelector('.picture-actions').querySelectorAll('p').map(node => node.textContent);
-        expect(steps).toContain('First safe step: When bank details change, pause the payment. Call a number already in your records. If you cannot confirm the change, do not pay.');
+        await until(() => loaded(dom) && dom.root.querySelector('.picture-priority'));
+        const steps = dom.root.querySelector('.picture-priority').querySelectorAll('p').map(node => node.textContent);
+        expect(steps).toContain('When bank details change, pause the payment. Call a number already in your records. If you cannot confirm the change, do not pay.');
     } finally { dom.controller.destroy(); }
 });
 

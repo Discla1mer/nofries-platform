@@ -611,22 +611,25 @@
             const previous = root.querySelector('.picture-actions'); if (previous) previous.remove();
             // Before any submitted result there is nothing to act on yet.
             if (!live() || denied || !actions || !actions.total && !rows.some(row => row.status === 'submitted')) return;
-            const card = node('section', 'picture-actions'), heading = node('h3', '', actions.next.length ? 'Next open actions' : 'Actions');
+            const awaitingOwner = actions.next.length && actions.next.every(entry => entry.status === 'open' && !entry.owner && !entry.dueDate);
+            const card = node('section', 'picture-actions'), heading = node('h3', '', awaitingOwner ? 'Unassigned plan actions' : actions.next.length ? 'Next open actions' : 'Saved plan actions');
             heading.id = id + '-actions'; card.setAttribute('aria-labelledby', heading.id); card.append(heading);
             const gaps = root.querySelector('.picture-ranked-gaps');
-            if (!actions.next.length) {
+            const priority = root.querySelector('.picture-priority');
+            priority?.querySelector('.picture-actions-empty')?.remove();
+            if (priority && !actions.total) {
+                priority.append(node('p', 'picture-actions-empty', 'No improvement-plan actions saved yet.'));
+                return;
+            }
+            if (!priority && !actions.next.length) {
                 if (gaps && detail) {
                     const ranked = displayedGaps;
                     if (ranked.length) {
                         card.append(node('h4', '', 'Start with these gaps'));
                         const list = node('ol');
                         ranked.forEach(gap => list.append(node('li', '', gap.title + ' — ' + gap.firstCheck)));
-                        const profile = selectedMetadata();
-                        const paymentQuestion = v2Profile(profile) && profile.questions.find(question => question.id === 'NF-NCSC-CC-SV-01-Q1');
-                        const paymentAdvice = paymentQuestion && (questionnaire.resultsCampaign(doc.defaultView) === 'scam' ||
-                            detail.responses.some(response => response.itemId === paymentQuestion.id && response.optionId === 'no'));
                         card.append(list, node('p', '', 'Why the first gap matters: ' + ranked[0].why),
-                            node('p', '', 'First safe step: ' + (paymentAdvice ? paymentQuestion.guidance.summary :
+                            node('p', '', 'First safe step: ' + (paymentCheckAdvice() ||
                                 'Ask the person responsible to check what is already in place before changing settings.')));
                     } else card.append(node('p', '', gaps.querySelector('p').textContent));
                 } else card.append(node('p', '', 'A first gap is only available for a submitted assessment with results.'));
@@ -688,7 +691,7 @@
                     });
                     row.append(link, node('span', 'picture-action-meta dashboard-muted',
                         (statusLabel[entry.status] || 'Open') + (entry.dueDate ? ' · Due ' + displayDay(entry.dueDate) : ' · No due date') +
-                        (entry.owner ? ' · Owner: ' + entry.owner : '') +
+                        (entry.owner ? ' · Owner: ' + entry.owner : ' · Unassigned') +
                         (superseded(entry) ? ' · From the earlier assessment submitted ' + displayDate(entry.source.scoreAsOf) : '')));
                     list.append(row);
                 });
@@ -715,7 +718,10 @@
             if (actions.more) card.append(node('p', 'dashboard-muted', 'Counts cover the first five saved plans.'));
             const full = node('a', 'picture-actions-plan', 'View the full plan'); full.href = '#improvement-plan';
             full.addEventListener('click', event => { event.preventDefault(); if (live() && !denied) openImprovement(); });
-            card.append(full); root.prepend(card);
+            card.append(full);
+            if (priority && awaitingOwner && !actions.reviews.total && !card.querySelector('.picture-actions-superseded')) {
+                priority.parentElement.append(card);
+            } else root.prepend(card);
         }
         function paint() {
             if (!live()) return;
@@ -1069,12 +1075,59 @@
                 'Showing ' + trend.order.length + ' of ' + trend.total + ' loaded submitted assessments, newest first.' + (after !== null ? ' Other saved assessments are not loaded yet and may be from any date. Load more to include them.' : '')));
             return heading;
         }
+        function paymentCheckAdvice() {
+            const profile = selectedMetadata();
+            const payment = v2Profile(profile) && profile.questions.find(question => question.id === 'NF-NCSC-CC-SV-01-Q1');
+            return payment && (questionnaire.resultsCampaign(doc.defaultView) === 'scam' ||
+                detail.responses.some(response => response.itemId === payment.id && response.optionId === 'no')) ? payment.guidance.summary : null;
+        }
         function gapSection(result) {
+            const canPlan = planGap && improvementSelection();
+            const featuredGap = (canPlan || readActions && openImprovement) && !questionnaire.consultantViewer(doc) ? displayedGaps[0] : null;
             const section = questionnaire.rankedGapSection(node, result, selectedMetadata(), id + '-top-gaps',
-                gap => planGap && improvementSelection() ? gapPlanControls(gap) : [], displayedGaps, questionnaire.gapHelp(doc),
+                gap => canPlan && gap !== featuredGap ? gapPlanControls(gap) : [], displayedGaps, questionnaire.gapHelp(doc),
                 // #1120: Information to confirm lists the Unknown answers once, below.
                 { confirmNext: false });
-            if (section.querySelector('ol') && typeof questionnaire.providerSummary === 'function' && typeof questionnaire.copySummary === 'function') {
+            if (featuredGap) {
+                const gap = featuredGap, list = section.querySelector('ol');
+                const heading = section.querySelector('h3'), intro = section.querySelector('header');
+                list.querySelector('li').remove();
+                const priority = node('section', 'picture-top-gaps picture-top-gap picture-priority');
+                priority.setAttribute('aria-label', 'Recommended next step');
+                priority.dataset.gapItem = gap.itemId;
+                const header = node('header', 'ncsc-question-picker');
+                header.append(node('h3', '', gap.title)); priority.append(header);
+                if (canPlan) {
+                    const [action, status] = gapPlanControls(gap, true);
+                    action.classList.add('ncsc-question-go'); header.append(action); priority.append(status);
+                }
+                priority.append(node('p', '', gap.firstCheck), node('p', 'dashboard-muted', gap.why));
+                const paymentAdvice = paymentCheckAdvice();
+                if (paymentAdvice && paymentAdvice !== gap.firstCheck) priority.append(node('p', '', paymentAdvice));
+                if (!canPlan) {
+                    const token = epoch, binding = sourceBinding();
+                    const open = button('Open the Improvement Plan', () => {
+                        if (currentSubmitted(token, binding, open)) openImprovement(improvementSelection());
+                    });
+                    priority.append(open);
+                }
+                const remaining = displayedGaps.length - 1;
+                heading.textContent = remaining ? 'Other recommended checks' : 'How this check was chosen';
+                const explanation = intro.querySelector('p');
+                explanation.textContent = explanation.textContent.replace('Start with the first gap below. ', '');
+                if (remaining) {
+                    const link = node('a', '', 'View ' + remaining + ' more recommended ' + (remaining === 1 ? 'check' : 'checks'));
+                    link.href = '#' + heading.id;
+                    link.addEventListener('click', event => {
+                        event.preventDefault();
+                        if (live() && root.contains(heading)) heading.focus();
+                    });
+                    priority.append(link);
+                } else list.remove();
+                const recommendations = node('div');
+                recommendations.append(priority); root.prepend(recommendations);
+            }
+            if (displayedGaps.length && typeof questionnaire.providerSummary === 'function' && typeof questionnaire.copySummary === 'function') {
                 const handoff = summaryHandoff();
                 if (options.reportDetails) section.append(options.reportDetails.prompt);
                 section.append(handoff);
@@ -1133,7 +1186,7 @@
             view.status.textContent = GAP_PLAN_TEXT[attempt.status] || ''; view.status.hidden = !GAP_PLAN_TEXT[attempt.status];
             view.action.disabled = attempt.status === 'opening';
         }
-        function gapPlanControls(gap) {
+        function gapPlanControls(gap, primary = false) {
             const token = epoch, binding = sourceBinding();
             const status = node('p', 'picture-gap-plan-status'); status.setAttribute('role', 'status'); status.hidden = true;
             const action = button('Plan this', () => {
@@ -1151,7 +1204,9 @@
                 };
                 Promise.resolve().then(() => planGap(selection, gap.itemId, stillCurrent)).then(settle, () => settle(false));
             });
-            action.classList.add('picture-gap-plan', 'dashboard-button-secondary'); action.setAttribute('aria-label', 'Plan this: ' + gap.title);
+            action.classList.add('picture-gap-plan');
+            if (!primary) action.classList.add('dashboard-button-secondary');
+            action.setAttribute('aria-label', 'Plan this: ' + gap.title);
             if (gapPlan && gapPlan.token === token && gapPlan.binding === binding && gapPlan.itemId === gap.itemId) { gapPlan.view = { action, status }; paintGapPlan(gapPlan); }
             return [action, status];
         }
