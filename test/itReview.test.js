@@ -59,6 +59,25 @@ test('renders user text literally and help runs only on request', () => {
     expect(host.requestHelp.mock.calls).toEqual([['managed_it_core']]);
     expect(host.save).not.toHaveBeenCalled();
 });
+test('shows each entered seat calculation and verification step before the dashboard help button', () => {
+    const inputs = {licence: [
+        {id: 'a', paid: 8, used: 5, perSeat: 20}, {id: 'b', paid: 4, used: 2, perSeat: 0.29},
+        {id: 'c', paid: 2, used: 1, perSeat: null}
+    ]};
+    const {root, host} = setup({inputs, layout: 'findings-first'});
+    const [first, second, unknown] = Array.from(root.querySelectorAll('article'));
+    expect(first.textContent).toContain('NZ$60.00');
+    expect(first.textContent).toContain('(8 paid − 5 in use) × NZ$20.00 per seat per month');
+    expect(second.textContent).toContain('NZ$0.58');
+    expect(second.textContent).toContain('(4 paid − 2 in use) × NZ$0.29 per seat per month');
+    expect(unknown.textContent).toContain('Monthly saving unknown.');
+    expect(unknown.textContent).not.toContain('NZ$');
+    const verification = 'Check your renewal terms and which seats you can remove.';
+    expect(first.textContent).toContain(verification);
+    expect(root.textContent.indexOf('Have No Fries manage this')).toBeGreaterThan(root.textContent.indexOf(verification));
+    expect(host.requestHelp).not.toHaveBeenCalled();
+});
+
 test('keeps follow-ups keyed to the module finding and preserves other entries', async () => {
     const {root, field, host} = setup();
     field('owner').value = 'Workshop lead';
