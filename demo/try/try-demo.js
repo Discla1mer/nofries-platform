@@ -43,7 +43,7 @@
             schemaVersion: 1, context: { organisationId: ORGANISATION_ID, displayName: BUSINESS }, currentUser: { jobTitle: null },
             audience: 'IT manager', subscription: 'Score', admissionGranted: false, providerAccessGranted: false, generatedAt: now,
             modules: ['overview', 'ai_governance', 'cyber_security', 'it_optimisation', 'improvement_plan', 'evidence', 'board_reports', 'services']
-                .map(function (key) { return { key: key, state: key !== 'improvement_plan' ? 'ready' : 'planned' }; }),
+                .map(function (key) { return { key: key, state: 'ready' }; }),
             services: ['managed_endpoint', 'work_file_backup', 'microsoft_365_admin', 'fractional_advisory']
                 .map(function (key) { return { key: key, state: 'not_included', operational: false }; }),
             summary: { state: 'empty', attention: [], metrics: [] }
@@ -248,17 +248,52 @@
             evidence: { completionReference: reference },
             completion: { at: completedAt, lastReviewedAt: lastReviewedAt, nextReviewDate: nextReviewDate } };
     }
+    // These two December report gaps describe the same work as the sample plan rows.
+    const RESTORE_TEST = 'sample-restore-test', SUPPLIER_PAYMENT = 'sample-supplier-payment';
     function samplePlan() {
         return { actions: [
-            sampleAction('Test the recovery of a backup', 'Office manager', '2026-10-20T01:00:00.000Z',
-                'ev-5a1c2f30-8d41-4b6e-9a2f-1c3d5e7f9a0b', '2026-11-18T01:00:00.000Z', '2027-02-18'),
+            { itemId: RESTORE_TEST, ...sampleAction('Test the recovery of a backup', 'Office manager', '2026-10-20T01:00:00.000Z',
+                'ev-5a1c2f30-8d41-4b6e-9a2f-1c3d5e7f9a0b', '2026-11-18T01:00:00.000Z', '2027-02-18') },
             sampleAction('Turn on multi-factor sign-in for email', 'Owner', '2026-09-02T01:00:00.000Z',
                 'Screenshot in the shared drive, IT folder', null, '2026-12-02'),
             sampleAction('Remove former staff accounts', 'Office manager', '2026-11-25T01:00:00.000Z', null, null, '2026-12-20'),
-            { status: 'in_progress', ownerLabel: 'Owner', rationale: { suggestedAction: 'Write down who approves supplier bank changes' },
+            { itemId: SUPPLIER_PAYMENT, status: 'in_progress', ownerLabel: 'Owner', rationale: { suggestedAction: 'Write down who approves supplier bank changes' },
                 evidence: { completionReference: null }, completion: null }
         ] };
     }
+    function mountSamplePlan(root) {
+        const doc = root.ownerDocument;
+        function node(tag, text) {
+            const el = doc.createElement(tag);
+            if (text) el.textContent = text;
+            return el;
+        }
+        const section = node('section');
+        section.className = 'dashboard-panel';
+        section.append(node('h2', 'December sample plan'), node('p', 'Read-only work for ' + BUSINESS + ' as at 6 December 2026.'));
+        const actions = samplePlan().actions;
+        const completed = actions.filter(action => action.status === 'completed');
+        const date = new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', dateStyle: 'medium' });
+        function list(rows) {
+            const items = node('ul');
+            for (const action of rows) {
+                const item = node('li');
+                item.append(node('strong', action.rationale.suggestedAction),
+                    node('p', 'Owner: ' + action.ownerLabel + (action.completion ? ' · Completed ' + date.format(new Date(action.completion.at)) : '')));
+                items.append(item);
+            }
+            return items;
+        }
+        const history = node('details');
+        history.append(node('summary', 'Completed actions (' + completed.length + ')'), list(completed));
+        const evidence = node('a', 'View the sample evidence');
+        evidence.setAttribute('href', '#evidence');
+        evidence.className = 'dashboard-button dashboard-button-secondary';
+        section.append(node('h3', 'In progress'), list(actions.filter(action => action.status === 'in_progress')), history, evidence);
+        root.append(section);
+        return { requestLeave: commit => commit(), destroy: () => section.remove() };
+    }
+
     function withNote(win, root, mountPage) {
         const note = win.document.createElement('p');
         note.className = 'dashboard-muted';
@@ -320,6 +355,7 @@
                     onSelection: function (assessmentId, source) { if (source === 'user') pictureSelection = assessmentId; },
                     openCyber: presentation.openCyber });
             },
+            mountImprovement: mountSamplePlan,
             ...(win.NoFriesEvidenceRegister ? { mountEvidence: function (root) {
                 return withNote(win, root, function (holder) {
                     return win.NoFriesEvidenceRegister.mount(holder, { plan: samplePlan(), now: new Date('2026-12-06T00:00:00.000Z') });
@@ -327,14 +363,14 @@
             } } : {}),
             ...(win.NoFriesBoardReports ? { mountBoardReports: function (root) {
                 const latest = { assessmentId: 'sample-december', submittedAt: '2026-12-01T01:00:00.000Z', framework: 'NCSC cyber check',
-                    score: { kind: 'range', lower: 62, upper: 75 }, gaps: [{ title: 'Test recovery from a backup' },
+                    score: { kind: 'range', lower: 62, upper: 75 }, gaps: [{ itemId: RESTORE_TEST, title: 'Test recovery from a backup' },
                         { title: 'Update internet-facing systems' }, { title: 'Protect administrator sign-ins' },
-                        { title: 'Confirm supplier payment changes' }, { title: 'Practise the incident response plan' }] };
+                        { itemId: SUPPLIER_PAYMENT, title: 'Confirm supplier payment changes' }, { title: 'Practise the incident response plan' }] };
                 const previous = { assessmentId: 'sample-september', submittedAt: '2026-09-01T01:00:00.000Z', framework: 'NCSC cyber check',
                     score: { kind: 'range', lower: 54, upper: 80 }, gaps: [] };
                 return withNote(win, root, function (holder) {
                     return win.NoFriesBoardReports.mount(holder, { latest: latest, previous: previous, submitted: [latest, previous],
-                        plan: samplePlan().actions.map(function (action) { return { status: action.status, isOverdue: false, completion: action.completion }; }),
+                        plan: samplePlan().actions,
                         now: new Date('2026-12-06T00:00:00.000Z'), organisationName: BUSINESS });
                 });
             } } : {}),
