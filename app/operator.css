@@ -233,3 +233,30 @@ input, select, textarea { background: #fff; }
 #accountListResults td.account-email { min-width: 12.5rem; }
 @media (min-width: 701px) { #accountListResults .account-actions { display: grid; min-width: 6.5rem; gap: 6px; } }
 #accountListResults th, #accountListResults td { padding: 10px 8px; }
+
+/* Use the whole screen for the admin console. The 1440px cap left wide
+   margins while the account table clipped Plan and Actions off its right edge. */
+.admin-shell { width: 100%; }
+@media (max-width: 1440px) {
+    .admin-shell { grid-template-columns: 1fr; gap: 0; }
+    .admin-menu { position: static; display: flex; overflow-x: auto; margin-top: 20px; }
+    .admin-menu a { white-space: nowrap; }
+}
+@media (min-width: 701px) {
+    #accountListResults td.account-email { min-width: 11rem; }
+    #accountListResults td.account-date, #accountListResults td.account-signup { min-width: 6.5rem; }
+    #accountListResults td.account-plan { min-width: 7rem; white-space: normal; }
+}
+@media (min-width: 1201px) { #accountListResults th { white-space: normal; } }
+/* Up to 1200px the nine columns cannot fit, so each account becomes a labelled card. */
+@media (min-width: 701px) and (max-width: 1200px) {
+    #accountListResults table, #accountListResults tbody, #accountListResults tr { display: block; width: 100%; }
+    #accountListResults caption { display: block; padding-bottom: 8px; text-align: left; }
+    #accountListResults thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    #accountListResults tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 12px 24px; margin: 0 0 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    #accountListResults td { display: block; min-width: 0 !important; padding: 0; border: 0; overflow-wrap: anywhere; }
+    #accountListResults td[data-label]::before { display: block; margin-bottom: 2px; content: attr(data-label); color: var(--muted); font-size: 13px; font-weight: 700; }
+    #accountListResults td.account-actions-cell { grid-column: 1 / -1; }
+    #accountListResults td[colspan] { grid-column: 1 / -1; }
+    #accountListResults .account-actions { display: flex; min-width: 0; }
+}
