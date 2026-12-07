@@ -164,10 +164,14 @@ async function main() {
                     if (persona === 'it-manager')
                         assert.equal(final.responses.find((r) => r.itemId === 'A.8.13-Q1').optionId, 'in_place_with_evidence');
                     if (persona === 'owner') {
+                        const theme = page.locator('.paid-results summary').filter({ hasText: 'Technological safeguards' });
+                        await theme.focus();
+                        await page.keyboard.press('Enter');
+                        assert.equal(await theme.evaluate((summary) => summary.parentElement.open), true);
                         const item = page
                             .locator('.paid-results article')
                             .filter({ has: page.getByRole('heading', { name: /^A\.8\.30 ·/ }) });
-                        assert.match(await item.innerText(), /Reason: This synthetic client does not outsource development/);
+                        assert.match(await item.innerText(), /Exclusion reason: This synthetic client does not outsource development/);
                         await item.scrollIntoViewIfNeeded();
                         await page.screenshot({ path: shot('customer-evidence') });
                     }
