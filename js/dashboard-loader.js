@@ -804,12 +804,14 @@
     function reportDownloadOptions(cycle, snapshot) {
         if (cycle.session?.assessmentReportAvailable !== true) return {};
         return {
-            downloadReport: async function (assessmentId) {
+            downloadReport: async function (assessmentId, issuedLabel) {
                 if (!current(cycle) || cycle.authorityPending || typeof assessmentId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(assessmentId)) return false;
                 const result = await evidenceFetch(cycle, '/api/dashboard/ncsc/assessments/' + encodeURIComponent(assessmentId) + '/report', snapshot.generation);
                 if (!current(cycle) || result.status !== 200 || !result.blob || !/^text\/html(?:\s*;|\s*$)/i.test(String(result.type))) return false;
                 const url = URL.createObjectURL(result.blob), link = document.createElement('a');
-                link.href = url; link.download = 'no-fries-assessment-report-' + new Date().toLocaleDateString('en-CA') + '.html'; link.rel = 'noopener';
+                const stamp = typeof issuedLabel === 'string' && /^(?:\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z|undated)(?:-\d+)?$/.test(issuedLabel)
+                    ? issuedLabel : new Date().toLocaleDateString('en-CA');
+                link.href = url; link.download = 'no-fries-assessment-report-' + stamp + '.html'; link.rel = 'noopener';
                 document.body.append(link); link.click(); link.remove();
                 window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
                 return true;
