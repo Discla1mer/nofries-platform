@@ -42,6 +42,18 @@
             review: 'Try the handover again when someone leaves or your IT support agreement changes.',
             scopeNote: 'Payment approval is one role check. Include other security decisions such as account access and recovery.'
         },
+        'GV.SC-04-Q1': {
+            nextStep: 'Compare the booking provider with the stationery supplier. If either stopped tomorrow, what work would stop, who could see sensitive information, and how soon could you switch?',
+            examples: {
+                yes: 'We rank all suppliers in scope by service impact, access and alternatives.',
+                partial: 'We ranked the booking provider but missed the messaging service the drivers rely on.',
+                no: 'We keep supplier names and invoices and have never assessed criticality.',
+                unknown: 'I inherited a colour-coded list and cannot find what the colours mean.'
+            },
+            proof: 'Keep a dated supplier row with its priority and reason.',
+            review: 'Revisit when a supplier gains access or its fallback changes.',
+            scopeNote: 'A list ordered by spend can miss a free but essential service.'
+        },
         'ID.AM-02-Q1': {
             nextStep: 'Follow one order from booking to invoice. List each app, integration and system you manage, who looks after it and when the list was checked.',
             examples: {
@@ -66,6 +78,30 @@
             review: 'Check the list when a supplier changes, renews or hands work to another provider.',
             scopeNote: 'One supplier can provide several services. A list of company names alone can hide a dependency.'
         },
+        'ID.AM-05-Q1': {
+            nextStep: 'Compare a route sheet, the dispatch laptop and a spare phone. Consider the information each holds, its role in the morning round, the harm from loss and what it would take to replace.',
+            examples: {
+                yes: 'We use those criteria across our in-scope assets and use the ordering to decide where limited support time goes.',
+                partial: 'We ranked devices by replacement cost and missed the sensitive route sheet on a cheap phone.',
+                no: 'We repair whatever gets reported first.',
+                unknown: 'I can see an asset list but cannot tell how support priorities were set.'
+            },
+            proof: 'Keep two sanitised inventory rows and the reason one comes first.',
+            review: 'Review when a spare becomes the only dispatch device.',
+            scopeNote: 'A low-cost device can hold the only dispatch copy.'
+        },
+        'ID.IM-04-Q1': {
+            nextStep: 'Give the relief dispatcher a fictional booking outage. Ask which plan tells them who handles the incident, how deliveries continue and how bookings are restored. Fix any stale instructions and share the update.',
+            examples: {
+                yes: 'Our incident response, continuity and recovery plans have owners, reach staff and their backups, and are updated after exercises or incidents.',
+                partial: 'We fixed the call route in the office copy, but the relief driver still has the old one.',
+                no: 'Nobody has prepared plans for an incident or the work it disrupts.',
+                unknown: 'The provider mentions a recovery plan. We cannot tell what our staff are expected to do.'
+            },
+            proof: 'Keep the drill date, plan version, problem found and who received the update.',
+            review: 'Repeat after a roster or provider change.',
+            scopeNote: 'One successful call tests one contact route. Check the other plans that keep the business operating.'
+        },
         'PR.AA-03-Q1': {
             nextStep: 'Start with email, banking and the admin account for your critical service. Check that each person must use MFA. Ask how connected apps and devices prove their identity too.',
             examples: {
@@ -77,6 +113,18 @@
             proof: 'Note the service, date, number of accounts checked and how the integration authenticates. Omit names, keys and recovery codes.',
             review: 'Check when an administrator, integration or device is added or a sign-in policy changes.',
             scopeNote: 'MFA on one mailbox covers one human sign-in. Service accounts and hardware use their own authentication methods.'
+        },
+        'PR.AA-05-Q1': {
+            nextStep: 'Compare a driver’s allowed tasks with their actual booking permissions. Check who can request an export, who approves it and what happens to access when someone changes roles.',
+            examples: {
+                yes: 'Across scope, our role rules limit access to the job, separate conflicting duties and are enforced and reviewed.',
+                partial: 'Drivers see only their runs, but a relief dispatcher kept export access after cover ended.',
+                no: 'Everyone has the same unrestricted access, with no role rules or review.',
+                unknown: 'We have named logins but cannot see the permissions behind them.'
+            },
+            proof: 'Keep a dated role-to-permission check and any removal, without account names.',
+            review: 'Recheck on role changes and at the agreed review interval.',
+            scopeNote: 'A successful login establishes identity only.'
         },
         'PR.DS-11-Q1': {
             nextStep: 'Restore a harmless sample from backup to a separate test folder. Open it and check its contents against the original. Record when the copy was taken and whether the test passed.',
@@ -90,6 +138,18 @@
             review: 'Repeat at your agreed interval and after a storage, provider or retention change.',
             scopeNote: 'One readable file tests that copy. Check backup coverage, access restrictions and retention for each important data source.'
         },
+        'PR.PS-02-Q1': {
+            nextStep: 'Pick the dispatch route planner. Check its version, support status and exposure. Decide when to update it, replace it or remove it, and check the result.',
+            examples: {
+                yes: 'Across scope, we maintain software according to risk and confirm unsupported or unused versions are replaced or removed.',
+                partial: 'Dispatch laptops update, but an unsupported route tool still opens delivery files.',
+                no: 'We keep using installed software without checking updates or support.',
+                unknown: 'The supplier says updates are automatic. We cannot confirm which version our depot uses.'
+            },
+            proof: 'Record the product, support date, action and checked version or removal.',
+            review: 'Review at a support deadline or significant security notice.',
+            scopeNote: 'One updated laptop covers only that installation.'
+        },
         'DE.CM-06-Q1': {
             nextStep: 'Choose an outside provider that runs part of your service. Find where its maintenance and unusual account activity are reported. Check who actually receives and reviews those notices.',
             examples: {
@@ -101,6 +161,18 @@
             proof: 'Keep a dated review note with provider role, alert type and disposition. Omit raw logs.',
             review: 'Recheck the alert route after changing support providers or the person on call.',
             scopeNote: 'A green status page says little about unplanned administration of your own account.'
+        },
+        'DE.AE-04-Q1': {
+            nextStep: 'If a route sheet goes missing, check the booking history and ask dispatch which runs are affected. Record what is confirmed, the likely effect and what remains uncertain.',
+            examples: {
+                yes: 'For adverse events across scope, we estimate affected services, people and work, then revise the estimate as facts arrive.',
+                partial: 'We counted missing runs but never checked which depots or deliveries were affected.',
+                no: 'We close warnings without estimating their reach or effect.',
+                unknown: 'A ticket says “resolved” and nobody can find the assessment behind it.'
+            },
+            proof: 'Keep a dated estimate such as “two runs confirmed delayed, third under review” and the later correction.',
+            review: 'Recheck when another depot reports trouble.',
+            scopeNote: 'Label a rehearsal as a drill and keep delivery addresses out of the note.'
         },
         'DE.AE-08-Q1': {
             nextStep: 'Agree on an event that triggers an incident, such as a confirmed unauthorised payment change. Walk through that case and a normal supplier update with the person who makes the call.',
@@ -126,6 +198,18 @@
             review: 'Repeat after a slow response or when the reporting inbox changes hands.',
             scopeNote: 'A verified payment report tests one route. Also check reports from staff, customers and providers.'
         },
+        'RS.MA-05-Q1': {
+            nextStep: 'Name who can start recovery. In a drill, have that role decide whether to start or wait when unwanted changes have stopped but the cause is still being checked. Use the team’s agreed criteria.',
+            examples: {
+                yes: 'In the incidents we handled, the lead checked the recovery criteria and recorded each start or hold decision.',
+                partial: 'We applied the criteria to bookings but reopened messaging without checking them.',
+                no: 'We start recovery whenever someone asks, without applying agreed criteria.',
+                unknown: 'We found a restart time but cannot establish who decided or why.'
+            },
+            proof: 'Record incident or drill, time, criteria checked, decision and deciding role.',
+            review: 'Revisit when the incident changes or the recovery lead hands over.',
+            scopeNote: 'If there has been no incident, label the practice decision as a drill. It shows how the lead rehearsed the criteria.'
+        },
         'RS.CO-02-Q1': {
             nextStep: 'For an interruption to your critical service, work out who inside and outside the business needs a notice, who sends it and which trusted channel they use.',
             examples: {
@@ -137,6 +221,18 @@
             proof: 'Date the record and mark drill or real incident. Note which role decided whom to notify, which groups received a notice, how and when. Omit names and addresses.',
             review: 'Revisit when contact roles, contracts or notification obligations change.',
             scopeNote: 'An internal update covers staff. Check which customers, partners or authorities need a separate notice for this incident.'
+        },
+        'RC.RP-02-Q1': {
+            nextStep: 'For an outage, put dependencies in order. If dispatch needs the booking system before it can resend route sheets, name the owner and boundary of each step, then record which work was carried out.',
+            examples: {
+                yes: 'For affected services, we choose and order the work, assign it and carry it out, adjusting when priorities change.',
+                partial: 'We restored bookings but never assigned the work to resend affected runs.',
+                no: 'Recovery tasks are neither selected nor carried out against service needs.',
+                unknown: 'There is a task list, but nobody can establish which steps actually ran.'
+            },
+            proof: 'Keep the dated action log with service, order, owner role and completion status.',
+            review: 'Recheck at handover or when capacity changes.',
+            scopeNote: 'A completed rehearsal or one recovered system covers only that exercise or system.'
         },
         'RC.RP-03-Q1': {
             nextStep: 'Before restoring, ask your provider or recovery lead to check the chosen backup and recovery tools for damage or signs of compromise. Practise rejecting a suspect copy.',
