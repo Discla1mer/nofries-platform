@@ -380,7 +380,7 @@
                 return withTryNote(win, root, function (holder) {
                     const check = win.document.createElement('div'), register = win.document.createElement('div');
                     holder.append(check, register);
-                    win.NoFriesAiUseCheck.mount(check, { answers: sample.answers, canWrite: true,
+                    win.NoFriesAiUseCheck.mount(check, { layout: 'action-first', answers: sample.answers, canWrite: true,
                         save: function (record) { sample.answers = record; return Promise.resolve(true); },
                         requestHelp: function () { presentation.navigate('services'); return Promise.resolve(); } });
                     win.NoFriesAiToolRegister.mount(register, { records: sample.tools, canWrite: true,
