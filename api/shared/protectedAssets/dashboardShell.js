@@ -404,6 +404,14 @@
                     else link.removeAttribute('aria-current');
                 });
             });
+            revealCurrentTab();
+        }
+        // Phones show the pages as one sideways row; keep the open page's tab in view.
+        function revealCurrentTab() {
+            const tab = groups && groups.querySelector('[aria-current="page"]');
+            if (!tab || typeof groups.getBoundingClientRect !== 'function' || !(groups.scrollWidth > groups.clientWidth)) return;
+            const row = groups.getBoundingClientRect(), box = tab.getBoundingClientRect();
+            if (box.left < row.left || box.right > row.right - 32) groups.scrollLeft += box.left - row.left - 16;
         }
         function active() { return !disposed; }
         function stateWith(entry) {
