@@ -251,6 +251,85 @@
             plan.source.assessmentId !== selected.assessmentId || plan.source.assessmentRevision !== 'rev-' + selected.revision) invalid();
         return plan;
     }
+    // For current Board Reports and Evidence only. The authenticated history starts at
+    // the live head. The scoped plan index supplies tenant identity and avoids one
+    // plan request per amendment. Historical report downloads never use this read.
+    async function readApplicableActions(request, organisationId, sources, history, readAssessment) {
+        const latest = latestSource(sources[0]);
+        if (!latest) return null;
+        const boundAssessment = async function (ref) {
+            const detail = await readAssessment(ref.assessmentId);
+            if (detail.status !== 'submitted' || detail.assessmentId !== ref.assessmentId ||
+                detail.revision !== ref.revision || detail.revisionSha256 !== ref.revisionSha256 ||
+                detail.submission.submittedAt !== ref.submittedAt ||
+                detail.submission.evaluation.provenance.organisationId !== organisationId ||
+                !PROFILE.every(key => detail.profileRef[key] === ref.profileRef[key])) invalid();
+            return detail;
+        };
+        const boundPlan = async function (ref, detail, tenantId) {
+            const plan = await readPlanView(request, organisationId, ref);
+            if (!plan || plan.scope.tenantId !== tenantId || plan.source.scoreAsOf !== ref.submittedAt ||
+                plan.source.evaluationOutputSha256 !== detail.submission.evaluation.outputSha256) invalid();
+            return plan;
+        };
+        const byId = new Map(sources.map(row => [row.assessmentId, row]));
+        const planIds = new Set();
+        let after = null, tenantId;
+        do {
+            const response = await request('/api/dashboard/improvement/plans?limit=' + PAGE_SIZE +
+                (after ? '&afterPlanId=' + encodeURIComponent(after) : ''));
+            if (response.status !== 200) invalid();
+            const page = response.value;
+            if (page.schemaVersion !== 1 || page.scope?.organisationId !== organisationId ||
+                !Array.isArray(page.plans) || page.plans.length > PAGE_SIZE) invalid();
+            tenantId ??= identifier(page.scope.tenantId);
+            if (page.scope.tenantId !== tenantId) invalid();
+            for (const row of page.plans) {
+                const id = identifier(row.planId);
+                if (after !== null && id <= after) invalid();
+                planIds.add(id);
+                after = id;
+            }
+            if (planIds.has('overview-plan-' + latest.revisionSha256)) {
+                const plan = await boundPlan(latest, await boundAssessment(latest), tenantId);
+                return plan.actions;
+            }
+            if (page.nextAfterPlanId === null) break;
+            if (page.plans.length !== PAGE_SIZE || page.nextAfterPlanId !== after || planIds.size >= 10000) invalid();
+        } while (true);
+        if (!history || !planIds.size) return null;
+        let cursor = latest.assessmentId, first = true;
+        const visited = new Set([cursor]), changed = new Set();
+        do {
+            const page = await history(first ? null : cursor);
+            first = false;
+            if (!page.changes.length && page.more) invalid();
+            for (const change of page.changes) {
+                if (change.assessmentId !== cursor || visited.has(change.supersedesAssessmentId)) invalid();
+                if (change.scopeChanged === true) return null;
+                if (change.scopeChanged !== false) invalid();
+                cursor = change.supersedesAssessmentId;
+                visited.add(cursor);
+                const prior = byId.get(cursor);
+                if (!prior) invalid();
+                if (!PROFILE.every(key => prior.profileRef[key] === latest.profileRef[key])) return null;
+                for (const answer of change.answers) changed.add(answer.itemId);
+                if (!planIds.has('overview-plan-' + prior.revisionSha256)) continue;
+                const current = await boundAssessment(latest), original = await boundAssessment(prior);
+                if (original.scopePopulation.description !== current.scopePopulation.description) invalid();
+                const plan = await boundPlan(prior, original, tenantId);
+                const atoms = new Map(current.submission.evaluation.atoms.map(atom => [atom.itemId, atom]));
+                return plan.actions.filter(action => {
+                    const atom = atoms.get(action.itemId);
+                    return !changed.has(action.itemId) && atom && atom.domainId === action.domainId &&
+                        atom.controlId === action.controlId && atom.response === action.rationale.response &&
+                        atom.responseOrigin === action.rationale.responseOrigin && atom.evidenceState === action.evidence.assessmentState;
+                });
+            }
+            if (!page.more) return null;
+        } while (visited.size <= byId.size);
+        invalid();
+    }
     function mount(root, options) {
         if (!root || !root.ownerDocument || typeof root.replaceChildren !== 'function' || !options ||
             typeof options.request !== 'function' || typeof options.isCurrent !== 'function' || typeof options.newId !== 'function' ||
@@ -504,7 +583,7 @@
                 if (maximum) field.maxLength = maximum; field.value = initial || '';
                 container.append(field, error); form.append(container); inputs[name] = field; feedback[name] = error;
             }
-            form.append(node('h3', ACTION_LABELS[choice]));
+            form.append(node('h3', named ? draft.name : ACTION_LABELS[choice]));
             if (named) {
                 form.append(node('p', 'Name the person responsible for this action. They do not need a No Fries account.'));
                 input('ownerLabel', 'Owner name', 'text', 80, labelled(detail) ? detail.ownerLabel : '');
@@ -1084,5 +1163,5 @@
         readPage(null, false).then(resolveReady, function () { resolveReady(false); });
         return controller;
     }
-    return Object.freeze({ mount, readBoardPlan, readPlanView });
+    return Object.freeze({ mount, readBoardPlan, readPlanView, readApplicableActions });
 }));

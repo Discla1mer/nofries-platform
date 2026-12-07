@@ -810,7 +810,7 @@
         'NF-NCSC-MCSS-DR-01-Q2': 'A backup that has never been restored may not work when you need it. Testing shows how long recovery really takes.',
         'NF-NCSC-MCSS-RP-01-Q1': 'In the first hours of an incident, not knowing who to call or what to do costs time, money and data.',
         'NF-NCSC-CC-PM-01-Q1': 'Reused or shared passwords mean one leaked login can open several accounts. A password manager makes unique passwords practical.',
-        'NF-NCSC-CC-SV-01-Q1': 'Scammers pose as suppliers, managers or staff to get bank details or logins changed. A second check stops the payment or reset going to them.',
+        'NF-NCSC-CC-SV-01-Q1': 'A fake bank change can divert payments. Pause, call a number on record, and do not pay unless confirmed.',
         'NF-NCSC-CC-NS-01-Q1': 'A router with its default password, or Wi-Fi shared with guests, gives a stranger a way into your business systems.',
         'NF-NCSC-CC-SU-01-Q1': 'A supplier\'s stolen login can become a way into your data. Limits and an extra login step reduce what an attacker can reach.',
         'NF-NCSC-CC-EM-01-Q1': 'If others can send email that looks like yours, your customers and staff can be tricked into paying or sharing logins.'
@@ -1382,27 +1382,11 @@
         let dialog;
         let submitPrompt = false;
         let submitLocked = false;
-        let automaticSeal = null;
+        // Live first check (#1167, Joel 6 Dec 2026): the first result is never
+        // submitted on the person's behalf. They submit from Review, and once
+        // that confirmed submission lands the dashboard opens Overview.
         function firstSealCurrent() {
             return options.firstSeal?.current() === true && typeof client.live === 'function';
-        }
-        async function firstSeal(detail, expected) {
-            const eligible = () => live(expected) && firstSealCurrent() && acknowledged === detail &&
-                selected === detail.assessmentId && !dirtyEntries().length && !pending && !busy &&
-                editable && currentChecked && !conflict && !leave && !submitPrompt && !reviewing;
-            if (submitLocked || !eligible()) return;
-            submitLocked = true;
-            try {
-                const latest = await client.live({ view: 'current' });
-                if (!eligible() || latest.current !== null || latest.draft?.assessmentId !== selected ||
-                    latest.draft.revision !== detail.revision || !validateDraft(true)) return;
-                const command = client.normaliseCommand({ assessmentId: selected, action: 'submit',
-                    idempotencyKey: newId(), expectedRevision: detail.revision, payload: {} });
-                automaticSeal = command;
-                await perform(command, [], false, false, true);
-            } catch {
-                // The existing Review and submit flow remains available.
-            } finally { submitLocked = false; }
         }
         let questionRegion;
         let questionProgress, progressArc, functionSteps;
@@ -2666,7 +2650,7 @@
                 const paymentChecks = node('ol');
                 paymentChecks.append(
                     node('li', '', 'Pause the payment when the account details change.'),
-                    node('li', '', 'Check payment and bank-detail changes using a known phone number or another trusted, separate route. Do not use contact details from the new request.'),
+                    node('li', '', 'Call a number already in your records. Do not use contact details from the new request.'),
                     node('li', '', 'Record who confirmed the details and when. If you cannot confirm the change, do not pay yet.'));
                 section.append(paymentChecks);
                 panel.append(section);
@@ -2701,13 +2685,18 @@
             for (const [label, id] of destinations) {
                 const heading = panel.querySelector('[id="' + id + '"]');
                 if (heading) reportJumps.append(button(label, () => {
+                    const disclosure = heading.closest('.ncsc-mobile-results');
+                    if (disclosure) disclosure.open = true;
                     const preview = heading.parentElement.querySelector('.board-paper-preview');
                     if (preview) preview.open = true;
                     focusTarget(heading);
                 }, 'dashboard-text-button'));
             }
             panel.append(scoreDetails(results));
-            panel.append(node('h3', '', 'Every question, by NCSC function'));
+            const questionDetails = win.matchMedia?.('(max-width: 480px)').matches
+                ? node('details', 'ncsc-guidance ncsc-mobile-results') : panel;
+            questionDetails.append(node(questionDetails === panel ? 'h3' : 'summary', '', 'Every question, by NCSC function'));
+            if (questionDetails !== panel) panel.append(questionDetails);
             results.domains.forEach(function (domain) {
                 const detail = node('details', 'ncsc-result-domain'); detail.append(node('summary', '', domain.title + ' — ' + domain.attainment));
                 // One drop-down per function. Topics inside it are headed sections, not more drop-downs.
@@ -2722,7 +2711,7 @@
                             item.append(heading); const list = node('ul'); group[1].forEach(function (text) { list.append(node('li', '', text)); }); item.append(list);
                         });
                     }); detail.append(item);
-                }); panel.append(detail);
+                }); questionDetails.append(detail);
             });
             if (showOffer && !offered) panel.append(resultHelp('', true));
         }
@@ -2884,7 +2873,7 @@
                 const text = [title.textContent, scope, ...pack.items.map(item => item.question + '\n' + item.answer), pack.note].join('\n\n');
                 const status = node('p', 'dashboard-muted'); status.setAttribute('role', 'status');
                 const input = node('textarea', 'ncsc-textarea'); input.id = 'ncsc-questionnaire-answer-text';
-                input.setAttribute('aria-label', 'Answers to copy'); input.readOnly = true; input.hidden = true;
+                input.setAttribute('aria-label', 'Answers to copy'); input.rows = 12; input.readOnly = true; input.hidden = true;
                 input.value = text;
                 function selectText() {
                     input.hidden = false; input.focus(); if (typeof input.select === 'function') input.select();
@@ -2939,7 +2928,12 @@
                 }
                 list.append(row);
             });
-            section.append(list, node('footer', '', pack.attribution)); panel.append(section);
+            section.append(list, node('footer', '', pack.attribution));
+            if (win.matchMedia?.('(max-width: 480px)').matches) {
+                const disclosure = node('details', 'ncsc-guidance ncsc-mobile-results');
+                disclosure.append(node('summary', '', title.textContent), section);
+                panel.append(disclosure);
+            } else panel.append(section);
         }
         function renderQuestion() {
             if (!live() || !questionRegion || !acknowledged) return;
@@ -3014,6 +3008,8 @@
                 question.smallBusiness.checks.forEach(function (text) { checks.append(node('li', '', text)); });
                 help.append(node('h3', '', 'What to check'), checks,
                     node('h3', '', 'Full framework question'), node('p', '', question.prompt));
+            } else if (isV2(metadata) && question.id === 'NF-NCSC-CC-SV-01-Q1') {
+                help.append(node('p', '', question.guidance.summary));
             }
             const meanings = node('div', 'ncsc-help-answers'); meanings.append(node('h3', '', 'What the answers mean'));
             const meaningList = node('ul');
@@ -3455,12 +3451,12 @@
                         : 'Saving is taking longer than usual. Trying again automatically.';
                     updateStatus();
                     await new Promise(function (resolve) { const timer = setTimeout(resolve, delays[attempt]); if (timer && typeof timer.unref === 'function') timer.unref(); });
-                    if (!live(expected) || pending !== operation || command === automaticSeal && !firstSealCurrent()) throw error;
+                    if (!live(expected) || pending !== operation) throw error;
                 }
             }
         }
         async function perform(command, captures, retry, keepalive, automatic) {
-            if (!live() || busy || pending && !retry || command === automaticSeal && !firstSealCurrent()) return false;
+            if (!live() || busy || pending && !retry) return false;
             const expected = epoch;
             if (!retry) pending = { command: command, captures: captures, uncertain: false, keepalive: keepalive === true };
             const operation = pending; busy = true; busyAction = operation && operation.command ? operation.command.action : null; statusText = '';
@@ -3471,7 +3467,6 @@
                 updateStatus();
                 if (operation.restoreSave && saveStatus && root.contains(saveStatus)) { saveStatus.tabIndex = -1; saveStatus.focus({ preventScroll: true }); }
             } else render();
-            let completedDraft = null;
             let failed = false;
             try {
                 const result = await sendWithAutomaticRetry(command, expected, operation, automatic === true && !retry);
@@ -3482,9 +3477,6 @@
                     applyCorrection(command.assessmentId);
                 } else if (!acknowledged || detail.revision >= acknowledged.revision) {
                     const old = acknowledged; acknowledged = detail;
-                    if (command.action === 'save' && firstSealCurrent() &&
-                        questions.some(q => !savedAnswer(q.id, old).optionId) &&
-                        questions.every(q => savedAnswer(q.id, detail).optionId)) completedDraft = detail;
                     questions.forEach(function (question) {
                         const draft = drafts.get(question.id); const captured = captures.find(function (item) { return item.value.itemId === question.id; });
                         if (captured && draft.generation === captured.generation || !captured && equal(draft.value, savedAnswer(question.id, old))) {
@@ -3541,13 +3533,9 @@
                         const sealedNote = root.querySelector('[id="ncsc-sealed"]');
                         if (sealedNote) { sealedNote.tabIndex = -1; sealedNote.focus({ preventScroll: true }); if (typeof sealedNote.scrollIntoView === 'function') sealedNote.scrollIntoView({ block: 'start' }); }
                     }
-                    if (completedDraft && !failed) void firstSeal(completedDraft, expected);
-                    if (command === automaticSeal && !failed && !pending && !conflict &&
+                    if (command.action === 'submit' && !failed && !pending && !conflict &&
                         acknowledged?.assessmentId === command.assessmentId && acknowledged.status === 'submitted' &&
-                        firstSealCurrent()) {
-                        automaticSeal = null;
-                        options.firstSeal.openOverview();
-                    }
+                        firstSealCurrent()) options.firstSeal.openOverview();
                     if (focusFailure) { const feedback = status.hidden && saveStatus && root.contains(saveStatus) ? saveStatus : status; feedback.tabIndex = -1; feedback.focus({ preventScroll: true }); }
                 }
             }

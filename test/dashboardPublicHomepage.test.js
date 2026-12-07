@@ -220,3 +220,15 @@ test('the invoice scam check is offered in the hero, not only the footer (#1075)
     assert.match(hero, /<p class="homepage-scam-check">Checking changed bank details\? <a href="\/invoice-scams">Do the invoice scam check first<\/a>\.<\/p>/);
     assert.ok(hero.indexOf('homepage-scam-check') > hero.indexOf('homepageEnquiry'));
 });
+
+test('signed-out home serves the public page without starting the dashboard', async () => {
+    const request = require('supertest');
+    const app = require('../server');
+    const guest = await request(app).get('/').expect(200);
+    assert.match(guest.text, /id="gatewayPublic"/);
+    assert.doesNotMatch(guest.text, /id="dashboard(?:Runtime|Settings|SwitchAccount)"/);
+
+    const returning = await request(app).get('/').set('Cookie', '__Host-nofries-customer=fixture').expect(200);
+    assert.match(returning.text, /id="dashboardRuntime"/);
+    assert.equal(returning.headers['cache-control'], 'private, no-store, max-age=0');
+});

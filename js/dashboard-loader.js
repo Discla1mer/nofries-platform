@@ -19,6 +19,7 @@
     const publicGateway = gateway ? document.getElementById('gatewayPublic') : null;
 
     const REQUEST_MS = 12000;
+    const CLIENT_SETUP_WRITE_MS = 45000;
     // #1000: an evidence file of up to 10 MB may take longer than a JSON read.
     const EVIDENCE_REQUEST_MS = 120000;
     // Fast 5xx and network failures on the opening session reads. Timeouts
@@ -479,7 +480,7 @@
         }
         elements.heading.textContent = copy[0];
         elements.message.textContent = copy[1];
-        elements.status.textContent = copy[2];
+        elements.status.textContent = state === 'loading' && cycle.openingOrganisation || copy[2];
         elements.retry.hidden = !['unavailable', 'signout', 'denied'].includes(state);
         elements.retry.disabled = false;
         elements.signIn.hidden = !['unauthenticated', 'expired', 'denied', 'setup'].includes(state);
@@ -495,7 +496,12 @@
         if (settings) settings.hidden = state !== 'ready' || cycle.session?.purpose !== 'customer';
         if (cycle.session || state === 'unauthenticated' || state === 'expired') renderAccountIdentity(cycle);
         if (accountMenu) {
-            accountMenu.hidden = elements.signOut.hidden;
+            // A selection changes the organisation, while the account identity
+            // already shown in the header can stay visible during the wait.
+            const pendingSelection = state === 'loading' && unresolved?.kind === 'selection' &&
+                !!document.getElementById('dashboardAccountIdentity');
+            if (accountToggle) accountToggle.hidden = pendingSelection;
+            accountMenu.hidden = elements.signOut.hidden && !pendingSelection;
             if (accountMenu.hidden) setAccountMenuOpen(false);
         }
         if (['ready', 'selection', 'queue'].includes(state) && cycle.session?.accountType === 'consultant') consultantNavigation(cycle, state);
@@ -605,6 +611,7 @@
         if (cycle.clientDraft && (value.accountType !== 'consultant' || !value.clientSetupAvailable ||
             cycle.clientDraft.generation !== value.generation || cycle.clientDraft.bindingId !== value.selectedBindingId)) cycle.clientDraft = null;
         cycle.session = value;
+        renderAccountIdentity(cycle);
         if (value.activationAvailable === true) activationControls(cycle);
         // This clock only removes content; the server remains the authority.
         window.clearTimeout(cycle.expiryTimer);
@@ -674,6 +681,9 @@
         refresh.requests.forEach(function (cancel) { cancel(); });
         refresh.requests.clear();
     }
+    function clientSetupWrite(path, body) {
+        return path === '/api/customer-signup/clients' && ['create', 'accept', 'resume', 'resume_acceptance'].includes(body?.action);
+    }
     function request(cycle, path, body, generation, csrf, refresh, readBody) {
         if (!current(cycle) || refresh && !currentRefresh(cycle, refresh)) return Promise.reject(invalid());
         const abort = typeof AbortController === 'function' ? new AbortController() : null;
@@ -692,7 +702,7 @@
                 error.timeout = true;
                 finish(reject, error);
             };
-            const timer = window.setTimeout(cancel, REQUEST_MS);
+            const timer = window.setTimeout(cancel, clientSetupWrite(path, body) ? CLIENT_SETUP_WRITE_MS : REQUEST_MS);
             if (refresh) refresh.requests.add(cancel);
             else cycle.cleanup.push(cancel);
             const headers = { Accept: 'application/json' };
@@ -794,12 +804,14 @@
     function reportDownloadOptions(cycle, snapshot) {
         if (cycle.session?.assessmentReportAvailable !== true) return {};
         return {
-            downloadReport: async function (assessmentId) {
+            downloadReport: async function (assessmentId, issuedLabel) {
                 if (!current(cycle) || cycle.authorityPending || typeof assessmentId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(assessmentId)) return false;
                 const result = await evidenceFetch(cycle, '/api/dashboard/ncsc/assessments/' + encodeURIComponent(assessmentId) + '/report', snapshot.generation);
                 if (!current(cycle) || result.status !== 200 || !result.blob || !/^text\/html(?:\s*;|\s*$)/i.test(String(result.type))) return false;
                 const url = URL.createObjectURL(result.blob), link = document.createElement('a');
-                link.href = url; link.download = 'no-fries-assessment-report-' + new Date().toLocaleDateString('en-CA') + '.html'; link.rel = 'noopener';
+                const stamp = typeof issuedLabel === 'string' && /^(?:\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z|undated)(?:-\d+)?$/.test(issuedLabel)
+                    ? issuedLabel : new Date().toLocaleDateString('en-CA');
+                link.href = url; link.download = 'no-fries-assessment-report-' + stamp + '.html'; link.rel = 'noopener';
                 document.body.append(link); link.click(); link.remove();
                 window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
                 return true;
@@ -909,6 +921,7 @@
             cycle.workQueueFilters = continuation.filters;
             cycle.workQueueFocus = continuation.focus;
         }
+        if (pending.kind === 'selection') show(cycle, 'loading', false);
         const paths = { initialize: '/api/dashboard/session', selection: '/api/dashboard/selection', logout: '/api/dashboard/logout' };
         const result = await request(cycle, paths[pending.kind], pending.body);
         if (!current(cycle)) return;
@@ -1099,9 +1112,9 @@
         const improvementReady = model.modules.some(function (item) { return item.key === 'improvement_plan' && item.state === 'ready'; });
         const improvement = improvementReady ? improvementOptions(cycle, snapshot, model.context.organisationId, cyber) : null;
         const evidenceReady = model.modules.some(function (item) { return item.key === 'evidence' && item.state === 'ready'; });
-        const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, model.context.organisationId, cyber) : null;
+        const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, cyber) : null;
         const boardReady = model.modules.some(function (item) { return item.key === 'board_reports' && item.state === 'ready'; });
-        const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, model.context.organisationId, cyber, improvement) : null;
+        const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, cyber, improvement) : null;
         // #1082, #1083: customer sessions only; editors and admins can save, the server checks again.
         const toolReady = function (key) { return value.purpose === 'customer' && model.modules.some(function (item) { return item.key === key && item.state === 'ready'; }); };
         const toolWrite = model.audience === 'IT manager';
@@ -1337,7 +1350,7 @@
             cycle.busy = true; section.setAttribute('aria-busy', 'true');
             const controls = Array.from(content.querySelectorAll('button')).concat(Array.from(content.querySelectorAll('input')));
             const disabled = controls.map(function (control) { const previous = control.disabled; control.disabled = true; return [control, previous]; });
-            let submitted = false;
+            let submitted = false, savingNotice;
             status.textContent = body ? 'Saving your progress…' : 'Checking your saved client organisations…';
             if (body) {
                 pending = body; requestId = body.requestId;
@@ -1364,8 +1377,14 @@
                 }
                 submitted = !!body;
                 const selectedCursor = cursor === undefined ? listCursor : cursor;
-                let result = await request(cycle, '/api/customer-signup/clients' +
-                    (!body && selectedCursor ? '?cursor=' + encodeURIComponent(selectedCursor) : ''), body, undefined, csrf), refusal = null;
+                const path = '/api/customer-signup/clients' + (!body && selectedCursor ? '?cursor=' + encodeURIComponent(selectedCursor) : '');
+                if (clientSetupWrite(path, body)) {
+                    savingNotice = window.setTimeout(function () {
+                        if (current(cycle)) status.textContent = 'Still saving this client setup. Please keep this page open.';
+                    }, 8000);
+                }
+                let result = await request(cycle, path, body, undefined, csrf), refusal = null;
+                window.clearTimeout(savingNotice);
                 if (!current(cycle)) return;
                 if (result.status === 409 && fields(result.value, ['code']) &&
                     ['starter_client_limit', 'starter_details_locked', 'starter_client_discarded', 'starter_client_not_draft',
@@ -1435,11 +1454,14 @@
                 status.textContent = pending ? 'We could not confirm this step. Retry to check the same request.'
                     : 'We could not load your current client organisations. Retry to refresh the list.';
                 const retry = button('Retry', function () { retry.remove(); run(pending || undefined, cursor); }); content.replaceChildren(retry);
-            } finally { if (current(cycle)) {
-                disabled.forEach(function (entry) { entry[0].disabled = entry[1]; });
-                cycle.busy = false; section.setAttribute('aria-busy', 'false');
-                cycle.clientMutationPending = false; cycle.clientReadPending = false;
-            } }
+            } finally {
+                window.clearTimeout(savingNotice);
+                if (current(cycle)) {
+                    disabled.forEach(function (entry) { entry[0].disabled = entry[1]; });
+                    cycle.busy = false; section.setAttribute('aria-busy', 'false');
+                    cycle.clientMutationPending = false; cycle.clientReadPending = false;
+                }
+            }
         }
         function form(existing, draft) {
             if (writesClosed) return;
@@ -1447,6 +1469,8 @@
             section.classList.remove('client-workspace-start');
             requestId = draft ? draft.requestId : existing ? existing.requestId : secureId(); content.replaceChildren();
             const form = element('form'); form.className = 'consultant-client-form'; const inputs = {};
+            const signInNotice = element('p', 'No Fries may ask you to sign in to Microsoft again when setting up a client. You can then return to your details and tick the authority box again.');
+            signInNotice.id = 'client-signin-notice';
             [['organisationName','Client organisation name',120],['name','Your full name',160],['role','Your role for this client',120],
                 ['address','Client business address',500],['registrationId','NZBN (optional)',160]].forEach(function (field) {
                 const label = element('label', field[1]), input = element('input'); input.type = 'text'; input.name = field[0];
@@ -1466,7 +1490,7 @@
                 captureForm = null; cycle.clientDraft = null;
                 run().then(function () {
                     if (!current(cycle)) return;
-                    const add = Array.from(content.querySelectorAll('button')).find(function (node) { return node.textContent === 'Add organisation'; });
+                    const add = content.querySelector('.client-action-primary');
                     heading.tabIndex = -1;
                     (add || heading).focus();
                 });
@@ -1476,7 +1500,8 @@
                 const details = {}; ['name','role','address','registrationId'].forEach(function (k) { details[k] = inputs[k].value; }); details.authorityConfirmed = true;
                 run({ action: 'create', requestId: requestId, organisationName: inputs.organisationName.value, details: details });
             });
-            content.append(form); inputs.organisationName.focus();
+            inputs.organisationName.setAttribute('aria-describedby', signInNotice.id);
+            content.append(signInNotice, form); inputs.organisationName.focus();
             if (existing) { inputs.organisationName.value = existing.organisationName; inputs.organisationName.readOnly = true; }
             if (draft) {
                 Object.keys(inputs).forEach(function (key) { inputs[key].value = draft.values[key]; });
@@ -1547,7 +1572,10 @@
                 else if (unlimitedList || state.remaining > 0) {
                     content.append(element('p', unlimitedList ? 'There is no product limit on the number of organisations you can manage. Each organisation needs its own authorised access and agreed scope.'
                         : state.remaining + (state.remaining === 1 ? ' client slot remains.' : ' client slots remain.') + slotRule));
-                    const add = button('Add organisation', function () { if (available()) form(); });
+                    const first = !clients.length && listCursor === null && !cycle.clientHasMore &&
+                        !cycle.directoryHasMore && cycle.directoryRows.length <= 1;
+                    const add = button(first ? 'Add your first client' : 'Add organisation', function () { if (available()) form(); });
+                    if (first) add.id = 'clientSetupFirstAdd';
                     add.classList.add('client-action-primary'); content.append(add);
                 } else {
                     content.append(element('p', 'No client slots remain.' + slotRule));
@@ -1603,7 +1631,7 @@
             } else if (state?.status === 'terms' && typeof state.termsText === 'string' && typeof state.scheduleText === 'string' &&
                 DIGEST.test(state.termsDigest) && DIGEST.test(state.scheduleDigest) && typeof state.scheduleId === 'string' && UUID.test(responseRequestId)) {
                 content.append(element('h3', 'Review the schedule and terms for ' + (clientNames.get(responseRequestId) || 'this client')));
-                content.append(element('p', 'This client setup is saved as a draft. Acceptance has not been confirmed, so the client dashboard is not created yet.'));
+                content.append(element('p', 'This draft has its own schedule. Your consultancy’s agreement covers your own organisation. To create this client’s dashboard, review and accept the schedule and terms for this client.'));
                 const steps = element('ol'); steps.className = 'client-draft-steps';
                 steps.append(element('li', 'Read the client schedule and dashboard terms below.'),
                     element('li', 'Tick that you accept them, then choose Accept and create client dashboard. We will check your recent sign-in before submitting; if confirmation is needed, return to this same client.'));
@@ -1632,13 +1660,33 @@
                 content.append(button('Complete client setup', function () {
                     run({ action: 'resume_acceptance', requestId: responseRequestId });
                 }));
-            } else if (state?.status === 'ready') {
+            } else if (state?.status === 'ready' && UUID.test(responseRequestId)) {
                 elements.choices.querySelectorAll('.client-workspace-row').forEach(function (row) {
                     if (row.dataset.requestId === responseRequestId) row.remove();
                 });
-                content.append(element('p', 'Client dashboard ready. Choose it from your organisations.'));
-                content.append(button('Refresh organisations', function () { const next = begin(); next.forcePortfolio = true;
-                    reconcile(next, 0, false).catch(function (error) { failure(next, error); }); }));
+                heading.textContent = 'Client setup complete';
+                status.textContent = 'Client dashboard ready. Look for the client in your organisations.';
+                const refresh = button('Back to organisations', function () {
+                    if (!available()) return;
+                    const next = begin(); next.forcePortfolio = true;
+                    reconcile(next, 0, false).catch(function (error) { failure(next, error); });
+                });
+                content.append(refresh);
+                // Re-read the directory through its normal authority checks. A ready
+                // setup is never used to manufacture a selectable workspace.
+                const previous = new Set(cycle.directoryRows.map(function (row) { return row.bindingId; }));
+                const name = state.organisationName || clientNames.get(responseRequestId);
+                revalidate(cycle);
+                // Discovery may lag a successful write. While this confirmation is
+                // open, retry reads only, stopping once a new matching row appears.
+                [5000, 20000, 60000].forEach(function (delay) {
+                    const timer = window.setTimeout(function () {
+                        if (available() && refresh.parentElement === content && !cycle.directoryRows.some(function (row) {
+                            return !previous.has(row.bindingId) && row.organisationLabel === name;
+                        })) revalidate(cycle);
+                    }, delay);
+                    cycle.cleanup.push(function () { window.clearTimeout(timer); });
+                });
             } else throw invalid();
         }
         // The directory is already authenticated. Defer until show() releases
@@ -2281,18 +2329,11 @@
             return latest && plain({ assessmentId: latest.assessmentId, revision: latest.revision, revisionSha256: latest.revisionSha256,
                 profileRef: plain(latest.profileRef), submittedAt: latest.updatedAt });
         };
-        // #1084: Board Reports. The list gives every submitted check's date; only
-        // the latest and the one before it are read in full (each read is audited),
-        // to show their score and the latest check's top five gaps.
-        mountCyber.readBoardChecks = async function () {
-            const plain = function (value) { return Object.assign(Object.create(null), value); };
-            const profiles = [value.metadata].concat(Array.isArray(value.profileMetadata) ? value.profileMetadata : []);
-            const keys = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
-            const metadataFor = function (ref) {
-                return ref && profiles.find(function (candidate) {
-                    return Object.keys(ref).length === keys.length && keys.every(function (key) { return ref[key] === candidate.profileRef[key]; });
-                }) || null;
-            };
+        // A single bounded list supplies both the displayed report and its candidate plan sources.
+        const plain = row => Object.assign(Object.create(null), row);
+        const toolSource = row => plain({ assessmentId: row.assessmentId, revision: row.revision,
+            revisionSha256: row.revisionSha256, profileRef: plain(row.profileRef), submittedAt: row.updatedAt });
+        async function submittedForTools() {
             let after = null, complete = false;
             const submitted = [];
             for (let pageCount = 0; pageCount < 100; pageCount++) {
@@ -2307,11 +2348,49 @@
             }
             if (!complete) throw invalid();
             submitted.sort(function (a, b) { return b.updatedAt.localeCompare(a.updatedAt) || a.assessmentId.localeCompare(b.assessmentId); });
+            let currentAssessment = null;
+            if (cycle.session?.liveAssessmentAvailable === true) {
+                currentAssessment = (await client.live(plain({ view: 'current' }))).current;
+                if (!current(cycle) || cycle.authorityPending || Boolean(currentAssessment) !== Boolean(submitted.length)) throw invalid();
+                if (currentAssessment) {
+                    const index = submitted.findIndex(row => row.assessmentId === currentAssessment.assessmentId &&
+                        row.revisionSha256 === currentAssessment.revisionSha256);
+                    if (index < 0) throw invalid();
+                    submitted.unshift(submitted.splice(index, 1)[0]);
+                }
+            }
+            return { submitted, currentAssessment };
+        }
+        const profiles = [value.metadata].concat(Array.isArray(value.profileMetadata) ? value.profileMetadata : []);
+        const keys = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
+        const metadataFor = function (ref) {
+            return ref && profiles.find(function (candidate) {
+                return Object.keys(ref).length === keys.length && keys.every(function (key) { return ref[key] === candidate.profileRef[key]; });
+            }) || null;
+        };
+        mountCyber.readToolActions = async function (read, context) {
+            const { submitted, currentAssessment } = context || await submittedForTools();
+            if (!submitted.length) return null;
+            const plans = window.NoFriesImprovementActionPlanClient;
+            const history = cycle.session?.liveAssessmentAvailable === true ? function (before) {
+                return client.live(plain(before ? { view: 'history', before } : { view: 'history' }));
+            } : null;
+            async function assessment(id) {
+                const detail = currentAssessment?.assessmentId === id ? currentAssessment : (await client.read(id)).assessment;
+                if (!current(cycle) || cycle.authorityPending ||
+                    !questionnaire.resultModel(detail, metadataFor(detail.profileRef), organisationId)) throw invalid();
+                return detail;
+            }
+            return plans.readApplicableActions(read, organisationId, submitted.map(toolSource), history, assessment);
+        };
+        mountCyber.readBoardChecks = async function () {
+            const context = await submittedForTools();
+            const { submitted, currentAssessment } = context;
             const framework = 'NCSC cyber check';
             const detail = async function (row) {
-                const read = await client.read(row.assessmentId);
+                const assessment = currentAssessment?.assessmentId === row.assessmentId ? currentAssessment : (await client.read(row.assessmentId)).assessment;
                 if (!current(cycle) || cycle.authorityPending) throw invalid();
-                const assessment = read && read.assessment, metadata = assessment && metadataFor(assessment.profileRef);
+                const metadata = assessment && metadataFor(assessment.profileRef);
                 const model = metadata && questionnaire.resultModel(assessment, metadata, organisationId);
                 // No gaps field: an unreadable result must not read as "no priority gaps".
                 if (!model) return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: null };
@@ -2319,16 +2398,14 @@
                 const score = attainment.status === 'scored'
                     ? { kind: 'range', lower: attainment.lowerPercentTenths / 10, upper: attainment.upperPercentTenths / 10 } : null;
                 return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: score,
-                    gaps: questionnaire.topGaps(model, metadata, 5).map(function (gap) { return { title: gap.title }; }),
+                    gaps: questionnaire.topGaps(model, metadata, 5).map(function (gap) { return { title: gap.title, itemId: gap.itemId }; }),
                     profileKey: JSON.stringify(assessment.profileRef) };
             };
             const latest = submitted[0] ? await detail(submitted[0]) : null;
             let previous = submitted[1] ? await detail(submitted[1]) : null;
             // Scores from different question sets are never compared.
             if (previous && latest && previous.profileKey !== latest.profileKey) previous = null;
-            return { latest: latest, previous: previous, latestRecord: submitted[0] ? plain({ assessmentId: submitted[0].assessmentId,
-                revision: submitted[0].revision, revisionSha256: submitted[0].revisionSha256, profileRef: plain(submitted[0].profileRef),
-                submittedAt: submitted[0].updatedAt }) : null,
+            return { latest: latest, previous: previous, context,
                 submitted: submitted.map(function (row) { return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: null }; }) };
         };
         const picture = window.NoFriesOrganisationPicture;
@@ -2757,12 +2834,11 @@
             return result;
         };
     }
-    // #1084: the Evidence page lists files and reviews from the plan made from
-    // the latest submitted assessment. Read-only; any failure stays on the page.
-    function evidencePageOptions(cycle, snapshot, organisationId, cyber) {
+    // #1084: the Evidence page lists files and reviews from applicable completed actions. Read-only; any failure stays on the page.
+    function evidencePageOptions(cycle, snapshot, cyber) {
         const register = window.NoFriesEvidenceRegister, client = window.NoFriesImprovementActionPlanClient;
-        if (!register || typeof register.mount !== 'function' || !client || typeof client.readPlanView !== 'function' ||
-            !cyber || typeof cyber.latestSubmitted !== 'function') return null;
+        if (!register || typeof register.mount !== 'function' || !client || typeof client.readApplicableActions !== 'function' ||
+            !cyber || typeof cyber.readToolActions !== 'function') return null;
         const files = evidenceOptions(cycle, snapshot);
         const read = async function (path) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
@@ -2781,11 +2857,10 @@
             root.replaceChildren(loading);
             (async function () {
                 try {
-                    const latest = await cyber.latestSubmitted();
-                    const plan = latest ? await client.readPlanView(read, organisationId, latest) : null;
-                    if (!alive || !current(cycle)) return;
+                    const actions = await cyber.readToolActions(read);
+                    if (!alive || !current(cycle) || cycle.authorityPending) return;
                     root.replaceChildren();
-                    handle = register.mount(root, { plan: plan || { actions: [] }, now: new Date(),
+                    handle = register.mount(root, { plan: { actions: actions || [] }, now: new Date(),
                         ...(typeof files.downloadEvidence === 'function' ? { downloadEvidence: files.downloadEvidence } : {}),
                         openPlan: function () { presentation.navigate('improvement_plan'); } });
                     informationRead(cycle);
@@ -2797,8 +2872,8 @@
         };
     }
     // #1084: Board Reports. Built from the NCSC checks the client has already
-    // validated; plan progress comes from the plan of the latest submitted check.
-    function boardReportsPageOptions(cycle, snapshot, organisationId, cyber, improvement) {
+    // validated; plan progress uses the same applicable actions as Evidence.
+    function boardReportsPageOptions(cycle, snapshot, cyber, improvement) {
         const reports = window.NoFriesBoardReports, planClient = window.NoFriesImprovementActionPlanClient;
         if (!reports || typeof reports.mount !== 'function' || !cyber || typeof cyber.readBoardChecks !== 'function') return null;
         const downloads = reportDownloadOptions(cycle, snapshot);
@@ -2821,11 +2896,11 @@
                 try {
                     const checks = await cyber.readBoardChecks();
                     let plan = null;
-                    if (improvement && planClient && typeof planClient.readPlanView === 'function' && checks.latestRecord) {
-                        try { const view = await planClient.readPlanView(read, organisationId, checks.latestRecord); plan = view ? view.actions : null; }
+                    if (improvement && planClient && typeof planClient.readApplicableActions === 'function' && checks.latest) {
+                        try { plan = await cyber.readToolActions(read, checks.context); }
                         catch (_) { plan = null; /* The summary says plan progress is unavailable. */ }
                     }
-                    if (!alive || !current(cycle)) return;
+                    if (!alive || !current(cycle) || cycle.authorityPending) return;
                     root.replaceChildren();
                     handle = reports.mount(root, { latest: checks.latest, previous: checks.previous, submitted: checks.submitted, plan: plan,
                         now: new Date(), organisationName: cycle.selectedOrganisationName || '',
@@ -2957,7 +3032,7 @@
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                     return Object.assign({}, result.record.payload, { id: result.record.recordId });
                 };
-                return [check.mount(checkRoot, { ...(tools.answers ? { answers: tools.answers.payload } : {}), canWrite: canWrite,
+                return [check.mount(checkRoot, { layout: 'action-first', ...(tools.answers ? { answers: tools.answers.payload } : {}), canWrite: canWrite,
                     save: async function (record) {
                         const result = await port.answers(record);
                         if (result.status === 'conflict') { stale(); return false; }
@@ -2998,7 +3073,7 @@
                 const step = function (result) {
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                 };
-                return [review.mount(holder, { inputs: inputs, canWrite: canWrite,
+                return [review.mount(holder, { layout: 'findings-first', inputs: inputs, canWrite: canWrite,
                     save: async function (state) {
                         const shown = new Map(port.shownRecords().filter(function (row) { return IT_KINDS.includes(row.kind) && !row.archived; })
                             .map(function (row) { return [rowKey(row), row]; }));
@@ -3060,7 +3135,7 @@
             const action = value.actions.find(function (row) { return row && row.itemId === itemId; });
             if (!action || typeof action.actionId !== 'string' || !selected()) return false;
             target = Object.freeze({ bindingId: snapshot.selectedBindingId, planId: planId, actionId: action.actionId,
-                planRevision: value.planRevision });
+                planRevision: value.planRevision, openOwnerForm: true });
             cycle.workQueueTarget = target;
             opened = await presentation.openImprovement(source) === true;
         } catch (_) { opened = false; }
@@ -3207,6 +3282,9 @@
     function renderDirectory(cycle, value, rows, nextAfterBindingId, pageCount) {
         cycle.directoryPageCount = pageCount;
         cycle.directoryHasMore = nextAfterBindingId !== null;
+        // A quiet directory refresh can discover another workspace while the add control is visible.
+        const firstAdd = document.getElementById('clientSetupFirstAdd');
+        if (firstAdd && (cycle.directoryHasMore || rows.length > 1)) firstAdd.textContent = 'Add organisation';
         const contract = JSON.stringify([value.generation, value.selectedBindingId, rows, nextAfterBindingId]);
         if (cycle.directoryContract === contract) return;
         cycle.directoryRows = rows;

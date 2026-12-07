@@ -1023,8 +1023,8 @@ test('Plan this appears on each top gap only when the host enables improvement a
     assert.equal(buttons.length, 3);
     buttons.forEach((button, index) => {
         assert.equal(button.tagName, 'BUTTON'); assert.equal(button.type, 'button');
-        assert.ok(button.classList.contains('picture-gap-plan')); assert.equal(button.parentElement, items[index]);
-        assert.equal(button.getAttribute('aria-label'), 'Plan this: ' + items[index].querySelector('h4').textContent);
+        assert.ok(button.classList.contains('picture-gap-plan')); assert.ok(items[index].contains(button));
+        assert.equal(button.getAttribute('aria-label'), 'Plan this: ' + (items[index].querySelector('h3') || items[index].querySelector('h4')).textContent);
         assert.equal(gapPlanStatus(dom, index).hidden, true);
     });
     dom.controller.destroy();
@@ -1070,7 +1070,7 @@ test('a Plan this failure says so, keeps Overview working and can be retried', a
         const button = gapPlanButtons(dom)[0]; button.click(); await flush();
         assert.equal(gapPlanStatus(dom, 0).textContent, 'Couldn\'t open the plan. Try again.');
         assert.equal(gapPlanStatus(dom, 0).hidden, false); assert.equal(button.disabled, false);
-        assert.match(dom.root.textContent, /Your top three gaps/); assert.match(dom.root.textContent, /46\.4%–60\.7%/);
+        assert.ok(dom.root.querySelector('.picture-priority')); assert.match(dom.root.textContent, /46\.4%–60\.7%/);
         assert.equal(gapPlanButtons(dom).length, 3);
         button.click(); await flush(); assert.equal(attempts, 2);
         dom.controller.destroy();
@@ -1915,19 +1915,37 @@ test('Actions card stays hidden until there is a submitted result', async () => 
     }
 });
 
-test('Actions card empty state links to the top three gaps panel', async () => {
-    const dom = actionsCard({ value: { more: false, lists: [] } }); await flush();
-    const card = dom.root.querySelector('.picture-actions');
-    // #719: with gaps listed on the card, the empty line is about saved plan actions.
-    assert.equal(card.querySelector('.picture-actions-empty').textContent.replace(/\s+/g, ' ').trim(),
-        'No improvement-plan actions saved yet. Open the Improvement Plan to give a gap an owner and a date. Go to your top three gaps.');
-    assert.doesNotMatch(card.textContent, /No actions yet/);
-    assert.equal(card.querySelector('h4').textContent, 'Start with these gaps');
-    const link = card.querySelector('a'), heading = dom.root.querySelector('.picture-ranked-gaps').querySelector('h3');
-    assert.equal(link.href, '#' + heading.id);
-    link.click();
-    assert.equal(dom.document.activeElement, heading); assert.equal(heading.tabIndex, -1);
+test('the first recommendation has its own Plan this control and links to the remaining checks', async () => {
+    const dom = actionsCard({ value: { more: false, lists: [] }, options: { planGap: async () => true } }); await flush();
+    const card = dom.root.children[0].querySelector('.picture-priority');
+    assert.ok(card.classList.contains('picture-priority'));
+    assert.equal(card.querySelector('.picture-actions-empty').textContent, 'No improvement-plan actions saved yet.');
+    assert.equal(card.querySelector('button').getAttribute('aria-label'), 'Plan this: ' + card.querySelector('h3').textContent);
+    assert.equal(card.querySelector('button').classList.contains('dashboard-button-secondary'), false);
+    const others = dom.root.querySelector('.picture-ranked-gaps'), heading = others.querySelector('h3');
+    assert.equal(others.querySelectorAll('.picture-top-gap').length, 2);
+    assert.ok(others.querySelectorAll('.picture-top-gap').every(item => item.dataset.gapItem !== card.dataset.gapItem));
+    const link = card.querySelector('a');
+    assert.equal(link.textContent, 'View 2 more recommended checks');
+    link.click(); assert.equal(dom.document.activeElement, heading);
     dom.controller.destroy();
+});
+
+test('unassigned plan suggestions follow the recommendation and assigned work leads it', async () => {
+    for (const ownerLabel of ['', 'Workshop lead']) {
+        const dom = actionsCard({ value: { more: false, lists: [planList([planAction('gap', 'open', null, { ownerLabel })])] },
+            options: { planGap: async () => true } });
+        await flush();
+        const priority = dom.root.querySelector('.picture-priority'), card = dom.root.querySelector('.picture-actions');
+        if (ownerLabel) {
+            assert.equal(dom.root.children[0], card);
+            assert.match(card.textContent, /Owner: Workshop lead/);
+        } else {
+            assert.deepEqual(priority.parentElement.children, [priority, card]);
+            assert.match(card.textContent, /Unassigned plan actions/);
+        }
+        dom.controller.destroy();
+    }
 });
 
 test('the Actions read starts beside the assessment read and does not wait for it', async () => {

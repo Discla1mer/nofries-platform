@@ -37,6 +37,14 @@ async function run() {
             if (process.env.NOFRIES_FIRST_SEAL_SCREENSHOTS) await choice.locator('xpath=ancestor::fieldset[1]').screenshot({
                 path: path.join(process.env.NOFRIES_FIRST_SEAL_SCREENSHOTS, 'last-question-' + width + '.png') });
             await choice.press('Space');
+            // #1167: the last answer never submits; Review and submit is the way on.
+            const review = page.locator('#ncsc-navigation-review');
+            await review.waitFor();
+            await page.waitForTimeout(1500);
+            assert.equal(await page.evaluate(() => window.opens), 0);
+            await review.click();
+            await page.locator('#ncsc-review-submit').click();
+            await page.locator('.ncsc-submit-dialog button', { hasText: /^Submit$/ }).click();
             await page.waitForFunction(() => window.opens === 1);
             await page.close();
         }

@@ -115,6 +115,46 @@ test('account creation keeps its sign-in attempt for twenty minutes, ordinary si
     expect((await f.service.beginLogin()).cookie).toContain('Max-Age=300');
 });
 
+test('an eight-minute registration and a returning sign-in reach the same unfinished setup with saved-results support', async () => {
+    const { LEGACY_PLAN_ID } = require('../api/shared/customerSignup/customerStarterPlan');
+    const { clearRetainedReadTransactionCookie } = require('../api/shared/browserAuth');
+    const h = customerProductionHarness({ starter: true, external: true, configureExternal({ dependencies }) {
+        dependencies.externalCustomer.trial = { planId: LEGACY_PLAN_ID, retainedRead: true };
+        const client = dependencies.externalCustomer.client.clientApplication;
+        const serialize = client.getAuthCodeUrl;
+        client.getAuthCodeUrl = async input => {
+            const url = new URL(await serialize(input));
+            if (input.prompt) url.searchParams.set('prompt', input.prompt);
+            return url.href;
+        };
+    } });
+    const started = await request(h.app).get('/api/external-customer-auth/login?intent=create').expect(302);
+    const cookies = started.headers['set-cookie'];
+    expect(cookies).toEqual([
+        expect.stringMatching(/^__Host-nofries-external-customer-tx=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=None; Max-Age=1200$/),
+        clearRetainedReadTransactionCookie(),
+        '__Host-nofries-external-creating=1; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=3600'
+    ]);
+    h.state.clockOffset = 8 * 60 * 1000;
+    const callback = await request(h.app).post('/api/external-customer-auth/callback').set('Accept', 'text/html')
+        .set('Cookie', [cookie(cookies[0]), cookie(cookies[2])].join('; ')).type('form')
+        .send({ state: new URL(started.headers.location).searchParams.get('state'), code: 'synthetic-registration-code' });
+    const setup = async session => {
+        const result = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', session).expect(200);
+        expect(result.body.state).toMatchObject({ status: 'setup_details', email: h.state.externalEmail });
+    };
+    expect(callback.status).toBe(303);
+    expect(callback.headers.location).toBe('/signup?provider=external');
+    const firstSession = cookie(callback.headers['set-cookie'][0]);
+    await setup(firstSession);
+
+    const returning = await h.loginExternal();
+    expect(returning.response.status).toBe(303);
+    expect(returning.response.headers.location).toBe('/signup?provider=external');
+    expect(returning.cookie).not.toBe(firstSession);
+    await setup(returning.cookie);
+});
+
 test.each([false, true])('a stored %s sign-in attempt cannot claim the longer account-creation window', async external => {
     const f = authentication(external), started = await f.service.beginLogin();
     const record = f.store.transactions.get(cookieId(started.cookie));

@@ -1123,7 +1123,10 @@ app.get('/', (req, res) => {
     res.setHeader('Content-Security-Policy', document.contentSecurityPolicy);
     const queryStart = req.originalUrl.indexOf('?');
     const search = queryStart < 0 ? '' : req.originalUrl.slice(queryStart);
-    res.status(200).type('html').send(renderHomeCampaign(document.html, search));
+    // Cookie presence only selects the entry presentation. The dashboard API
+    // still verifies the session and independently authorises each request.
+    const hasSessionCookie = /(?:^|;)\s*__Host-nofries-(?:customer|external-customer|auth|retained-read)=/.test(req.headers.cookie || '');
+    res.status(200).type('html').send(renderHomeCampaign(hasSessionCookie ? document.html : document.publicHtml, search));
 });
 // Default-off fictional demo (#29). Only the local demo/try/serve.js sets tryDemo.
 if (configuration.tryDemo === true) {

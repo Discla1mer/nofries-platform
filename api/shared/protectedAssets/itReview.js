@@ -14,7 +14,7 @@
     // The host passes its active IT rows as {device_group: [], licence: [], subscription: [],
     // support: {}, actions: {[findingId]: {owner, status, dueDate}}}. See inputs for row fields.
     // save(snapshot) may return a promise. The host maps stable row ids to its records.
-    function mount(root, {inputs: initial = {}, canWrite = false, save, requestHelp} = {}) {
+    function mount(root, {inputs: initial = {}, canWrite = false, save, requestHelp, layout} = {}) {
         const state = structuredClone(initial);
         for (const [kind] of groups) state[kind] ??= [];
         state.support ??= {};
@@ -153,8 +153,15 @@
                 card.append(node('h4', finding.title));
                 if (finding.kind === 'saving') {
                     if (finding.monthlyNZD === null) card.append(node('p', 'Monthly saving unknown.'));
-                    else card.append(node('p', 'NZ$' + money.format(finding.monthlyNZD), 'ncsc-result-value'),
-                        node('p', 'Possible saving per month'));
+                    else {
+                        card.append(node('p', 'NZ$' + money.format(finding.monthlyNZD), 'ncsc-result-value'),
+                            node('p', 'Possible saving per month'));
+                        if (layout === 'findings-first' && finding.seats) {
+                            const {paid, used, perSeat} = finding.seats;
+                            card.append(node('p', '(' + paid + ' paid − ' + used + ' in use) × NZ$' +
+                                money.format(perSeat) + ' per seat per month.'));
+                        }
+                    }
                 }
                 card.append(node('p', finding.nextStep));
                 const details = node('details');
@@ -181,7 +188,8 @@
                 }, true);
                 nav.append(help);
             }
-            page.append(nav, form, status);
+            if (layout === 'findings-first') page.append(form, nav, status);
+            else page.append(nav, form, status);
         }
         if (groups.some(([kind]) => state[kind].length) || Object.keys(state.support).length) results(false);
         else entry(false);

@@ -44,14 +44,19 @@
     // Rows carry stable, unique ids. No total: an overlapping tool may also have unused seats.
     function findings({device_group = [], licence = [], subscription = [], support = {}} = {}) {
         const list = [];
-        const add = (id, kind, title, nextStep, monthlyNZD = null) => list.push({id, kind, title, nextStep, monthlyNZD});
+        const add = (id, kind, title, nextStep) => list.push({id, kind, title, nextStep, monthlyNZD: null});
         for (const row of licence) {
             if (!isCount(row.paid) || !isCount(row.used)) continue;
             const unused = row.paid - row.used;
             if (unused > 0) {
-                add('seats:' + row.id, 'saving', (row.name || 'Licence') + ' · ' + unused +
-                    (unused === 1 ? ' unused seat' : ' unused seats'),
-                'Check your renewal terms and which seats you can remove.', estimate(unused, row.perSeat));
+                list.push({
+                    id: 'seats:' + row.id,
+                    kind: 'saving',
+                    title: (row.name || 'Licence') + ' · ' + unused + (unused === 1 ? ' unused seat' : ' unused seats'),
+                    nextStep: 'Check your renewal terms and which seats you can remove.',
+                    monthlyNZD: estimate(unused, row.perSeat),
+                    seats: {paid: row.paid, used: row.used, perSeat: row.perSeat}
+                });
             } else if (unused < 0) add('usage:' + row.id, 'risk', (row.name || 'Licence') + ' · check seat numbers',
                 'More people use a seat than you have recorded as paid. Check the plan and the figures.');
         }

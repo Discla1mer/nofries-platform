@@ -184,7 +184,7 @@ test('account focus does not abort a client-list GET already in flight', async (
 test('unsaved consultant client details remain the same focused form through quiet checks', async () => {
     const h = await portfolio();
     const section = h.document.getElementById('clientSetupControls');
-    const add = Array.from(section.querySelectorAll('button')).find(button => button.textContent === 'Add organisation');
+    const add = Array.from(section.querySelectorAll('button')).find(button => button.textContent === 'Add your first client');
     add.click();
     const form = section.querySelector('form'); const input = form.querySelector('input');
     input.value = 'Draft client'; input.focus();

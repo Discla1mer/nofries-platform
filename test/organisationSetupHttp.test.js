@@ -15,8 +15,9 @@ test('dynamic external login preserves the actual body classes and selects the e
     expect(login.text).not.toContain('href="/api/customer-auth/login"');
     expect(login.headers['cache-control']).toContain('no-store');
 });
-test('root serves the real dashboard loader and index canonicalises to root with matching CSP and no private application bundle', async () => {
-    const root = await request(app).get('/'), index = await request(app).get('/index.html');
+test('root serves the hash-bound dashboard loader for a returning account and index canonicalises to root', async () => {
+    const root = await request(app).get('/').set('Cookie', '__Host-nofries-customer=fixture');
+    const index = await request(app).get('/index.html');
     expect(root.status).toBe(200); expect(index.status).toBe(308); expect(index.headers.location).toBe('/');
     const script = root.text.match(/<script id="dashboardRuntime">([\s\S]*?)<\/script>/)[1];
     const hash = crypto.createHash('sha256').update(script).digest('base64');

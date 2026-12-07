@@ -1,13 +1,13 @@
 // mount(root, options) displays host-projected, submitted checks only.
 // latest and previous: optional check objects. submitted: checks in any order (including latest).
 // Check: { assessmentId, submittedAt (ISO), framework (display name), status? ('submitted'),
-//   score, gaps: [{ title }] (already ranked) }. Only compare scores from the same framework.
+//   score, gaps: [{ title, itemId? }] (already ranked) }. Only compare scores from the same framework.
 // score: { kind: 'range', lower, upper } in percent, { kind: 'points', value, max }, or null.
 // The host passes a range only when there are enough answers to estimate it. Nothing is rescored.
-// plan: current actions [{ status: 'completed'|'in_progress'|'blocked'|'open', isOverdue,
+// plan: current actions [{ itemId, ownerLabel?, ownerSubjectKey?, dueDate?, status: 'completed'|'in_progress'|'blocked'|'open', isOverdue,
 //   completion?: { nextReviewDate: 'YYYY-MM-DD' } }], or null when unavailable.
 // now: optional ISO timestamp or Date for NZ review dates. organisationName: optional display text.
-// Host actions: downloadReport(assessmentId), optional openShare(assessmentId) and openCyber().
+// Host actions: downloadReport(assessmentId, issuedLabel), optional openShare(assessmentId) and openCyber().
 // Returns { destroy() }. No reads, writes or exports are initiated on mount.
 (function (root, factory) {
     'use strict';
@@ -18,6 +18,7 @@
     const disclaimer = 'This is a self-assessment that has not been independently verified.';
     const nz = { timeZone: 'Pacific/Auckland' };
     const dateFormat = new Intl.DateTimeFormat('en-NZ', { ...nz, dateStyle: 'long' });
+    const timeFormat = new Intl.DateTimeFormat('en-NZ', { ...nz, hour: 'numeric', minute: '2-digit' });
     const dayFormat = new Intl.DateTimeFormat('sv-SE', { ...nz, year: 'numeric', month: '2-digit', day: '2-digit' });
     const text = value => typeof value === 'string' ? value.trim() : '';
     const validCheck = row => row && text(row.assessmentId) && (!row.status || row.status === 'submitted');
@@ -91,7 +92,9 @@
             if (validCheck(row)) unique.set(row.assessmentId, row);
         }
         const at = row => Number.isFinite(Date.parse(row.submittedAt)) ? Date.parse(row.submittedAt) : -Infinity;
-        const history = Array.from(unique.values()).sort((a, b) => at(b) - at(a));
+        const history = Array.from(unique.values()).sort((a, b) => at(b) - at(a) ||
+            Number(b.assessmentId === options.latest?.assessmentId) - Number(a.assessmentId === options.latest?.assessmentId) ||
+            a.assessmentId.localeCompare(b.assessmentId));
         const latest = validCheck(options.latest) ? options.latest : history[0];
         if (!latest) {
             const empty = node('section', '', 'ncsc-scorecard');
@@ -100,9 +103,18 @@
             page.append(empty);
             return controller;
         }
-        const previous = history.find(row => row.assessmentId !== latest.assessmentId && at(row) < at(latest));
+        const previous = history.find(row => row.assessmentId !== latest.assessmentId &&
+            Number.isFinite(at(row)) && at(row) <= at(latest));
+        const issuedLabels = new Map();
+        const occurrences = new Map();
+        for (const row of history) {
+            const stamp = Number.isFinite(at(row)) ? new Date(at(row)).toISOString().replace(/:/g, '-') : 'undated';
+            const count = (occurrences.get(stamp) || 0) + 1;
+            occurrences.set(stamp, count);
+            issuedLabels.set(row.assessmentId, stamp + (count > 1 ? '-' + count : ''));
+        }
         const download = row => button('Download report', typeof options.downloadReport === 'function' &&
-            (() => options.downloadReport(row.assessmentId)), true);
+            (() => options.downloadReport(row.assessmentId, issuedLabels.get(row.assessmentId))), true);
         const paper = node('article', '', 'board-paper ncsc-scorecard');
         const summary = [];
         function line(parent, tag, value, classes) {
@@ -121,12 +133,21 @@
         }
         line(paper, 'p', change(latest, previous));
         line(paper, 'h3', 'What needs attention first');
-        const titles = Array.isArray(latest.gaps) && latest.gaps.map(gap => text(gap?.title)).filter(Boolean).slice(0, 5);
-        if (titles?.length) {
+        const gaps = Array.isArray(latest.gaps) && latest.gaps.filter(gap => text(gap?.title)).slice(0, 5);
+        if (gaps?.length) {
             const list = node('ol');
-            titles.forEach(title => line(list, 'li', title));
+            for (const gap of gaps) {
+                const action = text(gap.itemId) && Array.isArray(options.plan) && options.plan.find(row => row.itemId === gap.itemId);
+                const parts = [text(gap.title)];
+                if (action) {
+                    if (text(action.ownerLabel)) parts.push('Owner: ' + text(action.ownerLabel));
+                    else if (action.ownerSubjectKey) parts.push('Assigned in Improvement Plan');
+                    if (action.dueDate) parts.push('Due ' + dateFormat.format(new Date(action.dueDate + 'T00:00:00Z')));
+                }
+                line(list, 'li', parts.join(' · '));
+            }
             paper.append(list);
-        } else line(paper, 'p', titles ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.');
+        } else line(paper, 'p', gaps ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.');
         line(paper, 'h3', 'Improvement Plan');
         for (const value of planLines(options.plan, options.now)) line(paper, 'p', value);
         const footer = node('footer');
@@ -175,9 +196,24 @@
         const past = node('section', '', 'ncsc-scorecard');
         past.append(node('h2', 'Past reports'));
         const list = node('ul', '', 'dashboard-attention-list');
+        const groupLabel = row => checkDate(row) + ' · ' + (text(row.framework) || 'Framework unavailable');
+        const totals = new Map();
+        for (const row of history) {
+            const key = groupLabel(row);
+            totals.set(key, (totals.get(key) || 0) + 1);
+        }
+        const remaining = new Map(totals);
         for (const row of history) {
             const item = node('li', '', 'dashboard-attention-item');
-            const label = checkDate(row) + ' · ' + (text(row.framework) || 'Framework unavailable');
+            let label = groupLabel(row);
+            const total = totals.get(label);
+            if (total > 1) {
+                const index = remaining.get(label);
+                remaining.set(label, index - 1);
+                const time = Number.isFinite(at(row)) ? ' · ' + timeFormat.format(at(row)) + ' NZ time' : '';
+                label += time + ' · Report ' + index + ' of ' + total;
+            }
+            if (row.assessmentId === latest.assessmentId) label += ' · Current report';
             const action = download(row);
             action.setAttribute('aria-label', 'Download report for ' + label);
             // #1084: only the latest two checks are read in full; older rows list the date only.

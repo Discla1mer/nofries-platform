@@ -32,6 +32,29 @@ test('orders five by weight times distance, breaking ties by question order', ()
         title: questions[1].title, nextStep: questions[1].nextStep });
 });
 
+test('the dashboard leads with the highest-ranked step once and keeps the score above other steps', () => {
+    const { root } = createDom();
+    const answers = { human_review: 'no', owner: 'no', policy: 'yes' };
+    const [first, second] = score(answers).gaps;
+    check.mount(root, { answers: { answers }, layout: 'action-first', canWrite: false });
+    const text = root.textContent;
+    expect(text).toContain(first.nextStep);
+    expect(text.split(first.title)).toHaveLength(2);
+    expect(text).toContain('29% of the weighted points');
+    expect(text.indexOf(first.nextStep)).toBeLessThan(text.indexOf('29%'));
+    expect(text.indexOf(second.nextStep)).toBeGreaterThan(text.indexOf('29%'));
+});
+
+test.each([[{ owner: 'no' }, '0%'], [{ owner: 'yes' }, 'No gaps'], [{}, 'Answer a question']])(
+    'the dashboard handles a single step or no gaps for %j', (answers, expected) => {
+        const { root } = createDom();
+        check.mount(root, { answers: { answers }, layout: 'action-first', canWrite: false });
+        expect(root.textContent).toContain(expected);
+        expect(root.textContent).not.toContain('Other next steps');
+        expect(root.textContent.includes('Start here')).toBe(answers.owner === 'no');
+        expect(root.textContent.includes('No gaps')).toBe(answers.owner === 'yes');
+    });
+
 test('saves and clears answers while retaining module actions and version', async () => {
     const { root } = createDom(), save = jest.fn();
     check.mount(root, { answers: draft, canWrite: true, save });

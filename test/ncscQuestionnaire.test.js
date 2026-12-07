@@ -4042,6 +4042,21 @@ describe('campaign Results next steps', () => {
         dom.window.fetch = jest.fn(async () => reply({ available: true }));
         return dom;
     };
+    test('mobile collapses secondary results and opens the answer report from its jump link', async () => {
+        const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
+        const dom = campaignDom('');
+        dom.window.matchMedia = jest.fn(query => ({ matches: query === '(max-width: 480px)' }));
+        const ui = await resumeUi(h, { dom });
+        try {
+            const disclosures = ui.root.querySelectorAll('.ncsc-mobile-results');
+            expect(disclosures).toHaveLength(2);
+            expect(disclosures.every(detail => !detail.open)).toBe(true);
+            control(ui, 'Insurer answers').click();
+            expect(disclosures[0].open).toBe(true);
+            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-questionnaire-answers-title'));
+            expect(byId(ui, 'ncsc-questionnaire-answer-text').rows).toBe(12);
+        } finally { ui.controller.destroy(); }
+    });
     test.each(cases)('%s changes DOM order only and retains existing actions and scores', async (campaign, order) => {
         const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
         const before = clone([...h.versions.values()]), dom = campaignDom(campaign), ui = await resumeUi(h, { dom });
@@ -4119,7 +4134,7 @@ describe('campaign Results next steps', () => {
             const checks = Array.from(step.querySelector('ol').children).map(item => item.textContent);
             expect(checks).toEqual([
                 expect.stringMatching(/^Pause the payment/),
-                expect.stringContaining('known phone number or another trusted, separate route'),
+                expect.stringContaining('Call a number already in your records'),
                 expect.stringMatching(/^Record who confirmed/)
             ]);
             expect(step.querySelector('h3').textContent).toBe(option === 'no' ? 'Payment-check gap and next step' : 'Check payment changes safely');
@@ -4422,33 +4437,32 @@ describe('anonymous funnel steps (#151 F4)', () => {
     });
 });
 
-describe('live first seal after the final persisted answer', () => {
-    test.each(['first', 'off', 'superseded', 'changed context', 'wrong draft', 'read unavailable'])('%s', async scenario => {
+// #1167 (Joel, 6 Dec 2026): the first check is never submitted for the
+// person. The last answer only saves; they submit from Review, and only a
+// confirmed submission opens Overview.
+describe('live first check waits for an explicit submit', () => {
+    test.each(['first', 'off'])('%s', async scenario => {
         const h = await backend(), rows = allResponses('yes');
         await h.execute(createCommand());
         await h.execute(saveCommand('assessment-a', 0, 'earlier-answers', rows.slice(0, -1)));
-        let active = scenario !== 'off';
         const openOverview = jest.fn();
-        const live = jest.fn(async () => {
-            if (scenario === 'changed context') active = false;
-            if (scenario === 'read unavailable') throw Error('unavailable');
-            return { current: scenario === 'superseded' ? {} : null, draft: {
-                assessmentId: scenario === 'wrong draft' ? 'another' : 'assessment-a', revision: 2 } };
-        });
-        const ui = await resumeUi(h, { client: { ...h.client, live }, firstSeal: { current: () => active, openOverview } });
+        const live = jest.fn(async () => ({ current: null, draft: { assessmentId: 'assessment-a', revision: 2 } }));
+        const ui = await resumeUi(h, { client: { ...h.client, live }, firstSeal: { current: () => scenario === 'first', openOverview } });
         try {
             choose(ui, rows.length - 1, 'yes');
             control(ui, 'Save progress').click();
             await until(() => h.records.length >= 3);
-            if (scenario === 'first') {
-                await until(() => openOverview.mock.calls.length === 1, 'confirmed seal opens Overview');
-                expect(h.records).toHaveLength(4);
-            } else {
-                await until(() => control(ui, 'Review and submit'));
-                expect(h.records).toHaveLength(3);
-                expect(openOverview).not.toHaveBeenCalled();
-            }
-            expect(live).toHaveBeenCalledTimes(scenario === 'off' ? 0 : 1);
+            await until(() => control(ui, 'Review and submit'));
+            await pause();
+            expect(h.records).toHaveLength(3);
+            expect(h.records.filter(row => row.action === 'submit')).toHaveLength(0);
+            expect(openOverview).not.toHaveBeenCalled();
+            expect(live).not.toHaveBeenCalled();
+            submitUi(ui);
+            await until(() => h.records.some(row => row.action === 'submit'));
+            await until(() => ui.root.querySelector('.ncsc-sealed') || openOverview.mock.calls.length);
+            await pause();
+            expect(openOverview).toHaveBeenCalledTimes(scenario === 'first' ? 1 : 0);
         } finally { ui.controller.destroy(); }
     });
 });

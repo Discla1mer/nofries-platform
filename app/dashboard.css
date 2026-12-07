@@ -327,6 +327,7 @@ html:has(body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true
 .ncsc-results summary:focus-visible { outline: 3px solid var(--dashboard-focus, #17140f); outline-offset: 2px; }
 .ncsc-result-provenance dt { font-weight: var(--dashboard-weight-regular); margin-top: .75rem; }
 .ncsc-result-provenance dd { margin: .25rem 0; overflow-wrap: anywhere; }
+.nofries-dashboard .picture-source-links a { color: #4b3a24; font-size: max(15px, 1rem); }
 .ncsc-questionnaire label, .ncsc-questionnaire legend { font-weight: var(--dashboard-weight-regular); }
 .ncsc-questionnaire input, .ncsc-questionnaire textarea, .ncsc-questionnaire select { font: inherit; max-width: 100%; }
 .ncsc-questionnaire textarea, .ncsc-questionnaire select { color: var(--dashboard-ink, #17140f); background: var(--dashboard-surface, #f6f2ea); border: 1px solid var(--dashboard-control-border, #7d7262); border-radius: .4rem; padding: .75rem; }

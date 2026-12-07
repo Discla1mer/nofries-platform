@@ -13,7 +13,7 @@
     const shownDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z'))
         ? dateFormat.format(new Date(value + 'T00:00:00Z')) : value;
     // The host passes and saves the whole {version, answers, actions} payload.
-    function mount(root, { answers = {}, canWrite, save, requestHelp }) {
+    function mount(root, { answers = {}, canWrite, save, requestHelp, layout }) {
         let record = { version: 1, ...answers };
         const writable = canWrite === true && typeof save === 'function';
         function node(tag, text, className) {
@@ -113,12 +113,16 @@
             summary.append(node('div', result.answered + ' of ' + questions.length + ' answered', 'improvement-progress-headline'));
             if (result.answered) summary.append(node('p', result.score + '% of the weighted points for these answers.'));
             summary.append(button(writable ? 'Edit answers' : 'View answers', () => questionnaire(true)));
+            const remainingGaps = result.gaps.slice();
+            if (layout === 'action-first' && remainingGaps.length) {
+                section.append(node('h3', 'Start here'), gapCard(remainingGaps.shift()));
+            }
             section.append(summary);
-            if (result.gaps.length) {
+            if (remainingGaps.length) {
                 const grid = node('div', null, 'ncsc-result-metrics');
-                grid.append(...result.gaps.map(gapCard));
-                section.append(node('h3', 'Next steps'), grid);
-            } else section.append(node('p', result.answered ? 'No gaps in the answers so far.' : 'Answer a question to see your next steps.'));
+                grid.append(...remainingGaps.map(gapCard));
+                section.append(node('h3', layout === 'action-first' ? 'Other next steps' : 'Next steps'), grid);
+            } else if (!result.gaps.length) section.append(node('p', result.answered ? 'No gaps in the answers so far.' : 'Answer a question to see your next steps.'));
             if (typeof requestHelp === 'function') {
                 const help = node('div', null, 'ncsc-actions');
                 help.append(button('Ask No Fries for help with AI', async () => {
