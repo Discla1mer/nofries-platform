@@ -94,7 +94,7 @@ test('enabled local route is self-contained, cookieless, blocks network, forms a
     assert.equal(response.text.match(/<script\b/g).length, 1);
     const markup = response.text.replace(/<script>[\s\S]*<\/script>/, '').replace(/<style>[\s\S]*<\/style>/, '');
     assert.doesNotMatch(markup, /<script\s+src|<link\b|<iframe|<img\b|https?:\/\/|shared-assistant|prospect/i);
-    assert.deepEqual(markup.match(/href="[^"]*"/g), ['href="/login?intent=create"', 'href="/contact.html"', 'href="/"']);
+    assert.deepEqual(markup.match(/href="[^"]*"/g), ['href="#board-reports"', 'href="/login?intent=create"', 'href="/contact.html"', 'href="/"']);
     assert.match(markup, /Interactive demo · fictional business/);
     assert.match(markup, />Create your account</);
 });
@@ -188,6 +188,10 @@ test('the fictional earlier assessment is scored by the real rules and seeds Ove
     const listed = await client.list({ limit: 50 });
     assert.deepEqual(listed.assessments.map(item => [item.assessmentId, item.status, item.progress.answered]), [[demo.EARLIER_ID, 'submitted', 16]]);
     const earlier = questionnaire.resultModel((await client.read(demo.EARLIER_ID)).assessment, backend.metadata, demo.ORGANISATION_ID);
+    // The demo opens with a worked example for the first ranked gap in this saved result.
+    const [firstGap] = questionnaire.topGaps(earlier, backend.metadata);
+    assert.equal(firstGap.itemId, 'NF-NCSC-MCSS-DR-01-Q2');
+    assert.equal(firstGap.responseOptionId, 'ad_hoc');
     assert.equal(earlier.attainment, '38.6%–51.1%', 'lower bound first');
     assert.equal(backend.metadata.questions.length, 16);
 });
