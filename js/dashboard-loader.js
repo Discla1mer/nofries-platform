@@ -3005,7 +3005,7 @@
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                     return Object.assign({}, result.record.payload, { id: result.record.recordId });
                 };
-                return [check.mount(checkRoot, { ...(tools.answers ? { answers: tools.answers.payload } : {}), canWrite: canWrite,
+                return [check.mount(checkRoot, { layout: 'action-first', ...(tools.answers ? { answers: tools.answers.payload } : {}), canWrite: canWrite,
                     save: async function (record) {
                         const result = await port.answers(record);
                         if (result.status === 'conflict') { stale(); return false; }
