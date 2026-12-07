@@ -18,6 +18,7 @@ async function checkEntry(browser, origin, width, height) {
         await page.waitForURL(url => url.pathname === '/try');
         const example = page.getByRole('region', { name: 'Restore a job drawing from backup' });
         await example.waitFor();
+        assert.match(await example.innerText(), /Brightwater Joinery · Fictional July check/);
         assert.match(await example.innerText(), /Example owner\s+Office manager/);
         assert.match(await example.innerText(), /Example proof\s+Test note, 16 July/);
         const bounds = await example.boundingBox();
@@ -26,7 +27,7 @@ async function checkEntry(browser, origin, width, height) {
         assert.ok(await fits(), 'opening view reflows');
         assert.equal(await page.getByRole('link', { name: 'Create your account' }).getAttribute('href'), '/login?intent=create');
 
-        const report = example.getByRole('link', { name: 'Open the sample board report' });
+        const report = example.getByRole('link', { name: 'See a later snapshot in December’s sample board report' });
         await page.keyboard.press('Tab');
         assert.ok(await report.evaluate(link => link === document.activeElement && link.matches(':focus-visible')));
         if (process.env.NOFRIES_TRY_DEMO_SCREENSHOTS) {
@@ -37,7 +38,13 @@ async function checkEntry(browser, origin, width, height) {
         await page.getByRole('heading', { name: 'Board summary', exact: true }).waitFor();
         assert.equal(await page.evaluate(() => location.hash), '#board-reports');
         assert.equal(await page.locator('h1:focus').innerText(), 'Board Reports');
+        const paper = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Board summary', exact: true }) });
+        assert.match(await paper.innerText(), /Brightwater Joinery \(fictional\) · NCSC cyber check · 1 December 2026/);
+        assert.match(await paper.innerText(), /62–75%/);
         assert.ok(await fits(), 'sample report reflows');
+        if (width === 390 && process.env.NOFRIES_TRY_DEMO_SCREENSHOTS) {
+            await paper.screenshot({ path: path.join(process.env.NOFRIES_TRY_DEMO_SCREENSHOTS, '390-december-report.png') });
+        }
         assert.ok(await example.isHidden());
         await page.goBack();
         await example.waitFor();

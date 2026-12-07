@@ -75,7 +75,7 @@ function buildTryDemoDocument() {
         '<p>Brightwater sometimes tests its backups but keeps no record. If a drawing goes missing, the workshop needs it back before cutting can start.</p></div>' +
         '<div class="try-demo-example-record"><dl><dt>Example owner</dt><dd>Office manager</dd>' +
         '<dt>Example proof</dt><dd>Test note, 16 July: “Restored the cabinet drawing in eight minutes. The workshop lead opened it and checked the dimensions.”</dd></dl>' +
-        '<a href="#board-reports">Open the sample board report</a></div></section>' +
+        '<a href="#board-reports">See a later snapshot in December’s sample board report</a></div></section>' +
         '<section class="try-demo-banner" aria-label="About this demo"><div class="try-demo-copy"><strong>Interactive demo · fictional business</strong>' +
         '<p>Try the full assessment without an account. Your answers stay in this browser.</p></div>' +
         '<div class="try-demo-controls"><button type="button" id="try-demo-reset">Reset demo</button><a class="try-demo-cta" href="/login?intent=create">Create your account</a>' +
