@@ -77,7 +77,7 @@
         }
         section.append(el('h3', 'Sources'), link('Health NZ and Ministry of Health letter, 2 March 2026 (PDF)', letter),
             el('p'), link('NCSC Minimum Cyber Security Standards guidance (PDF), pages 3–5', guidance));
-        const credit = el('p', 'Adapted by No Fries from New Zealand National Cyber Security Centre guidance. ');
+        const credit = el('p', 'Adapted by No Fries Limited from the NCSC Cyber Security Framework and Minimum Cyber Security Standards 2025, © Crown copyright, GCSB on behalf of the Crown. No Fries added the mapping and evidence prompts. No NCSC endorsement is implied. ');
         credit.append(link('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'));
         section.append(credit);
         container.append(section);
