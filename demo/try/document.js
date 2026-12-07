@@ -69,6 +69,13 @@ function buildTryDemoDocument() {
         "style-src-attr 'none'", "img-src 'self'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'"].join('; ');
     const html = '<!doctype html><html lang="en-NZ"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
         '<meta name="robots" content="noindex,nofollow"><title>Try No Fries · Interactive demo (fictional data)</title><style>' + style + '</style></head><body>' +
+        '<section class="try-demo-example" aria-labelledby="try-demo-example-heading">' +
+        '<div><p class="try-demo-example-source">Brightwater Joinery · Fictional July check</p>' +
+        '<h2 id="try-demo-example-heading">Restore a job drawing from backup</h2>' +
+        '<p>Brightwater sometimes tests its backups but keeps no record. If a drawing goes missing, the workshop needs it back before cutting can start.</p></div>' +
+        '<div class="try-demo-example-record"><dl><dt>Example owner</dt><dd>Office manager</dd>' +
+        '<dt>Example proof</dt><dd>Test note, 16 July: “Restored the cabinet drawing in eight minutes. The workshop lead opened it and checked the dimensions.”</dd></dl>' +
+        '<a href="#board-reports">Open the sample board report</a></div></section>' +
         '<section class="try-demo-banner" aria-label="About this demo"><div class="try-demo-copy"><strong>Interactive demo · fictional business</strong>' +
         '<p>Try the full assessment without an account. Your answers stay in this browser.</p></div>' +
         '<div class="try-demo-controls"><button type="button" id="try-demo-reset">Reset demo</button><a class="try-demo-cta" href="/login?intent=create">Create your account</a>' +

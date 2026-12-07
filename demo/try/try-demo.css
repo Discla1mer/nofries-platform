@@ -22,3 +22,22 @@ body { margin: 0; background: var(--dashboard-paper, #ece6da); }
 
 /* #1117: the demo uses the same paper texture as the signed-in app, on screen only. */
 @media screen { .nofries-dashboard { background-image: url("/images/paper-texture.webp"); background-repeat: repeat; } }
+
+/* Show the worked example only while the demo shell is on Overview, including after Back or reset. */
+.try-demo-example { display: none; }
+body:has(#try-demo-dashboard [data-module="overview"][aria-current="page"]) .try-demo-example {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 1rem clamp(1rem, 5vw, 5rem);
+    padding: clamp(1rem, 3vw, 2.5rem) max(1rem, calc((100vw - 66rem) / 2));
+    background: var(--dashboard-surface, #f6f2ea);
+    color: var(--dashboard-ink, #17140f);
+    font: 1rem/1.5 Inter, ui-sans-serif, system-ui, sans-serif;
+}
+.try-demo-example p, .try-demo-example dl, .try-demo-example dd { margin: 0; }
+.try-demo-example-source, .try-demo-example dt { font-weight: 650; }
+.try-demo-example h2 { margin: .4rem 0 .55rem; font: bold clamp(1.65rem, 3vw, 2.5rem)/1.1 Georgia, serif; }
+.try-demo-example-record { border-inline-start: .25rem solid var(--dashboard-yellow, #e5b53b); padding-inline-start: 1rem; }
+.try-demo-example dt:not(:first-child) { margin-top: .5rem; }
+.try-demo-example a { display: inline-flex; align-items: center; min-block-size: 2.875rem; margin-block-start: .375rem; color: inherit; font-weight: 650; }
+.try-demo-example a:focus-visible { outline: 3px solid var(--dashboard-focus, #17140f); outline-offset: 2px; }
