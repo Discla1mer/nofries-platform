@@ -171,7 +171,14 @@
             publication.catalogueSha256 !== 'ec394a65b11417b67201f96af57a7eabeb284376bb0651b816b40017476b6073' ||
             publication.sourceCatalogueSha256 !== 'ab75b51c3561c50cb48cd21b96c01afa2aecafb2efc6b46ae4a8ef8cd753a656' ||
             typeof itemId !== 'string' || !Object.hasOwn(questions, itemId)) return null;
-        return questions[itemId];
+        const entry = questions[itemId];
+        return {
+            ...entry,
+            examples: {
+                ...entry.examples,
+                not_applicable: 'In the required reason, name what your assessment covers and explain why the whole outcome falls outside that scope. Choose Unknown if missing information leaves you unsure whether the outcome is met.'
+            }
+        };
     }
 
     return { get };

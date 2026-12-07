@@ -20,8 +20,10 @@ test('the browser lookup matches the reviewed slice of the real publication', ()
     for (const question of reviewed) {
         const row = userHelp.get(publication, question.id);
         expect(row).toEqual(guidance.get(publication, question.id));
-        expect(Object.keys(row.examples)).toEqual(question.responseOptionIds.filter(id => id !== 'not_applicable'));
-        expect(new Set(Object.values(row.examples)).size).toBe(4);
+        expect(Object.keys(row.examples)).toEqual(question.responseOptionIds);
+        expect(new Set(Object.values(row.examples)).size).toBe(5);
+        expect(row.examples.not_applicable).toMatch(/required reason.*whole outcome falls outside that scope/);
+        expect(row.examples.not_applicable).toMatch(/Unknown if missing information/);
         for (const field of ['nextStep', 'proof', 'review', 'scopeNote']) expect(row[field]).toEqual(expect.stringMatching(/\S/));
     }
 });
