@@ -504,7 +504,7 @@
                 if (maximum) field.maxLength = maximum; field.value = initial || '';
                 container.append(field, error); form.append(container); inputs[name] = field; feedback[name] = error;
             }
-            form.append(node('h3', ACTION_LABELS[choice]));
+            form.append(node('h3', named ? draft.name : ACTION_LABELS[choice]));
             if (named) {
                 form.append(node('p', 'Name the person responsible for this action. They do not need a No Fries account.'));
                 input('ownerLabel', 'Owner name', 'text', 80, labelled(detail) ? detail.ownerLabel : '');

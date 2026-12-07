@@ -3108,7 +3108,7 @@
             const action = value.actions.find(function (row) { return row && row.itemId === itemId; });
             if (!action || typeof action.actionId !== 'string' || !selected()) return false;
             target = Object.freeze({ bindingId: snapshot.selectedBindingId, planId: planId, actionId: action.actionId,
-                planRevision: value.planRevision });
+                planRevision: value.planRevision, openOwnerForm: true });
             cycle.workQueueTarget = target;
             opened = await presentation.openImprovement(source) === true;
         } catch (_) { opened = false; }
