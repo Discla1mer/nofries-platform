@@ -97,7 +97,7 @@
         gaps.sort((a, b) => rank(a) - rank(b));
         return { title: expected[3], iso, identity: 'Assessment ' + a.assessmentId + ' · Revision ' + a.revision + ' · Submitted ' + a.submission.submittedAt.slice(0, 10) + ' UTC',
             boardBrief: iso ? null : nistBoardBrief(gaps, answers.size, groups),
-            groups: domains.map(domain => groupSummary(domain, iso)), statement, gaps: gaps.slice(0, 3) };
+            groups: domains.map(domain => groupSummary(domain, iso)), statement, gaps: gaps.slice(0, 3), remainingGaps: gaps.slice(3) };
     }
 
     function nistBoardBrief(gaps, total, groups) {
@@ -107,10 +107,10 @@
         const known = gaps.length - toConfirm;
         const counts = 'The team reported gaps in ' + known + ' of ' + total + ' outcomes. ' +
             (toConfirm ? toConfirm + (toConfirm === 1 ? ' answer needs' : ' answers need') + ' confirmation.' : 'None were marked Unknown or Not applicable.');
-        const priority = nistTopic(first).topic + ' (' + functionName + ', ' + first.id + ')';
+        const topic = nistTopic(first).topic + ' (' + functionName + ', ' + first.id + ')';
         const decision = known
-            ? 'Start with ' + priority + '. Agree who owns the next step, when it is due and what evidence the board will see.'
-            : 'Ask management to check the answer about ' + priority + ' and bring supporting evidence to the next meeting.';
+            ? 'One reported gap concerns ' + topic + '.'
+            : 'Ask management to check the answer about ' + topic + ' and bring supporting evidence to the next meeting.';
         return counts + ' ' + decision;
     }
 
@@ -231,16 +231,28 @@
         }
         if (model.iso) board.append(list, node('p', explanation));
         else board.append(node('p', explanation), list);
-        board.append(node('h4', 'Top gaps'));
-        const gapList = node('ol');
-        for (const gap of model.gaps) {
+        board.append(node('h4', 'Choose actions for a critical service'));
+        const scope = record.assessment.scopePopulation?.description;
+        if (typeof scope === 'string' && scope.trim()) board.append(node('p', 'Assessed scope: ' + scope));
+        if (model.gaps.length) board.append(node('p', 'Pick one service in scope. Which gaps could hurt customers most, and which have a deadline? Choose up to three actions using those consequences and dates.'));
+        function gapItem(gap) {
             const label = gapLabel(gap);
             const item = node('li'); item.append(node('strong', label));
             const action = model.iso ? gap.action : nistGapAction(gap);
             if (action) item.append(node('p', action));
-            gapList.append(item);
+            return item;
         }
+        const gapList = node('ul');
+        for (const gap of model.gaps) gapList.append(gapItem(gap));
         board.append(node('p', gapNote), gapList);
+        if (model.remainingGaps.length) {
+            const more = node('details', undefined, 'picture-calculation');
+            more.append(node('summary', 'See ' + model.remainingGaps.length + ' more answers to consider'));
+            const items = node('ul');
+            for (const gap of model.remainingGaps) items.append(gapItem(gap));
+            more.append(items);
+            board.append(more);
+        }
         board.append(node('p', limit));
         panel.append(board);
 

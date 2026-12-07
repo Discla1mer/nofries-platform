@@ -54,11 +54,11 @@ test('server projection fixes document bytes independently of saved response ord
 test.each([true, false])('sealed grouped results on screen, ISO=%s', iso => {
     const view = render(fixture(iso));
     expect(view.root.querySelectorAll('ul')[0].children).toHaveLength(iso ? 11 : 6);
-    const gaps = view.root.querySelector('ol').children;
+    const gaps = view.root.querySelectorAll('ul')[1].children;
     expect(gaps).toHaveLength(3);
     expect(gaps.every(item => item.children[0].textContent.endsWith(iso ? 'Not started' : 'No'))).toBe(true);
     expect(view.buttons()).toHaveLength(0);
-    expect(view.root.textContent).toContain('Top gaps');
+    expect(view.root.textContent).toContain('Choose actions for a critical service');
     if (iso) {
         const claim = 'This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.';
         expect(view.root.textContent).toContain(claim);
@@ -167,7 +167,7 @@ test.each([true, false])('read-only results show the selected submission without
     expect(view.buttons()).toHaveLength(0);
     expect(view.root.textContent).toContain('Board summary');
     expect(view.root.querySelector('ul').children).toHaveLength(iso ? 11 : 6);
-    const gaps = view.root.querySelector('ol').children;
+    const gaps = view.root.querySelectorAll('ul')[1].children;
     expect(gaps).toHaveLength(3);
     expect(gaps.every(item => item.children[0].textContent.endsWith(iso ? 'Not started' : 'No'))).toBe(true);
     if (iso) {
@@ -225,17 +225,17 @@ function nistAnswers(overrides, defaultAnswer = 'yes') {
 test('the NIST board counts all reported gaps and uncertain answers before selecting the top three', () => {
     const view = render(fixture(false));
     expect(view.root.textContent).toContain('The team reported gaps in 42 of 106 outcomes. 42 answers need confirmation.');
-    expect(view.root.textContent).toContain('Start with business needs (Govern, GV.OC-04). Agree who owns the next step');
+    expect(view.root.textContent).toContain('One reported gap concerns business needs (Govern, GV.OC-04).');
     expect(view.root.querySelector('ul').children.map(row => row.children[0].textContent))
         .toEqual(['GV · Govern', 'ID · Identify', 'PR · Protect', 'DE · Detect', 'RS · Respond', 'RC · Recover']);
-    expect(view.root.querySelector('ol').children).toHaveLength(3);
+    expect(view.root.querySelectorAll('ul')[1].children).toHaveLength(3);
 });
 
 test('a known NIST gap leads the board decision before uncertain answers in earlier functions', () => {
     const view = nistAnswers({ 'GV.OC-01-Q1': 'unknown', 'ID.AM-01-Q1': 'not_applicable', 'RC.RP-01-Q1': 'partial' });
     expect(view.root.textContent).toContain('1 of 106 outcomes. 2 answers need confirmation.');
-    expect(view.root.textContent).toContain('Start with restoring services (Recover, RC.RP-01). Agree who owns the next step');
-    const gaps = view.root.querySelector('ol').children;
+    expect(view.root.textContent).toContain('One reported gap concerns restoring services (Recover, RC.RP-01).');
+    const gaps = view.root.querySelectorAll('ul')[1].children;
     expect(gaps[0].textContent).toContain('Ask the recovery lead');
     expect(gaps[1].textContent).toContain('Find the person who can answer');
     expect(gaps[2].textContent).toContain('Check the recorded reason against the scope');
@@ -249,7 +249,7 @@ test('unconfirmed NIST outcomes prompt a check and all-Yes outcomes prompt an ev
     const complete = nistAnswers({});
     expect(complete.root.textContent).toContain('The team marked all 106 outcomes Yes.');
     expect(complete.root.textContent).toContain('ask a service owner to show recent evidence');
-    expect(complete.root.querySelector('ol').children).toHaveLength(0);
+    expect(complete.root.querySelectorAll('ul')[1].children).toHaveLength(0);
     expect(render(fixture(true)).root.textContent).not.toContain('of 106 outcomes');
 });
 
@@ -261,11 +261,40 @@ test('each published NIST category has a board topic and a suggested next step f
         if (categories.has(category)) continue;
         categories.add(category);
         const view = nistAnswers({ [question.id]: 'no' });
-        const gap = view.root.querySelector('ol').children[0];
-        expect(view.root.textContent).toContain('Start with ');
+        const gap = view.root.querySelectorAll('ul')[1].children[0];
+        expect(view.root.textContent).toContain('One reported gap concerns ');
         expect(view.root.textContent).toContain(', ' + question.controlId + ').');
         expect(gap.children[1].textContent).not.toBe(question.guidance.startingActions[0]);
         expect(gap.children[1].textContent.length).toBeGreaterThan(0);
     }
     expect(categories.size).toBe(22);
+});
+
+test.each([true, false])('choosing actions uses the exact saved scope and exposes other eligible answers, ISO=%s', iso => {
+    const data = fixture(iso);
+    data.record.assessment.scopePopulation = { description: 'Bookings for <em>one</em> workshop' };
+    const view = render(data);
+    expect(view.root.textContent).toContain('Assessed scope: Bookings for <em>one</em> workshop');
+    expect(view.root.querySelector('em')).toBeNull();
+    expect(view.root.textContent).toContain('Choose up to three actions using those consequences and dates');
+    const more = view.root.querySelector('details');
+    const others = more.querySelector('ul').children;
+    expect(more.querySelector('summary').textContent).toBe('See ' + others.length + ' more answers to consider');
+    const first = view.root.querySelectorAll('ul')[1].children;
+    const labels = [...first, ...others].map(item => item.children[0].textContent);
+    expect(new Set(labels).size).toBe(labels.length);
+    const options = new Map(data.publication.responseOptions.map(o => [o.id, o]));
+    const eligible = data.record.assessment.responses.filter(answer => {
+        const option = options.get(answer.optionId);
+        return option.implementationFactor !== 1 && (!iso || option.applicable);
+    });
+    expect(labels).toHaveLength(eligible.length);
+    if (iso) expect(projectIsoOutput(data.record, data.publication, boardKind)).not.toContain('Bookings');
+    expect(view.root.querySelector('input')).toBeNull();
+});
+
+test('a submission without scope has no invented service or extra answers', () => {
+    const view = nistAnswers({ 'ID.AM-01-Q1': 'no' });
+    expect(view.root.textContent).not.toContain('Assessed scope:');
+    expect(view.root.querySelector('details')).toBeNull();
 });
