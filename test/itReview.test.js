@@ -125,3 +125,13 @@ test('viewers can inspect entries, but cannot change data or raise a request', (
     getButton('See findings').click();
     expect(root.textContent).toContain('NZ$37.50');
 });
+
+
+test('the public Brightwater sample shows the seat calculation before managed IT help', () => {
+    const dom = createDom();
+    const demo = require('../demo/try/try-demo');
+    const win = { document: dom.document, NoFriesItReview: { mount },
+        NoFriesNcscAssessmentClient: { createClient: () => ({}) } };
+    demo.mountOptions(win, {}).mountItOptimisation(dom.root, {});
+    expect(dom.root.textContent).toMatch(/14 paid − 10 in use[\s\S]*NZ\$26\.40[\s\S]*renewal terms[\s\S]*Have No Fries manage this/);
+});

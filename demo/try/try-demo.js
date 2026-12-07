@@ -390,7 +390,7 @@
             } } : {}),
             ...(win.NoFriesItReview ? { mountItOptimisation: function (root, presentation) {
                 return withTryNote(win, root, function (holder) {
-                    win.NoFriesItReview.mount(holder, { inputs: sampleIt(), canWrite: true,
+                    win.NoFriesItReview.mount(holder, { layout: 'findings-first', inputs: sampleIt(), canWrite: true,
                         save: function () { return Promise.resolve(true); },
                         requestHelp: function () { presentation.navigate('services'); return Promise.resolve(); } });
                 });
