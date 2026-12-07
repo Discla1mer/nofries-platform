@@ -55,10 +55,10 @@ test('controls, unknown question IDs and object property names do not resolve', 
 test('the two combined management samples distinguish what each item of evidence supports', () => {
     const ranking = get(publication, 'C6.1.2-Q1');
     expect(ranking.steps.map(s => s.label)).toEqual(['Risk ranking', 'Opportunity', 'Proof']);
-    expect(ranking.limit).toMatch(/whether the action worked/);
+    expect(ranking.limit).toMatch(/same criteria.*one deputy recovered this sheet faster in a drill/);
     const competence = get(publication, 'C7.2-Q1');
     expect(competence.steps.map(s => s.label)).toEqual(['Skill', 'Awareness', 'Follow-up']);
-    expect(competence.limit).toMatch(/rest of the team/);
+    expect(competence.limit).toMatch(/recovery skill.*awareness.*relief driver.*unchecked/);
 });
 
 test('the worked decision has a full review loop and returned steps cannot change future reads', () => {
@@ -68,4 +68,15 @@ test('the worked decision has a full review loop and returned steps cannot chang
     expect(coaching.steps.map(step => step.label)).toEqual(expected);
     coaching.steps[0].label = 'Other';
     expect(get(publication, id).steps.map(step => step.label)).toEqual(expected);
+});
+
+test('backup examples use the published implementation choices and identify evidence across scope', () => {
+    const entry = get(publication, 'A.8.13-Q1');
+    const labels = publication.responseOptions
+        .filter(option => ['partly_in_place', 'in_place', 'in_place_with_evidence'].includes(option.id))
+        .map(option => option.label);
+    expect(entry.steps.slice(0, 3).map(step => step.label)).toEqual(labels);
+    expect(entry.steps[0].text).toMatch(/backup is still untested/);
+    expect(entry.steps[1].text).toMatch(/every data source in the declared scope/);
+    expect(entry.steps[2].text).toMatch(/dated restore log for those sources/);
 });
