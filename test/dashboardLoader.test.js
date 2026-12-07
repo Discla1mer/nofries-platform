@@ -925,6 +925,9 @@ describe('consultant client setup', () => {
         await h.reply(2, 200, { csrfToken, state: { status: 'clients', remaining: 3, clients: [] } });
         buttons(h).find(b => b.textContent === 'Add your first client').click();
         const form = h.document.getElementById('clientSetupControls').querySelector('form');
+        const notice = h.document.getElementById(form.querySelector('input').getAttribute('aria-describedby'));
+        expect(notice.textContent).toBe('No Fries may ask you to sign in to Microsoft again when setting up a client. You can then return to your details and tick the authority box again.');
+        expect(form.parentElement.children.indexOf(notice)).toBeLessThan(form.parentElement.children.indexOf(form));
         const values = { organisationName: 'Synthetic client', name: 'Synthetic User', role: 'Consultant', address: 'Synthetic address', registrationId: '' };
         form.querySelectorAll('input').forEach(input => { if (input.type === 'checkbox') input.checked = true; else input.value = values[input.name]; });
         for (const submit of form.events.submit) submit({ preventDefault() {} }); await flush();

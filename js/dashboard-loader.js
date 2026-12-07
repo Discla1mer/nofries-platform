@@ -1467,6 +1467,8 @@
             section.classList.remove('client-workspace-start');
             requestId = draft ? draft.requestId : existing ? existing.requestId : secureId(); content.replaceChildren();
             const form = element('form'); form.className = 'consultant-client-form'; const inputs = {};
+            const signInNotice = element('p', 'No Fries may ask you to sign in to Microsoft again when setting up a client. You can then return to your details and tick the authority box again.');
+            signInNotice.id = 'client-signin-notice';
             [['organisationName','Client organisation name',120],['name','Your full name',160],['role','Your role for this client',120],
                 ['address','Client business address',500],['registrationId','NZBN (optional)',160]].forEach(function (field) {
                 const label = element('label', field[1]), input = element('input'); input.type = 'text'; input.name = field[0];
@@ -1496,7 +1498,8 @@
                 const details = {}; ['name','role','address','registrationId'].forEach(function (k) { details[k] = inputs[k].value; }); details.authorityConfirmed = true;
                 run({ action: 'create', requestId: requestId, organisationName: inputs.organisationName.value, details: details });
             });
-            content.append(form); inputs.organisationName.focus();
+            inputs.organisationName.setAttribute('aria-describedby', signInNotice.id);
+            content.append(signInNotice, form); inputs.organisationName.focus();
             if (existing) { inputs.organisationName.value = existing.organisationName; inputs.organisationName.readOnly = true; }
             if (draft) {
                 Object.keys(inputs).forEach(function (key) { inputs[key].value = draft.values[key]; });
