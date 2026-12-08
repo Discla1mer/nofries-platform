@@ -6,13 +6,17 @@ const { dataStorage } = require('../appLifecycle/postgresDashboardBootstrap');
 const { paidSnapshot, tuples, sameTuple } = require('../appLifecycle/paidFrameworkDecisions');
 const FEATURE = 'monthly_obligation_review';
 
-const PROFILE = `SELECT sector, activities, data_kinds AS "dataKinds", hosting, support,
+const PROFILE = `SELECT revision, sector, activities, data_kinds AS "dataKinds", hosting, support,
     au_presence AS "auPresence", turnover FROM nofries.dashboard_obligation_profiles
     WHERE tenant_id = $1 AND organisation_id = $2`;
 
-async function loadScopeProfile(tx, scope) {
+async function loadScopeRecord(tx, scope) {
     const { rows } = await tx.query(PROFILE, [scope.tenantId, scope.organisationId]);
-    return Object.fromEntries(Object.entries(rows[0] || {}).filter(([, value]) => value !== null));
+    const { revision = null, ...values } = rows[0] || {};
+    return { revision, profile: Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null)) };
+}
+async function loadScopeProfile(tx, scope) {
+    return (await loadScopeRecord(tx, scope)).profile;
 }
 class ReviewQueueError extends Error {
     constructor(code, statusCode) { super(code); this.code = code; this.statusCode = statusCode; }
@@ -50,4 +54,4 @@ async function withinReview({ database, clock, audit }, context, permission, wor
         throw unavailable();
     }
 }
-module.exports = { loadScopeProfile, FEATURE, ReviewQueueError, withinReview, unavailable };
+module.exports = { loadScopeRecord, loadScopeProfile, FEATURE, ReviewQueueError, withinReview, unavailable };

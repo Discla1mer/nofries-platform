@@ -2,6 +2,7 @@
 const { ncscFixture, createClock, createContext, createNcscAdapters, NOW } = require('./fixtures/ncscAssessmentFixture');
 const { tuples } = require('../api/shared/appLifecycle/paidFrameworkDecisions');
 const { dataStorage } = require('../api/shared/appLifecycle/postgresDashboardBootstrap');
+const { saveReviewScope, linkReviewRequirement } = require('../api/shared/obligations/reviewSetup');
 const { recordSelfReportedReview } = require('../api/shared/obligations/recordReview');
 const { readMonthlyQueue, FEATURE } = require('../api/shared/obligations/monthlyReviewQueue');
 jest.mock('../api/shared/appLifecycle/postgresDashboardBootstrap', () => {
@@ -39,6 +40,9 @@ async function harness(options = {}) {
         return { ...ref, status: 'applies', asOf };
     });
     h.decide = decide; h.database = database; h.context = context;
+    const setup = { database, clock: clock.now, audit, vocabulary: { auPresence: ['yes','no'], activities: ['supplier-management'] } };
+    h.saveProfile = input => saveReviewScope(setup, context, input);
+    h.link = input => linkReviewRequirement(setup, context, input);
     h.save = input => recordSelfReportedReview({ database, clock: clock.now, audit, decide }, context, input);
     h.read = (cursor = null, selected = context) => readMonthlyQueue({ database, clock: clock.now, audit, decide }, selected, cursor);
     return h;
@@ -129,4 +133,20 @@ test.each([{ reviewedBy: 'synthetic' }, { proofKind: 'document_reviewed' }, { or
     const h = await harness();
     await expect(h.save({ ...op, ...patch })).rejects.toMatchObject({ statusCode: 400 });
     expect(h.database.withTenantTransaction).not.toHaveBeenCalled();
+});
+
+test.each([{ tenantId: 'peer' }, { auPresence: 'some text' }, { activities: 'supplier-management' },
+    { activities: ['supplier-management','supplier-management'] }])('profile rejects invalid or private scope fields', async profile => {
+    const h = await harness();
+    await expect(h.saveProfile({ profile, expectedRevision: null })).rejects.toMatchObject({ statusCode: 400 });
+    expect(h.database.withTenantTransaction).not.toHaveBeenCalled();
+});
+test.each(['viewer','feature disabled','single profile','cross scope'])('refuses profile and link changes for %s', async why => {
+    const h = await harness({ role: why === 'viewer' ? 'viewer' : 'editor' });
+    if (why === 'feature disabled') h.state.flags.enabled[FEATURE] = false;
+    if (why === 'single profile') h.state.entitlementState.grants[0].frameworks.pop();
+    if (why === 'cross scope') h.state.entitlementState.organisationId = 'peer';
+    await expect(h.saveProfile({ profile: {}, expectedRevision: null })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(h.link(first)).rejects.toMatchObject({ statusCode: 403 });
+    expect(h.reads).toBe(0); expect(h.events).toHaveLength(0);
 });

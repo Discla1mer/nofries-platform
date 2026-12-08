@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Client } = require('pg');
+const { saveReviewScope, readReviewScope, linkReviewRequirement } = require('../../api/shared/obligations/reviewSetup');
 const { recordSelfReportedReview } = require('../../api/shared/obligations/recordReview');
 const { readMonthlyQueue, FEATURE } = require('../../api/shared/obligations/monthlyReviewQueue');
 const { tuples } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
@@ -76,6 +77,28 @@ async function main() {
         await assert.rejects(recordSelfReportedReview(writer,context,{ ...op,reviewId: randomUUID() }), { statusCode: 409 });
         await assert.rejects(recordSelfReportedReview(writer,context,{ ...op,proofKind: 'system_observed' }), { statusCode: 400 });
         assert.equal(events.length, 3);
+        const newRef = { id: 'example.contract.second', version: '2', requirementId: ids[1] };
+        const setup = { ...writer, vocabulary: { activities: ['supplier-management','online-sales'], auPresence: ['yes','no'] },
+            catalogue: { edition: ref => ref.id === newRef.id && ref.version === newRef.version ? ref : null } };
+        assert.deepEqual(await readReviewScope(setup,context), { revision: null, profile: {} });
+        const claim = { expectedRevision: null, profile: { activities: ['supplier-management','online-sales'] } };
+        const saved = await saveReviewScope(setup,context,claim);
+        assert.equal(saved.revision, 1);
+        assert.deepEqual(saved.profile.activities, ['online-sales','supplier-management']);
+        const auditCount = events.length;
+        assert.deepEqual(await saveReviewScope(setup,context,claim), saved);
+        assert.equal(events.length, auditCount);
+        await assert.rejects(saveReviewScope(setup,context,{ expectedRevision: null, profile: { auPresence: 'no' } }), { statusCode: 409 });
+        assert.deepEqual(await saveReviewScope(setup,context,{ expectedRevision: 1, profile: { activities: [] } }),
+            { revision: 2, profile: { activities: [] } });
+        assert.deepEqual(await readReviewScope(setup,context), { revision: 2, profile: { activities: [] } });
+        assert.deepEqual(await linkReviewRequirement(setup,context,newRef), newRef);
+        const afterLink = events.length;
+        assert.deepEqual(await linkReviewRequirement(setup,context,newRef), newRef);
+        assert.equal(events.length, afterLink);
+        await assert.rejects(linkReviewRequirement(setup,context,{ ...newRef,version: '3' }), { statusCode: 404 });
+        await assert.rejects(linkReviewRequirement(setup,context,{ ...newRef,requirementId: randomUUID() }), { statusCode: 404 });
+        console.log('Passed scoped profile revision, retry, edition linking and unknown requirement checks.');
         console.log('Passed restricted proof write, retry, conflict and provenance checks.');
         console.log('Passed restricted queue reads before and on the leap-day calendar anniversary.');
     } finally { try { await db.query('ROLLBACK'); } finally { await db.end(); } }
