@@ -59,32 +59,29 @@ module.exports = ({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, id
                 await page.clock.setFixedTime(new Date(f.state.now));
                 await page.goto(origin + '/dashboard#cyber-security');
                 const dialog = page.getByRole('dialog', { name: 'Ask No Fries' });
-                // #1132: one offer card. With one check locked it is headed by that check; with both,
-                // it asks for both checks in one enquiry.
-                const both = { label: 'both the NIST CSF 2.0 and ISO 27001 checks', heading: 'NIST CSF 2.0 and ISO 27001 checks', action: 'Request both checks' };
-                const link = ref => page.locator('.dashboard-framework-offer').filter({ has: page.getByRole('heading', { name: ref.heading || ref.label, exact: true }) })
-                    .getByRole('link', { name: ref.action || 'Ask No Fries to set this up', exact: true });
+                const planLabel = 'the organisation paid assessment plan';
+                const link = () => page.locator('.dashboard-framework-offer').getByRole('link', { name: 'Request assessment access', exact: true });
                 const message = dialog.locator('[name=message]'), organisation = dialog.locator('[name=organisation]');
-                async function open(ref, name) {
+                async function open(name) {
                     const plan = 'monthly';
-                    await link(ref).focus(); await page.keyboard.press('Enter');
+                    await link().focus(); await page.keyboard.press('Enter');
                     await message.waitFor();
-                    expect(await message.inputValue()).toBe('I would like to ask about ' + ref.label + ' on the ' + plan + ' plan.');
+                    expect(await message.inputValue()).toBe('I would like to ask about ' + planLabel + ' on the ' + plan + ' plan.');
                     expect(await organisation.inputValue()).toBe(accountType === 'consultant' ? name : '');
                     expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth && window.innerWidth === 375)).toBe(true);
                     const emailLink = dialog.locator('#contact-unavailable a');
                     expect(await emailLink.evaluate(node => getComputedStyle(node).textDecorationLine)).toContain('underline');
                     expect(new URL(page.url()).pathname + new URL(page.url()).hash).toBe('/dashboard#cyber-security');
                 }
-                await open(iso, first);
-                expect(await link(nist).count()).toBe(0);
+                await open(first);
+                expect(await link().count()).toBe(1);
                 await message.fill('Synthetic unsent edit'); await organisation.fill('Synthetic unsent organisation');
                 await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
-                await open(iso, first);
+                await open(first);
                 await page.reload(); await dialog.waitFor({ state: 'detached' });
                 expect(await page.locator('textarea[name=message]').count()).toBe(0);
                 if (accountType === 'consultant') {
-                    await open(iso, first);
+                    await open(first);
                     const other = await f.addResource({ tenantId: f.scope.tenantId + '-second', organisationId: f.scope.organisationId },
                         { profileRefs: [ACCEPTED_PROFILE_REF] });
                     const session = await request(h.app).get('/api/dashboard/session').set('Cookie', cookie).expect(200);
@@ -92,20 +89,20 @@ module.exports = ({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, id
                         .send({ operationId: nextId(), bindingId: other.publication.binding.bindingId, expectedGeneration: session.body.generation }).expect(200);
                     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
                     await dialog.waitFor({ state: 'detached' });
-                    await open(both, second);
+                    await open(second);
                     if (process.env.NOFRIES_TEST_ENQUIRY_EVIDENCE) {
                         await dialog.screenshot({ path: join(process.env.NOFRIES_TEST_ENQUIRY_EVIDENCE, 'consultant-375.png') });
                     }
                     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-                    await open(both, second);
+                    await open(second);
                 }
                 await page.goto(origin + '/contact.html');
                 expect(await page.locator('#contact-message').inputValue()).toBe('');
                 expect(await page.locator('#contact-organisation').inputValue()).toBe('');
-                await page.goBack(); await link(accountType === 'consultant' ? both : iso).waitFor(); expect(await dialog.count()).toBe(0);
+                await page.goBack(); await link().waitFor(); expect(await dialog.count()).toBe(0);
                 expect(forbidden).toEqual([]);
                 const observed = JSON.stringify([traffic, writes, logs]);
-                for (const value of [first, second, iso.label, nist.label, 'Synthetic unsent']) expect(observed.includes(value)).toBe(false);
+                for (const value of [first, second, iso.label, nist.label, planLabel, 'Synthetic unsent']) expect(observed.includes(value)).toBe(false);
                 expect(writes.some(([key]) => key === 'analytics event')).toBe(false);
                 expect(traffic.filter(([,url]) => new URL(url).pathname.startsWith('/api/dashboard/frameworks/'))).toEqual([]);
             } finally { await context.close(); }

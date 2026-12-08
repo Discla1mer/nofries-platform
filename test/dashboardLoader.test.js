@@ -2125,7 +2125,7 @@ describe('ready Cyber composition', () => {
         }
         expect(h.requests.every(row => row.init.method === 'GET' && !row.url.includes('/frameworks/'))).toBe(true);
     });
-    test.each([{ included: [] }, { included: [0] }, { included: [1] }, { included: [0, 1] }])(
+    test.each([{ included: [] }, { included: [0] }, { included: [1] }, { included: [0, 1, 2] }])(
         'fictional example links appear only on locked cards (included indices $included)', async ({ included }) => {
             const h = await pick(included.map(index => tuple(registry.paidFrameworks[index])));
             const root = h.elements.dashboardApp;
@@ -2139,15 +2139,15 @@ describe('ready Cyber composition', () => {
                 expect(card.querySelectorAll('a').filter(link => link.href === '/contact.html')).toHaveLength(0);
                 expect(card.textContent).not.toContain('NZ$9.90');
                 const links = card.querySelectorAll('a').filter(link => link.href.startsWith('/fictional-'));
-                expect(links).toHaveLength(included.includes(index) ? 0 : 1);
+                expect(links).toHaveLength(included.includes(index) || !previews[ref.profileId] ? 0 : 1);
                 if (links.length) expect([links[0].href, links[0].textContent]).toEqual(previews[ref.profileId]);
             }
-            expect(root.querySelectorAll('a').filter(link => link.href?.startsWith('/fictional-'))).toHaveLength(2 - included.length);
+            expect(root.querySelectorAll('a').filter(link => link.href?.startsWith('/fictional-'))).toHaveLength(2 - included.filter(index => index < 2).length);
             const offers = root.querySelectorAll('.dashboard-framework-offer');
-            expect(offers).toHaveLength(included.length === 2 ? 0 : 1);
+            expect(offers).toHaveLength(included.length === 3 ? 0 : 1);
             if (offers.length) {
                 const action = offers[0].querySelectorAll('a').map(link => [link.href, link.textContent]);
-                expect(action).toEqual([['/contact.html?service=framework_readiness', included.length ? 'Ask No Fries to set this up' : 'Request both checks']]);
+                expect(action).toEqual([['/contact.html?service=framework_readiness', 'Request assessment access']]);
                 expect(offers[0].textContent.match(/NZ\$9\.90 \+ GST a month/g)).toHaveLength(1);
             }
             expect(h.requests.some(row => row.url.includes('/frameworks/'))).toBe(false);
@@ -2170,9 +2170,9 @@ describe('ready Cyber composition', () => {
     });
     test('locked choices open the contact form and the free choice opens the existing questionnaire', async () => {
         const h = await pick([]), root = h.elements.dashboardApp;
-        expect(root.textContent.match(/Locked/g)).toHaveLength(2);
+        expect(root.textContent.match(/Locked/g)).toHaveLength(3);
         expect(root.textContent).toContain('This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.');
-        const link = root.querySelectorAll('a').find(a => a.textContent === 'Request both checks');
+        const link = root.querySelectorAll('a').find(a => a.textContent === 'Request assessment access');
         expect(link.href).toBe('/contact.html?service=framework_readiness'); expect(h.requests).toHaveLength(6);
         pickButton(h, 'Open NCSC check').click(); await flush();
         expect(h.requests[6].url).toMatch(/^\/api\/dashboard\/ncsc\/assessments/);
@@ -2182,7 +2182,7 @@ describe('ready Cyber composition', () => {
     });
     test.each(registry.paidFrameworks)('only the selected $label collection can be opened', async ref => {
         const h = await pick([tuple(ref)]), root = h.elements.dashboardApp;
-        expect(root.textContent.match(/Locked/g)).toHaveLength(1);
+        expect(root.textContent.match(/Locked/g)).toHaveLength(2);
         expect(pickButton(h, 'Open ' + registry.paidFrameworks.find(other => other !== ref).label)).toBeUndefined();
         pickButton(h, 'Open ' + ref.label).click(); await flush();
         const path = '/api/dashboard/frameworks/' + ref.profileId + '/' + ref.version + '/assessments';

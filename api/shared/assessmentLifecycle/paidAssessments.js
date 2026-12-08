@@ -30,6 +30,8 @@ function publication(id, version) {
         let profile;
         if (key === 'nf-nist-csf-2-0-core@2026-09-08.1') {
             profile = createNistFrameworkProfile();
+        } else if (key === 'nf-health-level-2-readiness@2026-12-08.1') {
+            profile = require('../assessmentEngine/healthLevel2Profile').createHealthLevel2Profile();
         } else if (key === 'nf-iso-27001-2022-readiness@2026-11-19.1') {
             // The separately reviewed ISO-2 publication may be absent during rollout.
             // Only that absence is a 404. A broken publication must fail closed.

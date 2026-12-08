@@ -1383,7 +1383,7 @@ describe('request-bound evidence read settlement', () => {
 
 // #1103 (owner decision, 6 Dec 2026): evidence uploads come with paid NIST or ISO access.
 describe('evidence upload needs current paid framework access', () => {
-    const [nist, iso] = require('../api/shared/protectedAssets/dashboardRegistry').paidFrameworks
+    const [nist, iso, health] = require('../api/shared/protectedAssets/dashboardRegistry').paidFrameworks
         .map(({ moduleId, profileId, version }) => ({ moduleId, profileId, version }));
     function uploadHarness({ grants = [], flags = grants, paidFrameworksEnabled = true } = {}) {
         const f = harness(), product = f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product');
@@ -1428,7 +1428,7 @@ describe('configured NCSC host presentation remains authority-bound', () => {
         expect(f.options.resolveSubmissionQuota).not.toHaveBeenCalled();
     });
     describe('paid assessment choices', () => {
-        const [nist, iso] = require('../api/shared/protectedAssets/dashboardRegistry').paidFrameworks
+        const [nist, iso, health] = require('../api/shared/protectedAssets/dashboardRegistry').paidFrameworks
             .map(({ moduleId, profileId, version }) => ({ moduleId, profileId, version }));
         function account(grants, flags, enabled = true) {
             const f = configured(), product = f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product');
@@ -1442,7 +1442,7 @@ describe('configured NCSC host presentation remains authority-bound', () => {
             expect(result.body).not.toHaveProperty('paidFrameworks');
         });
         test.each([[[], [], []], [[nist], [nist, iso], [nist]], [[nist, iso], [iso], [iso]],
-            [[nist, iso], [nist, iso], [nist, iso]], [[nist], [{ ...nist, version: 'other-version' }], []],
+            [[nist, iso], [nist, iso], [nist, iso, health]], [[health], [health], []], [[nist], [{ ...nist, version: 'other-version' }], []],
             [[nist], [{ ...nist, moduleId: 'ai_governance' }], []]])('only the exact purchased and activated tuples appear', async (grants, flags, expected) => {
             const f = account(grants, flags), result = await hostRead(f, 'modules/cyber_security');
             expect(result.status).toBe(200); expect(result.body.paidFrameworks).toEqual(expected);
