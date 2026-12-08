@@ -207,6 +207,11 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             VALUES ($1,$2,'ncsc-cyber-security','synthetic-q1','changed','synthetic-a2',date_trunc('milliseconds', clock_timestamp()),$3)`,
         [first.scope.tenantId, first.scope.organisationId, c.actor]);
         await tx(db, () => asRuntime(db, c.actor, first.scope, () => addRequirement(db, first.scope, c.actor)));
+        await tx(db, () => asRuntime(db, c.actor, first.scope, () => db.query(
+            `INSERT INTO nofries.dashboard_admin_report_imports
+                (tenant_id, organisation_id, operation_id, report_sha256, devices_managed, devices_total, devices_observed_at)
+             VALUES ($1, $2, $3, $4, 1, 2, statement_timestamp())`,
+            [first.scope.tenantId, first.scope.organisationId, crypto.randomUUID(), 'a'.repeat(64)])));
         await tx(db, () => asRuntime(db, c.actor, first.scope, () => addTool(db, first.scope, c.actor)));
         return { c, scope: first.scope, source, root, assigned, ncsc, tenants: [first.scope.tenantId, second.scope.tenantId] };
     }
@@ -387,6 +392,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_organisation_profiles).toBe(1); expect(before.dashboard_share_links).toBe(1);
         expect(before.dashboard_assessment_successions).toBe(1); expect(before.dashboard_answer_events).toBe(1);
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
+        expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
@@ -407,6 +413,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_organisation_profiles).toBe(1); expect(before.dashboard_share_links).toBe(1);
         expect(before.dashboard_assessment_successions).toBe(1); expect(before.dashboard_answer_events).toBe(1);
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
+        expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
