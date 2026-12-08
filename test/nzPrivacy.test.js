@@ -39,7 +39,8 @@ test('restores answers, saves only choices and preserves edits for retry', async
     root.querySelector('button').click();
     await tick();
     expect(save).toHaveBeenLastCalledWith({ answers: { ipp2: 'unknown' } });
-    expect(root.querySelector('li').textContent).toBe(questions[1].action);
+    const results = root.querySelectorAll('h3').find(el => el.textContent === 'Suggested next steps').parentElement;
+    expect(results.querySelector('li').textContent).toBe(questions[1].action);
 });
 test('read-only view offers No Fries help and distinguishes statutory timing from guidance', () => {
     const { root } = createDom();
@@ -77,4 +78,20 @@ test('the officer brief contains only the pinned guidance edition, independent o
         expect(brief).toContain(rule.citation.url);
     }
     expect(brief).not.toMatch(/<script|<form|<img|<iframe/i);
+});
+
+test('a read-only officer can inspect metadata examples without adding a record field', () => {
+    const { root } = createDom();
+    mount(root, { canWrite: false });
+    const guide = root.querySelector('details');
+    expect(guide.querySelector('summary').textContent).toMatch(/map a system/);
+    expect(guide.querySelectorAll('h3').map(el => el.textContent)).toEqual(['IT service desk', 'AI meeting summary tool']);
+    for (const list of guide.querySelectorAll('dl')) {
+        expect(list.querySelectorAll('dt').map(el => el.textContent)).toEqual([
+            'Information kinds', 'Purpose', 'Recipients', 'Hosting country', 'Support country', 'Retention trigger'
+        ]);
+        expect(list.querySelectorAll('dd')).toHaveLength(6);
+    }
+    expect(guide.querySelectorAll('select')).toHaveLength(0);
+    expect(root.querySelectorAll('button')).toHaveLength(0);
 });
