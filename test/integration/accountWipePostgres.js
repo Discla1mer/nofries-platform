@@ -212,6 +212,11 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             await obligations.seed(db, first.scope, added.rows[0].requirement_id);
         }));
         await tx(db, () => asRuntime(db, c.actor, first.scope, () => addTool(db, first.scope, c.actor)));
+        await tx(db, () => asRuntime(db, c.actor, first.scope, () => db.query(
+            `INSERT INTO nofries.dashboard_admin_report_imports
+                (tenant_id, organisation_id, operation_id, report_sha256, devices_managed, devices_total, devices_observed_at)
+             VALUES ($1, $2, $3, $4, 1, 2, statement_timestamp())`,
+            [first.scope.tenantId, first.scope.organisationId, crypto.randomUUID(), 'a'.repeat(64)])));
         return { c, scope: first.scope, source, root, assigned, ncsc, tenants: [first.scope.tenantId, second.scope.tenantId] };
     }
     // Row counts per table for one account, read by the CI owner (superuser).
@@ -394,6 +399,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             expect(before[table]).toBe(1); expect(sentinelBefore[table]).toBe(1);
         }
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
+        expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
@@ -417,6 +423,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             expect(before[table]).toBe(1); expect(sentinelBefore[table]).toBe(1);
         }
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
+        expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
@@ -580,6 +587,9 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         const ledger = () => rows(db, 'SELECT checksum_sha256 FROM nofries.schema_migrations WHERE migration_id=$1', [migrationId]);
         const installed = await ledger();
         expect(installed).toHaveLength(1);
+        // Restore the exact 0048 schema before exercising its inverse.
+        const supplierInverse = fs.readFileSync(path.join(__dirname, '../../database/proposals/0050-supplier-review-records-rollback.sql'), 'utf8');
+        await tx(db, () => db.query(supplierInverse));
         const wipe = createAccountWipeRepository(pool);
         await wipe.reset(wipeTarget(first));
         expect(await runtime(first, readAnswers)).toEqual([]);
@@ -605,7 +615,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         }
         expect(await runtime(first, () => rows(db, `SELECT record_kind FROM ${toolsTable} ORDER BY record_kind`)))
             .toEqual([{ record_kind: 'ai_tool' }, { record_kind: 'licence' }]);
-        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId]);
+        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0050_supplier_review_records.sql']);
         expect(await ledger()).toEqual(installed);
     });
 
@@ -744,6 +754,9 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         await expect(repository.delete({ accountId: a.c.account.accountId, subjectKey: null, tenantIds: a.tenants })).rejects.toMatchObject({ code: 'onboarding_input_invalid' });
         expect(await footprint(db, a)).toEqual(before);
     });
+
+    require('./supplierReviewStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
 
     require('./isoReportArtifactsPostgres')({ connect, account, wipeTarget, footprint, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
