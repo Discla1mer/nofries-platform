@@ -29,7 +29,7 @@ function packagedAsset(asset) {
     const directory = path.join(__dirname, 'protectedAssets');
     let bytes;
     try {
-        bytes = fs.readFileSync(path.join(directory, files[asset.name]));
+        bytes = fs.readFileSync(path.join(directory, reviewed.healthResults ? 'healthLevel2Results.js' : files[asset.name]));
         // #948 L13: the results asset carries the live category grid and the related NIST outcomes first.
         if (reviewed.withLiveGrid) bytes = Buffer.concat([fs.readFileSync(path.join(directory, 'paidCategoryGrid.js')), Buffer.from('\n'),
             fs.readFileSync(path.join(directory, 'paidRelatedOutcomes.js')), Buffer.from('\n'), bytes]);

@@ -32,11 +32,11 @@ async function withLoopbackBrowser(work) {
 }
 
 module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity }) => {
-    async function fixture(ref, origin, enabled, otherRefs = []) {
+    async function fixture(ref, origin, enabled, otherRefs = [], initialTime = '2026-11-19T00:01:00.000Z') {
         const [tenant, oid] = NCSC_SUBJECT.split(':');
         const principal = { ...identity(), identityTenantId: tenant, oid,
             issuer: 'https://login.microsoftonline.com/' + tenant + '/v2.0', audience: nextId() };
-        const f = await resourceSetup({ productionIdentity: principal, initialTime: '2026-11-19T00:01:00.000Z',
+        const f = await resourceSetup({ productionIdentity: principal, initialTime,
             exampleOptions: { profileRefs: [ACCEPTED_PROFILE_REF, ...[ref, ...otherRefs].filter(Boolean).map(row => ({ profileId: row.profileId, profileVersion: row.version }))] } });
         const h = customerProductionHarness({ pool: f.restrictedPool, identity: principal, instanceId: f.instanceId,
             restoreEpoch: f.state.restoreEpoch, now: Date.parse(f.state.now), applicationFactory: (env, deps) =>
@@ -74,6 +74,25 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity }) => {
         await repository.executeAuthorityCommand({ ...f.scope, operationId, actorSubjectKey: NCSC_SUBJECT, type: 'entitlement.update',
             expectedRevisions: revisions, payload: { ...state, grants, revision: state.revision + 1 } });
     }
+    test('older aggregate plan exposes Health only for its selected active organisation', async () => {
+        const [nist, iso, health] = paidFrameworks;
+        const { f, h, cookie, generation, select } = await fixture(nist, 'https://nofries.example.test', 'true', [iso]);
+        const base = '/api/dashboard/frameworks/' + health.profileId + '/' + health.version + '/assessments';
+        const check = async (gen, status) => {
+            for (const path of [base, ...['collection', 'questionnaire', 'results'].map(name => assetPath(health, name, gen))]) {
+                await request(h.app).get(path).set('Cookie', cookie).set('X-NoFries-Dashboard-Generation', gen).expect(status);
+            }
+        };
+        await check(generation, 200);
+        const other = await f.addResource({ tenantId: f.scope.tenantId, organisationId: 'second-clinic' },
+            { profileRefs: [ACCEPTED_PROFILE_REF, { profileId: nist.profileId, profileVersion: nist.version }] }, f.example.state.tenantAggregate.tenant);
+        await select(other.publication.binding.bindingId);
+        const session = () => request(h.app).get('/api/dashboard/session').set('Cookie', cookie).expect(200);
+        await check((await session()).body.generation, 403);
+        await select(f.publication.binding.bindingId);
+        await revokeFixtureProduct(f, nist);
+        await check((await session()).body.generation, 403);
+    });
     test.each(paidFrameworks)('paid renderer flag off denies a signed-in $label asset', async ref => {
         const { h, cookie, generation } = await fixture(ref, 'https://nofries.example.test', 'TRUE');
         for (const name of ['collection', 'questionnaire', 'results']) {
@@ -162,7 +181,7 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity }) => {
                     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
                     await page.getByRole('radio').first().waitFor({ state: 'detached' });
                     await page.getByText('Locked', { exact: true }).first().waitFor();
-                    expect(await page.getByText('Locked', { exact: true }).count()).toBe(2);
+                    expect(await page.getByText('Locked', { exact: true }).count()).toBe(3);
                     expect(await terms.count()).toBe(0);
                     const selection = await request(h.app).get('/api/dashboard/session').set('Cookie', cookie).expect(200);
                     for (const [index, ref] of [iso, nist].entries()) {
@@ -180,7 +199,64 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity }) => {
                 } finally { await context.close(); }
             });
         }, 90000);
-        test.each(paidFrameworks)('mounted paid picker: $label', async ref => {
+        test('fictional clinic completes the Health assessment and downloads its improvement plan and report', async () => {
+            await withLoopbackBrowser(async (server, origin, browser) => {
+                const [nist, iso, health] = paidFrameworks;
+                const { h, f, cookie } = await fixture(nist, origin, 'true', [iso], '2026-12-08T00:01:00.000Z');
+                server.on('request', h.app);
+                const context = await browser.newContext({ ignoreHTTPSErrors: true });
+                try {
+                    const split = cookie.indexOf('=');
+                    await context.addCookies([{ name: cookie.slice(0, split), value: cookie.slice(split + 1), url: origin, secure: true, httpOnly: true }]);
+                    await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+                    const page = await context.newPage(), directory = process.env.NOFRIES_TEST_RENDERER_SCREENSHOTS;
+                    page.setDefaultTimeout(12000);
+                    page.on('dialog', async dialog => dialog.accept());
+                    await page.clock.setFixedTime(new Date(f.state.now));
+                    const button = name => page.getByRole('button', { name, exact: true });
+                    const capture = async (part, anchor) => {
+                        if (!directory) return;
+                        for (const width of [390, 1280]) {
+                            await page.setViewportSize({ width, height: 900 });
+                            await anchor.evaluate(el => el.scrollIntoView({ block: 'start' }));
+                            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+                            await page.screenshot({ path: join(directory, 'health-' + part + '-' + width + '.png') });
+                        }
+                    };
+                    await page.goto(origin + '/dashboard#cyber-security');
+                    await button('Open ' + health.label).click();
+                    await page.getByRole('textbox', { name: 'What part of your organisation will you assess?' }).fill('Fictional clinic email and clinical portal');
+                    await button('Start assessment').click();
+                    const { createHealthLevel2Profile } = require('../../api/shared/assessmentEngine/healthLevel2Profile');
+                    const publication = createHealthLevel2Profile();
+                    const unknown = new Set(['MF2', 'MF4', 'MF5', 'LP2']);
+                    for (const [index, question] of publication.questions.entries()) {
+                        await page.getByText(question.prompt, { exact: true }).filter({ visible: true }).first().waitFor();
+                        await page.getByRole('radio', { name: unknown.has(question.controlId) ? 'Unverified' : 'Reported in place', exact: true }).check();
+                        if (index === 0) await capture('question', page.getByRole('heading', { name: health.label, exact: true }).last());
+                        if (index < publication.questions.length - 1) await button('Next').click();
+                    }
+                    await button('Save progress').click();
+                    await page.getByText('Progress saved.', { exact: true }).waitFor();
+                    await button('Submit assessment').click();
+                    const plan = page.getByRole('heading', { name: 'Improvement plan', exact: true });
+                    await plan.waitFor();
+                    await capture('plan', plan);
+                    const download = page.waitForEvent('download');
+                    await button('Download readiness report').click();
+                    const file = await download;
+                    expect(file.suggestedFilename()).toBe('health-level-2-readiness.txt');
+                    const text = readFileSync(await file.path(), 'utf8');
+                    for (const control of publication.controls.filter(row => unknown.has(row.id))) {
+                        await page.getByRole('heading', { name: control.title + ' — Unverified' }).waitFor();
+                        for (const value of [control.title + ' — Unverified', ...control.guidance.startingActions, ...control.guidance.evidenceExamples]) expect(text).toContain(value);
+                    }
+                    expect(text).toContain(publication.statements.claim);
+                    expect(text).toContain('Fictional clinic email and clinical portal');
+                } finally { await context.close(); }
+            });
+        }, 120000);
+        test.each(paidFrameworks.slice(0, 2))('mounted paid picker: $label', async ref => {
             await withLoopbackBrowser(async (server, origin, browser) => {
                 const { f, h, cookie, select } = await fixture(ref, origin, 'true');
                 server.on('request', h.app);

@@ -157,7 +157,8 @@
                 const results = async sealed => {
                     const factory = await host.renderer('results');
                     if (!host.live()) return;
-                    const shown = factory.mount(display, { record: sealed, publication, isCurrent: host.live });
+                    const shown = factory.mount(display, { record: sealed, publication, isCurrent: host.live,
+                        reread: () => readRecord(id, 'read') });
                     // #948 L13: the live category grid sits above the results, only for a live session.
                     let grid = null;
                     if (host.liveAssessment === true && factory.categoryGrid) {
@@ -205,6 +206,9 @@
                 scope.disabled = true; showRecord(pending.assessmentId, pending);
             });
             controls.replaceChildren(label, start);
+            if (ref.profileId === 'nf-health-level-2-readiness' && publication.statements) {
+                controls.prepend(element('p', '', publication.statements.basis), element('p', '', publication.statements.claim));
+            }
         }
         async function load(after) {
             if (listing || busy || pending) return;
