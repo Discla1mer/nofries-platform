@@ -71,6 +71,8 @@ test('the officer brief contains only the pinned guidance edition, independent o
         ['indirect', 'offshore', 'requests', 'breach'].map(key => ['nz.privacy.review.' + key, '1']));
     const brief = officerBrief();
     for (const rule of briefCatalogue) {
+        expect(Object.keys(rule).sort()).toEqual(['id','version','title','sourceType','citation','effectiveOn',
+            'reviewOn','publication','appliesWhen','exceptions','requiredProof'].sort());
         expect(rule.sourceType).toBe('guidance');
         expect(brief).toContain(rule.citation.url);
     }

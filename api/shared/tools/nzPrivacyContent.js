@@ -11,15 +11,16 @@
     // contract scopes the review prompts. The facts below determine legal duties.
     const briefEdition = '2026-12-09';
     function briefRule(id, title, path, text, proof) {
-        return {
+        const edition = {
             id: 'nz.privacy.review.' + id, version: '1', title, sourceType: 'guidance',
             citation: { label: 'Office of the Privacy Commissioner', url: 'https://www.privacy.org.nz/' + path },
             effectiveOn: briefEdition, reviewOn: '2027-06-09', publication: 'published',
             appliesWhen: [{ field: 'dataKinds', value: 'personal' }], exceptions: [],
-            requiredProof: [proof], text
+            requiredProof: [proof]
         };
+        return { edition, text };
     }
-    const briefCatalogue = [
+    const briefSections = [
         briefRule('indirect', 'Information from another source', 'resources-and-learning/a-z-topics/ipp3a/',
             'For indirect collection from 1 May 2026, check the IPP 2 basis first. Under IPP 3A, take reasonable steps to tell the person what was collected, why, who receives it, the names and addresses of the collector and holder, any law authorising or requiring collection, and their access and correction rights. Act as soon as reasonably practicable after collection unless already done. If relying on an exception, identify the clause and the facts, such as prior awareness of all required matters.',
             'Notice or grounds for a specific exception'),
@@ -33,6 +34,7 @@
             'Contain the incident and assess serious harm. Consider sensitivity, who can access the information, protection and mitigation. If there are reasonable grounds to believe serious harm has occurred or is likely, notify the Commissioner and affected people as soon as practicable. Check sections 115–116 for public notice, exceptions or delay for individuals. OPC expects initial notice to its office within 72 hours of awareness of a notifiable breach. The Act can require earlier action.',
             'Harm decision and notification responsibilities')
     ];
+    const briefCatalogue = briefSections.map(section => section.edition);
     const briefPins = ['indirect', 'offshore', 'requests', 'breach'].map(key => ({
         id: 'nz.privacy.review.' + key, version: '1'
     }));
@@ -40,8 +42,8 @@
         const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
             .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
         const sections = briefPins.map(pin => {
-            const rule = briefCatalogue.find(item => item.id === pin.id && item.version === pin.version);
-            return '<section><h2>' + escape(rule.title) + '</h2><p>' + escape(rule.text) +
+            const { edition: rule, text } = briefSections.find(({ edition }) => edition.id === pin.id && edition.version === pin.version);
+            return '<section><h2>' + escape(rule.title) + '</h2><p>' + escape(text) +
                 ' <a href="' + escape(rule.citation.url) + '">OPC guidance</a></p></section>';
         });
         return ['<!doctype html><html lang="en-NZ"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
