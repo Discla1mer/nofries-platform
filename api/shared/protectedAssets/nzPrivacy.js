@@ -44,6 +44,14 @@
             card.append(node('h3', q.title), label);
             for (const note of content.notes[q.id] || []) card.append(node('p', note));
             card.append(link('Privacy Commissioner guidance on ' + q.title, q.source));
+            if (q.example) {
+                const guide = node('details');
+                const steps = node('ol');
+                for (const step of q.example.steps) steps.append(node('li', step));
+                guide.append(node('summary', q.example.title), node('p', q.example.scenario), steps,
+                    node('p', q.example.response));
+                card.append(guide);
+            }
             grid.append(card);
         }
         const results = node('div');
