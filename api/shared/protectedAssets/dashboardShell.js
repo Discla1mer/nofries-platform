@@ -324,11 +324,34 @@
             link.addEventListener('click', function (event) { event.preventDefault(); navigate(item.route, true); });
             return link;
         }
+        const menuSymbols = {
+            overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+            cyber_security: 'M12 2l8 3v6c0 5-4 8-8 11-4-3-8-6-8-11V5z M8 12l3 3 5-6',
+            ai_governance: 'M6 6h12v12H6z M9 2v4m6-4v4m-6 12v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4 M10 10h4v4h-4z',
+            it_optimisation: 'M2 4h20v13H2z M12 17v4m-5 0h10 M6 12l3-3 3 2 5-5',
+            improvement_plan: 'M3 6l1.5 1.5L7 4m3 2h11 M3 13l1.5 1.5L7 11m3 2h11 M3 20l1.5 1.5L7 18m3 2h11',
+            evidence: 'M2 7V4h7l3 3h10v13H2z M2 9h20',
+            board_reports: 'M4 2h11l5 5v15H4z M14 2v6h6 M8 17v-3m4 3v-6m4 6v-4',
+            services: 'M2 7h20v14H2z M8 7V3h8v4 M2 11l10 3 10-3',
+            essential_eight_ml1: 'M8 2h8l6 6v8l-6 6H8l-6-6V8z M7 12l3.5 3.5L17 8'
+        };
+        function menuLink(item, mobile, availability) {
+            const link = routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null, availability);
+            if (mobile || !menuSymbols[item.key] || typeof doc.createElementNS !== 'function') return link;
+            const ns = 'http://www.w3.org/2000/svg';
+            const svg = doc.createElementNS(ns, 'svg'), path = doc.createElementNS(ns, 'path');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('focusable', 'false');
+            path.setAttribute('d', menuSymbols[item.key]);
+            svg.append(path);
+            link.querySelector('.dashboard-icon').replaceChildren(svg);
+            return link;
+        }
         function appendMenu(nav, mobile) {
             const links = element('div', 'dashboard-menu-primary');
             links.append(element('p', 'dashboard-eyebrow', 'Workspace'));
             primary.forEach(function (item) {
-                links.append(routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null));
+                links.append(menuLink(item, mobile));
             });
             nav.append(links);
             if (!secondary.length) return;
@@ -348,7 +371,7 @@
                 const state = stateFor(item.key) === 'ready' && unmounted ? 'planned' : stateFor(item.key);
                 const plannedLabel = options.demoGuide === true ? 'With an account' : 'Included · coming next';
                 // Every page is listed now, so only pages that are not open yet carry a note.
-                other.append(routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null,
+                other.append(menuLink(item, mobile,
                     state === 'ready' ? null : item.key === 'improvement_plan' && state === 'planned' ? plannedLabel : labels[state]));
             });
             nav.append(other);

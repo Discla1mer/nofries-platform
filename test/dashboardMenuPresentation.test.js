@@ -160,6 +160,7 @@ test('compact menu retains the same permitted links, names, states and navigatio
     const dom = mount();
     const toggle = dom.root.querySelector('.dashboard-rail-toggle');
     const menu = menus(dom)[0];
+    assert.ok(linkFor(menu, 'overview').querySelector('.dashboard-icon').querySelector('svg'));
     const before = links(menu).map(link => [link.href, link.textContent]);
     assert.equal(toggle.getAttribute('aria-controls'), menu.id);
     toggle.click();
