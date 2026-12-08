@@ -1135,7 +1135,6 @@
                 ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id));
         const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, cyber, adminReportPreview) : null;
         const boardReady = model.modules.some(function (item) { return item.key === 'board_reports' && item.state === 'ready'; });
-        const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, cyber, improvement) : null;
         // #1082, #1083: customer sessions only; editors and admins can save, the server checks again.
         const toolReady = function (key) { return value.purpose === 'customer' && model.modules.some(function (item) { return item.key === key && item.state === 'ready'; }); };
         const toolWrite = model.audience === 'IT manager';
@@ -1158,6 +1157,10 @@
                 readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite, checkDrillAccess);
             }
         }
+        const boardTools = [...(window.NoFriesDashboardRegistry?.readinessChecks || []).filter(tool => readinessMounts[tool.key]),
+            ...(aiPage ? [{ key: 'ai_governance', route: 'ai-governance', label: 'AI use check' }] : []),
+            ...(itPage ? [{ key: 'it_optimisation', route: 'it-optimisation', label: 'IT review' }] : [])];
+        const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, cyber, improvement, boardTools) : null;
         const witnessed = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
         const fresh = session(requireSuccess(witnessed));
         if (!current(cycle)) return;
@@ -1194,6 +1197,11 @@
                 ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id)) } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
             readinessMounts, readOverviewCheck: item => readOverviewCheck(cycle, snapshot, item),
+            readToolCheckStatus: (key, onPicker) => {
+                if (!(aiPage && key === 'ai_governance' || itPage && key === 'it_optimisation' ||
+                    Object.hasOwn(readinessMounts, key))) throw invalid();
+                return readToolCheckStatus(cycle, snapshot, key, onPicker, toolWrite);
+            },
             ...(aiPage ? { mountAiGovernance: aiPage } : {}),
             ...(itPage ? { mountItOptimisation: itPage } : {}),
             ...(fresh.representativeDetailsAvailable === true ? { representativeDetails: detailsPort(cycle, snapshot) } : {}),
@@ -2151,23 +2159,31 @@
                 } } : {}) });
         };
         mountCyber.canStartCheck = value.presentationMode === 'editable';
-        if (value.paidFrameworks && value.presentationMode === 'editable') {
-            mountCyber.readSavedDraft = async function (onPicker) {
-                const live = () => current(cycle) && !cycle.authorityPending && Date.parse(cycle.session?.expiresAt) > Date.now() && onPicker();
-                const query = Object.assign(Object.create(null), { limit: 50 });
-                // The list is in ID order. Offer a saved draft from the first page
-                // containing one, without asking for its answers until Continue.
-                while (live()) {
-                    const page = await client.list(query);
-                    if (!live()) return null;
-                    const draft = page.assessments.filter(row => row.status === 'in-progress' && row.progress.answered > 0)
-                        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-                    if (draft || page.nextAfterAssessmentId === null) return draft || null;
-                    query.afterAssessmentId = page.nextAfterAssessmentId;
+        mountCyber.readCheckStatus = async function (onPicker) {
+            const live = () => onPicker() && readinessSelectionCurrent(cycle, snapshot);
+            const query = Object.assign(Object.create(null), { limit: 50 });
+            let latest = null;
+            for (let n = 0; n < 100 && live(); n++) {
+                const page = await client.list(query);
+                if (!live()) throw invalid();
+                for (const row of page.assessments) {
+                    if (value.presentationMode !== 'editable' && row.status !== 'submitted') continue;
+                    if (!latest || row.updatedAt > latest.updatedAt ||
+                        row.updatedAt === latest.updatedAt && row.status === 'submitted') latest = row;
                 }
-                return null;
-            };
-        }
+                if (page.nextAfterAssessmentId !== null) { query.afterAssessmentId = page.nextAfterAssessmentId; continue; }
+                if (!latest) return { state: value.presentationMode === 'editable' ? 'empty' : 'no-submission',
+                        editable: value.presentationMode === 'editable' };
+                const id = latest.assessmentId;
+                if (latest.status !== 'submitted') return { state: 'draft', id, ...latest.progress };
+                const { assessment } = await client.read(id);
+                if (!live() || assessment.revisionSha256 !== latest.revisionSha256) throw invalid();
+                const model = questionnaire.resultModel(assessment, metadataFor(assessment.profileRef), organisationId);
+                if (!model) throw invalid();
+                return { state: 'done', id, date: latest.updatedAt, result: window.NoFriesCheckHeadlines?.ncsc(model) };
+            }
+            throw invalid();
+        };
         if (value.paidFrameworks) {
             mountCyber.paidFrameworks = value.paidFrameworks;
             mountCyber.paidHost = function (ref, selected) {
@@ -2448,6 +2464,7 @@
                 const score = attainment.status === 'scored'
                     ? { kind: 'range', lower: attainment.lowerPercentTenths / 10, upper: attainment.upperPercentTenths / 10 } : null;
                 return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: score,
+                    headline: window.NoFriesCheckHeadlines.ncsc(model),
                     gaps: questionnaire.topGaps(model, metadata, 5).map(function (gap) { return { title: gap.title, itemId: gap.itemId }; }),
                     profileKey: JSON.stringify(assessment.profileRef) };
             };
@@ -2936,9 +2953,35 @@
             return { destroy: function () { alive = false; preview?.destroy(); if (handle) handle.destroy(); } };
         };
     }
+    function readinessQuestions(key) {
+        if (key === 'essential_eight_ml1') return window.NoFriesEssentialEightMl1Content.groups.flatMap(group => group.questions);
+        if (key === 'nz_privacy') return window.NoFriesNzPrivacyContent.questions;
+        if (key === 'au_privacy') return window.NoFriesAuPrivacyCheckContent.questions;
+    }
+    function boardToolResult(tool, tools) {
+        const headlines = window.NoFriesCheckHeadlines;
+        let result, updatedAt = tools.answers?.updatedAt;
+        if (tool.key === 'it_optimisation') {
+            const inputs = itReviewInputs(tools);
+            const hasValue = value => value != null && value !== '';
+            if (!Object.values(inputs.support).some(hasValue) && !IT_KINDS.some(kind => inputs[kind].some(row =>
+                Object.entries(row).some(([key, value]) => key !== 'id' && hasValue(value))))) return null;
+            result = headlines.itReview(window.NoFriesItReviewContent.findings(inputs));
+            // Removing a row can also change the findings.
+            const stamps = [...tools.records, ...(tools.answers ? [tools.answers] : [])].map(row => row.updatedAt);
+            if (!stamps.every(canonicalDate)) throw invalid();
+            updatedAt = stamps.sort().at(-1);
+        } else {
+            const questions = tool.key === 'ai_governance' ? window.NoFriesAiUseCheckContent.questions : readinessQuestions(tool.key);
+            result = headlines.practices(tool.key, questions, tools.answers?.payload?.answers);
+        }
+        if (!result) return null;
+        if (!canonicalDate(updatedAt)) throw invalid();
+        return { label: tool.label, headline: result.headline, updatedAt };
+    }
     // #1084: Board Reports. Built from the NCSC checks the client has already
     // validated; plan progress uses the same applicable actions as Evidence.
-    function boardReportsPageOptions(cycle, snapshot, cyber, improvement) {
+    function boardReportsPageOptions(cycle, snapshot, cyber, improvement, boardTools) {
         const reports = window.NoFriesBoardReports, planClient = window.NoFriesImprovementActionPlanClient;
         if (!reports || typeof reports.mount !== 'function' || !cyber || typeof cyber.readBoardChecks !== 'function') return null;
         const downloads = reportDownloadOptions(cycle, snapshot);
@@ -2959,15 +3002,23 @@
             root.replaceChildren(loading);
             (async function () {
                 try {
-                    const checks = await cyber.readBoardChecks();
+                    const [checks, results] = await Promise.all([cyber.readBoardChecks(), Promise.allSettled(boardTools.map(async tool => {
+                        const readiness = tool.key !== 'ai_governance' && tool.key !== 'it_optimisation';
+                        const tools = await toolPort(cycle, snapshot, tool.route, readiness ? tool.key : undefined).read();
+                        if (tools.module !== tool.key) throw invalid();
+                        return boardToolResult(tool, tools);
+                    }))]);
+                    if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return;
                     let plan = null;
                     if (improvement && planClient && typeof planClient.readApplicableActions === 'function' && checks.latest) {
                         try { plan = await cyber.readToolActions(read, checks.context); }
                         catch (_) { plan = null; /* The summary says plan progress is unavailable. */ }
                     }
-                    if (!alive || !current(cycle) || cycle.authorityPending) return;
+                    if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return;
                     root.replaceChildren();
                     handle = reports.mount(root, { latest: checks.latest, previous: checks.previous, submitted: checks.submitted, plan: plan,
+                        savedChecks: results.flatMap(result => result.value ? [result.value] : []),
+                        checksUnavailable: results.some(result => result.status === 'rejected'),
                         now: new Date(), organisationName: cycle.selectedOrganisationName || '',
                         ...(typeof downloads.downloadReport === 'function' ? { downloadReport: downloads.downloadReport } : {}),
                         openCyber: function () { presentation.navigate('cyber_security'); } });
@@ -3041,6 +3092,34 @@
                 return { status: 'saved', tools: result.tools, record: saved };
             }
         };
+    }
+    async function readToolCheckStatus(cycle, snapshot, key, onPicker, editable) {
+        const live = () => onPicker() && readinessSelectionCurrent(cycle, snapshot);
+        if (!live()) throw invalid();
+        const tool = window.NoFriesDashboardRegistry.pages.find(item => item.key === key);
+        const readiness = window.NoFriesDashboardRegistry.readinessChecks.includes(tool);
+        const tools = await toolPort(cycle, snapshot, tool.route, readiness ? key : undefined).read();
+        if (!live()) throw invalid();
+        if (tools.module !== key) throw invalid();
+        const row = tools.answers, headlines = window.NoFriesCheckHeadlines;
+        if (!row) {
+            if (key === 'it_optimisation' && tools.records.some(record => !record.archived)) return { state: 'draft' };
+            return { state: 'empty', editable };
+        }
+        if (!canonicalDate(row.updatedAt)) throw invalid();
+        if (key === 'it_optimisation') {
+            const findings = window.NoFriesItReviewContent.findings(itReviewInputs(tools));
+            return { state: 'done', date: row.updatedAt, result: headlines?.itReview(findings) };
+        }
+        const content = { essential_eight_ml1: window.NoFriesEssentialEightMl1Content, nz_privacy: window.NoFriesNzPrivacyContent,
+            au_privacy: window.NoFriesAuPrivacyCheckContent, ai_governance: window.NoFriesAiUseCheckContent }[key];
+        const questions = content.questions || content.groups.flatMap(group => group.questions);
+        const answers = row.payload.answers;
+        if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw invalid();
+        const answered = key === 'ai_governance' ? content.score(answers).answered :
+            questions.filter(q => Object.hasOwn(answers, q.id) && Object.hasOwn(content.choices, answers[q.id])).length;
+        if (answered < questions.length) return { state: 'draft', answered, total: questions.length };
+        return { state: 'done', date: row.updatedAt, result: headlines?.practices(key, questions, answers) };
     }
     // Same order-free comparison the server applies (it sorts keys and trims text).
     function toolSame(a, b) {
@@ -3154,7 +3233,7 @@
                     const resultSlot = document.createElement('div');
                     const formRoot = document.createElement('div');
                     holder.append(resultSlot, formRoot);
-                    const questions = practiceQuestions(tool.key);
+                    const questions = readinessQuestions(tool.key);
                     function showHeadline(payload) {
                         const headlines = window.NoFriesCheckHeadlines;
                         const result = headlines.practices(tool.key, questions, payload?.answers);

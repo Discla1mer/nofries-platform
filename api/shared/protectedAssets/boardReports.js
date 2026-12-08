@@ -6,6 +6,7 @@
 // The host passes a range only when there are enough answers to estimate it. Nothing is rescored.
 // plan: current actions [{ itemId, ownerLabel?, ownerSubjectKey?, dueDate?, status: 'completed'|'in_progress'|'blocked'|'open', isOverdue,
 //   completion?: { nextReviewDate: 'YYYY-MM-DD' } }], or null when unavailable.
+// savedChecks: eligible saved tool results { label, headline, updatedAt }; checksUnavailable: optional partial-read notice.
 // now: optional ISO timestamp or Date for NZ review dates. organisationName: optional display text.
 // Host actions: downloadReport(assessmentId, issuedLabel), optional openShare(assessmentId) and openCyber().
 // Returns { destroy() }. No reads, writes or exports are initiated on mount.
@@ -18,6 +19,7 @@
     const disclaimer = 'This is a self-assessment that has not been independently verified.';
     const nz = { timeZone: 'Pacific/Auckland' };
     const dateFormat = new Intl.DateTimeFormat('en-NZ', { ...nz, dateStyle: 'long' });
+    const savedDate = new Intl.DateTimeFormat('en-NZ', { ...nz, day: 'numeric', month: 'short', year: 'numeric' });
     const timeFormat = new Intl.DateTimeFormat('en-NZ', { ...nz, hour: 'numeric', minute: '2-digit' });
     const dayFormat = new Intl.DateTimeFormat('sv-SE', { ...nz, year: 'numeric', month: '2-digit', day: '2-digit' });
     const text = value => typeof value === 'string' ? value.trim() : '';
@@ -96,14 +98,17 @@
             Number(b.assessmentId === options.latest?.assessmentId) - Number(a.assessmentId === options.latest?.assessmentId) ||
             a.assessmentId.localeCompare(b.assessmentId));
         const latest = validCheck(options.latest) ? options.latest : history[0];
-        if (!latest) {
+        const savedChecks = options.savedChecks || [];
+        const unavailable = 'Some saved checks could not load. Reopen Board Reports to try again.';
+        if (!latest && !savedChecks.length) {
             const empty = node('section', '', 'ncsc-scorecard');
             empty.append(node('h2', 'Board reports'), node('p', 'Submit a cyber check to build your first board report.'));
+            if (options.checksUnavailable) empty.append(node('p', unavailable, 'dashboard-muted'));
             if (typeof options.openCyber === 'function') empty.append(button('Open Cyber Security', () => options.openCyber(), true));
             page.append(empty);
             return controller;
         }
-        const previous = history.find(row => row.assessmentId !== latest.assessmentId &&
+        const previous = history.find(row => row.assessmentId !== latest?.assessmentId &&
             Number.isFinite(at(row)) && at(row) <= at(latest));
         const issuedLabels = new Map();
         const occurrences = new Map();
@@ -113,8 +118,6 @@
             occurrences.set(stamp, count);
             issuedLabels.set(row.assessmentId, stamp + (count > 1 ? '-' + count : ''));
         }
-        const download = row => button('Download report', typeof options.downloadReport === 'function' &&
-            (() => options.downloadReport(row.assessmentId, issuedLabels.get(row.assessmentId))), true);
         const paper = node('article', '', 'board-paper ncsc-scorecard');
         const summary = [];
         function line(parent, tag, value, classes) {
@@ -123,33 +126,48 @@
         }
         const header = node('header');
         line(header, 'h2', 'Board summary');
-        line(header, 'p', [text(options.organisationName), text(latest.framework), checkDate(latest)].filter(Boolean).join(' · '), 'dashboard-muted');
+        const byline = [text(options.organisationName), ...(latest ? [text(latest.framework), checkDate(latest)] : [])].filter(Boolean);
+        if (byline.length) line(header, 'p', byline.join(' · '), 'dashboard-muted');
         paper.append(header);
-        const score = scoreOf(latest);
-        line(paper, 'p', scoreLabel(score), 'ncsc-result-value');
-        if (score?.kind === 'range') {
-            line(paper, 'p', score.lower === score.upper ? 'Reported in place.' :
-                'The lower figure is the share reported in place. The upper figure includes answers still to confirm.');
+        if (latest) {
+            const score = scoreOf(latest);
+            line(paper, 'p', latest.headline?.headline || scoreLabel(score), 'ncsc-result-value');
+            if (latest.headline?.note) line(paper, 'p', latest.headline.note);
+            else if (!latest.headline && score?.kind === 'range') {
+                line(paper, 'p', score.lower === score.upper ? 'Reported in place.' :
+                    'The lower figure is the share reported in place. The upper figure includes answers still to confirm.');
+            }
+            line(paper, 'p', change(latest, previous));
         }
-        line(paper, 'p', change(latest, previous));
-        line(paper, 'h3', 'What needs attention first');
-        const gaps = Array.isArray(latest.gaps) && latest.gaps.filter(gap => text(gap?.title)).slice(0, 5);
-        if (gaps?.length) {
-            const list = node('ol');
-            for (const gap of gaps) {
-                const action = text(gap.itemId) && Array.isArray(options.plan) && options.plan.find(row => row.itemId === gap.itemId);
-                const parts = [text(gap.title)];
-                if (action) {
-                    if (text(action.ownerLabel)) parts.push('Owner: ' + text(action.ownerLabel));
-                    else if (action.ownerSubjectKey) parts.push('Assigned in Improvement Plan');
-                    if (action.dueDate) parts.push('Due ' + dateFormat.format(new Date(action.dueDate + 'T00:00:00Z')));
-                }
-                line(list, 'li', parts.join(' · '));
+        if (savedChecks.length) {
+            line(paper, 'h3', 'Saved checks');
+            const list = node('ul');
+            for (const check of savedChecks) {
+                line(list, 'li', check.label + ': ' + check.headline + ' · ' + savedDate.format(new Date(check.updatedAt)));
             }
             paper.append(list);
-        } else line(paper, 'p', gaps ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.');
-        line(paper, 'h3', 'Improvement Plan');
-        for (const value of planLines(options.plan, options.now)) line(paper, 'p', value);
+        }
+        if (options.checksUnavailable) line(paper, 'p', unavailable, 'dashboard-muted');
+        if (latest) {
+            line(paper, 'h3', 'What needs attention first');
+            const gaps = Array.isArray(latest.gaps) && latest.gaps.filter(gap => text(gap?.title)).slice(0, 5);
+            if (gaps?.length) {
+                const list = node('ol');
+                for (const gap of gaps) {
+                    const action = text(gap.itemId) && Array.isArray(options.plan) && options.plan.find(row => row.itemId === gap.itemId);
+                    const parts = [text(gap.title)];
+                    if (action) {
+                        if (text(action.ownerLabel)) parts.push('Owner: ' + text(action.ownerLabel));
+                        else if (action.ownerSubjectKey) parts.push('Assigned in Improvement Plan');
+                        if (action.dueDate) parts.push('Due ' + dateFormat.format(new Date(action.dueDate + 'T00:00:00Z')));
+                    }
+                    line(list, 'li', parts.join(' · '));
+                }
+                paper.append(list);
+            } else line(paper, 'p', gaps ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.');
+            line(paper, 'h3', 'Improvement Plan');
+            for (const value of planLines(options.plan, options.now)) line(paper, 'p', value);
+        }
         const footer = node('footer');
         line(footer, 'p', disclaimer, 'dashboard-muted');
         paper.append(footer);
@@ -189,12 +207,14 @@
         }
         const controls = node('div', '', 'ncsc-actions');
         controls.append(button('Copy board summary', copyPaper),
-            button('Print board summary', typeof win.print === 'function' && printPaper), download(latest));
-        if (typeof options.openShare === 'function') controls.append(button('Share a read-only link', () => options.openShare(latest.assessmentId)));
+            button('Print board summary', typeof win.print === 'function' && printPaper));
+        if (latest && typeof options.openShare === 'function') controls.append(button('Share a read-only link', () => options.openShare(latest.assessmentId)));
         const current = node('div');
         current.append(paper, controls, copy, status);
+        page.append(current);
+        if (!latest) return controller;
         const past = node('section', '', 'ncsc-scorecard');
-        past.append(node('h2', 'Past reports'));
+        past.append(node('h2', 'Detailed assessment report'));
         const list = node('ul', '', 'dashboard-attention-list');
         const groupLabel = row => checkDate(row) + ' · ' + (text(row.framework) || 'Framework unavailable');
         const totals = new Map();
@@ -203,6 +223,8 @@
             totals.set(key, (totals.get(key) || 0) + 1);
         }
         const remaining = new Map(totals);
+        let selected = latest;
+        if (history.length > 1) past.append(node('p', 'Choose a submitted check to download.'));
         for (const row of history) {
             const item = node('li', '', 'dashboard-attention-item');
             let label = groupLabel(row);
@@ -214,17 +236,23 @@
                 label += time + ' · Report ' + index + ' of ' + total;
             }
             if (row.assessmentId === latest.assessmentId) label += ' · Current report';
-            const action = download(row);
-            action.setAttribute('aria-label', 'Download report for ' + label);
-            // #1084: only the latest two checks are read in full; older rows list the date only.
-            item.append(node('h3', label));
-            if (scoreOf(row)) item.append(node('p', scoreLabel(scoreOf(row))));
-            item.append(action);
+            if (history.length > 1) {
+                const choice = node('label');
+                const radio = node('input');
+                radio.type = 'radio';
+                radio.name = 'board-assessment';
+                radio.checked = row.assessmentId === latest.assessmentId;
+                radio.addEventListener('change', () => { if (radio.checked) selected = row; });
+                choice.append(radio, node('span', label));
+                item.append(choice);
+            } else item.append(node('h3', label));
+            if (row.headline || scoreOf(row)) item.append(node('p', row.headline?.headline || scoreLabel(scoreOf(row))));
             list.append(item);
         }
-        past.append(list);
+        past.append(list, button('Download detailed assessment report', typeof options.downloadReport === 'function' &&
+            (() => options.downloadReport(selected.assessmentId, issuedLabels.get(selected.assessmentId))), true));
         page.classList.add('dashboard-overview-grid');
-        page.append(current, past);
+        page.append(past);
         return controller;
     }
     return Object.freeze({ mount });

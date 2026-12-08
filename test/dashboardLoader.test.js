@@ -2102,9 +2102,10 @@ describe('dashboard asynchronous ownership and sign-out', () => {
 
 
 describe('ready Cyber composition', () => {
-    async function ready(h, mode = 'editable', extra = {}, session = state()) {
+    async function ready(h, mode = 'editable', extra = {}, session = state(), prepareModel) {
         await flush(); await h.reply(0, 200, session); await h.reply(1, 200, listing());
         const model = JSON.parse(JSON.stringify(projection())); model.modules.find(item => item.key === 'cyber_security').state = 'ready';
+        if (prepareModel) prepareModel(model);
         await h.reply(2, 200, model); h.load(0); h.load(1); await flush();
         expect(h.requests[3].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
         h.cyberProjection = { schemaVersion: 1, context: model.context, generatedAt: model.generatedAt, module: model.modules.find(item => item.key === 'cyber_security'), summary: { state: 'empty', attention: [], metrics: [] }, services: [], admissionGranted: false, providerAccessGranted: false, metadata: createNcscQuestionnaireMetadata(), presentationMode: mode, ...extra };
@@ -2139,6 +2140,38 @@ describe('ready Cyber composition', () => {
     }
     const pickButton = (h, text) => h.elements.dashboardApp.querySelectorAll('button').find(button => button.textContent === text);
     const previewHref = '/fictional-iso-example.html';
+    test('a read-only hub with a draft reports no submission and leaves the draft unread', async () => {
+        const h = harness({ cyber: true, hash: '#cyber-security' });
+        h.window.NoFriesDashboardRegistry = registry;
+        const stored = await records();
+        stored.execute(createCommand('private-draft', 'draft-create', 'Fictional workshop'));
+        await ready(h, 'read-only', { paidFrameworks: [] });
+        await ncscReply(h, 5, 200, stored.list());
+        expect(h.elements.dashboardApp.textContent).toContain('No submitted result');
+        expect(h.elements.dashboardApp.textContent).not.toMatch(/Not started|private-draft/);
+        expect(h.requests).toHaveLength(6);
+        h.window.dispatch('pagehide');
+    });
+    test('the hub uses the shared result headline and opens the same submitted NCSC assessment', async () => {
+        const h = harness({ cyber: true, hash: '#cyber-security' });
+        h.window.NoFriesDashboardRegistry = registry;
+        const ncsc = jest.fn(() => ({ headline: 'Shared NCSC headline', note: '' }));
+        h.window.NoFriesCheckHeadlines = { ncsc };
+        const stored = await records();
+        stored.execute(createCommand('hub-result', 'hub-create', 'Fictional workshop'));
+        stored.execute(saveCommand('hub-result', 0, 'hub-save', allResponses('yes')));
+        stored.execute(submitCommand('hub-result', 1, 'hub-submit'));
+        await ready(h, 'editable', { paidFrameworks: [] });
+        await ncscReply(h, 5, 200, stored.list());
+        await ncscReply(h, 6, 200, stored.read('hub-result'));
+        expect(ncsc).toHaveBeenCalledTimes(1);
+        const button = pickButton(h, 'View results');
+        expect(button.parentElement.textContent).toContain(' · Shared NCSC headline');
+        button.click(); await flush();
+        expect(h.requests[7].url).toBe('/api/dashboard/ncsc/assessments/hub-result');
+        expect(h.requests.every(request => request.init.method === 'GET')).toBe(true);
+        h.window.dispatch('pagehide');
+    });
     test.each([
         ['flag off', undefined, 0], ['free only', [], 1], ['NIST', [0], 0], ['ISO', [1], 0], ['both', [0, 1], 0]
     ])('free comparison on Overview and submitted NCSC results: %s', async (_, included, count) => {
@@ -2154,7 +2187,7 @@ describe('ready Cyber composition', () => {
         expect(comparison()).toHaveLength(0);
         if (included) {
             await ncscReply(h, 5, 200, { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
-            pickButton(h, 'Open NCSC check').click();
+            pickButton(h, 'Start').click();
         }
         await flush();
         const stored = await records();
@@ -2218,7 +2251,7 @@ describe('ready Cyber composition', () => {
         expect(root.textContent).toContain('This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.');
         const link = root.querySelectorAll('a').find(a => a.textContent === 'Request access');
         expect(link.href).toBe('/contact.html?service=framework_readiness'); expect(h.requests).toHaveLength(6);
-        pickButton(h, 'Open NCSC check').click(); await flush();
+        pickButton(h, 'Start').click(); await flush();
         expect(h.requests[6].url).toMatch(/^\/api\/dashboard\/ncsc\/assessments/);
         pickButton(h, 'Back to assessment choices').click(); await flush();
         expect(root.textContent).toContain('Choose an assessment');
@@ -2477,6 +2510,43 @@ describe('ready Cyber composition', () => {
         }
         expect(h.requests.every(request => request.init.method === 'GET')).toBe(true);
         expect(stored.versions.size).toBe(1);
+        h.window.dispatch('pagehide');
+    });
+    test.each(['customer', 'operator_dashboard'])('Board Reports reads eligible saved checks in the selected %s session', async purpose => {
+        const h = harness({ cyber: true, hash: '#board-reports' });
+        const nz = registry.readinessChecks.find(tool => tool.key === 'nz_privacy');
+        Object.assign(h.window, {
+            NoFriesBoardReports: require('../api/shared/protectedAssets/boardReports'),
+            NoFriesCheckHeadlines: require('../api/shared/protectedAssets/checkHeadlines'),
+            NoFriesDashboardRegistry: registry,
+            NoFriesNzPrivacyContent: require('../api/shared/tools/nzPrivacyContent'),
+            [nz.component]: { mount: jest.fn() },
+            NoFriesItReview: { mount: jest.fn() },
+            NoFriesItReviewContent: require('../api/shared/tools/itReviewContent'),
+            NoFriesAiUseCheck: { mount: jest.fn() }, NoFriesAiToolRegister: { mount: jest.fn() }
+        });
+        await ready(h, 'editable', {}, state(A, GA, { purpose }), model => {
+            for (const item of model.modules) if (['board_reports', 'it_optimisation'].includes(item.key)) item.state = 'ready';
+            model.modules.push({ key: nz.key, state: 'ready' });
+        });
+        const toolReads = h.requests.filter(req => req.url.startsWith('/api/dashboard/tools/'));
+        expect(toolReads.map(req => req.url)).toEqual(purpose === 'customer'
+            ? ['/api/dashboard/tools/nz-privacy', '/api/dashboard/tools/it-optimisation'] : []);
+        for (const req of toolReads) {
+            expect(req.init.method).toBe('GET');
+            expect(req.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+        }
+        const listIndex = h.requests.findIndex(req => req.url.startsWith('/api/dashboard/ncsc/assessments'));
+        await ncscReply(h, listIndex, 200, { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
+        if (purpose === 'customer') {
+            await h.reply(h.requests.indexOf(toolReads[0]), 200, { schemaVersion: 1, module: nz.key, records: [],
+                answers: { updatedAt: NOW, payload: { answers: { ipp1: 'yes' } } } });
+            const device = { kind: 'device_group', recordId: 'sample', updatedAt: NOW, payload: { warranty: 'Expired' } };
+            await h.reply(h.requests.indexOf(toolReads[1]), 200, { schemaVersion: 1, module: 'it_optimisation', answers: null,
+                records: [{ ...device, archived: false }, { ...device, recordId: 'past', archived: true }] });
+            expect(h.elements.dashboardApp.textContent).toContain('NZ Privacy Act self-check: 1 of 16 practices in place · 9 Sept 2026');
+            expect(h.elements.dashboardApp.textContent).toContain('IT review: 1 thing to review · 9 Sept 2026');
+        } else expect(h.elements.dashboardApp.textContent).toContain('Submit a cyber check');
         h.window.dispatch('pagehide');
     });
     test('Board Reports retains its existing module view without loading assessment records', async () => {

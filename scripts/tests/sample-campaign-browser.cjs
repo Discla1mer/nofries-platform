@@ -25,7 +25,7 @@ const signupPage = buildSignupDocument({
     customerLogin: true, customerTransport: 'external'
 });
 const sections = {
-    board: 'Board or insurer summary',
+    board: 'Share this assessment summary',
     supplier: 'Answers for your insurer or customer questionnaire',
     insurance: 'Answers for your insurer or customer questionnaire',
     scam: 'Check payment changes safely',

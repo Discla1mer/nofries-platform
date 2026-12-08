@@ -2169,13 +2169,15 @@
         function scopePanel() {
             const panel = node('details', 'ncsc-scope'); panel.id = 'ncsc-scope-panel';
             panel.open = scopeEditing !== null;
-            panel.append(node('summary', '', 'Assessment scope'));
+            const submitted = acknowledged.status === 'submitted';
+            const version = submitted ? 'submitted version' : 'draft version';
+            panel.append(node('summary', '', submitted ? 'Scope recorded with this check (locked)' : 'Scope of this draft'));
             if (scopeEditing === null) {
                 panel.append(node('p', 'ncsc-preserve-text', acknowledged.scopePopulation.description),
                     node('p', 'dashboard-muted', 'A snapshot of your people, devices, places and online services. ' +
-                        (scopeCanChange() ? 'Change it whenever they change. Your answers stay as they are.' : '')));
+                        (scopeCanChange() ? 'To record a change, save a new ' + version + '.' : '')));
                 if (scopeCanChange()) {
-                    const edit = button('Edit scope', function () {
+                    const edit = button('Edit scope for a new version', function () {
                         if (busy || pending || !live()) return;
                         scopeEditing = acknowledged.scopePopulation.description; scopeError = ''; render();
                         const box = content.querySelector('[id="ncsc-scope-edit-text"]'); if (box) box.focus();
@@ -2188,10 +2190,14 @@
             label.setAttribute('for', 'ncsc-scope-edit-text');
             const input = node('textarea', 'ncsc-textarea'); input.id = 'ncsc-scope-edit-text'; input.value = scopeEditing; input.rows = 6;
             input.readOnly = busy; input.addEventListener('input', function () { if (!busy) { scopeEditing = input.value; syncUnloadWarning(); } });
-            panel.append(label, input);
+            const explanation = node('p', 'dashboard-muted', 'Saving creates and opens a new ' + version +
+                ' with the updated scope. ' + (submitted ? 'This submitted result keeps its original scope.' : 'Your earlier draft keeps its original scope.'));
+            explanation.id = 'ncsc-scope-edit-help';
+            input.setAttribute('aria-describedby', explanation.id);
+            panel.append(explanation, label, input);
             if (scopeError) { const error = node('p', 'ncsc-scope-error', scopeError); error.id = 'ncsc-scope-edit-error'; error.setAttribute('role', 'alert'); panel.append(error); }
             const actions = node('div', 'ncsc-scope-edit-actions');
-            const save = button(busy ? 'Saving scope' : 'Save scope', function () { saveScope(true); }); save.id = 'ncsc-scope-save'; save.disabled = busy; save.dataset.mutation = 'true';
+            const save = button(busy ? 'Saving scope' : 'Save new ' + version, function () { saveScope(true); }); save.id = 'ncsc-scope-save'; save.disabled = busy; save.dataset.mutation = 'true';
             const cancel = button('Cancel', function () { if (busy) return; scopeEditing = null; scopeError = ''; render(); }, 'dashboard-text-button');
             cancel.disabled = busy; actions.append(save, cancel); panel.append(actions);
             return panel;
@@ -2240,7 +2246,7 @@
                     carried.forEach(function (value) { if (drafts.has(value.itemId)) drafts.set(value.itemId, { value: value, generation: ++editGeneration }); });
                     scheduleAutosave(); render();
                 }
-                statusText = 'Scope saved. Your earlier scope stays in your history.'; updateStatus();
+                statusText = 'Scope saved. You are viewing the new ' + (acknowledged.status === 'submitted' ? 'submitted version.' : 'draft version.'); updateStatus();
             }
             return true;
         }
@@ -2482,7 +2488,7 @@
             panel.append(list);
             controls = node('div', 'ncsc-actions ncsc-review-actions');
             const consequence = node('p', 'dashboard-muted', (unsaved ? 'When you submit, your ' + unsaved + ' unsaved ' + (unsaved === 1 ? 'answer is' : 'answers are') + ' saved first, then these answers are used. ' : 'When you submit, these saved answers are used. ') +
-                'A submitted assessment is read-only and cannot be edited.');
+                'Your scope and answers will be recorded together in a read-only version.');
             consequence.id = 'ncsc-review-consequence';
             const confirm = button('Save and submit assessment', requestSubmit); confirm.id = 'ncsc-review-submit'; confirm.dataset.mutation = 'true'; confirm.setAttribute('aria-describedby', consequence.id);
             controls.append(confirm, button('Back to questions', closeReview, 'dashboard-text-button'));
@@ -2631,9 +2637,11 @@
             function appendBoardSummary() {
                 const section = node('section', 'ncsc-board-next-step picture-summary');
                 const copied = node('p', 'dashboard-muted'); copied.setAttribute('role', 'status');
-                const heading = node('h3', '', 'Board or insurer summary'); heading.id = 'ncsc-board-summary-heading';
-                section.append(heading,
-                    boardExportGate(details => boardSummaryBlock(node, button, win, acknowledged, metadata, 'ncsc-board-summary', copied, undefined, undefined, topGaps(results, metadata), previousSubmission(), options.displayName, results, details, options.liveAssessmentAvailable)), copied);
+                const heading = node('h3', '', 'Share this assessment summary'); heading.id = 'ncsc-board-summary-heading';
+                section.append(heading);
+                if (options.boardExportGate) section.append(node('p', 'dashboard-muted',
+                    'Your profile identifies who prepared the copy or printout of this assessment.'));
+                section.append(boardExportGate(details => boardSummaryBlock(node, button, win, acknowledged, metadata, 'ncsc-board-summary', copied, undefined, undefined, topGaps(results, metadata), previousSubmission(), options.displayName, results, details, options.liveAssessmentAvailable)), copied);
                 if (campaign === 'board' && topGaps(results, metadata, 1).length) {
                     section.append(node('p', '', 'Use a reported gap to agree a next action, an owner and a date with your board.'),
                         button('Go to your top gaps', function () {
@@ -2683,9 +2691,21 @@
                 return;
             }
             // Link only to rendered report headings. The controls within each report keep their own gates.
-            const destinations = [['Board summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']];
+            const boardRoute = root.dataset.boardReportsRoute;
+            const destinations = [[boardRoute ? 'Board summary' : 'Assessment summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']];
             if (questionnaireFirst) destinations.reverse();
             for (const [label, id] of destinations) {
+                if (label === 'Board summary') {
+                    const link = node('a', 'dashboard-text-button', label);
+                    link.href = '#' + boardRoute;
+                    link.addEventListener('click', function (event) {
+                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                        event.preventDefault();
+                        requestLeave(() => { win.location.hash = link.hash; });
+                    });
+                    reportJumps.append(link);
+                    continue;
+                }
                 const heading = panel.querySelector('[id="' + id + '"]');
                 if (heading) reportJumps.append(button(label, () => {
                     const disclosure = heading.closest('.ncsc-mobile-results');
@@ -3383,7 +3403,8 @@
             dialog = node('dialog', 'ncsc-leave-dialog ncsc-submit-dialog');
             dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-labelledby', 'ncsc-submit-title');
             const title = node('h3', '', 'Submit this assessment?'); title.id = 'ncsc-submit-title';
-            dialog.append(title, node('p', '', 'Submitting locks this assessment and its scope. The assessment becomes read-only.'));
+            dialog.append(title, node('p', '', 'Submit to record this scope and these answers together. This version will be read-only.' +
+                (scopeCanChange() ? ' Later scope changes create a new submitted version.' : '')));
             const submit = button('Submit', acceptSubmit);
             const cancel = button('Cancel', cancelSubmit, 'dashboard-text-button');
             dialog.append(submit, cancel);
