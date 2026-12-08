@@ -80,8 +80,8 @@ function renderBoardReportPreviewHtml(input, evaluatorOptions, presentation) {
 
 /** #1041: a customer's own downloadable report from the stored evaluation of a
  * submitted assessment. Labelled as a self-assessment, never as issued. */
-function renderSubmittedAssessmentReportHtml(evaluation, presentation) {
-    return renderPreviewHtml(previewFromEvaluation(evaluation, generationTime(presentation), 'self_service'));
+function renderSubmittedAssessmentReportHtml(evaluation, presentation, organisationName) {
+    return renderPreviewHtml(previewFromEvaluation(evaluation, generationTime(presentation), 'self_service'), organisationName || 'Name unavailable');
 }
 
 const COPY = Object.freeze({
@@ -93,7 +93,7 @@ const COPY = Object.freeze({
         footer: 'Prepared by deterministic No Fries source code from your submitted answers. No Fries has not reviewed or issued this report.' }
 });
 
-function renderPreviewHtml(preview) {
+function renderPreviewHtml(preview, organisationName) {
     const copy = COPY[preview.audience];
     const { countsCompletion: counts, attainment, evidence } = preview.measures;
     const provenance = preview.provenance;
@@ -130,7 +130,7 @@ section{background:white;border:1px solid #d7e1e4;border-radius:8px;margin-top:2
 <header><div class="brand">NO FRIES</div><p><span class="badge">${escapeHtml(copy.badge)}</span></p>
 <h1>Assessment report</h1><p class="muted">A management view of implementation, supporting evidence and unresolved questions.</p>
 <div class="identity">
-${identity('Organisation', provenance.organisationId)}${identity('Assessment / revision', `${provenance.assessmentId} / ${provenance.assessmentRevision}`)}
+${identity('Organisation', organisationName ?? provenance.organisationId)}${identity('Assessment / revision', `${provenance.assessmentId} / ${provenance.assessmentRevision}`)}
 ${identity('Framework / version', `${reference.frameworkId} / ${reference.frameworkVersion}`)}${identity('Profile / version', `${reference.profileId} / ${reference.profileVersion}`)}
 ${identity('Assessment as at (UTC)', provenance.scoreAsOf)}${identity(copy.generated, preview.generatedAt)}
 </div></header>

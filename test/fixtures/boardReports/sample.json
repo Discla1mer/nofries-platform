@@ -5,12 +5,12 @@
         "assessmentId": "sample-dec", "submittedAt": "2026-12-04T22:15:00Z", "framework": "NCSC cyber check",
         "score": { "kind": "range", "lower": 62, "upper": 75 },
         "gaps": [
-            { "title": "Test recovery from a backup" },
-            { "title": "Update internet-facing systems" },
-            { "title": "Protect administrator sign-ins" },
-            { "title": "Confirm supplier payment changes" },
-            { "title": "Practise the incident response plan" },
-            { "title": "Review guest Wi-Fi access" }
+            { "title": "Test recovery from a backup", "itemId": "q0" },
+            { "title": "Update internet-facing systems", "itemId": "q1" },
+            { "title": "Protect administrator sign-ins", "itemId": "q2" },
+            { "title": "Confirm supplier payment changes", "itemId": "q3" },
+            { "title": "Practise the incident response plan", "itemId": "q4" },
+            { "title": "Review guest Wi-Fi access", "itemId": "q5" }
         ]
     },
     "previous": {
@@ -19,10 +19,10 @@
     },
     "submitted": [],
     "plan": [
-        { "status": "completed", "completion": { "nextReviewDate": "2026-12-06" } },
-        { "status": "completed", "completion": { "nextReviewDate": "2026-12-07" } },
-        { "status": "in_progress", "isOverdue": true },
-        { "status": "open", "isOverdue": false },
-        { "status": "open", "isOverdue": false }
+        { "itemId": "q0", "status": "completed", "completion": { "at": "2026-12-05T06:00:00Z", "nextReviewDate": "2026-12-06" } },
+        { "itemId": "q1", "status": "completed", "completion": { "at": "2026-12-03T06:00:00Z", "nextReviewDate": "2026-12-07" } },
+        { "itemId": "q2", "status": "in_progress", "isOverdue": true },
+        { "itemId": "q3", "status": "open", "isOverdue": false },
+        { "itemId": "q4", "status": "open", "isOverdue": false }
     ]
 }

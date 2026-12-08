@@ -40,22 +40,26 @@ test.each([
     expect(root.querySelector('article').textContent).toContain(expected);
 });
 
-test('shows five titles, current plan statuses and reviews due as of the NZ day', () => {
+test('leads with ranked open actions, separates earlier completions and counts upcoming reviews', () => {
     const { root } = setup();
     const paper = root.querySelector('article');
-    expect(Array.from(paper.querySelectorAll('li'), el => el.textContent)).toEqual(sample.latest.gaps.slice(0, 5).map(g => g.title));
+    expect(Array.from(paper.querySelector('ol').querySelectorAll('li'), el => el.textContent.split(' · ')[0]))
+        .toEqual(sample.latest.gaps.slice(2, 5).map(g => g.title));
+    expect(paper.textContent).toMatch(/Done since this check\s*Test recovery/);
+    expect(paper.textContent).toMatch(/Other completed actions\s*Update internet-facing systems/);
     expect(paper.textContent).toContain('2 done, 1 in progress, 2 not started. 1 overdue.');
-    expect(paper.textContent).toContain('1 review is due.');
+    expect(paper.textContent).toContain('2 reviews are due in the next 30 days.');
     expect(paper.textContent).toContain('This is a self-assessment that has not been independently verified.');
 });
 
 test('adds the saved assignment only to its matching ranked question, including in the copied paper', async () => {
     const latest = { ...sample.latest, gaps: [{ title: 'Check access', itemId: 'coverage' }, { title: 'Check access', itemId: 'method' }] };
     const plan = [{ itemId: 'method', ownerLabel: 'Example lead', dueDate: '2027-04-04', status: 'open' },
-        { itemId: 'other', ownerLabel: 'Different owner', status: 'open' }];
+        { itemId: 'other', ownerLabel: 'Different owner', status: 'blocked', rationale: { suggestedAction: 'Other work' } }];
     const { root, copied, button } = setup({ latest, plan });
     const rows = Array.from(root.querySelector('article').querySelectorAll('li'), row => row.textContent);
-    expect(rows).toEqual(['Check access', 'Check access · Owner: Example lead · Due 4 April 2027']);
+    expect(rows).toEqual(['Check access · Owner: Example lead · Due 4 April 2027 · Not started',
+        'Other work · Owner: Different owner · No due date · Blocked']);
     button('Copy board summary').click();
     await Promise.resolve();
     expect(copied.mock.calls[0][0]).toContain(rows[1]);
@@ -101,7 +105,7 @@ test('exports only the summary on click and restores the print target', async ()
     button('Copy board summary').click();
     await Promise.resolve();
     const [body] = copied.mock.calls[0];
-    expect(body).toContain('1 review is due.');
+    expect(body).toContain('2 reviews are due in the next 30 days.');
     expect(body).toContain('Confirm supplier payment changes');
     expect(body).not.toMatch(/Past reports|Download report|Review guest Wi-Fi/);
     expect(downloadReport).not.toHaveBeenCalled();
@@ -181,4 +185,16 @@ test.each([true, false])('includes the same dated saved line on paper, clipboard
     button('Copy board summary').click();
     await Promise.resolve();
     expect(copied.mock.calls[0][0].split('\n')).toContain(dated);
+});
+
+test('filters completed work before limiting priorities, and uses Evidence’s inclusive NZ review window', () => {
+    const gaps = Array.from({ length: 7 }, (_, n) => ({ title: 'Action ' + n, itemId: 'q' + n }));
+    const dates = ['2026-12-05', '2026-12-06', '2027-01-05', '2027-01-06'];
+    const plan = gaps.map(({ itemId }, i) => dates[i] ? { itemId, status: 'completed',
+        completion: { at: sample.now, nextReviewDate: dates[i] } } : { itemId, status: 'open' });
+    const { root } = setup({ latest: { ...sample.latest, gaps }, plan });
+    const paper = root.querySelector('article');
+    expect(paper.querySelector('ol').textContent).toContain('Action 6');
+    expect(paper.querySelector('ol').textContent).not.toContain('Action 0');
+    expect(paper.textContent).toContain('2 reviews are due in the next 30 days.');
 });

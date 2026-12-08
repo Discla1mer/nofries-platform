@@ -817,6 +817,13 @@
             }
         };
     }
+    function downloadHtml(blob, filename) {
+        const url = URL.createObjectURL(blob), link = document.createElement('a');
+        link.href = url; link.download = filename; link.rel = 'noopener';
+        document.body.append(link); link.click(); link.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        return true;
+    }
     // #1041: the submitted result saved as a standalone report file from
     // memory; never opened in the page. Offered only when the server says so.
     function reportDownloadOptions(cycle, snapshot) {
@@ -826,13 +833,9 @@
                 if (!current(cycle) || cycle.authorityPending || typeof assessmentId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(assessmentId)) return false;
                 const result = await evidenceFetch(cycle, '/api/dashboard/ncsc/assessments/' + encodeURIComponent(assessmentId) + '/report', snapshot.generation);
                 if (!current(cycle) || result.status !== 200 || !result.blob || !/^text\/html(?:\s*;|\s*$)/i.test(String(result.type))) return false;
-                const url = URL.createObjectURL(result.blob), link = document.createElement('a');
                 const stamp = typeof issuedLabel === 'string' && /^(?:\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z|undated)(?:-\d+)?$/.test(issuedLabel)
                     ? issuedLabel : new Date().toLocaleDateString('en-CA');
-                link.href = url; link.download = 'no-fries-assessment-report-' + stamp + '.html'; link.rel = 'noopener';
-                document.body.append(link); link.click(); link.remove();
-                window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
-                return true;
+                return downloadHtml(result.blob, 'no-fries-assessment-report-' + stamp + '.html');
             }
         };
     }
@@ -2463,7 +2466,8 @@
                     ? { kind: 'range', lower: attainment.lowerPercentTenths / 10, upper: attainment.upperPercentTenths / 10 } : null;
                 return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: score,
                     headline: window.NoFriesCheckHeadlines.ncsc(model),
-                    gaps: questionnaire.topGaps(model, metadata, 5).map(function (gap) { return { title: gap.title, itemId: gap.itemId }; }),
+                    controlTitles: planTitles(metadata),
+                    gaps: questionnaire.topGaps(model, metadata, metadata.questions.length).map(function (gap) { return { title: gap.title, itemId: gap.itemId }; }),
                     profileKey: JSON.stringify(assessment.profileRef) };
             };
             const latest = submitted[0] ? await detail(submitted[0]) : null;
@@ -3018,7 +3022,10 @@
                         savedChecks: results.flatMap(result => result.value ? [result.value] : []),
                         checksUnavailable: results.some(result => result.status === 'rejected'),
                         now: new Date(), organisationName: cycle.selectedOrganisationName || '',
-                        ...(typeof downloads.downloadReport === 'function' ? { downloadReport: downloads.downloadReport } : {}),
+                        ...(typeof downloads.downloadReport === 'function' ? { ...downloads, downloadSummary(html) {
+                            if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return false;
+                            return downloadHtml(new Blob([html], { type: 'text/html;charset=utf-8' }), 'no-fries-board-summary.html');
+                        } } : {}),
                         openCyber: function () { presentation.navigate('cyber_security'); } });
                     informationRead(cycle);
                 } catch (_) {
