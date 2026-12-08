@@ -116,3 +116,19 @@ describe('device health projection', () => {
         expect(reviewDigest(scope, 1, changed)).not.toBe(reviewDigest(scope, 1, a));
     });
 });
+
+describe('device health command', () => {
+    const { command } = require('../api/shared/integrations/dattoDeviceHealthImport');
+    const operationId = '7f0c2f39-4a35-4c6b-9c1f-3b0f0a0b8f11';
+
+    test('accepts status, review and an explicit confirmation only', () => {
+        expect(command({ action: 'status', operationId })).toEqual({ action: 'status', operationId, reviewDigest: null });
+        expect(command({ action: 'review', operationId }).action).toBe('review');
+        expect(command({ action: 'confirm', operationId, confirmed: true, reviewDigest: 'a'.repeat(64) }).reviewDigest).toBe('a'.repeat(64));
+        for (const bad of [{ action: 'confirm', operationId, confirmed: false, reviewDigest: 'a'.repeat(64) },
+            { action: 'confirm', operationId, confirmed: true }, { action: 'review', operationId, siteUid: 'site-one' },
+            { action: 'review', operationId, reading: {} }, { action: 'write', operationId }, { action: 'review', operationId: 'x' }]) {
+            expect(() => command(bad)).toThrow();
+        }
+    });
+});

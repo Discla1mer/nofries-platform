@@ -1,0 +1,115 @@
+'use strict';
+
+const { fields, freeze, hash, uuid } = require('../appLifecycle/dashboardRuntimeRecords');
+const adminReports = require('../adminReports/confirmedImport');
+const { EvidenceMetadataError } = require('../evidenceMetadataService');
+const { projectDeviceHealth, readSha256, reviewDigest } = require('./dattoDeviceHealth');
+
+// #1286: a customer reviews live Datto RMM device health for their linked site, then
+// confirms it into dashboard_device_health_reads (0053). The site comes only from the
+// staff binding (0054). Counts always come from a server-side Datto read: confirm reads
+// Datto again and saves only when the fresh counts match what the person reviewed.
+
+const operation = 'device_health.import';
+const table = 'nofries.dashboard_device_health_reads';
+const validated = new WeakSet();
+const READ_COLUMNS = `operation_id, accepted_at, observed_at, devices_total, patch_current, patch_attention, patch_unknown,
+    antivirus_current, antivirus_attention, antivirus_unknown`;
+
+function command(input) {
+    const confirm = input && input.action === 'confirm';
+    fields(input, ['action', 'operationId', ...(confirm ? ['confirmed', 'reviewDigest'] : [])]);
+    uuid(input.operationId);
+    if (!['status', 'review', 'confirm'].includes(input.action) || (confirm && (input.confirmed !== true ||
+        typeof input.reviewDigest !== 'string' || !/^[a-f0-9]{64}$/.test(input.reviewDigest)))) throw new Error('invalid_device_health');
+    const result = freeze({ action: input.action, operationId: input.operationId, reviewDigest: confirm ? input.reviewDigest : null });
+    validated.add(result);
+    return result;
+}
+
+// Same authority as a confirmed admin report: a company account, an editor of the
+// Cyber Security check, evidence.link, and the paid plan. Bound to its own purpose.
+function reviewScope(authority, context, account, gate, at) {
+    return hash({ purpose: 'datto-device-health-review-v1', base: adminReports.reviewScope(authority, context, account, gate, at) });
+}
+
+// The audit table reserves operation_id for runtime control receipts (see confirmedImport).
+function auditEventId(scope, operationId) {
+    const hex = hash({ purpose: 'datto-device-health-accepted-v1', ...scope, operationId });
+    return [hex.slice(0, 8), hex.slice(8, 12), '8' + hex.slice(13, 16), 'a' + hex.slice(17, 20), hex.slice(20, 32)].join('-');
+}
+
+function reading(row) {
+    return row ? { observedAt: row.observed_at.toISOString(), acceptedAt: row.accepted_at.toISOString(), devicesTotal: row.devices_total,
+        patch: { current: row.patch_current, attention: row.patch_attention, unknown: row.patch_unknown },
+        antivirus: { current: row.antivirus_current, attention: row.antivirus_attention, unknown: row.antivirus_unknown } } : null;
+}
+
+async function linkedSite(tx, scope) {
+    const link = (await tx.query(`SELECT revision, status, site_uid FROM nofries.dashboard_provider_site_bindings
+        WHERE tenant_id=$1 AND organisation_id=$2 AND system='datto_rmm' ORDER BY revision DESC LIMIT 1`,
+    [scope.tenantId, scope.organisationId])).rows[0];
+    return link && link.status === 'linked' ? { revision: link.revision, siteUid: link.site_uid } : null;
+}
+
+async function latestReading(tx, scope) {
+    return reading((await tx.query(`SELECT ${READ_COLUMNS} FROM ${table} WHERE tenant_id=$1 AND organisation_id=$2
+        ORDER BY accepted_at DESC, operation_id LIMIT 1`, [scope.tenantId, scope.organisationId])).rows[0]);
+}
+
+function counts(health) {
+    return { observedAt: health.observedAt, devicesTotal: health.devicesTotal, patch: health.patch, antivirus: health.antivirus };
+}
+
+// createReader(now): a Datto RMM client (readSiteDeviceHealth + status) on the request clock.
+// Not connected means the service has no Datto settings, or staff have not linked this
+// organisation to a site.
+async function importDeviceHealth(pair, context, input, createReader) {
+    if (!validated.has(input)) throw new EvidenceMetadataError('evidence_input_invalid', 400);
+    const { scope } = context;
+    let reader = null;
+    try { reader = createReader(() => new Date(pair.clock())); } catch (_) { reader = null; }
+    let configured = false;
+    try { configured = !!reader && reader.status().configured === true; } catch (_) { configured = false; }
+    const first = await pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) => {
+        if (!configured) return { scopeDigest, link: null, latest: null };
+        return { scopeDigest, link: await linkedSite(tx, scope), latest: await latestReading(tx, scope) };
+    });
+    if (!first.link) return { state: 'not_connected', latest: first.latest };
+    if (input.action === 'status') return { state: 'connected', latest: first.latest };
+
+    let health;
+    try { health = projectDeviceHealth(await reader.readSiteDeviceHealth(first.link.siteUid), first.link.siteUid); }
+    catch (_) { throw new EvidenceMetadataError('evidence_unavailable', 503); }
+    if (Date.parse(health.observedAt) > Date.parse(pair.clock())) throw new EvidenceMetadataError('evidence_unavailable', 503);
+    const digestFor = scopeDigest => hash({ scopeDigest, operationId: input.operationId,
+        reading: reviewDigest(scope, first.link.revision, health) });
+    if (input.action === 'review') {
+        return { state: 'review', operationId: input.operationId, reviewDigest: digestFor(first.scopeDigest),
+            reading: counts(health), latest: first.latest };
+    }
+
+    return pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) => {
+        const link = await linkedSite(tx, scope);
+        // A re-link, a changed account authority or different live counts all need a fresh review.
+        if (!link || link.revision !== first.link.revision || link.siteUid !== first.link.siteUid ||
+            digestFor(scopeDigest) !== input.reviewDigest) throw new EvidenceMetadataError('evidence_import_conflict', 409);
+        const key = [scope.tenantId, scope.organisationId, input.operationId];
+        const saved = await tx.query(`INSERT INTO ${table} (tenant_id, organisation_id, operation_id, read_sha256, source, observed_at,
+            devices_total, patch_current, patch_attention, patch_unknown, antivirus_current, antivirus_attention, antivirus_unknown)
+            VALUES ($1,$2,$3,$4,'datto_rmm',$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING RETURNING operation_id`,
+        [...key, readSha256(scope, link.revision, health), health.observedAt, health.devicesTotal,
+            health.patch.current, health.patch.attention, health.patch.unknown,
+            health.antivirus.current, health.antivirus.attention, health.antivirus.unknown]);
+        if (saved.rowCount === 1) {
+            await pair.audit.writeEvent(pair.audit.createEvent(context, { action: 'evidence.link', module: 'evidence', result: 'succeeded' }));
+        }
+        // A retried confirmation returns this actor's own receipt; anyone else's stays private.
+        const receipt = (await tx.query(`SELECT ${READ_COLUMNS} FROM ${table}
+            WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4`, [...key, context.identity.subjectKey])).rows[0];
+        if (!receipt) throw new EvidenceMetadataError('evidence_import_conflict', 409);
+        return { state: 'confirmed', operationId: receipt.operation_id, latest: reading(receipt) };
+    });
+}
+
+module.exports = { operation, command, reviewScope, importDeviceHealth, auditEventId };
