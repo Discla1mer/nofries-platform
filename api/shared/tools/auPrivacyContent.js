@@ -5,13 +5,25 @@
 }(globalThis, function () {
     'use strict';
     const base = 'https://www.oaic.gov.au/privacy/';
+    const resources = {};
     const sources = {
+        act: 'https://www.legislation.gov.au/C2004A03712/latest/text',
         scope: base + 'privacy-guidance-for-organisations-and-government-agencies/organisations/small-business',
         principles: base + 'australian-privacy-principles/australian-privacy-principles-guidelines',
         ndb: base + 'notifiable-data-breaches/quick-reference-guide-for-responding-to-data-breaches',
         automated: base + 'australian-privacy-principles/australian-privacy-principles-guidelines/chapter-1-app-1-open-and-transparent-management-of-personal-information'
     };
-    const scopeNote = 'Most Australian businesses with annual turnover of A$3 million or less are exempt from the federal Privacy Act 1988, but turnover alone does not decide coverage. Check exceptions such as providing health services and holding patient information, trading in personal information without consent or legal authority, some Commonwealth contracts, links to a covered company, or opting in. Some duties apply only to particular activities. State, territory or contract duties can still apply.';
+    const scopeNote = 'For private businesses in Australia that handle personal information. Use annual turnover for any financial year since 2002. For a business that operated for part of a year, project a full year from that period.';
+    const turnoverChoices = { over: 'More than A$3 million', small: 'A$3 million or less', unknown: 'Not sure' };
+    const exceptionChoices = { health: 'Health-service exception', other: 'Another exception may apply',
+        none: 'Checked the list — none apply', unknown: 'Not sure' };
+    function coverageStep(turnover, exception) {
+        if (turnover === 'over') return 'The business generally falls under the federal Act. Start with APP 1 below and check that your privacy policy describes what you do.';
+        if (exception === 'health') return 'The health-service exception applies regardless of turnover. Start with APP 5 below and review the notice people receive when you collect health information.';
+        if (turnover === 'small' && exception === 'none') return 'The small-business exemption may apply. Keep your reasons and review any duties specific to an activity, state, territory or contract.';
+        if (turnover || exception) return 'Check the OAIC small-business checklist before deciding. Some exceptions cover a whole business and others cover only particular activities.';
+        return 'Choose a turnover range to see where to start.';
+    }
     const breachNote = 'If you suspect an eligible breach, contain it and assess promptly. Take all reasonable steps to finish the assessment within 30 calendar days of becoming aware of grounds for suspicion. If you have reasonable grounds to believe there was unauthorised access or disclosure (or loss likely to lead to it) likely to cause serious harm, and remedial action has not prevented that risk, notify the OAIC and people at risk as soon as practicable, unless an exception applies. Do not wait 30 days to notify.';
     const automatedNote = 'From 10 December 2026, extra APP 1 privacy policy disclosures apply where you arrange for a program to use personal information to make, or directly and substantially help make, decisions reasonably expected to significantly affect a person’s rights or interests. Identify the kinds of decisions and personal information involved.';
     const rows = [
@@ -38,6 +50,7 @@
         summary: 'The Attorney-General’s Department published the Privacy Amendment (Personal Data Protection) Bill 2026 as an exposure draft. Consultation closed on 18 September 2026. Last checked 9 December 2026.',
         source: 'https://consultations.ag.gov.au/rights-and-protections/privacy-reform/'
     });
+    Object.assign(resources, { reformWatch });
     const choices = { yes: 'Yes', partly: 'Partly', no: 'No', unknown: 'Not sure' };
     function isValidAnswers(answers) {
         if (!answers || ![Object.prototype, null].includes(Object.getPrototypeOf(answers)) || typeof answers !== 'object') return false;
@@ -54,5 +67,5 @@
         }
         return actions.slice(0, 3);
     }
-    return { reformWatch, sources, scopeNote, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
+    return { ...resources, sources, scopeNote, turnoverChoices, exceptionChoices, coverageStep, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
 }));
