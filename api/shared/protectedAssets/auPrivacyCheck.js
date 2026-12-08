@@ -102,6 +102,99 @@
         section.append(exceptions, step, source('scope', 'OAIC small-business checklist'), node('p', writable ? 'Choose your scope below, then save it with your practice answers.' : 'Your organisation’s saved scope is shown below.'));
         select(section, 'scope', 'Your assessment of federal coverage', content.scope);
         section.append(result);
+        if (writable && typeof options.readDecisionTools === 'function') {
+            const review = node('section', undefined, 'dashboard-panel');
+            const start = node('button', 'Review a registered tool', 'dashboard-button');
+            start.type = 'button';
+            const workspace = node('div');
+            const message = node('p');
+            message.setAttribute('role', 'status');
+            review.append(node('h3', 'Automated decisions in your privacy policy'), start, workspace, message);
+            section.append(review);
+            async function authorised(button, render) {
+                if (button.disabled || !root.contains(button)) return;
+                button.disabled = true;
+                try {
+                    const tools = await options.readDecisionTools();
+                    if (root.contains(button)) render(tools);
+                } catch {
+                    if (root.contains(button)) {
+                        workspace.replaceChildren();
+                        message.textContent = 'Access to the selected register could not be confirmed. Reopen this page to try again.';
+                    }
+                } finally { button.disabled = false; }
+            }
+            start.addEventListener('click', () => authorised(start, rows => {
+                message.textContent = '';
+                workspace.replaceChildren();
+                const directory = node('a', 'Open AI Governance and Strategy');
+                directory.href = '#ai-governance';
+                if (!rows.length) {
+                    workspace.append(node('p', 'There are no active tools in this organisation’s AI register. Check rules-based software too. For example, a fictional lender uses fixed rules and an applicant’s income to approve or decline a loan.'),
+                        node('p', 'From 10 December 2026, APP 1.7 can apply if an APP entity arranges for a program to use someone’s personal information to make or directly and substantially assist a decision that could reasonably be expected to significantly affect their rights or interests.'));
+                    const guidance = node('p');
+                    guidance.append(source('automated', 'OAIC guidance on decisions made by computer programs'));
+                    workspace.append(guidance, directory);
+                    return;
+                }
+                function picker(labelText, entries) {
+                    const block = node('div', undefined, 'dashboard-profile-form');
+                    const label = node('label', labelText, 'dashboard-field');
+                    const field = node('select');
+                    for (const [id, text] of entries) {
+                        const option = node('option', text); option.value = id; field.append(option);
+                    }
+                    label.append(field); block.append(label); workspace.append(block);
+                    return field;
+                }
+                const tool = picker('AI tool from the selected organisation', [['', 'Choose a tool'], ...rows.map(row => [row.id, row.name])]);
+                const zone = picker('Where is the decision being made?', [['', 'Choose an Australian time zone'],
+                    ['Australia/Sydney', 'Sydney, Canberra or Melbourne'], ['Australia/Hobart', 'Tasmania'],
+                    ['Australia/Brisbane', 'Queensland'], ['Australia/Adelaide', 'South Australia or Broken Hill'],
+                    ['Australia/Darwin', 'Northern Territory'], ['Australia/Perth', 'Western Australia'],
+                    ['Australia/Lord_Howe', 'Lord Howe Island'], ['other', 'Other or unsure']]);
+                const facts = new Map();
+                for (const [key, prompt] of content.decisionDisclosure.fields) {
+                    facts.set(key, picker(prompt, [['unknown', 'Not sure'], ['yes', 'Yes'], ['no', 'No']]));
+                }
+                const check = node('button', 'Check privacy policy duty', 'dashboard-button');
+                check.type = 'button';
+                const law = node('a', 'Privacy and Other Legislation Amendment Act 2024, schedule 1, part 15');
+                law.href = content.decisionDisclosure.source;
+                const citation = node('p'); citation.append(law);
+                workspace.append(check, citation, directory);
+                tool.addEventListener('change', () => {
+                    for (const field of facts.values()) field.value = 'unknown';
+                    message.textContent = '';
+                });
+                zone.addEventListener('change', () => { message.textContent = ''; });
+                for (const field of facts.values()) field.addEventListener('change', () => { message.textContent = ''; });
+                check.addEventListener('click', () => authorised(check, fresh => {
+                    if (!tool.value) { message.textContent = 'Choose a registered tool first.'; return; }
+                    const item = fresh.find(row => row.id === tool.value);
+                    if (!item || !rows.some(row => row.id === item.id && row.revision === item.revision)) {
+                        workspace.replaceChildren();
+                        message.textContent = 'The registered tool changed. Reopen the review to use the current record.';
+                        return;
+                    }
+                    if (!zone.value || zone.value === 'other') {
+                        message.textContent = 'Confirm the local decision date and applicable time zone before checking commencement.';
+                        return;
+                    }
+                    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: zone.value,
+                        year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+                    const result = content.decisionOutcome(Object.fromEntries(Array.from(facts, ([key, field]) => [key, field.value])), today);
+                    const next = {
+                        future: 'Prepare for decisions made from 10 December 2026. The new APP 1 disclosures have not commenced.',
+                        unknown: 'Check the unresolved facts with the person responsible for this use before deciding whether the disclosure is required.',
+                        outside: 'These answers do not meet all the conditions for the automated-decision disclosure. Review again if the use changes.',
+                        inScope: 'Update the privacy policy with the kinds of personal information the program uses, the kinds of decisions made solely by programs, and the kinds of decisions directly and substantially assisted by programs, as applicable.'
+                    };
+                    message.textContent = item.name + ' · Decisions made on ' + today + ' · ' + next[result];
+                }));
+                tool.focus();
+            }));
+        }
         const groups = [
             ['How you collect information', 0, 5],
             ['How you use and protect it', 5, 11],
