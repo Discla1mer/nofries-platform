@@ -834,6 +834,20 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .ncsc-draft-question-page > .ncsc-focus-header + .ncsc-question { scroll-margin-block-start: 2.75rem; }
     .ncsc-question-column > .ncsc-focus-answers { min-height: min(58rem, calc(100svh - 11.75rem)); }
 }
+/* Keep the question and its existing guidance together when section navigation moves alongside them. */
+@media screen and (min-width: 90rem) {
+    .nofries-dashboard .ncsc-draft-question-page {
+        display: grid; grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
+        column-gap: clamp(1rem, 2vw, 2rem); align-items: start;
+    }
+    .ncsc-draft-question-page > * { grid-column: 1 / -1; min-width: 0; }
+    .ncsc-draft-question-page > .dashboard-text-button { justify-self: start; }
+    .ncsc-draft-question-page > .ncsc-focus-header { grid-column: 1; border: 1px solid var(--dashboard-line); border-radius: .625rem; }
+    .ncsc-draft-question-page .ncsc-function-steps { grid-template-columns: minmax(0, 1fr); }
+    .ncsc-draft-question-page .ncsc-function-step { text-align: start; }
+    .ncsc-draft-question-page > .ncsc-question { grid-column: 2; }
+    .ncsc-draft-question-page > :is(.ncsc-actions, .ncsc-draft-observations) { grid-column: 2; }
+}
 /* Chart kit (#604): gauge and answer mix on the Overview result cards. */
 .nf-chart { display: block; max-width: 100%; height: auto; }
 .nf-chart-gauge { width: min(100%, 16rem); margin: .25rem auto .5rem; }
