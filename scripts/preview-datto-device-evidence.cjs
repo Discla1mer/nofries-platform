@@ -36,6 +36,11 @@ function example() {
 
 if (require.main === module) {
     const client = createDattoRmmClient({ env: {}, fetch: () => { throw Error('Unexpected transport'); } });
-    console.log(JSON.stringify(client.previewDeviceEvidence(example()), null, 2));
+    const { report, supportInventory, ...snapshot } = example();
+    const preview = client.createDeviceEvidencePreview({ loadSnapshot: async () => snapshot,
+        clock: () => NOW, readFixture: async ({ selection }) => ({ selection, report, supportInventory }) });
+    preview.read().then(value => console.log(JSON.stringify(value, null, 2))).catch(() => {
+        console.error('Preview unavailable'); process.exitCode = 1;
+    }).finally(() => preview.disconnect());
 }
 module.exports = { example };

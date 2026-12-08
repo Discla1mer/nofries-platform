@@ -37,35 +37,40 @@ function supportReviews(inventory, scope, binding, read) {
     return reviews;
 }
 
-// Offline projection for the reviewed fixture. Nothing here opens a provider transport.
-// The caller supplies the current server-selected scope and effective paid decision.
-function previewDeviceEvidence({ authority, context, binding: raw, providerPolicy, targetId, confirmedBinding, report, supportInventory, at }) {
-    try {
-        const scope = context.scope, binding = normaliseProviderBinding(raw);
-        const now = instant(at);
-        if (!Number.isFinite(now) || binding.system !== 'datto_rmm' || binding.recordType !== 'site' ||
-            binding.tenantId !== scope.tenantId || binding.organisationId !== scope.organisationId ||
-            binding.targetId !== targetId || binding.status !== 'verified' || binding.updatedAt > at ||
-            binding.verifiedAt > at || at >= binding.validUntil || providerPolicy.system !== 'datto_rmm' ||
-            providerPolicy.providerScopeId !== binding.providerScopeId || !Number.isFinite(instant(providerPolicy.updatedAt)) ||
-            providerPolicy.updatedAt > at || !Number.isSafeInteger(providerPolicy.revision) || providerPolicy.revision < 0 ||
-            !Number.isSafeInteger(providerPolicy.maxBindingAgeMs) || providerPolicy.maxBindingAgeMs <= 0 ||
-            now - instant(binding.verifiedAt) >= providerPolicy.maxBindingAgeMs ||
-            confirmedBinding?.tenantId !== scope.tenantId || confirmedBinding.organisationId !== scope.organisationId ||
-            confirmedBinding.bindingId !== binding.bindingId || confirmedBinding.revision !== binding.revision ||
-            confirmedBinding.subjectKey !== context.identity.subjectKey || !Number.isFinite(instant(confirmedBinding.confirmedAt)) ||
-            confirmedBinding.confirmedAt < binding.updatedAt || confirmedBinding.confirmedAt > report.lastReadAt) deny();
-        resolveAssessmentAccess(authority, context, 'assessment.write', at, refs =>
-            tuples.every(tuple => refs.some(ref => sameTuple(ref, tuple))));
-        resolveEvidenceAccess(authority, context, at, 'evidence.link');
-        const actor = resolvePortalPermission(authority.membershipState, authority.tenantAggregate,
-            { ...scope, subjectKey: context.identity.subjectKey, permission: 'services.read', module: 'services' }, null, at);
-        if (!['admin', 'editor'].includes(actor.role)) deny();
-        assertServiceEntitlement(authority.entitlementState, authority.tenantAggregate,
-            { ...scope, targetId, code: 'managed_endpoint', moduleId: 'services', action: 'view' }, at, authority.flags);
+function authorize({ authority, context, binding: raw, providerPolicy, targetId, confirmedBinding }, at) {
+    const scope = context.scope, binding = normaliseProviderBinding(raw);
+    const now = instant(at);
+    if (!Number.isFinite(now) || binding.system !== 'datto_rmm' || binding.recordType !== 'site' ||
+        binding.tenantId !== scope.tenantId || binding.organisationId !== scope.organisationId ||
+        binding.targetId !== targetId || binding.status !== 'verified' || binding.updatedAt > at ||
+        binding.verifiedAt > at || at >= binding.validUntil || providerPolicy.system !== 'datto_rmm' ||
+        providerPolicy.providerScopeId !== binding.providerScopeId || !Number.isFinite(instant(providerPolicy.updatedAt)) ||
+        providerPolicy.updatedAt > at || !Number.isSafeInteger(providerPolicy.revision) || providerPolicy.revision < 0 ||
+        !Number.isSafeInteger(providerPolicy.maxBindingAgeMs) || providerPolicy.maxBindingAgeMs <= 0 ||
+        now - instant(binding.verifiedAt) >= providerPolicy.maxBindingAgeMs ||
+        confirmedBinding?.tenantId !== scope.tenantId || confirmedBinding.organisationId !== scope.organisationId ||
+        confirmedBinding.bindingId !== binding.bindingId || confirmedBinding.revision !== binding.revision ||
+        confirmedBinding.subjectKey !== context.identity.subjectKey || !Number.isFinite(instant(confirmedBinding.confirmedAt)) ||
+        confirmedBinding.confirmedAt < binding.updatedAt || confirmedBinding.confirmedAt > at) deny();
+    resolveAssessmentAccess(authority, context, 'assessment.write', at, refs =>
+        tuples.every(tuple => refs.some(ref => sameTuple(ref, tuple))));
+    resolveEvidenceAccess(authority, context, at, 'evidence.link');
+    const actor = resolvePortalPermission(authority.membershipState, authority.tenantAggregate,
+        { ...scope, subjectKey: context.identity.subjectKey, permission: 'services.read', module: 'services' }, null, at);
+    if (!['admin', 'editor'].includes(actor.role)) deny();
+    assertServiceEntitlement(authority.entitlementState, authority.tenantAggregate,
+        { ...scope, targetId, code: 'managed_endpoint', moduleId: 'services', action: 'view' }, at, authority.flags);
 
+    return { binding, scope, now };
+}
+
+// A synchronous projection performs the same checks as the closing async read.
+function previewDeviceEvidence(input) {
+    try {
+        const { report, supportInventory, at, confirmedBinding } = input;
+        const { binding, scope, now } = authorize(input, at);
         const read = instant(report.lastReadAt);
-        if (report.mode !== 'synthetic' || !Number.isFinite(read) || read > now ||
+        if (report.mode !== 'synthetic' || !Number.isFinite(read) || read > now || report.lastReadAt < confirmedBinding.confirmedAt ||
             report.site?.accountUid !== binding.providerScopeId || report.site.uid !== binding.externalId ||
             !Array.isArray(report.pages) || !report.pages.length || report.pages.length > 10) deny();
         const reviewed = supportReviews(supportInventory, scope, binding, read);
@@ -104,5 +109,35 @@ function previewDeviceEvidence({ authority, context, binding: raw, providerPolic
         return result;
     } catch { deny(); }
 }
-module.exports = { previewDeviceEvidence };
+function selection(snapshot, at) {
+    const { binding, scope } = authorize(snapshot, at);
+    return { ...scope, targetId: binding.targetId, accountUid: binding.providerScopeId, siteUid: binding.externalId,
+        bindingId: binding.bindingId, bindingRevision: binding.revision, policyRevision: snapshot.providerPolicy.revision,
+        confirmedAt: snapshot.confirmedBinding.confirmedAt };
+}
+
+function createDeviceEvidencePreview({ loadSnapshot, readFixture, clock }) {
+    const abort = new AbortController();
+    const disconnected = () => ({ mode: 'not_connected', source: 'Datto RMM', lastReadAt: null });
+    async function read() {
+        try {
+            if (abort.signal.aborted) return disconnected();
+            const snapshot = await loadSnapshot();
+            if (abort.signal.aborted || !snapshot) return disconnected();
+            const before = selection(snapshot, clock()), actor = snapshot.context.identity.subjectKey;
+            const result = await readFixture({ selection: { ...before }, signal: abort.signal });
+            if (abort.signal.aborted) return disconnected();
+            const closing = await loadSnapshot();
+            if (abort.signal.aborted || !closing) return disconnected();
+            const at = clock(), after = selection(closing, at);
+            if (actor !== closing.context.identity.subjectKey || Object.keys(before).some(key => before[key] !== after[key] || before[key] !== result.selection[key])) deny();
+            return previewDeviceEvidence({ ...closing, at, report: result.report, supportInventory: result.supportInventory });
+        } catch {
+            if (abort.signal.aborted) return disconnected();
+            deny();
+        }
+    }
+    return { read, disconnect() { abort.abort(); } };
+}
+module.exports = { createDeviceEvidencePreview, previewDeviceEvidence };
 

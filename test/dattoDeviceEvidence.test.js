@@ -71,3 +71,29 @@ test('paid advisor with assessment and evidence assignments cannot manage the co
     expect(resolveEvidenceAccess(authority, f.context, f.context.resolvedAt, 'evidence.link')).toBeTruthy();
     expect(() => preview(f)).toThrow('device_evidence_unavailable');
 });
+
+test.each(['revoke plan', 'rebind site', 'wrong tenant response', 'disconnect', 'missing site'])(
+    'fixture read checks authority before and after %s', async change => {
+        const { report, supportInventory, ...snapshot } = example();
+        let current = snapshot, previewer;
+        const readFixture = jest.fn(async ({ selection, signal }) => {
+            if (change === 'revoke plan') current.authority.flags.frameworks = [];
+            if (change === 'rebind site') { current.binding.revision++; current.confirmedBinding.revision++; }
+            if (change === 'wrong tenant response') selection.tenantId = 'other';
+            if (change === 'disconnect') { previewer.disconnect(); expect(signal.aborted).toBe(true); }
+            if (change === 'missing site') current = null;
+            return { selection, report, supportInventory };
+        });
+        previewer = client.createDeviceEvidencePreview({ loadSnapshot: async () => current, readFixture, clock: () => snapshot.at });
+        if (['disconnect','missing site'].includes(change)) {
+            expect(await previewer.read()).toEqual({ mode: 'not_connected', source: 'Datto RMM', lastReadAt: null });
+            expect(await previewer.read()).toMatchObject({ mode: 'not_connected' });
+        } else await expect(previewer.read()).rejects.toThrow('device_evidence_unavailable');
+        expect(readFixture).toHaveBeenCalledTimes(1);
+    });
+test('unconfirmed binding cannot start a fixture read', async () => {
+    const snapshot = example(), readFixture = jest.fn(); snapshot.confirmedBinding = null;
+    const previewer = client.createDeviceEvidencePreview({ loadSnapshot: async () => snapshot, readFixture, clock: () => snapshot.at });
+    await expect(previewer.read()).rejects.toThrow('device_evidence_unavailable');
+    expect(readFixture).not.toHaveBeenCalled();
+});
