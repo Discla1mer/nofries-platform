@@ -382,7 +382,7 @@ async function main() {
     const updateForm = page => page.getByRole('form', { name: 'Improvement action update', exact: true });
     const openerLabels = { assign: 'Assign to me', start: 'Start action', block: 'Block action',
         complete: 'Complete action', reopen: 'Reopen action' };
-    const submitLabels = { assign: 'Save assignment', start: 'Start action', block: 'Record block',
+    const submitLabels = { assign: 'Save assignment', start: 'Save and start', block: 'Record block',
         complete: 'Record completion', reopen: 'Reopen action' };
     async function createFromUi(run) {
         await reviewAndOpen(run.page);
@@ -610,7 +610,7 @@ async function main() {
                 assert.deepEqual(record.commands[0].payload, { ownerSubjectKey: SUBJECT, dueDate: DUE_DATE });
                 assert.equal(getImprovementPlanView(record).actions.find(action => action.actionId === actionId).ownerSubjectKey, SUBJECT);
                 let form = await openAction(page, 'start');
-                assert.equal(await form.getByRole('button', { name: 'Start action', exact: true })
+                assert.equal(await form.getByRole('button', { name: 'Save and start', exact: true })
                     .evaluate(node => node === document.activeElement), true, 'A fieldless start form focuses its submit control');
                 await submitAction(page, 'start'); await waitRevision(page, 2);
                 form = await openAction(page, 'block');

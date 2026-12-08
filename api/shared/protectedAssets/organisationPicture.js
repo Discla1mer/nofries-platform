@@ -563,7 +563,9 @@
                 const group = model.domains[index], card = node('article');
                 card.append(node('h4', '', domain.title));
                 const ids = new Set(group.controls.flatMap(control => control.questions.map(question => question.itemId)));
-                const gaps = ranked.filter(gap => ids.has(gap.itemId));
+                const unresolved = group.controls.flatMap(control => control.questions).filter(q => q.responseOptionId === 'unknown' ||
+                    q.responseOptionId === 'not_applicable' && (!v2Profile(profile) || questionnaire.notApplicableNotConfirmedItemIds.includes(q.itemId)));
+                const gaps = ranked.filter(gap => ids.has(gap.itemId) && gap.responseOptionId !== 'unknown');
                 if (group.lowerPercentTenths !== null && group.upperPercentTenths !== null) {
                     const low = group.lowerPercentTenths / 10, high = group.upperPercentTenths / 10;
                     card.append(draw(doc, ringSpec(low, high, domain.title + ', ' + low + '% in place, up to ' + high + '%', low + '%')));
@@ -573,7 +575,10 @@
                 }
                 if (draft && !group.answered) card.append(node('p', '', 'No answers yet'));
                 else {
-                    card.append(node('p', 'picture-gap-count', gaps.length + (gaps.length === 1 ? ' open gap' : ' open gaps')));
+                    const counts = [];
+                    if (gaps.length || !unresolved.length) counts.push(gaps.length + (gaps.length === 1 ? ' open gap' : ' open gaps'));
+                    if (unresolved.length) counts.push(unresolved.length + ' to confirm');
+                    card.append(node('p', 'picture-gap-count', counts.join(' · ')));
                     if (gaps.length) card.append(node('p', '', gaps[0].firstCheck));
                 }
                 const update = button('Update', () => {
@@ -1000,7 +1005,7 @@
                 // #719: say what a second assessment is for and where to start one. With a
                 // saved assessment the host opens the assessment list, not a blank form,
                 // so the button is named for where it goes.
-                section.append(node('p', 'dashboard-muted', 'A second assessment shows whether the gaps you worked on have closed. Repeat the check in six to twelve months, or after a big change such as switching IT providers. You can start another from your assessments.'));
+                section.append(node('p', 'dashboard-muted', 'A second assessment shows whether the gaps you worked on have closed. Repeat the check in six to twelve months, or after a big change, like new systems, new staff or a move. You can start another from your assessments.'));
                 if (typeof options.openCyber === 'function') {
                     const token = epoch, again = button('Go to your assessments', () => { if (live(token)) options.openCyber(undefined); });
                     again.classList.add('dashboard-button-secondary'); section.append(again);

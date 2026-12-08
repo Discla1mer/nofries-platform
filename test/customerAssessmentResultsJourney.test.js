@@ -84,10 +84,10 @@ describe.each(['company', 'consultant'])('%s calculated assessment journey', acc
         function expectCalculatedResults() {
             const panel = h.elements.dashboardApp.querySelector('.ncsc-results');
             expect(panel.querySelectorAll('.ncsc-result-metric').map(card => card.querySelector('.ncsc-result-value').textContent))
-                .toEqual(['75.0% in place', '14 submitted']);
+                .toEqual(['75% in place', '14 submitted']);
             expect(panel.textContent).toContain('12 of 14 answered Yes, Partial or No');
             // The result leads with the lower figure (#266); the full range is still shown.
-            expect(panel.textContent).toContain('89.3%');
+            expect(panel.textContent).toContain('Up to 89% once 2 answers are confirmed');
             expect(panel.textContent).toContain('85.7%');
             expect(panel.textContent).toContain(rationale.value);
             // Customer results no longer show calculation hashes (#181). Reproducibility

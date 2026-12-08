@@ -17,7 +17,7 @@
     const ACTION_BUTTONS = ['assignNamed', 'assign', 'start', 'block', 'complete', 'review', 'reopen'];
     const ACTION_LABELS = { assignNamed: 'Set owner and due date', assign: 'Assign to me', start: 'Start action', block: 'Block action',
         complete: 'Complete action', review: 'Record review', reopen: 'Reopen action' };
-    const SAVE_LABELS = { assignNamed: 'Save owner and due date', assign: 'Save assignment', start: 'Start action', block: 'Record block',
+    const SAVE_LABELS = { assignNamed: 'Save owner and due date', assign: 'Save assignment', start: 'Save and start', block: 'Record block',
         complete: 'Record completion', review: 'Save review', reopen: 'Reopen action' };
     const OWNER_LABEL_HELP = 'Enter the owner’s name in 1 to 80 characters. Use a name rather than an email address, ' +
         'and not the words “all” or “unassigned”.';
@@ -338,6 +338,7 @@
         const organisationId = identifier(options.organisationId), initialSource = source(options.sourceAssessment);
         let target = actionTarget(options.initialTarget);
         let ownerFormTarget = options.openOwnerForm === true ? target : null;
+        const gapTarget = initialSource ? ownerFormTarget : null;
         const request = options.request, isCurrent = options.isCurrent, newId = options.newId, doc = root.ownerDocument;
         const evidenceUploads = options.evidenceUploads === true && typeof options.uploadEvidence === 'function' &&
             typeof options.readEvidence === 'function' && typeof options.downloadEvidence === 'function';
@@ -368,15 +369,15 @@
         const actionWork = action => typeof view.actionWork === 'function' ? view.actionWork(action, itemFollowUps) : action.rationale.suggestedAction;
         let currentOwner = null;
         const actionName = action => typeof view.actionTitle === 'function' ? view.actionTitle(action, controlTitles) : action.controlId + ' · ' + action.labels.kind;
-        const rowAssign = actionId => {
-            if (!active() || busy || pending || draft || !editor?.canWrite ||
-                !editor.actions.some(a => a.actionId === actionId && a.commands.includes('assign'))) return;
-            target = null; selectedAction = actionId;
-            if (openDraft('assignNamed')) draftForm?.inputs?.ownerLabel?.focus();
-        };
-        const viewOptions = () => ({ actionEditorBelow: true, assignmentButton(id, name, isMounted) {
-            const item = button('Assign', () => { if (isMounted()) rowAssign(id); }, true);
-            item.setAttribute('aria-label', 'Assign: ' + name); item.hidden = true; return item;
+        const showingGap = () => gapTarget !== null && target === gapTarget && selected === gapTarget.planId;
+        const viewOptions = () => ({ selectedGapId: showingGap() ? gapTarget.actionId : null, updateButton(id, name, isMounted) {
+            const item = button('Update', () => {
+                if (!isMounted() || busy || pending || draft || !editor?.canWrite ||
+                    !editor.actions.some(action => action.actionId === id && action.commands.length)) return;
+                target = null; selectedAction = selectedAction === id ? null : id; render();
+                if (selectedAction) editorHeading.focus();
+            }, true);
+            item.setAttribute('aria-label', 'Update: ' + name); item.hidden = true; return item;
         }, ...(controlTitles ? { controlTitles } : {}),
             ...(itemFollowUps ? { itemFollowUps } : {}), ...(currentOwner ? { currentOwner } : {}),
             ...(evidenceUploads ? { evidenceStatus } : {}), ...(reviewsOffered() ? { reviews: true } : {}) });
@@ -467,7 +468,7 @@
         const emptyListMessage = 'No saved improvement plans are available for this organisation.';
         const toolbar = node('section'), status = node('p'), picker = node('select');
         toolbar.className = 'picture-toolbar'; toolbar.setAttribute('aria-label', 'Improvement plan controls');
-        status.setAttribute('role', 'status'); picker.setAttribute('aria-label', 'Saved improvement plans');
+        status.setAttribute('role', 'status'); status.setAttribute('tabindex', '-1'); picker.setAttribute('aria-label', 'Saved improvement plans');
         picker.addEventListener('change', function () { if (active() && !picker.disabled && picker.value) select(picker.value); });
         const refreshControl = button('Refresh improvement plan', refresh, false, true), moreControl = button('More saved plans', function () { readPage(next, true); });
         const EXISTING_NOTE = 'A plan already exists for this assessment, so it is shown below.', CREATED_NOTE = 'Your plan has been created and is shown below.';
@@ -480,25 +481,20 @@
         const retryControl = button('Try saving again', retry);
         toolbar.append(picker, refreshControl, moreControl);
         if (initialSource) {
-            const selectedSource = node('p', 'Plan for your selected assessment.');
+            const selectedSource = node('p', 'This plan covers all gaps, answers to check and proof jobs from your selected assessment.');
             selectedSource.className = 'ncsc-preserve-text'; toolbar.append(selectedSource, createControl, existingNote);
         }
         toolbar.append(retryControl);
-        const editorPanel = node('section'), actionPicker = node('select'), actionSummary = node('p'), actionState = node('p');
+        const editorPanel = node('section'), editorHeading = node('h3', 'Update an improvement action'), actionSummary = node('p'), actionState = node('p');
         const actionControls = node('div'), editorMessage = node('p');
         editorPanel.className = 'dashboard-panel'; editorPanel.setAttribute('aria-label', 'Update an improvement action'); editorPanel.hidden = true;
-        actionPicker.setAttribute('aria-label', 'Improvement action'); actionSummary.className = 'ncsc-preserve-text';
+        editorHeading.setAttribute('tabindex', '-1'); actionSummary.className = 'ncsc-preserve-text';
         actionControls.className = 'picture-toolbar'; editorMessage.setAttribute('role', 'status');
-        const actionPickerRow = node('div'); actionPickerRow.className = 'picture-toolbar'; actionPickerRow.append(actionPicker);
-        editorPanel.append(node('h2', 'Update an improvement action'), actionPickerRow, actionSummary, actionState, actionControls, editorMessage);
+        editorPanel.append(editorHeading, actionSummary, actionState, actionControls, editorMessage);
         const actionButtons = Object.fromEntries(ACTION_BUTTONS.map(type => {
             const control = button(ACTION_LABELS[type], function () { openDraft(type); }); control.hidden = true; control.disabled = true;
             actionControls.append(control); return [type, control];
         }));
-        actionPicker.addEventListener('change', function () {
-            if (!active() || busy || pending || draft || !editor || !model || !editor.actions.some(row => row.actionId === actionPicker.value)) return;
-            target = null; selectedAction = actionPicker.value; render();
-        });
         let focusAfterRead = null;
         function clearView() {
             hideNewer(); noPlanYet = false;
@@ -510,40 +506,24 @@
             for (let item = element; item; item = item.parentElement) if (item === toolbar || item === editorPanel) return true;
             return false;
         }
-        const pickerOrders = new Map();
-        function orderedActions() {
-            if (!pickerOrders.has(selected)) pickerOrders.set(selected, new Map());
-            const order = pickerOrders.get(selected);
-            for (const a of model.actions) if (!order.has(a.actionId)) order.set(a.actionId, order.size);
-            return model.actions.slice().sort((a, b) => order.get(a.actionId) - order.get(b.actionId));
-        }
-        function defaultAction() {
-            const actions = orderedActions();
-            return (actions.find(a => a.status !== 'completed' && a.rationale.kind === 'implementation') || actions[0])?.actionId || null;
-        }
         function renderEditor() {
-            if (rendered?.updateAssignments) rendered.updateAssignments(!busy && !pending && !draft && editor?.canWrite ?
-                editor.actions.filter(a => a.commands.includes('assign')).map(a => a.actionId) : []);
-            const visible = !denied && (model !== null || draft !== null);
-            editorPanel.hidden = !visible;
-            if (!visible) return;
             const permitted = editor && editor.canWrite === true;
-            actionPickerRow.hidden = !permitted || draft !== null;
-            if (permitted && !draft) {
-                if (!editor.actions.some(row => row.actionId === selectedAction)) selectedAction = defaultAction();
-                actionPicker.replaceChildren();
-                orderedActions().forEach(action => {
-                    const option = node('option', actionName(action)); option.value = action.actionId; actionPicker.append(option);
-                });
-                actionPicker.value = selectedAction || ''; actionPicker.disabled = busy || !!pending;
-            }
+            rendered?.updateActions?.(permitted ? editor.actions.filter(a => a.commands.length).map(a => a.actionId) : [],
+                busy || !!pending || !!draft, selectedAction);
+            const visible = !denied && selectedAction && (draft || permitted && selectedAuthority()?.commands.length);
+            editorPanel.hidden = !visible;
+            if (!visible) { editorPanel.remove(); return; }
+            if (!rendered?.showEditor(selectedAction, editorPanel) && draft && !root.contains(editorPanel)) root.append(editorPanel);
             const detail = selectedDetail(), authority = selectedAuthority();
             actionSummary.textContent = draft ? draft.name + ': ' + draft.work : detail ? actionName(detail) + ': ' + actionWork(detail) : '';
-            actionSummary.hidden = !draft && !permitted;
+            const assigningGap = showingGap() && draft?.named && draft.actionId === gapTarget.actionId;
+            editorHeading.hidden = !!assigningGap;
+            actionSummary.hidden = assigningGap || !draft && !permitted;
             actionState.textContent = detail ? 'Status: ' + detail.labels.status + '. Owner: ' + (labelled(detail) ? detail.ownerLabel :
                 detail.ownerSubjectKey === null ? 'Unassigned' : typeof currentOwner !== 'string' ? 'someone in your organisation' :
                 detail.ownerSubjectKey === currentOwner ? 'You' : 'someone else in your organisation') + '. Due date: ' + day(detail.dueDate) + '.' : '';
             actionState.hidden = !!draft || !permitted || !detail;
+            actionControls.hidden = !!draft;
             ACTION_BUTTONS.forEach(type => {
                 const control = actionButtons[type], command = type === 'assignNamed' ? 'assign' : type;
                 control.hidden = !!draft || !permitted || !authority || !authority.commands.includes(command) ||
@@ -552,9 +532,7 @@
             });
             editorMessage.textContent = staleDraft ? 'Plan changed; cancel these changes and refresh.' : !editor && busy ?
                 'Checking what you can change…' : !editor ?
-                'Action updates are unavailable. Refresh the saved plan to check current access and revision.' : !permitted ?
-                    'This plan is read-only for the current access.' : !draft && !editor.actions.some(row => row.commands.length) ?
-                        'No action updates are available at this plan revision.' : '';
+                'Action updates are unavailable. Refresh the saved plan to check current access and revision.' : '';
             if (draftForm) {
                 const locked = busy || !!pending || staleDraft || !editor;
                 Object.values(draftForm.inputs).forEach(input => { input.disabled = locked; });
@@ -585,6 +563,7 @@
             }
             form.append(node('h3', named ? draft.name : ACTION_LABELS[choice]));
             if (named) {
+                if (showingGap() && detail.actionId === gapTarget.actionId) form.append(node('p', view.gapHandoffSummary(model.actions)));
                 form.append(node('p', 'Name the person responsible for this action. They do not need a No Fries account.'));
                 input('ownerLabel', 'Owner name', 'text', 80, labelled(detail) ? detail.ownerLabel : '');
                 inputs.ownerLabel.autocomplete = 'off'; input('dueDate', 'Due date', 'date', null, detail.dueDate);
@@ -606,7 +585,7 @@
                 inputs.nextReviewDate.min = model.asOf.slice(0, 10);
                 form.append(node('p', 'Choose today or a later date to review the completed work and evidence. This records a date, not a reminder or verification.'));
                 form.append(node('p', 'Say where you keep the proof, such as a screenshot, invoice or ticket. Use a short name or number, not a web address or file path. No Fries does not check it, and completing this action does not change your score.'));
-            } else form.append(node('p', 'Start the assigned action using this displayed plan revision.'));
+            } else form.append(node('p', 'Save to mark this action as in progress.'));
             const save = node('button', SAVE_LABELS[choice]); save.type = 'submit'; save.className = 'dashboard-button';
             const cancel = button('Cancel changes', cancelDraft); form.append(save, cancel);
             form.addEventListener('submit', function (event) { event.preventDefault(); submitDraft(); });
@@ -682,7 +661,7 @@
             if (!active() || busy || pending || !draft) return false;
             const wasStale = staleDraft; removeDraft();
             message = wasStale ? 'Changes cancelled. Refresh the saved plan before making another update.' : 'Action changes cancelled. No command was sent.';
-            render(); if (editor && editor.canWrite) actionPicker.focus(); else refreshControl.focus(); return true;
+            render(); if (editor && editor.canWrite) rendered?.focusAction(selectedAction, true); else refreshControl.focus(); return true;
         }
         function authorisedCommand(value) {
             if (!editor || !editor.canWrite || !model || editor.planRevision !== selectedRevision || value.type === 'generate' ||
@@ -751,33 +730,36 @@
                 });
                 picker.value = selected || ''; refreshControl.disabled = busy || !!pending || !!draft;
                 // #1096: with no saved plan there is nothing to choose or refresh; Create is the one button.
-                picker.hidden = refreshControl.hidden = noPlanYet && !available.length;
+                const singlePlan = available.length === 1 && next === null && model !== null;
+                picker.hidden = singlePlan || noPlanYet && !available.length;
+                refreshControl.hidden = singlePlan && !!editor || noPlanYet && !available.length;
                 moreControl.hidden = next === null; moreControl.disabled = busy || !!pending || !!draft;
                 const planExists = sourcePlanId !== null && (selected === sourcePlanId || rows.some(row => row.planId === sourcePlanId));
                 if (createControl) { createControl.hidden = planExists; createControl.disabled = busy || !!pending || !!draft || scope === null; }
-                existingNote.textContent = createdHere ? CREATED_NOTE : EXISTING_NOTE; existingNote.hidden = !planExists;
+                existingNote.textContent = createdHere ? CREATED_NOTE : EXISTING_NOTE; existingNote.hidden = !planExists || showingGap();
                 retryControl.hidden = !pending || busy; retryControl.disabled = busy;
+                toolbar.hidden = Array.from(toolbar.children).every(child => child.hidden);
                 renderEditor();
                 if (!busy && focusAfterRead) {
                     if (!doc.activeElement || doc.activeElement === doc.body || doc.activeElement === focusAfterRead) {
                         const target = inControls(focusAfterRead) && !focusAfterRead.disabled && !focusAfterRead.hidden ? focusAfterRead :
-                            !retryControl.hidden ? retryControl : draftForm && !draftForm.cancel.disabled ? draftForm.cancel :
-                                !editorPanel.hidden && editor && editor.canWrite ? actionPicker : picker;
-                        if (!target.disabled) target.focus();
+                            !retryControl.hidden ? retryControl : draftForm && !draftForm.cancel.disabled ? draftForm.cancel : null;
+                        if (target) target.focus();
+                        else if (!rendered?.focusAction(selectedAction, true)) (refreshControl.hidden ? status : refreshControl).focus();
                     }
                     focusAfterRead = null;
                 }
             } else { toolbar.remove(); editorPanel.remove(); }
         }
         // Only the accepted presentation for this mounted plan supplies jobs. Nothing is retained or sent.
-        const jobs = node('section'); jobs.className = 'dashboard-panel'; jobs.hidden = true;
+        const jobs = node('details'); jobs.className = 'dashboard-panel improvement-jobs'; jobs.hidden = true;
         let jobsModel = null, jobsOwner = null;
         function renderJobs() {
             if (!model || denied) { jobs.hidden = true; jobs.replaceChildren(); jobsModel = null; return; }
             if (model === jobsModel && jobsOwner === currentOwner) return;
             jobsModel = model; jobsOwner = currentOwner;
             const snap = model, owner = node('select'), week = node('input'), list = node('ul'), notice = node('p');
-            jobs.hidden = !snap.actions.length; jobs.replaceChildren(node('h2', 'Jobs by owner'));
+            jobs.hidden = !snap.actions.length; jobs.replaceChildren(node('summary', 'Jobs by owner (copy or print)'));
             owner.setAttribute('aria-label', 'Filter jobs by owner'); week.type = 'checkbox';
             const label = node('label', 'Due this week'); label.append(week);
             const owners = new Map(), memberLabels = new Map();
@@ -914,7 +896,7 @@
             panel.append(planIllustration(), node('h2', 'No improvement plan yet'));
             if (latest) {
                 panel.append(node('p', 'Create a plan from your latest submitted assessment (submitted ' + nzDateTime(latest.submittedAt) + '). ' +
-                    'It lists the gaps to fix and the answers to check, so you can give each one an owner and a due date.'),
+                    'It includes all gaps, answers to check and proof jobs from that assessment. You can give each action an owner and a due date.'),
                 node('p', 'The plan uses your saved self-reported answers. Creating it does not change your results.'));
                 const create = button('Create improvement plan from latest assessment', generate);
                 create.disabled = busy || !!pending || scope === null; panel.append(create);
@@ -931,6 +913,7 @@
         }
         async function readView(planId, exactTarget) {
             if (!active() || busy || pending || draft || scope === null) return false;
+            if (selected !== planId) selectedAction = null;
             const token = ++serial; let targetLoaded = false;
             busy = true; clearView(); rendered = view.mountLoading(content); message = 'Loading improvement actions…'; render();
             try {
@@ -1013,10 +996,12 @@
                 const self = editor.ownerChoices.length === 1 ? editor.ownerChoices[0].subjectKey : null;
                 if (self !== currentOwner || reviewsOffered()) { currentOwner = self; if (rendered) rendered.destroy(); rendered = view.mount(content, model, viewOptions()); }
                 if (exactTarget) selectedAction = exactTarget.actionId;
-                else if (!editor.actions.some(action => action.actionId === selectedAction)) selectedAction = defaultAction();
+                else if (!editor.actions.some(action => action.actionId === selectedAction)) selectedAction = null;
                 message = exactTarget ? value.planRevision !== exactTarget.planRevision ?
                     'This plan changed since the work queue was checked. The selected action shows the current saved state.' :
                     'Selected action and current options loaded.' : 'Saved plan and current action options loaded.';
+                if (!editor.canWrite) message += ' This plan is read-only for the current access.';
+                else if (!editor.actions.some(action => action.commands.length)) message += ' No action updates are available at this plan revision.';
                 targetLoaded = !!exactTarget; render(); return true;
             } catch (_) { if (active() && token === serial) unavailable(null, false); return false; }
             finally {
@@ -1110,6 +1095,9 @@
                     value.plan.revision !== (captured.expectedRevision === null ? 0 : captured.expectedRevision + 1)) invalid();
                 if (captured.type === 'generate') generatedPlanId = captured.planId;
                 accepted();
+                // Restore focus to the next available command when the saved owner form is replaced.
+                if (captured.type === 'assign' && showingGap() && captured.actionId === gapTarget.actionId &&
+                    draftForm?.element.contains(focusAfterRead)) focusAfterRead = actionButtons.start;
                 pending = null; removeDraft(); selected = captured.planId; selectedRevision = value.plan.revision; busy = false;
                 const loaded = await readView(selected);
                 if (loaded && captured.type === 'complete' && !Object.hasOwn(captured.payload, 'review') && typeof options.completedAnswer === 'function') {
@@ -1158,8 +1146,8 @@
         let resolveReady;
         const ready = new Promise(resolve => { resolveReady = resolve; });
         controller = Object.freeze({ ready, destroy, requestLeave, refresh, select, openTarget, generate, execute, retry });
-        mounted.set(root, controller); // #1096: the plan summary and its ordered actions come first; jobs and the editor follow.
-        root.replaceChildren(toolbar, status, newerStatus, content, jobs, editorPanel); render();
+        mounted.set(root, controller);
+        root.replaceChildren(toolbar, status, newerStatus, content, jobs); render();
         readPage(null, false).then(resolveReady, function () { resolveReady(false); });
         return controller;
     }

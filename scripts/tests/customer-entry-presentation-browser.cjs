@@ -17,7 +17,7 @@ const { buildSignupDocument } = require('../../lib/signupDocument');
 
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'organisationPicture.js'];
+const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'organisationPicture.js'];
 const files = ['home.css', 'style.css', 'login.html', 'index.html', 'app/dashboard.html', 'app/dashboard.css',
     'js/dashboard-loader.js', 'js/organisation-setup.js', 'lib/signupDocument.js', 'lib/dashboardDocument.js', 'lib/gatewayDocument.js',
     'api/shared/customerSignup/signupClient.js', 'api/shared/customerSignup/signupJourney.js',

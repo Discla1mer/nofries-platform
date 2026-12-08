@@ -24,7 +24,7 @@ async function main() {
             });
             await page.goto('http://127.0.0.1/fixture');
             await page.addStyleTag({ path: 'app/dashboard.css' });
-            for (const name of ['dashboardShell', 'ncscQuestionnaire', 'liveCategoryEdits', 'liveCategoryPanel']) {
+            for (const name of ['dashboardShell', 'checkHeadlines', 'ncscQuestionnaire', 'liveCategoryEdits', 'liveCategoryPanel']) {
                 await page.addScriptTag({ path: 'api/shared/protectedAssets/' + name + '.js' });
             }
             await page.evaluate(({ assessment, metadata, organisationId }) => {

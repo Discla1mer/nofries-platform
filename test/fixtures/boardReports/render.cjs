@@ -29,7 +29,7 @@ async function render() {
             });
             await page.goto(origin + '/fixture');
             // Mobile exercises the standalone UMD. Desktop exercises the shared Results print helper.
-            const modules = width === 390 ? ['boardReports'] : ['ncscQuestionnaire', 'boardReports'];
+            const modules = width === 390 ? ['boardReports'] : ['checkHeadlines', 'ncscQuestionnaire', 'boardReports'];
             for (const name of modules) await page.addScriptTag({ path: path.join(root, 'api/shared/protectedAssets', name + '.js') });
             await page.evaluate(options => {
                 window.calls = [];

@@ -1624,7 +1624,7 @@ describe('submitted assessment results', () => {
     });
     // A-019: under half answered Yes, Partial or No, the range is not the headline; it stays below as detail.
     // With enough answers, #266's lead-with-lower headline applies; without, its rewrite is skipped.
-    test.each([[6, null, null], [7, '50.0% in place', 'Up to 100.0%'], [14, '100.0%', null]])('with %i of 14 answered Yes, Partial or No, the range leads only when enough answers are known', async (answered, headline, upTo) => {
+    test.each([[6, null, null], [7, '50% in place', 'Up to 100%'], [14, '100% in place', null]])('with %i of 14 answered Yes, Partial or No, the range leads only when enough answers are known', async (answered, headline, upTo) => {
         const h = await backend(); await h.execute(createCommand());
         const rows = allResponses('unknown'); rows.slice(0, answered).forEach(row => { row.optionId = 'yes'; });
         await h.execute(saveCommand('assessment-a', 0, 'save-a', rows)); await h.execute(submitCommand());
@@ -1717,9 +1717,9 @@ describe('submitted assessment results', () => {
         expect(panel.getAttribute('aria-label')).toBe('Assessment results');
         const metrics = panel.querySelectorAll('.ncsc-result-metric');
         expect(metrics.map(card => card.querySelector('h3').textContent)).toEqual(['Reported implementation', 'Questions submitted']);
-        expect(metrics[0].querySelector('.ncsc-result-value').textContent).toBe('100.0%');
+        expect(metrics[0].querySelector('.ncsc-result-value').textContent).toBe('100% in place');
         // One figure is shown, so the caption does not talk about a lower and a higher figure.
-        expect(metrics[0].textContent).toContain('This is what you reported as in place.');
+        expect(metrics[0].querySelector('.ncsc-result-upper')).toBeNull();
         expect(metrics[0].textContent).not.toMatch(/lower figure|higher figure/);
         // Internal calculation provenance and the always-empty evidence measure stay out of customer results.
         expect(panel.querySelector('.ncsc-result-provenance')).toBeNull();
@@ -1751,12 +1751,12 @@ describe('submitted assessment results', () => {
         await h.execute(submitCommand()); const ui = await resumeUi(h);
         const panel = ui.root.querySelector('.ncsc-results');
         const reported = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Reported implementation');
-        expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46.4% in place');
-        expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 60.7% if every answer still to confirm turns out to be in place.');
+        expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46% in place');
+        expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 61% once 2 answers are confirmed');
         // The bar sits under the figure; it is drawn from the same text figures and hidden from screen readers.
-        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper', '']);
+        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper']);
         expect(reported.querySelector('.ncsc-meter').getAttribute('aria-hidden')).toBe('true');
-        expect(reported.textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
+        expect(panel.querySelector('.ncsc-result-method').textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
         const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions submitted');
         expect(resolved.textContent).toContain('12 of 14'); expect(resolved.textContent).toContain('85.7%');
         const assessment = (await h.client.read('assessment-a')).assessment;
@@ -3435,8 +3435,8 @@ describe('final submission review step', () => {
             await until(() => ui.root.querySelector('.ncsc-result-metric'));
             // The server evaluator's submitted result matches the preview.
             // The headline leads with the lower figure (#266); the upper figure follows.
-            expect(ui.root.querySelector('.ncsc-result-value').textContent).toBe('64.3% in place');
-            expect(ui.root.querySelector('.ncsc-result-upper').textContent).toBe('Up to 78.6% if every answer still to confirm turns out to be in place.');
+            expect(ui.root.querySelector('.ncsc-result-value').textContent).toBe('64% in place');
+            expect(ui.root.querySelector('.ncsc-result-upper').textContent).toBe('Up to 79% once 2 answers are confirmed');
         } finally { ui.controller.destroy(); }
     });
 
@@ -3482,7 +3482,7 @@ describe('final submission review step', () => {
             expect(ui.root.textContent).not.toContain('improvement plan was built');
             const panel = ui.root.querySelector('.ncsc-results');
             const columns = panel.querySelector('.ncsc-result-columns');
-            expect(columns.children.map(child => child.className)).toEqual(['ncsc-scorecard', 'ncsc-result-detail']);
+            expect(columns.children.map(child => child.className)).toEqual(['ncsc-scorecard check-headline', 'ncsc-result-detail']);
             expect(columns.children[1].querySelector('.ncsc-plan-followup')).toBe(panel.querySelector('.ncsc-plan-followup'));
             const link = panel.querySelector('.ncsc-plan-followup').querySelector('a');
             expect(link.href).toBe('#improvement-plan');
@@ -4065,7 +4065,7 @@ describe('campaign Results next steps', () => {
             const panel = ui.root.querySelector('.ncsc-results');
             // The score card leads, then the report links; the follow-up summary sits inside the follow-ups.
             const columns = panel.querySelector('.ncsc-result-columns');
-            expect(columns.children.map(child => child.className)).toEqual(['ncsc-scorecard', 'ncsc-result-detail']);
+            expect(columns.children.map(child => child.className)).toEqual(['ncsc-scorecard check-headline', 'ncsc-result-detail']);
             expect(columns.children[1].children.slice(0, 1 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', ...order]);
             expect(panel.querySelector('.ncsc-next-steps').querySelector('.ncsc-followup-summary')).toBeTruthy();
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();

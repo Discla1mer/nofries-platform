@@ -189,7 +189,9 @@
         // an explicit busy message instead of an unavailable recovery action.
         const opening = !rendered && !initialReadFailed;
         byId('organisation-refresh').hidden = opening;
-        if (opening && value) status.textContent = entryIntent === 'create' ? 'Opening account setup…' : 'Checking account access…';
+        const openingHelp = byId('organisation-opening-help');
+        if (openingHelp) openingHelp.hidden = !(opening && value && entryIntent === 'create');
+        if (opening && value) status.textContent = entryIntent === 'create' ? 'Checking how to open account setup. Keep this tab open.' : 'Checking account access…';
         for (const item of [form, codeForm, profileForm, detailsForm]) item.setAttribute('aria-busy', String(value));
         for (const control of document.querySelectorAll('#create-organisation input, #create-organisation button')) {
             control.disabled = value || navigating || !ready && control !== byId('organisation-refresh');

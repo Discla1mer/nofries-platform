@@ -7,7 +7,7 @@ const path = require('node:path');
 function protectedDashboardApplication() {
     const sources = ['protectedAssets/dashboardRegistry.js', 'protectedAssets/dashboardShell.js',
         'protectedAssets/ncscAssessmentClient.js', 'reporting/questionnaireAnswerPack.js',
-        'protectedAssets/ncscQuestionnaire.js', 'protectedAssets/assessmentExplanation.js',
+        'protectedAssets/checkHeadlines.js', 'protectedAssets/ncscQuestionnaire.js', 'protectedAssets/assessmentExplanation.js',
         // #948 L13: the live category panel and Changes timeline, used by the
         // organisation picture only while liveAssessmentAvailable is true.
         'protectedAssets/liveCategoryEdits.js', 'protectedAssets/liveCategoryPanel.js', 'protectedAssets/ncscChanges.js',
@@ -22,7 +22,7 @@ function protectedDashboardApplication() {
         'tools/itReviewContent.js', 'protectedAssets/itReview.js',
         'tools/essentialEightMl1Content.js', 'protectedAssets/essentialEightCheck.js',
         'tools/nzPrivacyContent.js', 'protectedAssets/nzPrivacy.js',
-        'tools/auPrivacyContent.js', 'protectedAssets/auPrivacyCheck.js'];
+        'tools/auPrivacyContent.js', 'protectedAssets/auPrivacyCheck.js', 'protectedAssets/readinessAnswerForms.js'];
     return sources.map(file => fs.readFileSync(path.join(__dirname, file), 'utf8')).join('\n');
 }
 module.exports = { protectedDashboardApplication };

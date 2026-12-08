@@ -63,7 +63,7 @@ function facts(element) {
 }
 function cardFacts(card) {
     const disclosure = title => part(card, title);
-    return { ...facts(card.children.find(child => child.tagName === 'DL')), ...facts(disclosure('Assessment details').querySelector('dl')),
+    return { ...facts(card.children.find(child => child.tagName === 'DL')), ...Object.assign({}, ...disclosure('Assessment details').querySelectorAll('dl').map(facts)),
         ...facts(disclosure('Action identifiers').querySelector('dl')) };
 }
 // Each action has one drop-down; its parts are headed sections inside it.
@@ -72,11 +72,14 @@ const part = (card, title) => more(card).children.find(child => child.tagName ==
 const history = card => part(card, 'Action history');
 const evidence = card => part(card, 'Supporting evidence');
 const cards = dom => dom.root.querySelectorAll('article');
+const groupedOrder = actions => ['implementation', 'answers', 'evidence', 'completed'].flatMap(kind =>
+    actions.filter(a => (a.status === 'completed' ? a.status : ['assessment', 'applicability'].includes(a.rationale.kind) ?
+        'answers' : a.rationale.kind) === kind));
 const card = (dom, actionId) => cards(dom).find(value => cardFacts(value)['Action ID'] === actionId);
 
-test('real retained domain → list → presentation → DOM preserves exact action order and source identity', () => {
+test('real retained domain → list → presentation → DOM preserves order within groups and source identity', () => {
     const state = mixed(), model = presentation(state), before = clone(model), dom = render(model);
-    expect(cards(dom).map(value => cardFacts(value)['Action ID'])).toEqual(model.actions.map(action => action.actionId));
+    expect(cards(dom).map(value => cardFacts(value)['Action ID'])).toEqual(groupedOrder(model.actions).map(action => action.actionId));
     expect(dom.root.querySelector('h2').textContent).toBe('Improvement action plan');
     const source = facts(dom.root.querySelector('dl'));
     expect(source).toEqual({ 'Plan ID': scope.planId, 'Plan revision': String(state.commands.length),
@@ -141,10 +144,10 @@ test('native details/summary history controls preserve default browser keyboard 
     const dom = render();
     // One drop-down per action, holding its history, evidence, assessment details and identifiers.
     expect(dom.root.querySelectorAll('details').filter(element => element.children[0].textContent.startsWith('Details and history'))).toHaveLength(cards(dom).length);
-    expect(dom.root.querySelectorAll('details')).toHaveLength(cards(dom).length + 1);
+    expect(dom.root.querySelectorAll('details')).toHaveLength(cards(dom).length + 5);
     dom.root.querySelectorAll('details').forEach(element => {
         expect(element.children[0].tagName).toBe('SUMMARY');
-        expect(element.children[0].textContent).toMatch(/^(Details and history \(\d+ updates?\)|About this plan)$/);
+        expect(element.children[0].textContent).toMatch(/^(Details and history \(\d+ updates?\)|About this plan|(?:Gaps to fix|Answers to check|Proof to add|Done) \(\d+\))$/);
         expect(element.getAttribute('role')).toBeNull(); expect(element.children[0].getAttribute('role')).toBeNull();
         expect(element.children[0].getAttribute('tabindex')).toBeNull(); expect(element.children[0].events).toEqual({});
     });
@@ -194,7 +197,7 @@ test.each([
     ['stale', 'Stale'], ['unavailable', 'Unavailable'], ['not_provided', 'Not provided']
 ])('assessment claim %s does not become document verification or a fabricated version/date', (state, label) => {
     const model = clone(presentation()); model.actions[0].evidence.assessmentState = state; model.actions[0].labels.evidenceState = label;
-    const section = evidence(cards(render(model))[0]), values = facts(section.querySelector('dl'));
+    const section = evidence(card(render(model), model.actions[0].actionId)), values = facts(section.querySelector('dl'));
     expect(values).toMatchObject({ 'Assessment evidence claim': label, 'Verification': 'No verification recorded' });
     expect(section.textContent).toContain('The assessment claim and completion reference are self-reported.');
     expect(section.textContent).toContain('its date and version are unknown.');
@@ -210,14 +213,14 @@ test('compact heading leads with action summary while verbose source, counts and
     expect(panel.children[2].textContent).toContain(model.counts.all.overdue + ' overdue');
     expect(panel.children[2].querySelector('.improvement-progress-bar').getAttribute('aria-hidden')).toBe('true');
     expect(panel.children[3].textContent).toBe('This plan has 14 actions: 9 gaps to fix, 2 answers to check and 3 answers that need supporting evidence.');
-    const details = panel.children.filter(child => child.tagName === 'DETAILS');
+    const details = panel.children.filter(child => child.tagName === 'DETAILS' && !child.classList.contains('improvement-action-group'));
     // Source and counts sit inside About this plan: one drop-down for the plan, not three.
     expect(details.map(child => child.children[0].textContent)).toEqual(['About this plan']);
     expect(details[0].querySelectorAll('h4').map(heading => heading.textContent)).toEqual(['Technical details for support', 'Counts and filters']);
     details.forEach(element => expect(element.getAttribute('open')).toBeNull());
-    const first = cards(dom)[0];
+    const first = card(dom, model.actions[0].actionId);
     expect(first.children[0].textContent).not.toContain(model.actions[0].controlId);
-    expect(first.children[2].textContent).toBe(model.actions[0].rationale.suggestedAction);
+    expect(first.querySelector('.improvement-action-work').textContent).toBe(model.actions[0].rationale.suggestedAction);
     expect(facts(first.children.find(child => child.tagName === 'DL'))).not.toHaveProperty('Owner ID');
     expect(cardFacts(first)).toMatchObject({ 'Owner ID': model.actions[0].ownerSubjectKey || 'Unassigned',
         'Owner eligibility': 'Current eligibility not checked' });
@@ -253,7 +256,7 @@ test('read-only next steps explain each current status without changing ownershi
     expect(cardFacts(unassigned)).toMatchObject({ 'Next step': 'Agree an owner and due date before starting this action.',
         'Owner': 'Unassigned', 'Due date': 'Not set' });
     expect(history(unassigned).textContent).toContain('No updates recorded for this action.');
-    expect(cards(dom).map(value => cardFacts(value)['Action ID'])).toEqual(model.actions.map(action => action.actionId));
+    expect(cards(dom).map(value => cardFacts(value)['Action ID'])).toEqual(groupedOrder(model.actions).map(action => action.actionId));
     for (const tag of ['button', 'input', 'select', 'form', 'a']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
 });
 
@@ -314,7 +317,7 @@ test.each([
 test('HTML-looking IDs remain literal text without attribute, link or element interpolation', () => {
     const model = clone(presentation()); model.actions[0].actionId = '<script>alert(5)</script>';
     model.actions[0].controlId = '<img src=x>'; model.actions[0].itemId = '" onclick="alert(6)'; model.actions[0].domainId = '<svg onload=alert(7)>';
-    const dom = render(model), values = cardFacts(cards(dom)[0]);
+    const dom = render(model), values = cardFacts(card(dom, model.actions[0].actionId));
     expect(values['Action ID']).toBe(model.actions[0].actionId); expect(values['Control ID']).toBe('<img src=x>');
     expect(values['Item ID']).toBe(model.actions[0].itemId); expect(values['Domain ID']).toBe(model.actions[0].domainId);
     for (const tag of ['a', 'img', 'script', 'svg']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
@@ -393,8 +396,8 @@ test('standalone browser global works without require, request, storage, clock o
 
 test('plan guidance points to the action editor only when the host supplies it', () => {
     const dom = createDom();
-    mount(dom.root, presentation(), { actionEditorBelow: true });
-    expect(dom.root.textContent).toContain('Where available, use Update an improvement action below the plan to make changes.');
+    mount(dom.root, presentation(), { updateButton: () => dom.document.createElement('button') });
+    expect(dom.root.textContent).toContain('Choose Update to make changes, or Details and history to review the record.');
     expect(dom.root.textContent).not.toContain('Changes cannot be made in this view.');
 });
 
@@ -450,7 +453,7 @@ describe('plain action names, owners and plan summary', () => {
         const model = presentation();
         for (const followUps of [undefined, { [model.actions[0].itemId]: '   ' }, { [model.actions[0].itemId]: 'x'.repeat(1001) }]) {
             const dom = createDom(); mount(dom.root, model, followUps ? { itemFollowUps: followUps } : {});
-            expect(cards(dom)[0].querySelector('.improvement-action-work').textContent).toBe(model.actions[0].rationale.suggestedAction);
+            expect(card(dom, model.actions[0].actionId).querySelector('.improvement-action-work').textContent).toBe(model.actions[0].rationale.suggestedAction);
         }
     });
 
@@ -458,8 +461,8 @@ describe('plain action names, owners and plan summary', () => {
         const model = presentation(), titles = Object.fromEntries(model.actions.map(action => [action.controlId, 'Topic for ' + action.domainId]));
         const dom = createDom(); mount(dom.root, model, { controlTitles: titles });
         cards(dom).forEach((element, index) => {
-            const action = model.actions[index];
-            expect(element.querySelector('h3').textContent).toBe(titles[action.controlId] + ' · ' +
+            const action = groupedOrder(model.actions)[index];
+            expect(element.querySelector('h3').textContent).toBe(action.rationale.kind === 'evidence' ? 'Add proof for ' + titles[action.controlId] : titles[action.controlId] + ' · ' +
                 { implementation: 'Gap to fix', assessment: 'Answer to check', applicability: 'Answer to check', evidence: 'Evidence to add' }[action.rationale.kind]);
             expect(element.querySelector('h3').textContent).not.toContain(action.controlId);
             expect(cardFacts(element)['Control ID']).toBe(action.controlId);
@@ -469,7 +472,7 @@ describe('plain action names, owners and plan summary', () => {
     test('without titles, codes remain in details rather than the fallback heading', () => {
         const model = presentation(), dom = render(model);
         expect(cards(dom)[0].querySelector('h3').textContent).toBe('Control to review · ' +
-            (model.actions[0].rationale.kind === 'implementation' ? 'Gap to fix' : model.actions[0].rationale.kind === 'evidence' ? 'Evidence to add' : 'Answer to check'));
+            'Gap to fix');
     });
 
     test('internal extension labels are removed only from display names', () => {

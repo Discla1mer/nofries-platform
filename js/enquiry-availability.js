@@ -41,7 +41,7 @@
         managed_it_essentials: 'Managed IT',
         managed_it_managed: 'Managed IT',
         managed_it_secure: 'Managed IT',
-        framework_readiness: 'NIST CSF 2.0 and ISO 27001 readiness checks',
+        framework_readiness: 'the NIST, ISO and Health Level 2 assessment bundle',
         fractional_advisory: 'Fractional CIO, CTO and CISO',
         managed_endpoint: 'Patching and monitoring (RMM)',
         endpoint_security: 'MDR / endpoint security',
@@ -55,11 +55,15 @@
         customer_onboarding: 'Customer onboarding',
         ai_service_desk: 'AI-assisted service desk'
     };
-    window.enquiryTopic = function () {
+    window.enquiryServiceKey = function () {
         try {
             const key = String(new URLSearchParams(window.location.search).get('service') || '');
-            return Object.prototype.hasOwnProperty.call(SERVICE_TOPICS, key) ? SERVICE_TOPICS[key] : '';
+            return Object.prototype.hasOwnProperty.call(SERVICE_TOPICS, key) ? key : '';
         } catch (_) { return ''; }
+    };
+
+    window.enquiryTopic = function () {
+        return SERVICE_TOPICS[window.enquiryServiceKey()] || '';
     };
 
     // Read configuration only. Never submit an enquiry or consume a quota permit.
