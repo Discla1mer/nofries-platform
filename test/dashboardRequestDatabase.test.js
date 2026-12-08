@@ -1451,6 +1451,8 @@ describe('configured NCSC host presentation remains authority-bound', () => {
         });
         test.each([
             ['both profiles', [nist, iso], 'admin', {}, ['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review']],
+            ['monthly queue opted out', [nist, iso], 'editor', { monthly_obligation_review: false }, ['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review']],
+            ['monthly queue enabled on a free plan', [], 'editor', { monthly_obligation_review: true }, undefined],
             ['single paid profile', [nist], 'admin', {}, undefined],
             ['free', [], 'editor', {}, undefined],
             ['viewer', [nist, iso], 'viewer', {}, undefined],
