@@ -43,6 +43,7 @@ async function run() {
         for (const slug of ['nz-privacy', 'au-privacy', 'evidence', 'board-reports']) {
             await page.goto(host.origin + '/dashboard#overview');
             await open.waitFor();
+            assert.equal(await page.locator('.dashboard-pages-sheet').count(), 0);
             assert.equal(await tabs.evaluate(row => row.scrollLeft), 0);
             await open.tap();
             assert.deepEqual(await keys(sheet.locator('a')), await keys(page.locator('.dashboard-rail nav a')));

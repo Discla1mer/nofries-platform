@@ -388,14 +388,19 @@
             }, true);
             const phone = win?.matchMedia?.('(max-width: 48rem)');
             const closeOnDesktop = () => { if (!phone.matches && pagesSheet.open) pagesSheet.close(); };
-            pagesSheet.addEventListener('close', () => phone?.removeEventListener('change', closeOnDesktop));
+            pagesSheet.addEventListener('close', () => {
+                if (pagesSheet.open) return;
+                phone?.removeEventListener('change', closeOnDesktop);
+                pagesSheet.remove();
+            });
             function openSheet() {
                 links.replaceChildren();
                 appendMenu(links, false, '-sheet');
+                bar.append(pagesSheet);
                 pagesSheet.showModal();
                 phone?.addEventListener('change', closeOnDesktop);
             }
-            bar.append(groups, open, pagesSheet);
+            bar.append(groups, open);
             return bar;
         }
         function menuState(item) {
