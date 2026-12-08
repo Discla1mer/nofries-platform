@@ -1,16 +1,17 @@
 'use strict';
 const { copy, fields, uuid, equal } = require('../appLifecycle/dashboardRuntimeRecords');
-const { withinReview, loadScopeRecord, ReviewQueueError } = require('./reviewAccess');
+const { fields: vocabulary } = require('./applicability');
+const { withinReview, loadScopeRecord, requireReviewBinding, ReviewQueueError } = require('./reviewAccess');
 const columns = ['sector','activities','dataKinds','hosting','support','auPresence','turnover'];
 const failed = () => new ReviewQueueError('obligation_setup_input_invalid', 400);
 const stale = () => new ReviewQueueError('obligation_profile_conflict', 409);
-function profileInput(input, vocabulary) {
+function profileInput(input) {
     try {
         const { profile, expectedRevision } = fields(copy(input, 4096), ['profile','expectedRevision']);
         if (expectedRevision !== null && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) throw failed();
         fields(profile, Object.keys(profile));
         for (const [field, value] of Object.entries(profile)) {
-            if (!columns.includes(field) || !Object.hasOwn(vocabulary, field)) throw failed();
+            if (!Object.hasOwn(vocabulary, field)) throw failed();
             const allowed = vocabulary[field];
             if (field === 'activities' || field === 'dataKinds') {
                 if (!Array.isArray(value) || value.length > allowed.length || new Set(value).size !== value.length ||
@@ -22,14 +23,17 @@ function profileInput(input, vocabulary) {
     } catch { throw failed(); }
 }
 function readReviewScope(deps, context) {
-    return withinReview(deps, context, 'assessment.read', async tx => ({
-        result: await loadScopeRecord(tx, context.scope), auditRequired: true
-    }));
+    return withinReview(deps, context, 'assessment.read', async tx => {
+        await requireReviewBinding(tx, context);
+        return { result: await loadScopeRecord(tx, context.scope), auditRequired: true };
+    });
 }
 async function saveReviewScope(deps, context, input) {
-    const { profile, expectedRevision } = profileInput(input, deps.vocabulary);
+    const { profile, expectedRevision } = profileInput(input);
     return withinReview(deps, context, 'assessment.write', async tx => {
         const current = await loadScopeRecord(tx, context.scope);
+        // Existing 0049 rows can have either array order. Compare the selected sets.
+        for (const field of ['activities', 'dataKinds']) current.profile[field]?.sort();
         const same = equal(current.profile, profile);
         if (current.revision !== expectedRevision &&
             !(same && current.revision === (expectedRevision ?? 0) + 1)) throw stale();
@@ -51,12 +55,14 @@ async function linkReviewRequirement(deps, context, input) {
     try {
         ref = fields(copy(input, 1024), ['id','version','requirementId']);
         uuid(ref.requirementId);
-        if (typeof ref.id !== 'string' || typeof ref.version !== 'string' ||
+        if (typeof ref.id !== 'string' || typeof ref.version !== 'string' || ref.version === 'latest' ||
             !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(ref.id) || !/^[a-z0-9][a-z0-9.-]{0,39}$/.test(ref.version)) throw failed();
     } catch { throw failed(); }
     return withinReview(deps, context, 'assessment.write', async tx => {
         const edition = deps.catalogue.edition({ id: ref.id, version: ref.version });
-        if (!edition || edition.id !== ref.id || edition.version !== ref.version) throw new ReviewQueueError('obligation_edition_missing', 404);
+        if (!edition || edition.id !== ref.id || edition.version !== ref.version || edition.publication !== 'published') {
+            throw new ReviewQueueError('obligation_edition_missing', 404);
+        }
         const ids = [context.scope.tenantId,context.scope.organisationId,ref.requirementId];
         const own = await tx.query(`SELECT 1 FROM nofries.dashboard_own_requirements
             WHERE tenant_id=$1 AND organisation_id=$2 AND requirement_id=$3`, ids);

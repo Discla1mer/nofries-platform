@@ -2,7 +2,7 @@
 const { ncscFixture, createClock, createContext, createNcscAdapters, NOW } = require('./fixtures/ncscAssessmentFixture');
 const { tuples } = require('../api/shared/appLifecycle/paidFrameworkDecisions');
 const { dataStorage } = require('../api/shared/appLifecycle/postgresDashboardBootstrap');
-const { saveReviewScope, linkReviewRequirement } = require('../api/shared/obligations/reviewSetup');
+const { saveReviewScope, linkReviewRequirement, readReviewScope } = require('../api/shared/obligations/reviewSetup');
 const { recordSelfReportedReview } = require('../api/shared/obligations/recordReview');
 const { readMonthlyQueue, FEATURE } = require('../api/shared/obligations/monthlyReviewQueue');
 jest.mock('../api/shared/appLifecycle/postgresDashboardBootstrap', () => {
@@ -40,8 +40,9 @@ async function harness(options = {}) {
         return { ...ref, status: 'applies', asOf };
     });
     h.decide = decide; h.database = database; h.context = context;
-    const setup = { database, clock: clock.now, audit, vocabulary: { auPresence: ['yes','no'], activities: ['supplier-management'] } };
+    const setup = { database, clock: clock.now, audit };
     h.saveProfile = input => saveReviewScope(setup, context, input);
+    h.readProfile = () => readReviewScope(setup, context);
     h.link = input => linkReviewRequirement(setup, context, input);
     h.save = input => recordSelfReportedReview({ database, clock: clock.now, audit, decide }, context, input);
     h.read = (cursor = null, selected = context) => readMonthlyQueue({ database, clock: clock.now, audit, decide }, selected, cursor);
@@ -143,12 +144,24 @@ test.each([{ tenantId: 'peer' }, { auPresence: 'some text' }, { activities: 'sup
     await expect(h.saveProfile({ profile, expectedRevision: null })).rejects.toMatchObject({ statusCode: 400 });
     expect(h.database.withTenantTransaction).not.toHaveBeenCalled();
 });
-test.each(['viewer','feature disabled','single profile','cross scope'])('refuses profile and link changes for %s', async why => {
+test.each(['viewer','feature disabled','single profile','cross scope','cross tenant','revoked plan','suspended member','free plan'])('refuses profile and link changes for %s', async why => {
     const h = await harness({ role: why === 'viewer' ? 'viewer' : 'editor' });
     if (why === 'feature disabled') h.state.flags.enabled[FEATURE] = false;
     if (why === 'single profile') h.state.entitlementState.grants[0].frameworks.pop();
     if (why === 'cross scope') h.state.entitlementState.organisationId = 'peer';
+    if (why === 'free plan') h.state.entitlementState.grants[0].frameworks = [];
+    if (why === 'cross tenant') h.state.entitlementState.tenantId = 'peer';
+    if (why === 'revoked plan') h.decisions = [{ ...tuples[0], granted: false }];
+    if (why === 'suspended member') h.state.membershipState.memberships[0].status = 'suspended';
+    await expect(h.readProfile()).rejects.toMatchObject({ statusCode: 403 });
     await expect(h.saveProfile({ profile: {}, expectedRevision: null })).rejects.toMatchObject({ statusCode: 403 });
     await expect(h.link(first)).rejects.toMatchObject({ statusCode: 403 });
     expect(h.reads).toBe(0); expect(h.events).toHaveLength(0);
 });
+
+test.each([{ tenantId: 'peer' }, { organisationId: 'peer' }, { createdBy: 'other' }, { version: 'latest' }])(
+    'link rejects scope, attribution or a floating edition before lookup', async patch => {
+        const h = await harness();
+        await expect(h.link({ ...first, ...patch })).rejects.toMatchObject({ statusCode: 400 });
+        expect(h.database.withTenantTransaction).not.toHaveBeenCalled();
+    });

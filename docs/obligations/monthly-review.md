@@ -29,6 +29,19 @@ Call `recordSelfReportedReview(dependencies, context, command)` from a generatio
 
 ## Prepare a review
 
-readReviewScope returns the selected organisation’s enumerated profile and revision. Pass that revision to saveReviewScope with the complete replacement profile. A missing attribute is unknown; an empty activities or dataKinds list is a known empty selection. Supply the catalogue evaluator’s field vocabulary on the server. Retrying the same saved revision and values returns the existing result. A competing change requires a new read.
+readReviewScope returns the selected organisation’s enumerated profile and revision. Pass that revision to saveReviewScope with the complete replacement profile. A missing attribute is unknown; an empty activities or dataKinds list is a known empty selection. Retrying the same saved revision and values returns the existing result. A competing change requires a new read.
 
-linkReviewRequirement takes only a requirementId and pinned catalogue id and version. Supply the reviewed catalogue lookup on the server. It checks that both the exact edition and the organisation’s existing requirement exist before saving the link. An existing pair is a successful no-op. These operations use the monthly review entitlement and the ordinary assessment permission. Profile changes and newly linked pairs are audited in the mutation transaction.
+linkReviewRequirement takes only a requirementId and pinned catalogue id and version. Supply the reviewed catalogue lookup on the server. It checks that both the exact published edition and the organisation’s existing requirement exist before saving the link. An existing pair is a successful no-op. These operations use the monthly review entitlement and the ordinary assessment permission. Profile changes and newly linked pairs are audited in the mutation transaction.
+
+Use the same generation-bound database and transactional audit adapter as the proof writer. Read the selected organisation’s revision before replacing its profile. `catalogue` is a server-owned instance of createObligationCatalogue.
+
+```js
+const { readReviewScope, saveReviewScope, linkReviewRequirement } = require('./api/shared/obligations/reviewSetup');
+const { profile, revision } = await readReviewScope(dependencies, context);
+await saveReviewScope(dependencies, context, {
+    expectedRevision: revision, profile: { ...profile, activities: ['supplier-management'] }
+});
+await linkReviewRequirement({ ...dependencies, catalogue }, context, {
+    requirementId, id: 'example.contract.supplier-review', version: '1'
+});
+```
