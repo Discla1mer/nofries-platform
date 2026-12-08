@@ -146,6 +146,8 @@
                 }
             };
             const handle = component.mount(host, typeof options.save === 'function' ? { ...options, save } : options);
+            // The signed-in shell already supplies the page title above these answers.
+            if (options.pageHeading) host.firstElementChild?.querySelector(':scope > h2')?.remove();
             form = present(host, kind, questions);
             return { destroy() { form?.destroy(); handle?.destroy?.(); } };
         } };

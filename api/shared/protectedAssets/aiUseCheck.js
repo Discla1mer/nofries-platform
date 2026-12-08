@@ -13,7 +13,7 @@
     const shownDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z'))
         ? dateFormat.format(new Date(value + 'T00:00:00Z')) : value;
     // The host passes and saves the whole {version, answers, actions} payload.
-    function mount(root, { answers = {}, canWrite, save, requestHelp, layout }) {
+    function mount(root, { answers = {}, canWrite, save, requestHelp, layout, pageHeading }) {
         let record = { version: 1, ...answers };
         const writable = canWrite === true && typeof save === 'function';
         function node(tag, text, className) {
@@ -63,9 +63,10 @@
             } finally { section.inert = false; }
         }
         function start(title, focus) {
-            const heading = node('h2', title);
+            const heading = title === 'AI use check' && pageHeading ? pageHeading : node('h2', title);
             heading.tabIndex = -1;
-            section.replaceChildren(heading);
+            section.replaceChildren();
+            if (heading !== pageHeading) section.append(heading);
             message.textContent = '';
             if (focus) heading.focus();
         }
@@ -108,7 +109,7 @@
         }
         function results(focus) {
             const result = score(record.answers);
-            start('AI use check', focus);
+            start('Results', focus);
             const headline = headlines.practices('ai_governance', questions, record.answers);
             const summary = headline ? headlines.card(root.ownerDocument, headline) : node('div');
             summary.append(button(writable ? 'Edit answers' : 'View answers', () => questionnaire(true)));

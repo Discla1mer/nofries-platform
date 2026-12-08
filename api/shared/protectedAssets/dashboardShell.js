@@ -628,7 +628,8 @@
             const head = element('header', 'dashboard-page-heading');
             if (current.key === 'overview') head.classList.add('dashboard-overview-heading');
             const title = element('h1', '', current.label); title.tabIndex = -1;
-            head.append(element('p', 'dashboard-eyebrow', (clientName || 'Your organisation') + ' / ' + current.label), title);
+            const parent = checkKeys.includes(current.key) ? 'Checks' : current.label;
+            head.append(element('p', 'dashboard-eyebrow', (clientName || 'Your organisation') + ' / ' + parent), title);
             if (current === settingsRoute) {
                 head.classList.add('dashboard-settings-heading');
                 const illustration = element('img', 'dashboard-settings-illustration');
@@ -1414,6 +1415,7 @@
             try {
                 const result = mountTool(childRoot, {
                     generation: generation,
+                    pageHeading: main.querySelector('h1'),
                     navigate: function (key) {
                         const target = available.find(function (item) { return item.key === key && stateFor(item.key) === 'ready'; });
                         if (target) navigate(target.route, true);

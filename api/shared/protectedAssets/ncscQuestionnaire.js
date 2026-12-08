@@ -58,13 +58,13 @@
             'Laptops update automatically, but the office file server and an old PC that runs the label printer are months behind.',
             '12.4.4.C.01; 12.4.4.C.02 (CIDs 3448, 3449)', 'NZISM asks government agencies to apply critical patches within 2 days, for all systems. The 2-week target here is NCSC NZ guidance for other systems.'],
         'NF-NCSC-MCSS-MF-01-Q1': ['A stolen password on its own should not be enough to get into email, banking or admin tools.', 'partly',
-            'Email and banking ask for a code, but our accounting software and the IT provider’s admin login do not.',
+            'Email and banking ask for a code, but our accounting software and the login used to manage our systems do not.',
             '16.7.42.C.01–03 (CIDs 7563, 6953, 7564)', 'Check enforcement, secure recovery, exclusions and phishing-resistant MFA guidance.'],
         'NF-NCSC-MCSS-MF-01-Q2': ['Text and email codes can be intercepted or phished. Number matching is better than a plain tap. Only passkeys and security keys resist real-time phishing.', 'mfa_mixed',
             'Most of us use the authenticator app, but the finance manager still gets codes by text.',
             '16.7.42.C.05–06 (CIDs 7566, 7567)', 'These cover phishing-resistant MFA. Check which accounts, especially privileged and remote access, must use it.'],
         'NF-NCSC-MCSS-DU-01-Q1': ['Someone needs to notice an attack within hours, not weeks, while it can still be contained.', 'unknown',
-            'Our IT provider says they monitor things, but we do not know which alerts they get or who acts after hours.',
+            'Whoever looks after our IT says they monitor things, but we do not know which alerts they get or who acts after hours.',
             '16.6.10.C.02; 23.5.12.C.01 (CIDs 2013, 7498)', 'Check retention, protected logs, time alignment, detection quality and response coverage.'],
         'NF-NCSC-MCSS-LP-01-Q1': ['If an everyday account is taken over, limited access limits the damage.', 'partly',
             'Leavers lose access on their last day, but two staff still use admin accounts for their daily email.',
@@ -76,7 +76,7 @@
             'We restored one file last month, but have never tried restoring a whole mailbox or the accounts system.',
             '6.4.5.C.01; 6.4.6.C.01 (CIDs 1120, 1123)', 'A sampled restore leaves whole-service recovery, dependencies and continuity untested.'],
         'NF-NCSC-MCSS-RP-01-Q1': ['In the first hours, knowing who to call and what to switch off saves time, money and evidence.', 'partly',
-            'We have numbers for our IT provider and insurer, but we have never practised what we would actually do.',
+            'We have numbers for whoever looks after our IT and our insurer, but we have never practised what we would actually do.',
             '5.1.12.C.01–02 (CIDs 708, 709)', 'Reporting duties, evidence preservation, supplier coordination and response need deeper review.'],
         'NF-NCSC-CC-PM-01-Q1': ['Unique passwords stop one leaked password unlocking everything, and shared logins stay under control.', 'partly',
             'We pay for a password manager, but the shared bank and supplier logins still live in a spreadsheet.',
@@ -88,7 +88,7 @@
             'Guest Wi-Fi is separate, but the router still has its factory admin password.',
             '10.8.34.C.01–02; 10.8.35.C.01 (CIDs 5815, 5816, 5820)', 'Test enforced isolation, routes, identity paths, gateways and permitted traffic.'],
         'NF-NCSC-CC-SU-01-Q1': ['Many breaches come through a supplier’s access, and you stay responsible for your data.', 'partly',
-            'Our IT provider uses an extra login step for admin access, but our agreement says nothing about telling us about a breach.'],
+            'Whoever looks after our IT uses an extra login step for admin access, but our agreement says nothing about telling us about a breach.'],
         'NF-NCSC-CC-EM-01-Q1': ['Without anti-spoofing settings, anyone can send email that looks like it came from you to your customers and suppliers.', 'unknown',
             'We use Microsoft 365, but we do not know whether SPF, DKIM and DMARC are set up.']
     };
@@ -96,7 +96,7 @@
     // hint, so the published profile (and every stored assessment's profile digest) is unchanged.
     const V2_ANSWER_HELP = Object.freeze({
         'NF-NCSC-MCSS-RP-01-Q1': {
-            text: 'A plan fits on one page: who to call (your IT provider, your insurer, a lawyer and NCSC), what to switch off or disconnect first to contain the damage, and another way to reach each other if email is down. Keep a printed copy somewhere you can reach if the network is down. If personal information may be involved, the Privacy Commissioner expects to hear about a serious breach as soon as practicable, ideally within 72 hours.',
+            text: 'A plan fits on one page: who to call (No Fries, your insurer, a lawyer and NCSC), what to switch off or disconnect first to contain the damage, and another way to reach each other if email is down. Keep a printed copy somewhere you can reach if the network is down. If personal information may be involved, the Privacy Commissioner expects to hear about a serious breach as soon as practicable, ideally within 72 hours.',
             links: [['Report an incident to NCSC', 'https://www.ncsc.govt.nz/report/'],
                 ['Privacy Commissioner: NotifyUs for privacy breaches', 'https://www.privacy.org.nz/responsibilities/privacy-breaches/notify-us/']]
         },
@@ -580,7 +580,7 @@
             // #702: every v2 answer reaches the pack, including the asset list.
             ['assets', '', 'NF-NCSC-MCSS-AI-01-Q1', true, '', 'Ask IT for the current list of important devices, software, cloud apps and data, with owners.'],
             ['supplier-access', '', 'NF-NCSC-CC-SU-01-Q1', true, '', 'Get the supplier access list, sign-in settings and written breach-notification terms.'],
-            ['email-protection', '', 'NF-NCSC-CC-EM-01-Q1', true, '', 'Ask your email provider for the domain protection and phishing filter settings.']
+            ['email-protection', '', 'NF-NCSC-CC-EM-01-Q1', true, '', 'Ask No Fries for help checking the domain protection and phishing filter settings.']
         );
         const items = definitions.map(function ([id, question, source, allowPartial, action, evidence]) {
             if (v2 && id === 'backup-storage') source = 'NF-NCSC-MCSS-DR-01-Q1';
@@ -1285,6 +1285,28 @@
                 domains: projectedDomains };
         } catch (_) { return null; }
     }
+    // Update only the private display copy. The archived profile and submitted answers retain their wording.
+    function applyHelpWording(metadata) {
+        for (const question of metadata.questions) {
+            const plain = question.smallBusiness;
+            if (typeof plain?.example === 'string') plain.example = plain.example
+                .replaceAll('Your IT provider', 'The person responsible for IT')
+                .replaceAll('your IT provider', 'the person responsible for IT')
+                .replaceAll('the IT provider', 'the person responsible for IT')
+                .replace('their IT provider’s number', 'a number for No Fries');
+        }
+        if (!isV2(metadata)) return;
+        for (const row of [...metadata.controls, ...metadata.questions]) {
+            if (row.id === 'NF-NCSC-MCSS-RP-01-Q1') row.prompt = row.prompt.replace(
+                'including your IT provider and NCSC if needed', 'including technical help and NCSC if needed');
+            if (row.id === 'NF-NCSC-MCSS-DU-01-Q1') row.guidance.startingActions[0] = 'Send high-risk alerts to a named person.';
+            if (row.id === 'NF-NCSC-CC-EM-01-Q1') row.guidance.startingActions[0] = 'Switch on anti-spoofing and phishing filters.';
+            if (row.controlId === 'NF-NCSC-CC-EM-01' || row.id === 'NF-NCSC-CC-EM-01') {
+                row.guidance.evidenceExamples = row.guidance.evidenceExamples.map(example =>
+                    example === 'Confirmation from your email or IT provider' ? 'Confirmation that email domain protection and phishing filters are on' : example);
+            }
+        }
+    }
     function mount(root, options) {
         options = options || {};
         if (!root || !root.ownerDocument) throw new Error('ncsc_root_required');
@@ -1310,6 +1332,7 @@
             !client || !['list', 'read', 'create', 'save', 'submit', 'normaliseCommand', 'commandByteLength'].every(function (key) { return typeof client[key] === 'function'; })) {
             throw new Error('ncsc_composition_required');
         }
+        [baseMetadata, ...profileMetadata].forEach(applyHelpWording);
         const editable = options.presentationMode === 'editable';
         // Optional anonymous funnel hook (#151 F4): the composer sends at most
         // one count per step per page view. Never affects the questionnaire.
