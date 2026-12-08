@@ -578,7 +578,10 @@
             } else if (current.key === 'services') renderServices();
             else if (current.key === 'cyber_security' && stateFor(current.key) === 'ready' && typeof options.mountCyber === 'function') renderCyber(initialAssessmentId);
             else if (current.key === 'improvement_plan' && stateFor(current.key) === 'ready' && typeof options.mountImprovement === 'function') renderImprovement(sourceAssessment);
-            else if (current.key === 'evidence' && stateFor(current.key) === 'ready' && typeof options.mountEvidence === 'function') renderTool(options.mountEvidence, 'Evidence');
+            else if (current.key === 'evidence' && stateFor(current.key) === 'ready' && typeof options.mountEvidence === 'function') {
+                renderTool(options.mountEvidence, 'Evidence');
+                if (options.showEvidenceConnections === true) renderEvidenceConnections();
+            }
             else if (current.key === 'board_reports' && stateFor(current.key) === 'ready' && typeof options.mountBoardReports === 'function') renderTool(options.mountBoardReports, 'Board Reports');
             // #1082, #1083: the free AI use check and IT review, supplied by the host.
             else if (current.key === 'ai_governance' && stateFor(current.key) === 'ready' && typeof options.mountAiGovernance === 'function') renderTool(options.mountAiGovernance, 'The AI use check');
@@ -610,6 +613,29 @@
         function informationRead(value) {
             if (disposed || !canonicalInstant(value) || Date.parse(value) <= Date.parse(informationAt)) return;
             informationAt = value; showInformationTime();
+        }
+        function renderEvidenceConnections() {
+            const section = panel('Evidence connections', 'Provider readings for this dashboard appear here when a source is connected.');
+            const add = (name, scope, reason, example) => {
+                const article = element('article', 'dashboard-help-item');
+                article.append(element('h3', '', name), element('strong', '', 'Not connected'), element('p', '', reason));
+                const facts = element('dl', 'improvement-action-key');
+                for (const [key, value] of [['Read-only scope', scope], ['Last read', 'Never'], ['Current result', 'Unknown']]) {
+                    facts.append(element('dt', '', key), element('dd', '', value));
+                }
+                const details = element('details');
+                details.append(element('summary', '', 'View fictional example'), element('p', '', example));
+                article.append(facts, details);
+                section.append(article);
+            };
+            add('Microsoft Graph', 'MFA-capable account count', 'The dashboard reporting app has not been registered.',
+                'Fictional example only. 18 of 20 accounts have a method that can satisfy MFA.');
+            if (model.services.some(service => service.key === 'managed_endpoint' && service.state === 'setup_required')) {
+                add('Datto RMM', 'Device patch, antivirus and operating system support status',
+                    'No device reporting site is connected to this dashboard.',
+                    'Fictional example only. Of 12 devices, 9 are fully patched, 2 have updates pending and 1 has unknown patch status.');
+            }
+            main.append(section);
         }
         function renderSettings() {
             const account = panel('Your account');
