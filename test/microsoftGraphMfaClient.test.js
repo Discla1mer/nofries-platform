@@ -44,6 +44,14 @@ describe('Microsoft Graph MFA registration reader', () => {
         expect(JSON.stringify(result)).not.toMatch(/example\.invalid|Synthetic|u1/);
     });
 
+    test('passes an opaque or encrypted access token to Graph without reading it', async () => {
+        const opaque = 'opaque-token-' + 'x'.repeat(40);
+        const fetch = jest.fn(async (url, init) => new URL(url).origin === 'https://login.microsoftonline.com'
+            ? json({ access_token: opaque, token_type: 'Bearer' })
+            : (expect(init.headers.Authorization).toBe('Bearer ' + opaque), json({ value: [user('u1', 'member', true, true)] })));
+        await expect(client(fetch).readMfaRegistration(TENANT)).resolves.toMatchObject({ usersTotal: 1, mfaRegistered: 1 });
+    });
+
     test('is not configured without a client ID and secret, and makes no request', async () => {
         const fetch = jest.fn();
         const unconfigured = createGraphMfaClient({ env: {}, fetch });
@@ -54,9 +62,9 @@ describe('Microsoft Graph MFA registration reader', () => {
     });
 
     test.each([
-        ['a token for another directory', { token: { tid: OTHER, appid: CLIENT, roles: ['AuditLog.Read.All'] } }, 'graph_auth_failed'],
-        ['a token for another app', { token: { tid: TENANT, appid: OTHER, roles: ['AuditLog.Read.All'] } }, 'graph_auth_failed'],
-        ['a token without the report permission', { token: { tid: TENANT, appid: CLIENT, roles: [] } }, 'graph_not_consented'],
+        ['a token response without a token', { tokenBody: { token_type: 'Bearer' } }, 'graph_auth_failed'],
+        ['Graph refusing the token', { pages: [() => json({ error: { code: 'InvalidAuthenticationToken' } }, 401)] }, 'graph_not_consented'],
+        ['a grant without the report permission', { pages: [() => json({ error: { code: 'Authorization_RequestDenied', message: 'Insufficient privileges.' } }, 403)] }, 'graph_not_consented'],
         ['a directory that has not consented', { tokenStatus: 400, tokenBody: { error: 'invalid_client', error_codes: [7000229] } }, 'graph_not_consented'],
         ['a directory without Entra ID P1', { pages: [() => json({ error: { code: 'Authentication_RequestFromNonPremiumTenantOrB2CTenant',
             message: 'Tenant does not have a SKU required for this feature.' } }, 403)] }, 'graph_licence_required'],

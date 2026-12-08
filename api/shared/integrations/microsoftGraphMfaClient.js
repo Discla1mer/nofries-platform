@@ -51,12 +51,9 @@ function createGraphMfaClient(options = {}) {
         return { status: response.status, body };
     }
 
-    function claims(token) {
-        try { return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')); } catch (_) { return null; }
-    }
-
-    // The token comes straight from Microsoft's login endpoint over TLS. Its claims are
-    // checked to catch a wrong directory or a missing grant, not to authenticate it.
+    // The token comes from the directory's own token endpoint over TLS and is passed to
+    // Graph unread: Microsoft treats access tokens as opaque and may encrypt them. A missing
+    // grant shows up as Graph refusing the report.
     async function accessToken(directoryId) {
         const body = new URLSearchParams({ client_id: clientId, client_secret: secret, grant_type: 'client_credentials',
             scope: GRAPH + '/.default' });
@@ -68,10 +65,7 @@ function createGraphMfaClient(options = {}) {
             fail(codes.some(code => [65001, 700016, 7000229].includes(code)) ? 'graph_not_consented' : 'graph_auth_failed');
         }
         const token = result.body?.access_token;
-        if (result.status !== 200 || typeof token !== 'string' || token.length > 16384) fail('graph_auth_failed');
-        const payload = claims(token);
-        if (!payload || payload.tid !== directoryId || payload.appid !== clientId && payload.azp !== clientId) fail('graph_auth_failed');
-        if (!Array.isArray(payload.roles) || !payload.roles.includes(PERMISSION)) fail('graph_not_consented');
+        if (result.status !== 200 || typeof token !== 'string' || !token || token.length > 16384 || /[\s\r\n]/.test(token)) fail('graph_auth_failed');
         return token;
     }
 
@@ -90,6 +84,7 @@ function createGraphMfaClient(options = {}) {
             if (seen.has('page:' + url.href)) fail('graph_pagination_invalid');
             seen.add('page:' + url.href);
             const result = await send(url.href, { method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + token } });
+            if (result.status === 401) fail('graph_not_consented');
             if (result.status === 403) {
                 const message = String(result.body?.error?.message || '');
                 fail(/premium|license|licence|sku/i.test(message) ? 'graph_licence_required' : 'graph_not_consented');
