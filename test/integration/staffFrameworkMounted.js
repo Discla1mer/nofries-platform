@@ -49,13 +49,13 @@ module.exports = function register({ resourceSetup, NCSC_SUBJECT, identity, next
         const staffPost = path => h.sameOrigin(request(h.app).post(path)).set('Cookie', staffCookie);
         await staffPost('/api/dashboard/session').send({ operationId: nextId() }).expect(200);
         // Approve, then apply, through the mounted staff route; returns the raw apply response.
-        async function attempt(action) {
-            const command = { selector: { provider: 'legacy', subjectKey: user.authority.subjectKey, ...f.scope }, tuple, action,
+        async function attempt(action, selected = tuple) {
+            const command = { selector: { provider: 'legacy', subjectKey: user.authority.subjectKey, ...f.scope }, tuple: selected, action,
                 reason: 'Synthetic owner instruction', confirmationEmail: user.authority.email,
                 expectedMembershipRevision: f.example.state.membershipState.revision };
             const submit = step => staffPost('/api/dashboard-admin/lookup').send({ frameworkAccess: { ...command, ...step } });
             const approval = await submit({ step: 'approve' }).expect(200);
-            expect(approval.body).toMatchObject({ action, tuple, operationId: expect.any(String) });
+            expect(approval.body).toMatchObject({ action, tuple: selected, operationId: expect.any(String) });
             return { approval, applied: await submit({ step: 'apply', operationId: approval.body.operationId }) };
         }
         async function change(action) {
@@ -87,6 +87,25 @@ module.exports = function register({ resourceSetup, NCSC_SUBJECT, identity, next
         return { f, second, ownerPool, base, assets, get, post, select, attempt, change, snapshot, picker, grantRole, revokeRole,
             auditRecord, operatorBound };
     }
+
+    test.each([false, true])('one staff plan approval grants and revokes both stored profiles (older single grant: %s)', async older => {
+        const { paidPlan } = require('../../api/shared/dashboardAdmin/frameworkPlan');
+        const { attempt, picker, change, grantRole, revokeRole, second, select } = await mounted(tuples[0], { sibling: true });
+        await grantRole();
+        try {
+            if (older) await change('grant');
+            const grant = await attempt('grant', paidPlan);
+            expect(grant.applied.status).toBe(200);
+            expect(grant.applied.body.decisions).toHaveLength(older ? 1 : 2);
+            expect((await picker()).paidFrameworks).toEqual(expect.arrayContaining(tuples));
+            const revoke = await attempt('revoke', paidPlan);
+            expect(revoke.applied.status).toBe(200);
+            expect(revoke.applied.body.decisions).toHaveLength(2);
+            expect((await picker()).paidFrameworks).toEqual([]);
+            await select(second.publication.binding.bindingId);
+            expect((await picker()).paidFrameworks).toEqual([]);
+        } finally { await revokeRole(); }
+    });
 
     test.each(tuples)('staff control protects saved assessments and actual assets for $profileId', async tuple => {
         const { f, base, assets, get, post, select, change, snapshot, picker, grantRole, revokeRole } = await mounted(tuple);
