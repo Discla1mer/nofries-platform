@@ -134,6 +134,7 @@
                 if (value.status !== 'details_required') throw new Error();
                 status.textContent = purpose === 'questionnaire'
                     ? 'Add your name, role and business address before copying or printing questionnaire answers.'
+                    : purpose === 'reports' ? 'Add your name, role and business address before sharing an assessment summary or exporting insurer answers.'
                     : 'Add your name, role and business address before sharing a board or insurer summary or requesting a service.';
                 const open = button('Add your details');
                 if (purpose === 'reports') open.setAttribute('aria-label', 'Add your details to share reports');
@@ -1288,6 +1289,10 @@
         }
         function mountFreeCyber(childRoot, initialAssessmentId) {
             try {
+                const board = available.find(item => item.key === 'board_reports');
+                if (board && stateFor(board.key) === 'ready' && typeof options.mountBoardReports === 'function') {
+                    childRoot.dataset.boardReportsRoute = board.route;
+                }
                 const presentation = { generation: generation, displayName: model.context.displayName, detailsGate: options.representativeDetails ? gated : undefined };
                 if (showFrameworkComparison) presentation.appendFrameworkComparison = appendFrameworkComparison;
                 if (initialAssessmentId === undefined && validCyberLocation(cyberLocation)) {
