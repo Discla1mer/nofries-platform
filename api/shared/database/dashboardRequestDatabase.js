@@ -456,6 +456,21 @@ function currentProfile(inv, operation, authority, at) {
 function currentTools(inv, operation, authority, at) {
     if (!TOOL_OPERATIONS.includes(operation.name)) return;
     const moduleKey = toolModuleOf(operation.name);
+    if (moduleKey === 'supplier_review') {
+        if (inv.capture.kind !== 'customer') inv.deny();
+        try {
+            const permission = operation.name.endsWith('.write') ? 'assessment.write' : 'assessment.read';
+            const { requireReviewAccess } = require('../supplierReview/access');
+            requireReviewAccess(authority, operation.context, permission, at);
+            if (permission === 'assessment.read') {
+                try {
+                    requireReviewAccess(authority, operation.context, 'assessment.write', at);
+                    operation.supplierReviewCanWrite = true;
+                } catch { operation.supplierReviewCanWrite = false; }
+            }
+        } catch { inv.deny(); }
+        return;
+    }
     const readiness = READINESS_MODULES.includes(moduleKey);
     if (readiness && inv.capture.kind !== 'customer') inv.deny();
     try {
@@ -514,7 +529,8 @@ async function loadAuthority(inv, operation, context, shared = false) {
     try {
         const snapshot = await (!shared && ['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, adminReports.operation, 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
-        if (inv.options.paidFrameworksEnabled === true && ['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD, adminReports.operation].includes(operation.name)) {
+        if (['tool.supplier_review.read', 'tool.supplier_review.write'].includes(operation.name) ||
+            inv.options.paidFrameworksEnabled === true && ['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD, adminReports.operation].includes(operation.name)) {
             const tx = { query: (sql, params) => inv.query(context.tx, sql, params) };
             return await require('../appLifecycle/paidFrameworkDecisions').paidSnapshot(tx, context.scope, snapshot, inv.now(), operation.name === adminReports.operation);
         }
@@ -963,6 +979,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
         } catch (error) { throw mapped(error, name, operation.denial); }
     }
     return Object.freeze({ database: guardedDatabase, audit, clock, resolveSubmissionQuota, finish,
+        ...(name === 'tool.supplier_review.read' ? { reviewWritable: () => operation.supplierReviewCanWrite === true } : {}),
         ...(paid ? { assertPaidDisclosure: assertDisclosure } : {}), ...(report ? { assertReportDisclosure: assertDisclosure } : {}) });
 }
 
