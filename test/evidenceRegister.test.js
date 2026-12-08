@@ -5,7 +5,7 @@ const { plan, sample, file } = require('./fixtures/evidenceRegisterPlan');
 const { createDom } = require('./fixtures/dashboardDom');
 
 const btn = (root, label) => Array.from(root.querySelectorAll('button')).find(button => button.textContent === label);
-const titles = root => Array.from(root.querySelectorAll('h2'), el => el.textContent);
+const titles = root => Array.from(root.querySelectorAll('[scope="row"]'), el => el.children[1].textContent);
 const counts = root => Array.from(root.querySelectorAll('strong'), el => el.textContent);
 const disclaimer = 'An attached file does not independently verify a control.';
 const empty = 'No evidence yet. When you complete an action in the Improvement Plan, enter where the proof is kept, for example a ticket number. This is free. With paid NIST or ISO access, you can also attach a file.';
@@ -30,7 +30,7 @@ test('uses current completed actions and distinguishes an upload, a location not
     expect(root.textContent).toContain('2 Mar 2027');
     expect(root.textContent).toContain('4 Apr 2027');
     expect(root.textContent).toContain('No review recorded');
-    expect(Array.from(root.querySelectorAll('article')).every(el => el.textContent.includes(disclaimer))).toBe(true);
+    expect(root.textContent.split(disclaimer)).toHaveLength(2);
     for (const [filter, expected] of [
         ['Review due', [sample[0].title]], ['Overdue', [sample[1].title, 'No proof recorded']],
         ['No file yet', [sample[1].title, 'No proof recorded']], ['All', sample.map(row => row.title)]
@@ -122,4 +122,19 @@ test('read-only and absent callbacks are inert, and an old handle cannot affect 
     expect(root.textContent).toBe('');
     expect(btn(render(sample).root, 'Download file').disabled).toBe(true);
     expect(btn(render([]).root, 'Open Improvement Plan').disabled).toBe(true);
+});
+
+test('sorting preserves file controls, filter scope and the announced direction', () => {
+    const { root } = render(sample, { downloadEvidence: jest.fn() });
+    const download = btn(root, 'Download file');
+    btn(root, 'Next review').click();
+    expect(titles(root)).toEqual([sample[1].title, sample[0].title]);
+    expect(btn(root, 'Download file')).toBe(download);
+    expect(root.querySelector('[aria-sort]').getAttribute('aria-sort')).toBe('ascending');
+    btn(root, 'Next review').click();
+    expect(titles(root)).toEqual(sample.map(row => row.title));
+    btn(root, 'No file yet').click();
+    expect(titles(root)).toEqual([sample[1].title]);
+    expect(root.querySelector('[aria-sort]').getAttribute('aria-sort')).toBe('descending');
+    expect(btn(root, 'Download file')).toBeUndefined();
 });

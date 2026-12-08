@@ -65,24 +65,37 @@
             counts.append(metric);
         }
 
-        function card({ action, reference, file }) {
-            const article = node('article', undefined, 'dashboard-panel improvement-action-card');
+        const owner = action => action.ownerLabel || (action.ownerSubjectKey ? 'Assigned to someone in your organisation' : 'Unassigned');
+        const columns = [
+            { key: 'action', label: 'Action', value: row => row.action.rationale.suggestedAction },
+            { key: 'owner', label: 'Owner', value: row => owner(row.action) },
+            { key: 'proof', label: 'Proof', value: row => row.file ? 'Attached file' : row.reference },
+            { key: 'completed', label: 'Completed', value: row => row.action.completion.at },
+            { key: 'lastReview', label: 'Last review', value: row => row.action.completion.lastReviewedAt },
+            { key: 'nextReview', label: 'Next review', value: row => row.action.completion.nextReviewDate }
+        ];
+        const collator = new Intl.Collator('en-NZ', { numeric: true, sensitivity: 'base' });
+        let sortColumn = null, direction = 1;
+        const sortStatus = node('p', '', 'work-queue-checked');
+        sortStatus.setAttribute('role', 'status');
+        function renderRow(row) {
+            const { action, reference, file } = row;
             const title = action.rationale.suggestedAction;
-            const facts = node('dl', undefined, 'improvement-action-key');
-            function fact(label, value) {
-                const detail = node('dd');
-                detail.append(node('span', value, 'work-queue-blocked-reason'));
-                facts.append(node('dt', label), detail);
-            }
+            const tr = node('tr');
             const { at, lastReviewedAt, nextReviewDate } = action.completion;
-            fact('Owner', action.ownerLabel || (action.ownerSubjectKey ? 'Assigned to someone in your organisation' : 'Unassigned'));
-            fact('Completed', dateLabel.format(new Date(at)));
-            // The upload id means nothing to a reader; the button below fetches the file.
-            if (file) fact('Attached file', 'Yes, checked for malware before download');
-            else fact('Where the proof is kept', reference || 'No reference recorded');
-            fact('Last review', lastReviewedAt ? dateLabel.format(new Date(lastReviewedAt)) : 'No review recorded');
-            fact('Next review', nextReviewDate ? calendarLabel.format(new Date(nextReviewDate + 'T00:00:00Z')) : 'Not scheduled');
-            article.append(node('h2', title), facts);
+            const values = [title, owner(action), file ? 'Attached file: Yes, checked for malware before download' : reference || 'No reference recorded',
+                dateLabel.format(new Date(at)), lastReviewedAt ? dateLabel.format(new Date(lastReviewedAt)) : 'No review recorded',
+                nextReviewDate ? calendarLabel.format(new Date(nextReviewDate + 'T00:00:00Z')) : 'Not scheduled'];
+            const cells = columns.map(({ key, label }, index) => {
+                const cell = node(key === 'action' ? 'th' : 'td');
+                if (key === 'action') cell.setAttribute('scope', 'row');
+                const caption = node('span', key === 'proof' && !file ? 'Where the proof is kept' : label, 'evidence-cell-label');
+                caption.setAttribute('aria-hidden', 'true');
+                cell.append(caption, node('span', values[index], 'work-queue-blocked-reason'));
+                tr.append(cell);
+                return cell;
+            });
+            const proofCell = cells[2];
             if (file) {
                 const message = node('p', undefined, 'work-queue-checked');
                 message.setAttribute('role', 'status');
@@ -98,10 +111,46 @@
                     }
                 }));
                 download.setAttribute('aria-label', 'Download file for ' + title);
-                article.append(download, message);
+                proofCell.append(download, message);
             }
-            article.append(node('p', 'An attached file does not independently verify a control.', 'work-queue-checked'));
-            return article;
+            return tr;
+        }
+        function register(selected) {
+            const table = node('table', undefined, 'picture-trend-table evidence-table');
+            table.setAttribute('aria-label', 'Completed-action evidence');
+            const thead = node('thead'), headings = node('tr'), tbody = node('tbody');
+            const entries = selected.map(row => ({ row, element: renderRow(row) }));
+            const headers = new Map();
+            function orderRows() {
+                const ordered = entries.slice();
+                if (sortColumn) {
+                    ordered.sort((a, b) => {
+                        const left = sortColumn.value(a.row), right = sortColumn.value(b.row);
+                        if (!left || !right) return Number(!left) - Number(!right);
+                        return direction * collator.compare(left, right);
+                    });
+                }
+                tbody.replaceChildren(...ordered.map(entry => entry.element));
+            }
+            for (const column of columns) {
+                const th = node('th'); th.setAttribute('scope', 'col');
+                headers.set(column, th);
+                if (column === sortColumn) th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+                const sort = button(column.label, () => {
+                    if (sortColumn) headers.get(sortColumn).removeAttribute('aria-sort');
+                    direction = sortColumn === column ? -direction : 1;
+                    sortColumn = column;
+                    const state = direction === 1 ? 'ascending' : 'descending';
+                    th.setAttribute('aria-sort', state);
+                    orderRows();
+                    sortStatus.textContent = 'Sorted by ' + column.label + ', ' + state + '.';
+                });
+                sort.className = 'evidence-sort';
+                th.append(sort); headings.append(th);
+            }
+            thead.append(headings); table.append(thead, tbody);
+            orderRows();
+            return table;
         }
         const group = node('div', undefined, 'na-review-actions');
         group.setAttribute('role', 'group');
@@ -114,7 +163,9 @@
                 control.className = name === label ? 'dashboard-button' : 'dashboard-button dashboard-button-secondary';
             }
             const selected = filters.get(label);
-            if (selected.length) results.replaceChildren(...selected.map(card));
+            sortStatus.textContent = '';
+            if (selected.length) results.replaceChildren(register(selected),
+                node('p', 'An attached file does not independently verify a control.', 'work-queue-checked'));
             else if (label === 'All') {
                 results.replaceChildren(node('p', empty), button('Open Improvement Plan', typeof openPlan === 'function' && (() => openPlan())));
             } else {
@@ -129,7 +180,7 @@
             group.append(control);
         }
         // The dashboard page heading already says Evidence.
-        section.append(counts, group, results);
+        section.append(counts, group, results, sortStatus);
         root.append(section);
         mounts.set(root, handle);
         select('All');
