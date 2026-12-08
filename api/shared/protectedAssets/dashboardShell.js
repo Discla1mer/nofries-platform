@@ -403,8 +403,8 @@
             appendMenu(nav, false);
             const subscription = element('div', 'dashboard-subscription');
             // #1092: point people to No Fries for Managed IT.
-            const managed = element('a', '', 'Ask No Fries about Managed IT'); managed.href = '/contact.html?service=managed_it';
-            const managedNote = element('p', '', 'Managed IT and advisory services are arranged separately. ');
+            const managed = element('a', '', 'Talk to No Fries about Managed IT'); managed.href = '/contact.html?service=managed_it';
+            const managedNote = element('p', '', 'Want it done for you? ');
             managedNote.append(managed);
             subscription.append(element('span', 'dashboard-eyebrow', 'Your plan'), element('strong', '', planNames[model.subscription]), managedNote);
             nav.id = 'dashboard-workspace-nav';
@@ -1216,9 +1216,9 @@
                 'nf-nist-csf-2-0-core': { href: '/fictional-nist-example.html', label: 'View a fictional NIST CSF 2.0 example' },
                 'nf-iso-27001-2022-readiness': { href: '/fictional-iso-example.html', label: 'View a fictional ISO 27001 example' }
             };
-            const lockedRefs = [];
+            const lockedRefs = registry.paidFrameworks.filter(ref => !options.paidFrameworks.some(row => registry.sameFramework(row, ref)));
             for (const ref of registry.paidFrameworks) {
-                const included = options.paidFrameworks.some(row => registry.sameFramework(row, ref));
+                const included = !lockedRefs.includes(ref);
                 const card = panel(ref.label, ref.description);
                 card.append(badge(included ? 'Included' : 'Locked'));
                 if (included) {
@@ -1237,27 +1237,20 @@
                         });
                         card.append(example);
                     }
-                    lockedRefs.push(ref);
+                    const contact = element('a', 'dashboard-button dashboard-framework-contact', 'Request access');
+                    contact.href = '/contact.html?service=framework_readiness';
+                    if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
+                    contact.addEventListener('click', function (event) {
+                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
+                            !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
+                        if (options.openFrameworkEnquiry(contact, { bundle: lockedRefs.slice() }, 'monthly')) event.preventDefault();
+                    });
+                    card.append(element('p', 'dashboard-access-price', 'NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.'), contact);
                 }
                 cards.append(card);
             }
-            if (lockedRefs.length) {
-                const offer = panel('Paid assessment plan', 'NZ$9.90 + GST a month for this organisation covers all three paid checks.');
-                offer.classList.add('dashboard-framework-offer');
-                const contact = element('a', 'dashboard-button dashboard-framework-contact', 'Request assessment access');
-                contact.href = '/contact.html?service=framework_readiness';
-                if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
-                contact.addEventListener('click', function (event) {
-                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
-                        !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
-                    if (options.openFrameworkEnquiry(contact, { bundle: lockedRefs.slice() }, 'monthly')) event.preventDefault();
-                });
-                offer.append(contact);
-                cards.append(offer);
-            }
-            const terms = element('p', '', 'One monthly invoice covers NIST CSF 2.0, ISO 27001 and Health Level 2 readiness. Staff activate access for your organisation.');
             const resume = element('div');
-            root.replaceChildren(resume, heading, terms, cards);
+            root.replaceChildren(resume, heading, cards);
             if (typeof options.mountCyber.readSavedDraft === 'function') {
                 const onPicker = () => active() && main.contains(resume);
                 options.mountCyber.readSavedDraft(onPicker).then(function (draft) {
