@@ -58,6 +58,16 @@ test('Score resolves ordered dashboard modules without provider identifiers', ()
     assert.equal(result.services.managed_endpoint.entitled, false);
 });
 
+test('the rollback reader preserves a stored supplier revocation and existing dashboard access', () => {
+    const stored = JSON.parse(JSON.stringify(flags({ supplier_review: false })));
+    const previous = resolve();
+    const recovered = resolve(state(), stored);
+    assert.deepEqual(recovered.modules, previous.modules);
+    assert.deepEqual(recovered.frameworks, previous.frameworks);
+    assert.deepEqual(recovered.product, previous.product);
+    assert.equal(stored.enabled.supplier_review, false);
+});
+
 test('Govern is not an implicit grant of every module or service', () => {
     const result = resolve(state([product({ code: 'dashboard_govern', modules: ['overview'], frameworks: [] })]));
     assert.equal(result.modules.overview.eligible, true);
