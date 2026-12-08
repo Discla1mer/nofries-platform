@@ -134,3 +134,24 @@ describe('AI use check and IT review route refusals', () => {
         expect(h.pool.connect).not.toHaveBeenCalled();
     });
 });
+
+describe('readiness tool public routes', () => {
+    test.each([['essential-eight-ml1', 'ml1-os-find'], ['nz-privacy', 'ipp3a'], ['au-privacy', 'ndb']])(
+        '%s requires a customer session without any opt-ins', async (slug, key) => {
+            const h = harness({ flags: {} }), route = '/api/dashboard/tools/' + slug;
+            const body = { ...BODY, payload: { answers: { [key]: 'yes' } } };
+            closed(await h.sameOrigin(request(h.app).post(route)).send({ ...body, payload: { ...body.payload, notes: 'text' } }), 400, 'dashboard_input_invalid');
+            noPrivateWork(h);
+            closed(await h.sameOrigin(request(h.app).get(route)), 401, 'dashboard_authentication_required');
+            closed(await h.sameOrigin(request(h.app).post(route)).send(body), 401, 'dashboard_authentication_required');
+            const cookie = await h.login();
+            closed(await h.sameOrigin(request(h.app).get(route)).set('Cookie', cookie)
+                .set('X-NoFries-Dashboard-Generation', GENERATION), 403, 'dashboard_access_denied');
+            expect(h.pool.connect).not.toHaveBeenCalled();
+        });
+    test('Health has no tools route', async () => {
+        const h = harness(), route = '/api/dashboard/tools/health';
+        closed(await h.sameOrigin(request(h.app).get(route)), 404, 'dashboard_not_found');
+        noPrivateWork(h);
+    });
+});

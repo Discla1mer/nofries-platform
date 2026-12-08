@@ -29,7 +29,7 @@ const commandEvents = h => h.state.committed.auditRows.filter(row => row.payload
 
 test('ordinary composition has no improvement capability and later option mutation cannot enable it', async () => {
     const h = await ready({ enabled: false });
-    expect(Object.keys(h.facade).sort()).toEqual(['admission', 'evidence', 'ncsc', 'requestContext']);
+    expect(Object.keys(h.facade).sort()).toEqual(['admission', 'evidence', 'ncsc', 'requestContext', 'toolRecords']);
     expect(h.improvement).toBeUndefined(); expect(businessQueries(h)).toEqual([]);
     h.options.improvementEnabled = true;
     const next = await h.runtime.forRequest(h.makeRequest(), { expectedGeneration: h.session.generationToken });

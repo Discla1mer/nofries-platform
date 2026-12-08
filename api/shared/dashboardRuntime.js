@@ -27,6 +27,7 @@ const { organisationProfile, OrganisationProfileError } = require('./organisatio
 const { shareLinks, ShareLinkError } = require('./shareLinks/shareLinksService');
 const { consultantAssignments, ConsultantAssignmentError } = require('./consultantAssignments/consultantAssignmentService');
 const { readActivity, ActivityLogError } = require('./activityLog/activityLogService');
+const { MODULES: TOOL_MODULES, toolEnabled } = require('./dashboardTools/toolModules');
 const { toolRecords, ToolRecordsError } = require('./dashboardTools/toolRecordsService');
 const denied = () => new DashboardPersistenceError('access_denied', 403);
 const unavailable = () => new DashboardPersistenceError('unavailable', 503);
@@ -49,8 +50,7 @@ function createDashboardResourceRuntime(options) {
     const shareLinksEnabled = options.shareLinksEnabled === true;
     const consultantAssignmentsEnabled = options.consultantAssignmentsEnabled === true;
     const activityLogEnabled = options.activityLogEnabled === true;
-    // AI use check and IT review data (#1082, #1083): one flag per module.
-    const toolModules = [...(options.aiGovernanceEnabled === true ? ['ai_governance'] : []), ...(options.itOptimisationEnabled === true ? ['it_optimisation'] : [])];
+    const toolModules = TOOL_MODULES.filter(key => toolEnabled(key, options));
     // Evidence file uploads (#999): the Blob store is the trusted opt-in.
     const evidenceContent = options.evidenceUploadsEnabled === true ? options.evidenceContent : null;
     const queueClock = options.clock;
@@ -247,7 +247,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(toolModules.length ? { toolRecords: tools } : {}),
+                toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {
                     const request = prepareRequest(route, body, cursor);

@@ -1,22 +1,28 @@
 'use strict';
 
-// AI use check and IT review working data (#1082, #1083). Reads and saves one
-// organisation's answers and register rows in nofries.dashboard_tool_records
-// (migration 0047). Runs only inside the dashboard's locked, generation-bound
-// tenant transaction, which has already checked the signed-in member: reading
-// needs assessment.read and saving needs assessment.write for the module. The
-// 0047 row-level policy admits only the selected organisation and stamps
-// updated_by with the signed-in subject. Saves are optimistic on updated_at: a
-// stale form gets a conflict with the current data, never a silent overwrite.
-// Not wired to any route yet; the default-off routes come in the next change.
+// Generation-bound tenant transactions own authority and audit. Migration 0047
+// stores one answers row and optional register rows per tool and organisation.
+// Readiness answers need 0048. Every save compares the caller's updated_at.
 const { randomUUID } = require('node:crypto');
 const { requireTenantRequestContext } = require('../appLifecycle/tenantRequestContext');
+const { MODULES, READINESS_MODULES } = require('./toolModules');
+const { createEssentialEightFrameworkProfile } = require('../assessmentEngine/essentialEightFrameworkProfile');
+const profile = createEssentialEightFrameworkProfile();
+const numbered = prefix => Array.from({ length: 13 }, (_, index) => prefix + (index + 1));
+const answerKeys = {
+    essential_eight_ml1: profile.questions.map(question => question.id),
+    nz_privacy: [...numbered('ipp'), 'ipp3a', 'breach', 'officer'],
+    au_privacy: [...numbered('app'), 'ndb', 'scope']
+};
+const e8Options = profile.responseOptions.map(option => option.id);
+const privacyOptions = ['yes', 'partly', 'no', 'unknown'];
+const scopeOptions = ['covered', 'potentially_exempt', 'unsure'];
 
 const KINDS = Object.freeze({
+    ...Object.fromEntries(READINESS_MODULES.map(key => [key, Object.freeze([])])),
     ai_governance: Object.freeze(['ai_tool']),
     it_optimisation: Object.freeze(['device_group', 'licence', 'subscription'])
 });
-const MODULES = Object.freeze(Object.keys(KINDS));
 const MAX_RECORDS = 200;
 const MAX_KEYS = 60;
 const MAX_TEXT = 1000;
@@ -78,6 +84,17 @@ function normalisePayload(value) {
     if (Buffer.byteLength(JSON.stringify(out)) > MAX_PAYLOAD_BYTES) invalid();
     return out;
 }
+function modulePayload(moduleKey, value) {
+    if (READINESS_MODULES.includes(moduleKey)) {
+        if (!exact(value, ['answers']) || !plain(value.answers)) invalid();
+        for (const [key, response] of Object.entries(value.answers)) {
+            if (!answerKeys[moduleKey].includes(key)) invalid();
+            const options = moduleKey === 'essential_eight_ml1' ? e8Options : key === 'scope' ? scopeOptions : privacyOptions;
+            if (!options.includes(response)) invalid();
+        }
+    }
+    return normalisePayload(value);
+}
 function text(value) {
     if (typeof value !== 'string' || value.length > MAX_TEXT || CONTROL.test(value)) invalid();
     return value.trim();
@@ -97,8 +114,9 @@ function normaliseToolCommand(moduleKey, input) {
     if (input === undefined) return null;
     if (!plain(input)) invalid();
     if (input.action === 'answers' && exact(input, ['action', 'expectedUpdatedAt', 'payload'])) {
-        return Object.freeze({ action: 'answers', expectedUpdatedAt: stamp(input.expectedUpdatedAt), payload: normalisePayload(input.payload) });
+        return Object.freeze({ action: 'answers', expectedUpdatedAt: stamp(input.expectedUpdatedAt), payload: modulePayload(moduleKey, input.payload) });
     }
+    if (READINESS_MODULES.includes(moduleKey)) invalid();
     if (input.action === 'add' && exact(input, ['action', 'kind', 'payload'])) {
         if (!KINDS[moduleKey].includes(input.kind)) invalid();
         return Object.freeze({ action: 'add', kind: input.kind, payload: normalisePayload(input.payload) });
@@ -118,7 +136,7 @@ function rowOut(moduleKey, row) {
         if (kind !== 'answers' && !KINDS[moduleKey].includes(kind) || !UUID.test(row.record_id) ||
             !Number.isSafeInteger(order) || order < 0 || (kind === 'answers') !== (order === 0) || typeof row.archived !== 'boolean') throw new Error();
         const updatedAt = (row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at)).toISOString();
-        return Object.freeze({ recordId: row.record_id, kind, displayOrder: order, payload: normalisePayload(row.payload), archived: row.archived, updatedAt });
+        return Object.freeze({ recordId: row.record_id, kind, displayOrder: order, payload: modulePayload(moduleKey, row.payload), archived: row.archived, updatedAt });
     } catch (_) { return fail(); }
 }
 
@@ -128,7 +146,7 @@ async function readAll(tx, scope, moduleKey) {
     const answers = all.filter(row => row.kind === 'answers');
     const records = all.filter(row => row.kind !== 'answers');
     if (answers.length > 1 || records.length > MAX_RECORDS) fail();
-    return Object.freeze({ schemaVersion: 1, module: moduleKey, kinds: KINDS[moduleKey], maxRecords: MAX_RECORDS,
+    return Object.freeze({ schemaVersion: 1, module: moduleKey, kinds: KINDS[moduleKey], maxRecords: KINDS[moduleKey].length ? MAX_RECORDS : 0,
         answers: answers[0] || null, records: Object.freeze(records) });
 }
 

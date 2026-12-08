@@ -67,10 +67,8 @@ const CONSULTANT_OPERATIONS = ['consultant.read', 'consultant.remove'];
 // Own activity (#734 B): any member reads their own changes; nothing writes.
 const ACTIVITY_OPERATIONS = ['activity.read'];
 const WRITE_MANAGE_OPERATIONS = ['organisation.profile.write', 'share.link.write', 'consultant.remove'];
-// AI use check and IT review data (#1082, #1083): reading needs assessment.read
-// and saving needs assessment.write, both for that module. One flag per module.
-const TOOL_MODULE_FLAGS = Object.freeze({ ai_governance: 'aiGovernanceEnabled', it_optimisation: 'itOptimisationEnabled' });
-const TOOL_OPERATIONS = Object.keys(TOOL_MODULE_FLAGS).flatMap(key => ['tool.' + key + '.read', 'tool.' + key + '.write']);
+const { MODULES: TOOL_MODULES, READINESS_MODULES, toolEnabled } = require('../dashboardTools/toolModules');
+const TOOL_OPERATIONS = TOOL_MODULES.flatMap(key => ['tool.' + key + '.read', 'tool.' + key + '.write']);
 const toolModuleOf = name => name.split('.')[1];
 const { RepresentativeDetailsError } = require('../customerSignup/deferredRepresentativeDetails');
 const { OrganisationProfileError } = require('../organisationProfile/organisationProfileService');
@@ -456,11 +454,14 @@ function currentProfile(inv, operation, authority, at) {
 }
 function currentTools(inv, operation, authority, at) {
     if (!TOOL_OPERATIONS.includes(operation.name)) return;
+    const moduleKey = toolModuleOf(operation.name);
+    const readiness = READINESS_MODULES.includes(moduleKey);
+    if (readiness && inv.capture.kind !== 'customer') inv.deny();
     try {
         if (at < operation.context.resolvedAt) throw new Error();
         resolvePortalPermission(authority.membershipState, authority.tenantAggregate, { ...operation.context.scope,
             subjectKey: operation.context.identity.subjectKey,
-            permission: operation.name.endsWith('.write') ? 'assessment.write' : 'assessment.read', module: toolModuleOf(operation.name) }, null, at);
+            permission: operation.name.endsWith('.write') ? 'assessment.write' : 'assessment.read', module: readiness ? 'cyber_security' : moduleKey }, null, at);
     } catch (_) { inv.deny(); }
 }
 async function locator(inv) {
@@ -733,7 +734,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
     const known = OPERATIONS.includes(name) || name === EVIDENCE_UPLOAD || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool;
     if (!known || paid && inv.options.paidFrameworksEnabled !== true || IMPROVEMENT_OPERATIONS.includes(name) && inv.options.improvementEnabled !== true ||
         contact && inv.options.contactRequestsEnabled !== true || details && inv.options.representativeDetailsEnabled !== true || profile && !share && !consultant && !activity && inv.options.organisationProfileEnabled !== true || share && inv.options.shareLinksEnabled !== true ||
-        consultant && inv.options.consultantAssignmentsEnabled !== true || tool && inv.options[TOOL_MODULE_FLAGS[toolModuleOf(name)]] !== true || activity && inv.options.activityLogEnabled !== true ||
+        consultant && inv.options.consultantAssignmentsEnabled !== true || tool && !toolEnabled(toolModuleOf(name), inv.options) || activity && inv.options.activityLogEnabled !== true ||
         name === EVIDENCE_UPLOAD && inv.options.evidenceUploadsEnabled !== true || inv.owner ||
         routing.portfolio && name !== 'improvement.list') {
         throw mapped(privateError(false), known ? name : 'admission.read');

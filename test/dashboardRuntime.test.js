@@ -158,7 +158,7 @@ describe('dashboard resource facade and original request context', () => {
     test('exposes only closed frozen capabilities and uses the real POR008 context brand', async () => {
         const h = harness(), { request, facade, context } = await h.ready();
         expect(Object.keys(h.runtime).sort()).toEqual(['forRequest', 'handleHostResource']);
-        expect(Object.keys(facade).sort()).toEqual(['admission', 'evidence', 'ncsc', 'requestContext']);
+        expect(Object.keys(facade).sort()).toEqual(['admission', 'evidence', 'ncsc', 'requestContext', 'toolRecords']);
         expect(Object.keys(facade.requestContext).sort()).toEqual(['authenticate', 'resolve', 'resolveScope']);
         expect(Object.keys(facade.admission)).toEqual(['readAdmissionSnapshot']);
         expect(Object.keys(facade.evidence)).toEqual(['readEvidenceMetadata']);

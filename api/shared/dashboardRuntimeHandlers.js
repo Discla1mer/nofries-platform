@@ -38,6 +38,7 @@ const DETAILS_CAPABILITIES = CONTACT_CAPABILITIES + ' starter-details-v1';
 const QUESTIONNAIRE_CAPABILITIES = DETAILS_CAPABILITIES + ' questionnaire-details-v1';
 const { RepresentativeDetailsError, normaliseRepresentativeDetails } = require('./customerSignup/deferredRepresentativeDetails');
 const { OrganisationProfileError, normaliseOrganisationProfile } = require('./organisationProfile/organisationProfileService');
+const { moduleForRoute } = require('./dashboardTools/toolModules');
 const { ToolRecordsError, normaliseToolCommand } = require('./dashboardTools/toolRecordsService');
 const { ShareLinkError, normaliseShareLinkCommand } = require('./shareLinks/shareLinksService');
 const { ConsultantAssignmentError, normaliseConsultantCommand } = require('./consultantAssignments/consultantAssignmentService');
@@ -644,9 +645,7 @@ function createDashboardRuntimeHandlers(configuration) {
         const consultants = consultantAssignmentsEnabled && route === 'consultants';
         // Default off (#734 B): without the flag this path stays an unknown route (404).
         const activity = activityLogEnabled && route === 'activity';
-        // Default off (#1082, #1083): without its flag each path stays an unknown route (404).
-        const toolModule = aiGovernanceEnabled && route === 'tools/ai-governance' ? 'ai_governance'
-            : itOptimisationEnabled && route === 'tools/it-optimisation' ? 'it_optimisation' : null;
+        const toolModule = moduleForRoute(route, { aiGovernanceEnabled, itOptimisationEnabled });
         let resource = null, ncscRoute = null, improvementRoute = null;
         if (improvementEnabled && ['improvement/plans', 'improvement/list', 'improvement/view', 'improvement/editor', 'improvement/execute'].includes(route)) {
             improvementRoute = route.slice('improvement/'.length);
@@ -860,7 +859,7 @@ function createDashboardRuntimeHandlers(configuration) {
         if (!value || typeof value !== 'object' || Array.isArray(value)) bad();
         return value;
     }
-    function commandFor(route, input) {
+    function commandFor({ route, toolModule }, input) {
         try {
             if (route === 'session' && input.action === 'customer_activation') {
                 fields(input, ['action', 'activationId', 'phase']); uuid(input.activationId);
@@ -871,8 +870,7 @@ function createDashboardRuntimeHandlers(configuration) {
             else if (route === 'logout') fields(input, []);
             else if (route === 'representative-details') return normaliseRepresentativeDetails(input);
             else if (route === 'organisation-profile') return normaliseOrganisationProfile(input);
-            else if (route === 'tools/ai-governance') return normaliseToolCommand('ai_governance', input);
-            else if (route === 'tools/it-optimisation') return normaliseToolCommand('it_optimisation', input);
+            else if (toolModule) return normaliseToolCommand(toolModule, input);
             else if (route === 'share-links') return normaliseShareLinkCommand(input);
             else if (route === 'consultants') return normaliseConsultantCommand(input);
             else if (route === 'contact-requests') return normaliseContactRequest(input);
@@ -945,7 +943,7 @@ function createDashboardRuntimeHandlers(configuration) {
         }
         // An evidence file body is read only after sign-in is checked (#999).
         const input = selected.evidenceUpload ? undefined : await bounded(() => readWire(original, entry, snapshot), 'wire');
-        const command = snapshot.method === 'POST' && !selected.evidenceUpload ? commandFor(selected.route, input) : undefined;
+        const command = snapshot.method === 'POST' && !selected.evidenceUpload ? commandFor(selected, input) : undefined;
         if (expectedOperator && command?.action) bad();
         const privateRequest = Object.freeze({ method: snapshot.method,
             ...(selected.ncscRoute !== null ? { query: selected.ncscQuery, ...(command === undefined ? {} : { body: command }) } : {}), headers: Object.freeze({ cookie: snapshot.headers.cookie.join('; '),
