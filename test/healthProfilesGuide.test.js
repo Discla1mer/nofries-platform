@@ -6,10 +6,12 @@ const { PUBLIC_ROOT_FILES } = require('../lib/publicAssets');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const page = read('health-profiles.html');
 
-test('the homepage health section opens a registered public guide', () => {
-    const section = read('index.html').split('id="health-level-2"')[1].split('</section>')[0];
-    expect(section).toContain('href="/health-profiles.html"');
+test('the homepage health link leads to the registered public guide', () => {
+    expect(read('index.html')).toContain('href="/for/health"');
+    expect(read('health.html')).toContain('href="/health-profiles.html"');
     expect(PUBLIC_ROOT_FILES).toContain('health-profiles.html');
+    expect(page).toContain('href="/health-records-review.html"');
+    expect(PUBLIC_ROOT_FILES).toContain('health-records-review.html');
 });
 
 test('manual profiles open independently of an assessment and cite their own editions', () => {
