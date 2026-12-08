@@ -1143,7 +1143,7 @@
         const toolWrite = model.audience === 'IT manager';
         const aiPage = toolReady('ai_governance') ? aiGovernancePageOptions(cycle, snapshot, toolWrite) : null;
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
-        const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId) : null;
+        const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId, Boolean(aiPage)) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
             const original = window[tool.component];
@@ -3267,7 +3267,7 @@
                 })(root, presentation);
         };
     }
-    function supplierReviewPage(cycle, snapshot, organisationId) {
+    function supplierReviewPage(cycle, snapshot, organisationId, showAiRegister) {
         const port = toolPort(cycle, snapshot, 'supplier-review');
         return toolPage(cycle, port, 'Loading supplier reviews…', 'The supplier register could not load. Refresh to check access.',
             function (host, nav, tools, stale) {
@@ -3276,7 +3276,7 @@
                 host.append(panel);
                 const canWrite = tools.canWrite === true;
                 window.NoFriesSupplierReviewRegister.mount(panel, {
-                    records: tools.records, canWrite, asOf: new Date().toISOString().slice(0, 10),
+                    records: tools.records, canWrite, showAiRegister, asOf: new Date().toISOString().slice(0, 10),
                     async download() {
                         if (!panel.isConnected || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
                         // A fresh read rechecks access without changing the edit form's concurrency tokens.

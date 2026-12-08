@@ -42,18 +42,33 @@ async function checkWidth(browser, fixture, width, revoke) {
         await page.goto(origin + '/dashboard#overview');
         await page.waitForFunction(() => document.body.dataset.dashboardState === 'ready');
         const link = page.locator('a[href="#supplier-review"]:visible').first();
-        if (width === 390 && !await link.count()) await page.locator('summary').filter({ hasText: /pages|menu/i }).first().click();
-        await link.click();
+        if (width === 390) await page.getByRole('button', { name: 'All pages' }).click();
+        if (width === 390) await page.getByRole('dialog').getByRole('link', { name: 'App and supplier reviews', exact: true }).click();
+        else await link.click();
+        if (!revoke) {
+            await page.getByRole('button', { name: 'Download register' }).waitFor();
+            assert.equal(await page.getByRole('button', { name: 'Add review' }).count(), 0);
+            assert.equal(await page.getByRole('link', { name: 'Open AI tool register' }).count(), 0);
+            return;
+        }
         await page.getByRole('button', { name: 'Add review' }).click();
         const scope = { Vendor: 'Harbour Example', Product: 'Canvas', Plan: 'Team', Instance: 'Lab ' + width,
             'Intended use': 'Fictional workshop equipment' };
         for (const [name, value] of Object.entries(scope)) await page.getByRole('textbox', { name, exact: true }).fill(value);
+        await page.getByText('Vendor evidence', { exact: true }).click();
+        const identity = page.locator('details').filter({ has: page.getByText('Vendor evidence', { exact: true }) }).getByRole('group', { name: 'Identity', exact: true });
+        await identity.getByLabel('Evidence result').selectOption('pass');
+        await identity.getByLabel('Reviewed on').fill('2026-08-01');
+        await identity.getByLabel('Review due').fill('2026-09-01');
         await page.getByLabel('Reviewer decision').selectOption('needs_review');
         await page.getByRole('button', { name: 'Save review' }).click();
         await page.getByText('Review saved.', { exact: true }).waitFor();
         await page.reload();
         await page.getByRole('button', { name: 'Lab ' + width }).click();
         assert.ok(await page.getByText('Reviewer decision: Needs review').isVisible());
+        await page.getByText('Vendor evidence · 0% coverage · Score withheld', { exact: true }).click();
+        assert.ok(await page.getByText(/Identity \(25%\) · Stale/).isVisible());
+        assert.ok(await page.getByText(/Recovery \(15%\) · Unknown/).isVisible());
         if (process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS) {
             await page.screenshot({ path: path.join(process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS, 'paid-review-' + width + '.png') });
         }
@@ -109,7 +124,7 @@ module.exports = async function checkDashboard(fixture, revoke) {
         const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,
             args: ['--no-proxy-server', '--host-resolver-rules=MAP nofries.invalid 127.0.0.1'] });
         try {
-            for (const width of [390, 1280, 1440]) await checkWidth(browser, fixture, width, revoke);
+            for (const width of (revoke ? [390, 1280, 1440] : [1280])) await checkWidth(browser, fixture, width, revoke);
         } finally { await browser.close(); }
     } finally { await new Promise(resolve => server.close(resolve)); }
 };

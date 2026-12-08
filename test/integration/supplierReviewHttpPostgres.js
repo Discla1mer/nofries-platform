@@ -11,14 +11,14 @@ module.exports = function supplierReviewCases({ httpSetup, httpJson, getOwnerPoo
     const payload = { vendor: 'Harbour Example', product: 'Canvas', plan: 'Starter', instance: 'Training',
         intendedUse: 'Fictional exercises', decision: 'needs_review', layers: { vendor: category, settings: category, outside: category } };
     const add = { action: 'add', kind: 'supplier_review', payload };
-    async function setup({ role = 'editor', profiles = tuples, enabled, accountType, advisorWrites, advisorPermissions, assignmentEnd, productEnd } = {}) {
+    async function setup({ role = 'editor', profiles = tuples, purchased = profiles, enabled, accountType, advisorWrites, advisorPermissions, assignmentEnd, productEnd } = {}) {
         const h = await httpSetup({ customerProvider: true, customerAccountType: accountType,
             prepareCanonical(s) {
                 s.membershipState = { ...s.membershipState,
                     invitations: s.membershipState.invitations.map(row => ({ ...row, roles: [role] })),
                     memberships: s.membershipState.memberships.map(row => ({ ...row, roles: [role] })) };
                 s.entitlementState = { ...s.entitlementState, grants: s.entitlementState.grants.map((grant, i) =>
-                    i === 0 ? { ...grant, modules: ['cyber_security', 'overview'], frameworks: profiles } : grant) };
+                    i === 0 ? { ...grant, modules: ['cyber_security', 'overview'], frameworks: purchased } : grant) };
                 if (productEnd) {
                     const [old, ...other] = s.entitlementState.grants;
                     s.entitlementState.grants = [{ ...old, validUntil: productEnd }, { ...old,
@@ -61,11 +61,29 @@ module.exports = function supplierReviewCases({ httpSetup, httpJson, getOwnerPoo
     }
     describe('supplier review register through the bound customer HTTP path', () => {
         if (process.env.NOFRIES_TEST_SUPPLIER_REVIEW_BROWSER === '1') {
+            test('a scoped read-only adviser sees export and no edit controls in the dashboard', async () => {
+                const { h } = await setup({ role: 'fractional_advisor' });
+                await require('../../scripts/tests/supplier-register-dashboard-browser.cjs')(h);
+            }, 60000);
             test('local browser dashboard entry', async () => {
                 const { h } = await setup();
                 await require('../../scripts/tests/supplier-register-dashboard-browser.cjs')(h, () => revoke(h));
             }, 120000);
         }
+        test('menu and register follow effective staff decisions for this product term', async () => {
+            const { h, generation } = await setup({ purchased: [{ moduleId: 'cyber_security',
+                profileId: ACCEPTED_PROFILE_REF.profileId, version: ACCEPTED_PROFILE_REF.profileVersion }] });
+            const menu = async () => (await h.get('bootstrap', generation)).body.modules.some(row => row.key === 'supplier_review');
+            for (const [pin, revision, granted] of [[tuples[0], 1, true], [tuples[1], 1, true], [tuples[1], 2, false]]) {
+                await getOwnerPool().query(`INSERT INTO nofries.dashboard_paid_framework_access
+                    (tenant_id, organisation_id, product_grant_id, module_id, profile_id, version, revision, granted, operation_id, operator_subject, reason_sha256)
+                    VALUES ($1,$2,'synthetic-base-grant',$3,$4,$5,$6,$7,$8,$9,$10)`, [h.binding.scope.tenantId, h.binding.scope.organisationId,
+                    pin.moduleId, pin.profileId, pin.version, revision, granted, nextId(), subject(h.principal), 'b'.repeat(64)]);
+                const allowed = pin === tuples[1] && granted;
+                expect(await menu()).toBe(allowed);
+                expect((await h.get(route, generation)).status).toBe(allowed ? 200 : 403);
+            }
+        });
         test('paid editor can record one scoped review, with an audit and conflict protection', async () => {
             const { h, generation } = await setup();
             const get = () => h.get(route, generation);

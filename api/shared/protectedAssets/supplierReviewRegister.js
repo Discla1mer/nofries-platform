@@ -8,7 +8,7 @@
     const scopeFields = { vendor: 'Vendor', product: 'Product', plan: 'Plan', instance: 'Instance', intendedUse: 'Intended use' };
     const label = value => value[0].toUpperCase() + value.slice(1).replaceAll('_', ' ');
 
-    function mount(root, { records = [], canWrite, save, download, asOf }) {
+    function mount(root, { records = [], canWrite, save, download, showAiRegister, asOf }) {
         const doc = root.ownerDocument;
         const rows = records.filter(row => !row.archived);
         const content = doc.createElement('section');
@@ -55,9 +55,11 @@
                     if (root.isConnected) notice.textContent = 'The register could not be downloaded. Refresh to check access.';
                 }
             }));
-            const ai = node('a', 'Open AI tool register');
-            ai.href = '/dashboard#ai-governance';
-            content.append(ai);
+            if (showAiRegister) {
+                const ai = node('a', 'Open AI tool register');
+                ai.href = '/dashboard#ai-governance';
+                content.append(ai);
+            }
             if (!rows.length) { content.append(node('p', 'No recorded reviews for this organisation.')); return; }
             const table = node('table');
             table.className = 'picture-trend-table';
@@ -94,7 +96,8 @@
             const { record, scores } = domain.summariseRecord(row.payload, asOf);
             heading(record.product + ' · ' + record.instance, true);
             content.append(node('p', [record.vendor, record.plan, record.intendedUse].join(' · ')),
-                node('p', 'Reviewer decision: ' + label(record.decision)), node('p', 'Evidence as at ' + asOf));
+                node('p', 'Reviewer decision: ' + label(record.decision)), node('p', 'Evidence as at ' + asOf),
+                node('p', 'Each layer gets a score when current evidence covers at least 70% of its weight. The reviewer chooses the outcome for this use.'));
             for (const [key, name] of Object.entries(layerNames)) {
                 const details = node('details');
                 const { coverage, score, evidence } = scores[key];

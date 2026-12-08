@@ -1165,10 +1165,10 @@ function baseHostProjectionAt(frame, at, configured = true) {
         included.push(...READINESS_MODULES.map(key => ({ key, state: 'ready' })));
     }
     if (configured && !assets && selected === null && frame.capture.kind === 'customer' && frame.flags.enabled.supplier_review !== false &&
-        modules.some(item => item.key === 'cyber_security' && readable(item)) && tuples.every(tuple => {
+        frame.frameworkDecisions?.productGrantId === product.grantId && frame.flags.enabled.cyber_security === true &&
+        modules.some(item => item.key === 'cyber_security' && item.entitled && item.permitted) && tuples.every(tuple => {
             if (!frame.flags.frameworks.some(row => sameTuple(row, tuple))) return false;
-            const decision = frame.frameworkDecisions?.productGrantId === product.grantId
-                ? frame.frameworkDecisions.rows.find(row => sameTuple(row, tuple)) : null;
+            const decision = frame.frameworkDecisions.rows.find(row => sameTuple(row, tuple));
             return decision ? decision.granted : product.frameworks.some(row => sameTuple(row, tuple));
         })) included.push({ key: 'supplier_review', state: 'ready' });
     const showServices = !assets && (selected === null || selected === 'services') && modules.some(item => item.key === 'services' && readable(item));
@@ -1447,7 +1447,7 @@ async function hostOperation(inv, routing, resource) {
                         if (!product) return facts;
                         const decisions = await require('../appLifecycle/paidFrameworkDecisions').latestDecisions(
                             { query: (sql, params) => inv.query(tx, sql, params) }, active.context.scope, product.grantId);
-                        return decisions.length ? freeze({ ...facts, frameworkDecisions: { productGrantId: product.grantId, rows: decisions } }) : facts;
+                        return decisions.length || reviewMenu ? freeze({ ...facts, frameworkDecisions: { productGrantId: product.grantId, rows: decisions } }) : facts;
                     }
                     if (!recovery) {
                         const initial = await presentationFacts();

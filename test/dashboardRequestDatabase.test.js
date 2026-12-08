@@ -1508,6 +1508,16 @@ describe('configured NCSC host presentation remains authority-bound', () => {
             expect(result.body.auPrivacyWorkflows).toEqual(expected);
             expect((await hostRead(f)).body.auPrivacyWorkflows).toBeUndefined();
         });
+        test('the supplier menu cannot carry a previous product term across final disclosure', async () => {
+            const f = account([nist, iso], [nist, iso], false, { role: 'editor', kind: 'customer' });
+            const product = f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product');
+            product.validUntil = HOST_END;
+            f.snapshot.entitlementState.grants.push({ ...clone(product), grantId: 'successor', validFrom: HOST_END, validUntil: END });
+            let decisions = 0;
+            mockAfterHostDecision = () => { if (++decisions === 2) f.state.at = HOST_END; };
+            await expectFailure(() => hostRead(f), DashboardPersistenceError, 'unavailable', 503);
+            expect(decisions).toBe(2);
+        });
         test('revalidates a change of purchased version at the closing witness', async () => {
             const f = account([nist], [nist, iso]);
             const product = f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product');

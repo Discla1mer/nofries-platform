@@ -221,7 +221,7 @@
             return registry.resolveRoute(route, permitted);
         }
         const available = registry.pages.filter(function (item) { return permitted.includes(item.key); });
-        const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports'];
+        const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports', 'supplier_review'];
         const checkKeys = ['cyber_security', 'essential_eight_ml1', 'nz_privacy', 'au_privacy', 'ai_governance', 'it_optimisation'];
         const showFrameworkComparison = Array.isArray(options.paidFrameworks) && options.paidFrameworks.length === 0;
         const pictureAvailable = typeof options.mountPicture === 'function' && model.modules.some(function (item) {
