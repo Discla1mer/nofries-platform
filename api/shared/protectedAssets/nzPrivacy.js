@@ -148,7 +148,7 @@
                 } else {
                     result.append(node('h4', 'Draft notice to an affected person'),
                         node('p', 'Exercise only. A person must confirm the facts, notification status and contact details before sending a real notice.'),
-                        node('blockquote', 'A payroll file containing your identity details was exposed through a shared link. A copy was downloaded. We have not identified who holds it. We removed the link and are reviewing access. Watch for unexpected identity checks and contact your bank through its usual channel if you see unfamiliar activity. We are notifying the Privacy Commissioner. You may complain to the Commissioner. For help, contact our privacy officer at [verified contact details].'));
+                        node('blockquote', 'A payroll file containing your identity details was exposed through a shared link. A copy was downloaded. We have not identified who holds it. We removed the link and are reviewing access. Watch for unexpected identity checks and contact your bank through its usual channel if you see unfamiliar activity. [Confirm after notification: We have notified the Privacy Commissioner.] You may complain to the Commissioner. For help, contact our privacy officer at [verified contact details].'));
                 }
                 result.append(node('p', 'Sections 114–116: notify as soon as practicable once aware of a notifiable breach. Check any exception or permitted delay for notifying individuals. OPC expects notice to its office within 72 hours.'),
                     link('Privacy Commissioner guidance on notifiable breaches', 'https://www.privacy.org.nz/resources-and-learning/knowledge-base/view/536/'),
