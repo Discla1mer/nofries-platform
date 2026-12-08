@@ -217,6 +217,12 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
                 (tenant_id, organisation_id, operation_id, report_sha256, devices_managed, devices_total, devices_observed_at)
              VALUES ($1, $2, $3, $4, 1, 2, statement_timestamp())`,
             [first.scope.tenantId, first.scope.organisationId, crypto.randomUUID(), 'a'.repeat(64)])));
+        await tx(db, () => asRuntime(db, c.actor, first.scope, () => db.query(
+            `INSERT INTO nofries.dashboard_device_health_reads
+                (tenant_id, organisation_id, operation_id, read_sha256, source, observed_at, devices_total,
+                 patch_current, patch_attention, patch_unknown, antivirus_current, antivirus_attention, antivirus_unknown)
+             VALUES ($1, $2, $3, $4, 'datto_rmm', statement_timestamp(), 2, 1, 1, 0, 2, 0, 0)`,
+            [first.scope.tenantId, first.scope.organisationId, crypto.randomUUID(), 'b'.repeat(64)])));
         return { c, scope: first.scope, source, root, assigned, ncsc, tenants: [first.scope.tenantId, second.scope.tenantId] };
     }
     // Row counts per table for one account, read by the CI owner (superuser).
@@ -400,6 +406,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         }
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
         expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
+        expect(before.dashboard_device_health_reads).toBe(1); expect(sentinelBefore.dashboard_device_health_reads).toBe(1);
         expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
@@ -424,6 +431,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         }
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
         expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
+        expect(before.dashboard_device_health_reads).toBe(1); expect(sentinelBefore.dashboard_device_health_reads).toBe(1);
         expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
