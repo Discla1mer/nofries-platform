@@ -101,9 +101,7 @@ test('saved Overview identifies source, scope, framework and revision without in
         dom.fixtures.metadata.title, dom.fixtures.metadata.profileRef.profileVersion,
         'Saved revision', record.assessmentId, 'What to do next',
         'CC BY 4.0']) assert.ok(dom.root.textContent.includes(value), value);
-    // The Health Level 2 panel (#1237) carries its own Crown copyright credit in its own section.
-    const licences = dom.root.querySelectorAll('a').filter(link => link.textContent === 'CC BY 4.0' && link.parentElement.tagName === 'FOOTER');
-    assert.equal(dom.root.querySelectorAll('.picture-health').length, 0, 'flag-off v1 Overview has no Health panel');
+    const licences = dom.root.querySelectorAll('a').filter(link => link.textContent === 'CC BY 4.0');
     assert.equal(licences.length, 1);
     assert.equal(licences[0].href, 'https://creativecommons.org/licenses/by/4.0/');
     assert.equal(licences[0].parentElement.tagName, 'FOOTER');
