@@ -23,7 +23,7 @@ const questionnaire = require('../../api/shared/protectedAssets/ncscQuestionnair
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file));
 const sha256 = value => createHash('sha256').update(value).digest('hex');
-const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'organisationPicture.js'];
+const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'organisationPicture.js'];
 const sources = ['app/dashboard.css', 'app/dashboard.html', 'js/dashboard-loader.js', 'lib/dashboardDocument.js',
     'api/shared/appLifecycle/dashboardProjection.js', 'test/fixtures/dashboardFixture.js',
     ...bundleFiles.map(file => 'api/shared/protectedAssets/' + file), 'scripts/tests/dashboard-ready-browser.cjs'];

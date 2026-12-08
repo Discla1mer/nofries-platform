@@ -17,7 +17,7 @@ const read = file => fs.readFileSync(path.join(root, file));
 const fixtures = buildFixtures(), seed = fixtures.tenants[0], model = seed.model;
 const transport = createSyntheticTransport(seed, fixtures.metadata, fixtures);
 const bindingId = '10000000-0000-4000-8000-000000000001';
-const bundle = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'ncscQuestionnaire',
+const bundle = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'checkHeadlines', 'ncscQuestionnaire',
     'assessmentExplanation', 'organisationPicture'].map(name => read('api/shared/protectedAssets/' + name + '.js')).join('\n');
 const css = read('app/dashboard.css').toString();
 const document = buildDashboardDocument({ customerLogin: true, customerTransport: 'auto', template: read('app/dashboard.html').toString(),

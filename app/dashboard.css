@@ -1321,3 +1321,10 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     /* Overview scores: the headline and all five NCSC functions on one row. */
     .nofries-dashboard .picture-live-grid { grid-template-columns: minmax(0, 1.4fr) repeat(5, minmax(0, 1fr)); }
 }
+
+.check-headline { color: #261f17; }
+.check-headline > p, .check-headline .ncsc-result-metric-main p:not(.ncsc-result-value) {
+    color: #4b3a24;
+    font-size: max(15px, 1rem);
+}
+.check-headline:focus-visible { outline: 3px solid #4b3a24; outline-offset: 3px; }

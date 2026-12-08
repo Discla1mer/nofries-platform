@@ -101,7 +101,7 @@ test('enabled local route is self-contained, cookieless, blocks network, forms a
 
 test('the page runs the real dashboard assets and scoring modules, with no fixture data', () => {
     assert.deepEqual(SOURCES.slice(0, 7), ['protectedAssets/dashboardRegistry.js', 'protectedAssets/dashboardShell.js',
-        'protectedAssets/ncscAssessmentClient.js', 'reporting/questionnaireAnswerPack.js', 'protectedAssets/ncscQuestionnaire.js',
+        'protectedAssets/ncscAssessmentClient.js', 'reporting/questionnaireAnswerPack.js', 'protectedAssets/checkHeadlines.js', 'protectedAssets/ncscQuestionnaire.js',
         'protectedAssets/assessmentExplanation.js', 'protectedAssets/organisationPicture.js'].map(file => 'api/shared/' + file));
     const gateway = require('../api/shared/protectedDashboardApplication').protectedDashboardApplication();
     for (const file of SOURCES.slice(0, 7)) assert.ok(gateway.includes(read(file)), file + ' is in the signed-in dashboard bundle');

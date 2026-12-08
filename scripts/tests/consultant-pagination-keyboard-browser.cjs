@@ -25,7 +25,7 @@ const read = file => viewBaseline && file === 'js/dashboard-loader.js' ? fs.read
     : fs.readFileSync(path.join(root, file));
 const hash = data => createHash('sha256').update(data).digest('hex');
 const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js',
-    'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
+    'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
 const sourceFiles = ['js/dashboard-loader.js', 'app/dashboard.html', 'app/dashboard.css', 'style.css', 'home.css',
     'lib/dashboardDocument.js', 'test/fixtures/dashboardFixture.js', 'api/shared/appLifecycle/dashboardProjection.js',
     ...bundleFiles.map(file => 'api/shared/protectedAssets/' + file),

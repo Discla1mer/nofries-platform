@@ -32,7 +32,7 @@ const recordBaseline = process.env.NOFRIES_SELECTION_RECORD_BASELINE === '1';
 assert.ok(!recordBaseline || process.env.NOFRIES_SELECTION_HOME_CSS, 'A RED baseline must name retained CSS');
 assert.ok(!recordBaseline || !baseline, 'Do not relax candidate comparison checks');
 const homeCss = process.env.NOFRIES_SELECTION_HOME_CSS ? fs.readFileSync(process.env.NOFRIES_SELECTION_HOME_CSS) : read('home.css');
-const protectedFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'organisationPicture.js'];
+const protectedFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'organisationPicture.js'];
 const sourceFiles = ['home.css', 'style.css', 'app/dashboard.css', 'app/dashboard.html', 'index.html', 'js/dashboard-loader.js',
     'lib/dashboardDocument.js', 'lib/gatewayDocument.js', 'lib/signupDocument.js', 'js/home.js', 'js/organisation-setup.js', 'api/shared/customerSignup/signupClient.js', 'api/shared/customerSignup/signupJourney.js',
     ...protectedFiles.map(file => 'api/shared/protectedAssets/' + file), 'scripts/tests/selection-wrapper-browser.cjs'];

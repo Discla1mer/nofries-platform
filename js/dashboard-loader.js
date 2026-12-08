@@ -3066,6 +3066,17 @@
                     const holder = document.createElement('div');
                     host.append(holder);
                     const selected = () => holder.isConnected && readinessSelectionCurrent(cycle, snapshot);
+                    const resultSlot = document.createElement('div');
+                    const formRoot = document.createElement('div');
+                    holder.append(resultSlot, formRoot);
+                    const questions = tool.key === 'essential_eight_ml1' ? window.NoFriesEssentialEightMl1Content.groups.flatMap(group => group.questions)
+                        : tool.key === 'nz_privacy' ? window.NoFriesNzPrivacyContent.questions : window.NoFriesAuPrivacyCheckContent.questions;
+                    function showHeadline(payload) {
+                        const headlines = window.NoFriesCheckHeadlines;
+                        const result = headlines.practices(tool.key, questions, payload?.answers);
+                        resultSlot.replaceChildren(...(result ? [headlines.card(document, result)] : []));
+                    }
+                    showHeadline(tools.answers?.payload);
                     const options = { answers: tools.answers === null ? { answers: {} } : tools.answers.payload, canWrite,
                         requestHelp() { if (selected()) nav.navigate('services'); } };
                     if (canWrite) options.save = async function (payload) {
@@ -3077,10 +3088,11 @@
                             reload();
                             throw new Error('tool_records_conflict');
                         }
+                        showHeadline(result.tools.answers?.payload);
                         return true;
                     };
                     try {
-                        const handle = component.mount(holder, options);
+                        const handle = component.mount(formRoot, options);
                         return [{ destroy() { holder.remove(); handle?.destroy?.(); } }];
                     } catch (error) { holder.remove(); throw error; }
                 })(root, presentation);

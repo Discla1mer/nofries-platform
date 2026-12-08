@@ -227,7 +227,7 @@ describe('v2 results in the questionnaire', () => {
         const ui = mountUi(h); await until(() => listButton(ui)); listButton(ui).click();
         await until(() => ui.root.querySelector('.ncsc-result-metric'));
         const panel = ui.root.querySelector('.ncsc-results');
-        expect(panel.querySelector('.ncsc-result-value').textContent).toBe('26.1% in place');
+        expect(panel.querySelector('.ncsc-result-value').textContent).toBe('26% in place');
         expect(panel.textContent).toContain('This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.');
         expect(panel.textContent).not.toContain('No Fries weights every question equally');
         expect(panel.textContent).toContain(NCSC_V2_CONTEXT.profile.questions[14].prompt);

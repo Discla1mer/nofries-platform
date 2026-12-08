@@ -32,7 +32,7 @@ test('orders five by weight times distance, breaking ties by question order', ()
         title: questions[1].title, nextStep: questions[1].nextStep });
 });
 
-test('the dashboard leads with the highest-ranked step once and keeps the score above other steps', () => {
+test('the dashboard leads with the saved headline and shows the highest-ranked step once', () => {
     const { root } = createDom();
     const answers = { human_review: 'no', owner: 'no', policy: 'yes' };
     const [first, second] = score(answers).gaps;
@@ -40,12 +40,12 @@ test('the dashboard leads with the highest-ranked step once and keeps the score 
     const text = root.textContent;
     expect(text).toContain(first.nextStep);
     expect(text.split(first.title)).toHaveLength(2);
-    expect(text).toContain('29% of the weighted points');
-    expect(text.indexOf(first.nextStep)).toBeLessThan(text.indexOf('29%'));
-    expect(text.indexOf(second.nextStep)).toBeGreaterThan(text.indexOf('29%'));
+    expect(text).toContain('1 of 12 in place');
+    expect(text.indexOf(first.nextStep)).toBeGreaterThan(text.indexOf('1 of 12 in place'));
+    expect(text.indexOf(second.nextStep)).toBeGreaterThan(text.indexOf(first.nextStep));
 });
 
-test.each([[{ owner: 'no' }, '0%'], [{ owner: 'yes' }, 'No gaps'], [{}, 'Answer a question']])(
+test.each([[{ owner: 'no' }, '0 of 12 in place'], [{ owner: 'yes' }, 'No gaps'], [{}, 'Answer a question']])(
     'the dashboard handles a single step or no gaps for %j', (answers, expected) => {
         const { root } = createDom();
         check.mount(root, { answers: { answers }, layout: 'action-first', canWrite: false });
@@ -66,7 +66,7 @@ test('saves and clears answers while retaining module actions and version', asyn
     button(root, 'Save answers').click();
     await flush();
     expect(save).toHaveBeenCalledWith({ ...draft, answers: { inventory: 'partly', review: 'yes' } });
-    expect(root.textContent).toContain('2 of 12 answered');
+    expect(root.textContent).toContain('1 of 12 in place');
     expect(draft.answers.owner).toBe('not_sure');
 });
 
@@ -179,18 +179,18 @@ test('a host remount while a write is pending keeps the newer view', async () =>
     check.mount(root, { answers: draft, canWrite: false });
     finish();
     await flush();
-    expect(root.textContent).toContain('2 of 12 answered');
+    expect(root.textContent).toContain('1 of 12 in place');
     expect(button(root, 'Edit answers')).toBeUndefined();
 });
 
 
-test('the public Brightwater sample opens with its first AI action before the score', () => {
+test('the public Brightwater sample places its first AI action after the headline', () => {
     const dom = createDom();
     const demo = require('../demo/try/try-demo');
     const win = { document: dom.document, NoFriesAiUseCheck: check, NoFriesAiToolRegister: register,
         NoFriesNcscAssessmentClient: { createClient: () => ({}) } };
     demo.mountOptions(win, {}).mountAiGovernance(dom.root, {});
-    expect(dom.root.textContent).toMatch(/Start here[\s\S]*Set limits on what goes in[\s\S]*7 of 12 answered[\s\S]*Other next steps/);
+    expect(dom.root.textContent).toMatch(/1 of 12 in place[\s\S]*Start here[\s\S]*Set limits on what goes in[\s\S]*Other next steps/);
 });
 
 test('sorting read-only rows leaves host order intact and identifies one active column', () => {

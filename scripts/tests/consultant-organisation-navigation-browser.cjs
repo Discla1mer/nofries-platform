@@ -26,7 +26,7 @@ const read = file => baseline && baselineFiles.has(file)
     : fs.readFileSync(path.join(root, file));
 const hash = value => createHash('sha256').update(value).digest('hex');
 const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js',
-    'ncscQuestionnaire.js', 'organisationPicture.js'];
+    'checkHeadlines.js', 'ncscQuestionnaire.js', 'organisationPicture.js'];
 const sourceFiles = ['js/dashboard-loader.js', 'app/dashboard.html', 'index.html', 'home.css', 'style.css',
     'app/dashboard.css', 'lib/dashboardDocument.js', 'lib/gatewayDocument.js', 'test/fixtures/dashboardFixture.js',
     'js/home.js', 'js/organisation-setup.js', 'api/shared/appLifecycle/dashboardProjection.js',
