@@ -1623,6 +1623,10 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
 .homepage-shot-frame img { display: block; width: 100%; height: auto; }
 /* #1076 (Fry persona test): the invoice scam check sat only in the footer, ~2,900px down on a phone. */
 .homepage-scam-check { max-width: 46ch; margin: 18px 0 0; padding: 10px 14px; background: var(--paper); border: 1px solid var(--line); border-left: 5px solid var(--yellow); border-radius: var(--radius-small, 8px); color: #261f17; font-weight: 500; }
+/* The health page cites its sources inline, so those links must look like links on the paper texture. */
+.health-landing section > p:not(.homepage-actions) a { color: var(--green); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+/* Health organisations get one short pointer to /for/health; the detail lives on that page (Joel, 9 Dec 2026). */
+.homepage-health-link { margin-top: 10px; border-left-color: var(--red); }
 #homepageEnquiry a, .homepage-scam-check a, #homepage-changelog a { color: var(--green); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 #homepage-changelog { margin: 22px 0; color: var(--ink-soft); }
 /* Homepage footer: the company line, then every link on one tidy row instead of three ragged columns. */
