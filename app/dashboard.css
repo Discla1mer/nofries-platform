@@ -1322,7 +1322,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .nofries-dashboard .picture-live-grid { grid-template-columns: minmax(0, 1.4fr) repeat(5, minmax(0, 1fr)); }
 }
 
-.readiness-answer-form { --dashboard-ink: #261f17; --dashboard-muted: #4b3a24; color: #261f17; }
+.readiness-answer-form { --dashboard-ink: #261f17; --dashboard-muted: #4b3a24; --dashboard-blue: #4b3a24; color: #261f17; }
 .readiness-answer-form .answer-column { display: grid; grid-template-columns: 1fr; }
 .readiness-answer-form .dashboard-profile-form { display: block; max-width: none; }
 .answer-question { min-width: 0; margin: 1rem 0 .4rem; padding: 0; border: 0; }
