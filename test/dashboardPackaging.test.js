@@ -119,7 +119,7 @@ test('real static and App Service builds bind their distinct customer entry mode
             customerLogin: true,
             template: read(serviceRoot, 'app/dashboard.html'),
             loaderSource: read(serviceRoot, 'js/dashboard-loader.js'),
-            protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'healthLevel2Readiness.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js']
+            protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js']
                 .map(file => read(serviceRoot, 'api/shared/protectedAssets/' + file)).join('\n'),
             protectedStyleSource: read(serviceRoot, 'app/dashboard.css')
         };
