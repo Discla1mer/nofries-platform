@@ -49,7 +49,7 @@ function reportResponse(result, now) {
     const detail = result && result.schemaVersion === 1 ? result.assessment : null;
     if (!detail || !detail.submission || !detail.submission.evaluation) throw new NcscAssessmentError('ncsc_report_unavailable', 404);
     const generatedAt = new Date(now()).toISOString();
-    const html = renderSubmittedAssessmentReportHtml(detail.submission.evaluation, { generatedAt });
+    const html = renderSubmittedAssessmentReportHtml(detail.submission.evaluation, { generatedAt }, result.organisationName);
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland', year: 'numeric', month: '2-digit', day: '2-digit' })
         .format(new Date(generatedAt));
     return Object.freeze({ status: 200, body: html, isRaw: true, headers: Object.freeze(apiSecurityHeaders({
@@ -165,9 +165,9 @@ function createNcscAssessmentHandlers(adapters) {
                 if (selected.kind === 'applicability') {
                     return response(200, await service.applicability(request, normaliseNcscSelector({ assessmentId: selected.assessmentId })));
                 }
-                const detail = await read(request, normaliseNcscSelector({ assessmentId: selected.assessmentId }));
-                if (selected.kind === 'report') return reportResponse(detail, now);
-                return response(200, detail);
+                const selector = normaliseNcscSelector({ assessmentId: selected.assessmentId });
+                if (selected.kind === 'report') return reportResponse(await read(request, selector, true), now);
+                return response(200, await read(request, selector));
             } catch (error) { return errorResponse(error); }
         }
     });

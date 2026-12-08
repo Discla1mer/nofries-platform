@@ -8,20 +8,19 @@
 //   completion?: { nextReviewDate: 'YYYY-MM-DD' } }], or null when unavailable.
 // savedChecks: eligible saved tool results { label, headline, updatedAt }; checksUnavailable: optional partial-read notice.
 // now: optional ISO timestamp or Date for NZ review dates. organisationName: optional display text.
-// Host actions: downloadReport(assessmentId, issuedLabel), optional openShare(assessmentId) and openCyber().
+// Host actions: optional downloadSummary(html), downloadReport(assessmentId, issuedLabel), optional openShare(assessmentId) and openCyber().
 // Returns { destroy() }. No reads, writes or exports are initiated on mount.
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./ncscQuestionnaire'));
-    else root.NoFriesBoardReports = factory(root.NoFriesNcscQuestionnaire);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./ncscQuestionnaire'), require('./evidenceRegister'));
+    else root.NoFriesBoardReports = factory(root.NoFriesNcscQuestionnaire, root.NoFriesEvidenceRegister);
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, evidence) {
     'use strict';
     const disclaimer = 'This is a self-assessment that has not been independently verified.';
     const nz = { timeZone: 'Pacific/Auckland' };
     const dateFormat = new Intl.DateTimeFormat('en-NZ', { ...nz, dateStyle: 'long' });
     const savedDate = new Intl.DateTimeFormat('en-NZ', { ...nz, day: 'numeric', month: 'short', year: 'numeric' });
     const timeFormat = new Intl.DateTimeFormat('en-NZ', { ...nz, hour: 'numeric', minute: '2-digit' });
-    const dayFormat = new Intl.DateTimeFormat('sv-SE', { ...nz, year: 'numeric', month: '2-digit', day: '2-digit' });
     const text = value => typeof value === 'string' ? value.trim() : '';
     const validCheck = row => row && text(row.assessmentId) && (!row.status || row.status === 'submitted');
     function checkDate(row) {
@@ -62,10 +61,44 @@
         const today = new Date(now ?? Date.now());
         const lines = [progress + '. ' + delays + ' overdue.'];
         if (Number.isNaN(today.getTime())) return lines.concat('Review dates are unavailable.');
-        const day = dayFormat.format(today);
-        const due = plan.filter(action => action.status === 'completed' && action.completion?.nextReviewDate &&
-            action.completion.nextReviewDate <= day).length;
-        return lines.concat(due === 1 ? '1 review is due.' : due + ' reviews are due.');
+        const review = evidence.reviewWindow(today);
+        const due = plan.filter(action => action.status === 'completed' && review(action.completion?.nextReviewDate).due).length;
+        return lines.concat((due === 1 ? '1 review is' : due + ' reviews are') + ' due in the next 30 days.');
+    }
+
+    function actionLine(action, title) {
+        const owner = text(action.ownerLabel) || (action.ownerSubjectKey ? 'Assigned in Improvement Plan' : 'Unassigned');
+        const due = action.dueDate ? 'Due ' + dateFormat.format(new Date(action.dueDate + 'T00:00:00Z')) : 'No due date';
+        const statuses = { open: 'Not started', in_progress: 'In progress', blocked: 'Blocked', completed: 'Done' };
+        return [title, 'Owner: ' + owner, due, statuses[action.status]].join(' · ');
+    }
+
+    const SUMMARY_CSS = `
+body { margin: 0; background: #fffdf8; color: #261f17; font: 16px/1.45 Georgia, serif; }
+article { max-width: 46rem; margin: auto; padding: clamp(1rem, 3vw, 2rem); overflow-wrap: anywhere; }
+header { border-bottom: 1px solid #4b3a24; } footer { border-top: 1px solid #4b3a24; margin-top: 1.2em; }
+.dashboard-muted { color: #4b3a24; font-size: 15px; } .ncsc-result-value { font-size: 1.5em; font-weight: bold; }
+h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
+@page { size: A4; margin: 14mm; }
+@media print { body { background: white; } article { max-width: none; margin: 0; padding: 0; } }
+`;
+
+    function summaryFile(paper) {
+        const file = paper.ownerDocument.implementation.createHTMLDocument('Board summary');
+        file.documentElement.lang = 'en-NZ';
+        const charset = file.createElement('meta');
+        charset.setAttribute('charset', 'utf-8');
+        const viewport = file.createElement('meta');
+        viewport.name = 'viewport';
+        viewport.content = 'width=device-width, initial-scale=1';
+        const policy = file.createElement('meta');
+        policy.httpEquiv = 'Content-Security-Policy';
+        policy.content = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+        file.head.prepend(charset, viewport, policy);
+        file.body.append(file.importNode(paper, true));
+        // Add the stylesheet as text: a <style> element built in this document would
+        // inherit the dashboard's style-src 'self' policy and log a violation.
+        return '<!doctype html>\n' + file.documentElement.outerHTML.replace('</head>', '<style>' + SUMMARY_CSS + '<\/style></head>');
     }
 
     function mount(root, options = {}) {
@@ -149,22 +182,39 @@
         }
         if (options.checksUnavailable) line(paper, 'p', unavailable, 'dashboard-muted');
         if (latest) {
-            line(paper, 'h3', 'What needs attention first');
-            const gaps = Array.isArray(latest.gaps) && latest.gaps.filter(gap => text(gap?.title)).slice(0, 5);
-            if (gaps?.length) {
-                const list = node('ol');
-                for (const gap of gaps) {
-                    const action = text(gap.itemId) && Array.isArray(options.plan) && options.plan.find(row => row.itemId === gap.itemId);
-                    const parts = [text(gap.title)];
-                    if (action) {
-                        if (text(action.ownerLabel)) parts.push('Owner: ' + text(action.ownerLabel));
-                        else if (action.ownerSubjectKey) parts.push('Assigned in Improvement Plan');
-                        if (action.dueDate) parts.push('Due ' + dateFormat.format(new Date(action.dueDate + 'T00:00:00Z')));
-                    }
-                    line(list, 'li', parts.join(' · '));
-                }
+            const gaps = Array.isArray(latest.gaps) && latest.gaps.filter(gap => text(gap?.title));
+            function listLines(heading, tag, values, empty) {
+                line(paper, 'h3', heading);
+                if (!values.length) return line(paper, 'p', empty);
+                const list = node(tag);
+                for (const value of values) line(list, 'li', value);
                 paper.append(list);
-            } else line(paper, 'p', gaps ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.');
+            }
+            if (Array.isArray(options.plan)) {
+                const ranked = new Map((gaps || []).filter(gap => text(gap.itemId)).map((gap, index) => [gap.itemId, { title: gap.title, index }]));
+                const title = action => ranked.get(action.itemId)?.title || latest.controlTitles?.[action.controlId] ||
+                    text(action.rationale?.suggestedAction) || 'Improvement action';
+                const rank = action => ranked.get(action.itemId)?.index ?? Infinity;
+                const open = options.plan.filter(action => action.status !== 'completed').sort((a, b) => rank(a) - rank(b));
+                listLines('What needs attention first', 'ol', open.slice(0, 5).map(action => actionLine(action, title(action))),
+                    'No open actions in this plan.');
+                // An amended check can have new gaps before a new plan is generated.
+                const planned = new Set(options.plan.map(action => action.itemId));
+                const unplanned = (gaps || []).filter(gap => !gap.itemId || !planned.has(gap.itemId));
+                if (unplanned.length) listLines('Gaps without a plan action', 'ul', unplanned.slice(0, 5).map(gap => gap.title));
+                const since = [], earlier = [];
+                const submittedAt = Date.parse(latest.submittedAt);
+                for (const action of options.plan) {
+                    if (action.status !== 'completed') continue;
+                    const group = Date.parse(action.completion?.at) >= submittedAt ? since : earlier;
+                    group.push(actionLine(action, title(action)));
+                }
+                if (since.length) listLines('Done since this check', 'ul', since);
+                if (earlier.length) listLines('Other completed actions', 'ul', earlier);
+            } else {
+                listLines('Priority gaps from this check', 'ol', (gaps || []).slice(0, 5).map(gap => gap.title),
+                    gaps ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.');
+            }
             line(paper, 'h3', 'Improvement Plan');
             for (const value of planLines(options.plan, options.now)) line(paper, 'p', value);
         }
@@ -206,6 +256,11 @@
             }
         }
         const controls = node('div', '', 'ncsc-actions');
+        if (typeof options.downloadSummary === 'function') {
+            // Serialize the text-only paper before it is attached to the live document.
+            const html = summaryFile(paper);
+            controls.append(button('Download board summary', () => options.downloadSummary(html), true));
+        }
         controls.append(button('Copy board summary', copyPaper),
             button('Print board summary', typeof win.print === 'function' && printPaper));
         if (latest && typeof options.openShare === 'function') controls.append(button('Share a read-only link', () => options.openShare(latest.assessmentId)));
@@ -250,7 +305,7 @@
             list.append(item);
         }
         past.append(list, button('Download detailed assessment report', typeof options.downloadReport === 'function' &&
-            (() => options.downloadReport(selected.assessmentId, issuedLabels.get(selected.assessmentId))), true));
+            (() => options.downloadReport(selected.assessmentId, issuedLabels.get(selected.assessmentId))), typeof options.downloadSummary !== 'function'));
         page.classList.add('dashboard-overview-grid');
         page.append(past);
         return controller;

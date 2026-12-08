@@ -15,6 +15,15 @@
     const calendarLabel = new Intl.DateTimeFormat('en-NZ', { timeZone: 'UTC', dateStyle: 'medium' });
     const empty = 'No evidence yet. When you complete an action in the Improvement Plan, enter where the proof is kept, for example a ticket number. This is free. With paid NIST or ISO access, you can also attach a file.';
 
+    // Count civil days in Auckland, including today and day 30 across DST changes.
+    function reviewWindow(now) {
+        const today = Date.parse(dayKey.format(new Date(now)) + 'T00:00:00Z');
+        return function (date) {
+            const days = (Date.parse(date + 'T00:00:00Z') - today) / 86400000;
+            return { due: days >= 0 && days <= 30, overdue: days < 0 };
+        };
+    }
+
     function mount(root, { plan, now = new Date(), downloadEvidence, openPlan, readOnly = false }) {
         mounts.get(root)?.destroy();
         const doc = root.ownerDocument;
@@ -40,15 +49,10 @@
             });
             return control;
         }
-        // Map the NZ calendar day onto UTC midnight solely for day arithmetic.
-        // Auckland's 23- and 25-hour days then have the same weight as any other.
-        const today = Date.parse(dayKey.format(new Date(now)) + 'T00:00:00Z');
+        const review = reviewWindow(now);
         const rows = plan.actions.filter(action => action.status === 'completed').map(action => {
             const reference = action.evidence.completionReference;
-            const due = action.completion.nextReviewDate;
-            const days = due ? (Date.parse(due + 'T00:00:00Z') - today) / 86400000 : null;
-            return { action, reference, file: upload.test(reference), due: days !== null && days >= 0 && days <= 30,
-                overdue: days !== null && days < 0 };
+            return { action, reference, file: upload.test(reference), ...review(action.completion.nextReviewDate) };
         });
         const filters = new Map([
             ['All', rows.filter(row => row.reference !== null)],
@@ -186,5 +190,5 @@
         select('All');
         return handle;
     }
-    return { mount };
+    return { mount, reviewWindow };
 }));

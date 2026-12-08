@@ -481,7 +481,7 @@ describe('downloadable assessment report (#1041)', () => {
     const evaluation = JSON.parse(serialiseAssessmentEvaluation(evaluateAssessment(JSON.parse(JSON.stringify(fixture.input)),
         { registry: createFrameworkRegistry([createAcceptedNcscFrameworkProfile()]) })));
     const NOW = Date.parse('2026-12-05T11:30:00.000Z');
-    const submitted = () => ({ schemaVersion: 1, assessment: { assessmentId: 'assessment-1', status: 'submitted',
+    const submitted = () => ({ schemaVersion: 1, organisationName: 'Studio <One> & Co', assessment: { assessmentId: 'assessment-1', status: 'submitted',
         submission: { revision: 2, submittedAt: evaluation.provenance.scoreAsOf, responseSetSha256: 'a'.repeat(64), evaluation } } });
     function reportHarness(options = { reportEnabled: true, now: () => NOW }) {
         const h = harness();
@@ -499,7 +499,8 @@ describe('downloadable assessment report (#1041)', () => {
         const h = reportHarness(), request = { method: 'GET' };
         const result = await h.handlers.handleRequest(request, 'assessment-1/report');
         expect(result.status).toBe(200); expect(result.isRaw).toBe(true);
-        expect(h.service.read).toHaveBeenCalledWith(request, { assessmentId: 'assessment-1' });
+        expect(h.service.read).toHaveBeenCalledWith(request, { assessmentId: 'assessment-1' }, true);
+        expect(result.body).toContain('<span>Organisation</span><strong>Studio &lt;One&gt; &amp; Co</strong>');
         expect(h.guardMutation).not.toHaveBeenCalled();
         expect(result.headers).toMatchObject({ 'Content-Type': 'text/html; charset=utf-8',
             'Content-Disposition': 'attachment; filename="no-fries-assessment-report-2026-12-06.html"',

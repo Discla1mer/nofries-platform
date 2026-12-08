@@ -2,7 +2,7 @@
 
 const { types: { isPromise } } = require('node:util');
 
-const { transitionTenant, transitionOrganisation } = require('./tenantDomain');
+const { transitionTenant, transitionOrganisation, resolveOrganisation } = require('./tenantDomain');
 const { applyMembershipCommand, resolveActiveMembership } = require('./membershipDomain');
 const { normaliseEntitlementState, resolveEntitlements, consumeEntitlementLimit, TIERS } = require('./entitlementDomain');
 const { normaliseAdvisorAssignment, resolvePortalPermission } = require('./portalPermissions');
@@ -335,7 +335,7 @@ function createPostgresDashboardRepository(options) {
         if (!Number.isSafeInteger(limit) || !usage || !Number.isSafeInteger(usage.counters.assessment_runs)) return null;
         return { used: usage.counters.assessment_runs, limit };
     }
-    async function ncscRead(contextInput, input, listing) {
+    async function ncscRead(contextInput, input, listing, forReport) {
         try {
             const context = ncscReady(contextInput);
             const selected = listing ? normaliseNcscPage(input) : normaliseNcscSelector(input);
@@ -379,6 +379,7 @@ function createPostgresDashboardRepository(options) {
                     const history = await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate);
                     if (!head) ncscFail('ncsc_not_found', 404);
                     result = { schemaVersion: 1, assessment: ncscStore.projectNcscDetail(history.get(head.revision)) };
+                    if (forReport === true) result.organisationName = resolveOrganisation(snapshot.tenantAggregate, context.scope).displayName;
                 }
                 ncscAccess(snapshot, context, 'assessment.read', now());
                 const event = ncsc.audit.createEvent(context, { action: 'assessment.read', module: NCSC_MODULE, result: 'succeeded' });
@@ -908,7 +909,7 @@ function createPostgresDashboardRepository(options) {
         reserveUsage(commandInput) { return run(normaliseCommand(commandInput, 'usage.reserve')); },
         reserveInitialMembership(commandInput) { return run(normaliseCommand(commandInput, 'usage.reserve'), null, true); },
         listNcscAssessments(context, page) { return ncscRead(context, page, true); },
-        readNcscAssessment(context, selector) { return ncscRead(context, selector, false); },
+        readNcscAssessment(context, selector, forReport) { return ncscRead(context, selector, false, forReport); },
         executeNcscAssessment,
         amendNcscAssessment,
         readNcscLive,

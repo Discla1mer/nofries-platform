@@ -317,9 +317,9 @@ function createDashboardResourceRuntime(options) {
                         const selected = matchingContext(contextInput), input = normaliseNcscPage(page);
                         return invoke('ncsc.list', 'listNcscAssessments', [selected, input]);
                     },
-                    async readNcscAssessment(contextInput, selector) {
+                    async readNcscAssessment(contextInput, selector, forReport) {
                         const selected = matchingContext(contextInput), input = normaliseNcscSelector(selector);
-                        return invoke('ncsc.read', 'readNcscAssessment', [selected, input]);
+                        return invoke('ncsc.read', 'readNcscAssessment', [selected, input, ...(forReport === true ? [true] : [])]);
                     },
                     async executeNcscAssessment(contextInput, command) {
                         const selected = matchingContext(contextInput), input = normaliseNcscCommand(command);
