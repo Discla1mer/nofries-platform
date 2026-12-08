@@ -10,7 +10,8 @@ const root = path.resolve(__dirname, '../..');
 async function run() {
     let state, requests, browser;
     const base = { requestId: '10000000-0000-4000-8000-000000000001', accountType: null };
-    const assets = new Set(['login.html', 'style.css', 'home.css', 'js/organisation-setup.js', 'js/enquiry-availability.js', 'images/nofrieslogo.png']);
+    const assets = new Set(['login.html', 'style.css', 'home.css', 'js/organisation-setup.js', 'js/enquiry-availability.js',
+        'images/nofrieslogo.png', 'images/paper-texture.webp', 'assets/fonts/fraunces-latin-opsz-normal.woff2']);
     const unexpected = [], measurements = [];
     const server = http.createServer(async (request, response) => {
         try {
@@ -22,14 +23,19 @@ async function run() {
                 requests.push({ action, method: request.method, body });
                 if (action === 'request') state = { ...base, state: 'awaiting_code', emailHint: 'o***@example.test' };
                 if (action === 'verify') { assert.equal(body.code, '12345678'); state = { ...base, state: 'verified', accessGranted: false, nextStep: 'choose_account' }; }
-                if (action === 'choose') state = { ...state, accountType: body.accountType, organisationName: body.organisationName, nextStep: 'details_required' };
+                if (action === 'choose') {
+                    assert.equal(body.accountType, 'company');
+                    state = { ...state, accountType: body.accountType, organisationName: body.organisationName, nextStep: 'details_required' };
+                }
                 if (action === 'details') state = { ...state, nextStep: 'secure_sign_in' };
                 response.writeHead(200, { 'content-type': 'application/json', 'x-nofries-customer-entry': 'legacy', 'x-nofries-customer-sign-in': 'available' });
                 return response.end(JSON.stringify(state));
             }
             const file = url.pathname === '/login' ? 'login.html' : url.pathname.slice(1);
             if (request.method !== 'GET' || !assets.has(file)) { unexpected.push(request.method + ' ' + url.pathname); response.writeHead(404); return response.end(); }
-            response.writeHead(200, { 'content-type': file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.png') ? 'image/png' : 'text/html', 'cache-control': 'no-store' });
+            const mime = { '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png',
+                '.webp': 'image/webp', '.woff2': 'font/woff2', '.html': 'text/html' };
+            response.writeHead(200, { 'content-type': mime[path.extname(file)], 'cache-control': 'no-store' });
             response.end(fs.readFileSync(path.join(root, file)));
         } catch (error) { unexpected.push(error.message); response.writeHead(500); response.end(); }
     });
@@ -65,10 +71,10 @@ async function run() {
             assert.match(await text('organisation-email-hint'), /owner@example.test/);
             await layout('code');
             await browser.fill('#organisation-code', ' 1234-5678 ', '12345678'); await browser.click('#organisation-verify');
-            await browser.wait('document.getElementById("organisation-title").textContent === "How will you use No Fries?"');
+            await browser.wait('document.getElementById("organisation-title").textContent === "Name your organisation"');
             assert.equal(await focused(), 'organisation-title');
-            await layout('account-choice');
-            await browser.click('#organisation-company'); await browser.fill('#organisation-name', 'Synthetic café');
+            assert.equal(await browser.evaluate('!document.getElementById("organisation-choice")'), true);
+            await browser.fill('#organisation-name', 'Synthetic café');
             await layout('organisation-name');
             await browser.click('#organisation-profile-form button[type=submit]');
             await browser.wait('document.getElementById("organisation-title").textContent === "Your account details"');

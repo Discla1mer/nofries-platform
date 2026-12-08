@@ -223,15 +223,32 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ConsultantAssignmentError ? error : new ConsultantAssignmentError(); }
                 finally { if (pair) pair.finish(); }
             }
-            async function tools(moduleKey, input) {
+            async function tools(moduleKey, input, onDisclosure) {
                 let pair;
                 try {
                     if (!toolModules.includes(moduleKey)) throw new ToolRecordsError();
                     pair = binding.createOperation(`tool.${moduleKey}.${input === undefined ? 'read' : 'write'}`, context);
                     const result = await toolRecords({ database: pair.database, clock: pair.clock, audit: pair.audit, context }, moduleKey, input);
-                    pair.clock(); return result;
+                    pair.clock();
+                    if (moduleKey === 'supplier_review') {
+                        pair.assertReviewDisclosure();
+                        const canWrite = input === undefined && pair.reviewWritable();
+                        onDisclosure(() => pair.assertReviewDisclosure(canWrite));
+                        if (input === undefined) return Object.freeze({ ...result, canWrite });
+                    }
+                    return result;
                 } catch (error) { throw error instanceof ToolRecordsError ? error : new ToolRecordsError(); }
                 finally { if (pair) pair.finish(); }
+            }
+            async function adminReport(account, command, onDisclosure) {
+                const reports = require('./adminReports/confirmedImport');
+                const pair = binding.createOperation(reports.operation, context, { account, operationId: command.operationId });
+                try {
+                    const result = await reports.importReport(pair, context, command);
+                    pair.assertReportDisclosure();
+                    onDisclosure(pair.assertReportDisclosure);
+                    return result;
+                } finally { pair.finish(); }
             }
             async function activity() {
                 let pair;
@@ -247,6 +264,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
+                ...(paidFrameworksEnabled ? { adminReport } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {
@@ -306,9 +324,9 @@ function createDashboardResourceRuntime(options) {
                         const selected = matchingContext(contextInput), input = normaliseNcscPage(page);
                         return invoke('ncsc.list', 'listNcscAssessments', [selected, input]);
                     },
-                    async readNcscAssessment(contextInput, selector) {
+                    async readNcscAssessment(contextInput, selector, forReport) {
                         const selected = matchingContext(contextInput), input = normaliseNcscSelector(selector);
-                        return invoke('ncsc.read', 'readNcscAssessment', [selected, input]);
+                        return invoke('ncsc.read', 'readNcscAssessment', [selected, input, ...(forReport === true ? [true] : [])]);
                     },
                     async executeNcscAssessment(contextInput, command) {
                         const selected = matchingContext(contextInput), input = normaliseNcscCommand(command);

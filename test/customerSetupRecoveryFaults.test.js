@@ -14,7 +14,7 @@ const { hash } = require('../api/shared/appLifecycle/dashboardRuntimeRecords');
 
 const ROUTE = '/api/external-customer-signup';
 const PRIVATE = 'synthetic-private-storage-failure';
-const INPUT = Object.freeze({ accountType: 'consultant', organisationName: 'Synthetic retained consultancy',
+const INPUT = Object.freeze({ accountType: 'company', organisationName: 'Synthetic retained consultancy',
     details: Object.freeze({ name: 'Synthetic representative', role: 'Owner', address: 'Synthetic business address',
         registrationId: '', authorityConfirmed: true }) });
 const digest = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -341,11 +341,11 @@ test.each(['changed details', 'changed account type', 'changed organisation'])('
     const { h, s } = await interrupted('archive'), state = await load(h, s.cookie);
     const input = JSON.parse(JSON.stringify(INPUT));
     if (change === 'changed details') input.details.address = 'Different address';
-    if (change === 'changed account type') input.accountType = 'company';
+    if (change === 'changed account type') input.accountType = 'consultant';
     if (change === 'changed organisation') input.organisationName = 'Different organisation';
     const before = snapshot(h), writes = observeStorage(h);
     const rejected = await post(h, s.cookie, state.body.csrfToken, input);
-    expect(rejected.status).toBe(503); expect(rejected.text).not.toContain(PRIVATE);
+    expect(rejected.status).toBe(change === 'changed account type' ? 403 : 503); expect(rejected.text).not.toContain(PRIVATE);
     expect(snapshot(h)).toBe(before); expect(writes).toEqual([]);
 });
 

@@ -2,12 +2,12 @@
     'use strict';
     if (typeof module === 'object' && module.exports) {
         module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'),
-            require('./liveCategoryPanel'), require('./ncscChanges'), require('./naReviewPanel'));
+            require('./liveCategoryPanel'), require('./ncscChanges'), require('./naReviewPanel'), require('./checkHeadlines'));
     } else {
         root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation,
-            root.NoFriesCategoryPanel, root.NoFriesNcscChanges, root.NoFriesNaReview);
+            root.NoFriesCategoryPanel, root.NoFriesNcscChanges, root.NoFriesNaReview, root.NoFriesCheckHeadlines);
     }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges, naReview) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges, naReview, headlines) {
     'use strict';
     const mounted = new WeakMap();
     const PROFILE_FIELDS = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
@@ -277,7 +277,7 @@
         const gated = typeof options.detailsGate === 'function' ? options.detailsGate : content => content();
         const contactControl = typeof options.contactControl === 'function' ? options.contactControl : null;
         const readActions = openImprovement && typeof options.readActions === 'function' ? options.readActions : null;
-        let actions = null, displayedGaps = [];
+        let actions = null, noPlan = false, displayedGaps = [];
         const id = 'picture-assessment-' + (++sequence);
         const initialAssessmentId = typeof options.initialAssessmentId === 'string' ? options.initialAssessmentId : null;
         let disposed = false, epoch = 0, requests = new Set(), rows = [], after = null, allowance = null;
@@ -324,8 +324,9 @@
         }
         function currentSubmitted(token, binding, control) {
             let ancestor = control;
-            while (ancestor && ancestor !== root) ancestor = ancestor.parentElement;
-            return live(token) && !loading && !denied && ancestor === root && detail && detail.status === 'submitted'
+            const host = summary?.priorities || root;
+            while (ancestor && ancestor !== host) ancestor = ancestor.parentElement;
+            return live(token) && !loading && !denied && ancestor === host && detail && detail.status === 'submitted'
                 && detail.assessmentId === selected && sourceBinding() === binding
                 && questionnaire.resultModel(detail, selectedMetadata(), organisationId) !== null;
         }
@@ -563,7 +564,9 @@
                 const group = model.domains[index], card = node('article');
                 card.append(node('h4', '', domain.title));
                 const ids = new Set(group.controls.flatMap(control => control.questions.map(question => question.itemId)));
-                const gaps = ranked.filter(gap => ids.has(gap.itemId));
+                const unresolved = group.controls.flatMap(control => control.questions).filter(q => q.responseOptionId === 'unknown' ||
+                    q.responseOptionId === 'not_applicable' && (!v2Profile(profile) || questionnaire.notApplicableNotConfirmedItemIds.includes(q.itemId)));
+                const gaps = ranked.filter(gap => ids.has(gap.itemId) && gap.responseOptionId !== 'unknown');
                 if (group.lowerPercentTenths !== null && group.upperPercentTenths !== null) {
                     const low = group.lowerPercentTenths / 10, high = group.upperPercentTenths / 10;
                     card.append(draw(doc, ringSpec(low, high, domain.title + ', ' + low + '% in place, up to ' + high + '%', low + '%')));
@@ -573,7 +576,10 @@
                 }
                 if (draft && !group.answered) card.append(node('p', '', 'No answers yet'));
                 else {
-                    card.append(node('p', 'picture-gap-count', gaps.length + (gaps.length === 1 ? ' open gap' : ' open gaps')));
+                    const counts = [];
+                    if (gaps.length || !unresolved.length) counts.push(gaps.length + (gaps.length === 1 ? ' open gap' : ' open gaps'));
+                    if (unresolved.length) counts.push(unresolved.length + ' to confirm');
+                    card.append(node('p', 'picture-gap-count', counts.join(' · ')));
                     if (gaps.length) card.append(node('p', '', gaps[0].firstCheck));
                 }
                 const update = button('Update', () => {
@@ -604,7 +610,65 @@
             draft.append(heading, saved, progress, scope);
             root.append(draft);
         }
-        function render() { paint(); placeActions(); }
+        const summary = options.summary;
+        function renderCheck() {
+            root.replaceChildren();
+            const submitted = rows.filter(row => row.status === 'submitted');
+            if (submitted.length > 1) {
+                const label = node('label', '', 'Saved assessment');
+                const picker = node('select'); picker.id = id; label.htmlFor = id;
+                submitted.forEach(row => {
+                    const caption = [row.scopePopulation?.description, displayDate(row.updatedAt), row.assessmentId].filter(Boolean).join(' · ');
+                    const item = node('option', '', caption); item.value = row.assessmentId; picker.append(item);
+                });
+                picker.value = selected; picker.disabled = loading;
+                picker.addEventListener('change', () => read(picker.value, 'user'));
+                const refresh = button('Refresh', () => load(false)); refresh.disabled = loading;
+                root.append(label, picker, refresh);
+            }
+            if (message) {
+                if (retry && !denied) root.append(button('Retry', retry));
+                summary.report({ headline: message }, null, root);
+            } else if (detail) {
+                const saved = detail.status === 'submitted', target = detail.assessmentId;
+                const result = saved ? headlines.ncsc(questionnaire.resultModel(detail, selectedMetadata(), organisationId)) :
+                    { headline: 'In progress', note: detail.progress.answered + ' of ' + detail.progress.total + ' answered' };
+                summary.report({ ...(result || { headline: 'Saved result unavailable' }),
+                    updatedAt: detail.updatedAt, link: saved ? 'View results' : 'Continue saved assessment' },
+                () => { if (live() && !denied && !loading && detail?.assessmentId === target) options.openCyber(target); }, root);
+            } else if (loading || selected) summary.report({ headline: 'Loading saved assessment…' }, null, root);
+            else summary.report(loaded ? null : undefined);
+        }
+        function renderPriorities() {
+            const slot = summary.priorities;
+            slot.replaceChildren();
+            const available = !denied && openImprovement && (actions || loaded);
+            summary.showPriorities(available ? Boolean(actions?.next.length) : null, noPlan);
+            if (!available) return;
+            slot.append(node('h2', '', 'Do these next'));
+            if (actions?.next.length) {
+                const list = node('ol');
+                for (const entry of actions.next) {
+                    const item = node('li');
+                    const open = () => entry.planId && Number.isSafeInteger(entry.planRevision) && options.openAction
+                        ? options.openAction(entry) : openImprovement();
+                    item.append(summary.link(entry.title, 'improvement-plan', open),
+                        node('p', '', (entry.owner ? 'Owner: ' + entry.owner : 'Unassigned') + ' · ' + (entry.dueDate ? 'Due ' + displayDay(entry.dueDate) : 'No due date')));
+                    if (entry.source && rows.some(row => row.status === 'submitted' && row.updatedAt > entry.source.scoreAsOf))
+                        item.append(node('p', '', 'From an earlier assessment. Check this action against your latest result.'));
+                    list.append(item);
+                }
+                slot.append(list);
+            } else if (noPlan && !loading && !message && summary.editable && planGap && improvementSelection()) {
+                slot.append(...gapPlanControls(null, true)); return;
+            } else slot.append(node('p', '', actions ? 'No open plan actions.' : 'Open the plan to check your actions.'));
+            if (actions?.more) slot.append(node('p', '', 'Showing priorities from the first five saved plans.'));
+            slot.append(summary.link('Open the plan', 'improvement-plan', () => openImprovement()));
+        }
+        function render() {
+            if (summary) { if (live()) { renderCheck(); renderPriorities(); } }
+            else { paint(); placeActions(); }
+        }
         // Optional and isolated: a failed or invalid read leaves no card and
         // never changes the assessment picture below it.
         function placeActions() {
@@ -1000,7 +1064,7 @@
                 // #719: say what a second assessment is for and where to start one. With a
                 // saved assessment the host opens the assessment list, not a blank form,
                 // so the button is named for where it goes.
-                section.append(node('p', 'dashboard-muted', 'A second assessment shows whether the gaps you worked on have closed. Repeat the check in six to twelve months, or after a big change such as switching IT providers. You can start another from your assessments.'));
+                section.append(node('p', 'dashboard-muted', 'A second assessment shows whether the gaps you worked on have closed. Repeat the check in six to twelve months, or after a big change, like new systems, new staff or a move. You can start another from your assessments.'));
                 if (typeof options.openCyber === 'function') {
                     const token = epoch, again = button('Go to your assessments', () => { if (live(token)) options.openCyber(undefined); });
                     again.classList.add('dashboard-button-secondary'); section.append(again);
@@ -1098,8 +1162,8 @@
                 const header = node('header', 'ncsc-question-picker');
                 header.append(node('h3', '', gap.title)); priority.append(header);
                 if (canPlan) {
-                    const [action, status] = gapPlanControls(gap, true);
-                    action.classList.add('ncsc-question-go'); header.append(action); priority.append(status);
+                    const [action, ...description] = gapPlanControls(gap, true);
+                    action.classList.add('ncsc-question-go'); header.append(action); priority.append(...description);
                 }
                 priority.append(node('p', '', gap.firstCheck), node('p', 'dashboard-muted', gap.why));
                 const paymentAdvice = paymentCheckAdvice();
@@ -1189,10 +1253,11 @@
         function gapPlanControls(gap, primary = false) {
             const token = epoch, binding = sourceBinding();
             const status = node('p', 'picture-gap-plan-status'); status.setAttribute('role', 'status'); status.hidden = true;
-            const action = button('Plan this', () => {
+            const itemId = gap?.itemId ?? null;
+            const action = button(gap ? 'Plan this' : 'Make your improvement plan', () => {
                 if (gapPlan && gapPlan.token === epoch && gapPlan.status === 'opening' || !currentSubmitted(token, binding, action)) return;
                 const selection = improvementSelection(); if (!selection) return;
-                const attempt = gapPlan = { token, binding, itemId: gap.itemId, status: 'opening', view: { action, status } };
+                const attempt = gapPlan = { token, binding, itemId, status: 'opening', view: { action, status } };
                 paintGapPlan(attempt);
                 // A different selection, refresh or denial makes the attempt stale:
                 // the host stops before creating or opening, and nothing is shown.
@@ -1202,13 +1267,13 @@
                     if (opened === true) gapPlan = null;
                     attempt.status = opened === true ? '' : 'failed'; paintGapPlan(attempt);
                 };
-                Promise.resolve().then(() => planGap(selection, gap.itemId, stillCurrent)).then(settle, () => settle(false));
+                Promise.resolve().then(() => planGap(selection, itemId, stillCurrent)).then(settle, () => settle(false));
             });
             action.classList.add('picture-gap-plan');
             if (!primary) action.classList.add('dashboard-button-secondary');
-            action.setAttribute('aria-label', 'Plan this: ' + gap.title);
-            if (gapPlan && gapPlan.token === token && gapPlan.binding === binding && gapPlan.itemId === gap.itemId) { gapPlan.view = { action, status }; paintGapPlan(gapPlan); }
-            return [action, status];
+            if (gap) action.setAttribute('aria-label', 'Plan this: ' + gap.title);
+            if (gapPlan && gapPlan.token === token && gapPlan.binding === binding && gapPlan.itemId === itemId) { gapPlan.view = { action, status }; paintGapPlan(gapPlan); }
+            return gap ? [action, node('p', 'dashboard-muted', 'Opens the whole Improvement Plan focused on this action.'), status] : [action, status];
         }
         // Copy or print reuses the results view's summary and copy behaviour.
         // The help link shows only when the public enquiry status says
@@ -1668,7 +1733,7 @@
                         row.moduleId !== metadata.moduleId || !metadataFor(row.profileRef))) throw new Error('picture_response_invalid');
                     response.assessments.forEach(row => combined.set(row.assessmentId, copy(row)));
                     const cursor = response.nextAfterAssessmentId;
-                    if (!liveOverview || cursor === null) break;
+                    if ((!liveOverview && !summary) || cursor === null) break;
                     if (!cursor || cursors.has(cursor) || cursors.size >= 99) throw new Error('picture_list_incomplete');
                     cursors.add(cursor);
                     response = await call('list', { limit: 100, afterAssessmentId: cursor }, token);
@@ -1742,7 +1807,9 @@
             if (readActions) {
                 const result = firstPaint && firstPaint.actions ? Promise.resolve(firstPaint.actions) : Promise.resolve().then(readActions);
                 result.then(value => {
-                    if (!live()) return; actions = actionSummary(value, metadata, profileMetadata); placeActions();
+                    if (!live()) return; actions = actionSummary(value, metadata, profileMetadata);
+                    noPlan = !!actions && !value.lists.length && !value.more;
+                    if (summary) renderPriorities(); else placeActions();
                 }, () => {});
             }
         }

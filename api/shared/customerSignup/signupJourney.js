@@ -4,7 +4,7 @@
 // running so a long wait reads as progress, not as a page that stopped.
 const WORKING = 'Working on it. This can take up to 20 seconds. Please keep this page open.';
 const SAVING_DETAILS = 'Saving your details. This can take up to 20 seconds. Please keep this page open.';
-const SAVING_ACCEPTANCE = 'Saving your acceptance and preparing your dashboard. This can take up to 20 seconds. Please keep this page open.';
+const SAVING_ACCEPTANCE = 'Keep this tab open while No Fries checks whether your acceptance was recorded.';
 
 // Unmounted view. The client is supplied by the reviewed same-origin signup
 // transport; this component neither stores credentials nor grants access.
@@ -171,15 +171,6 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             root.append(element('p', 'Signed in as ' + state.email));
             const form = element('form');
             const controls = {}, validateText = [], counters = [];
-            const typeLabel = element('label', 'Account type'), accountType = element('select');
-            accountType.name = 'accountType';
-            // New sign-ups are business accounts only. A consultant account saved
-            // before that change keeps its own type (shown, not changeable).
-            const savedConsultant = state.reservation?.accountType === 'consultant';
-            for (const [value, title] of savedConsultant ? [['company', 'Company'], ['consultant', 'Consultant']] : [['company', 'Company']]) {
-                const option = element('option', title); option.value = value; accountType.append(option);
-            }
-            typeLabel.append(accountType); typeLabel.hidden = !savedConsultant; form.append(typeLabel);
             for (const [name, title, maximum, required, blankMessage, autocomplete] of [
                 ['organisationName', 'Business name', 120, true, 'Enter your business name.', 'organization'],
                 ['name', 'Your name', 160, true, 'Enter your name.', 'name'], ['role', 'Your role', 120, true, 'Enter your role.', 'organization-title'],
@@ -227,12 +218,11 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
                 organisationName: state.reservation.organisationName }) : null;
             const binding = setupBinding(state);
             if (reservation) {
-                accountType.value = reservation.accountType; accountType.disabled = true;
+                if (reservation.accountType === 'consultant') form.append(element('p', 'Account type: Consultant'));
                 controls.organisationName.value = reservation.organisationName; controls.organisationName.disabled = true;
                 root.append(element('p', 'Your account type and organisation are already saved. Complete the remaining details for this organisation.'));
             }
             if (restoreDraft && setupDraft) {
-                if (!reservation) accountType.value = setupDraft.accountType;
                 for (const name of Object.keys(controls)) {
                     if (name !== 'organisationName' || !reservation) controls[name].value = setupDraft.text[name];
                 }
@@ -254,9 +244,9 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
                 // Text is private to this mount; approval and request material
                 // are never retained. Only a later deliberate state read may
                 // restore it to the same still-editable setup.
-                setupDraft = { binding, accountType: reservation ? reservation.accountType : accountType.value,
+                setupDraft = { binding,
                     text: Object.fromEntries(Object.entries(controls).map(([name, control]) => [name, control.value])) };
-                const input = { accountType: reservation ? reservation.accountType : accountType.value,
+                const input = { accountType: reservation?.accountType || 'company',
                     organisationName: reservation ? reservation.organisationName : controls.organisationName.value.trim().normalize('NFC'),
                     details: state.deferredDetails === true ? { authorityConfirmed: authority.checked } : { name: controls.name.value, role: controls.role.value, address: controls.address.value,
                         registrationId: controls.registrationId.value, authorityConfirmed: authority.checked } };
@@ -584,7 +574,20 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         // so a disabled button is not mistaken for a page that has stopped.
         const progress = element('p', label);
         progress.className = 'signup-progress'; progress.setAttribute('role', 'status');
-        root.append(progress);
+        if (label === SAVING_ACCEPTANCE) {
+            const heading = element('h1', 'Waiting for confirmation');
+            heading.tabIndex = -1;
+            const indicator = element('progress');
+            indicator.setAttribute('aria-label', 'Waiting for acceptance confirmation');
+            const help = element('a', 'Setup help (opens in a new tab)');
+            help.href = '/account-help.html#setup-wait'; help.target = '_blank'; help.rel = 'noopener noreferrer';
+            help.className = 'text-link';
+            const links = element('p'); links.append(help);
+            root.replaceChildren(heading, progress, indicator, links);
+            heading.focus();
+        } else {
+            root.append(progress);
+        }
         controller.signal.addEventListener('releasewait', () => {
             clearTimeout(timer);
             timer = setTimeout(cancelOperation, 180000);

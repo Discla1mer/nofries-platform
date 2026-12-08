@@ -15,10 +15,10 @@ const { buildDashboardDocument } = require('../../lib/dashboardDocument');
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const files = ['api/shared/protectedAssets/ncscAssessmentClient.js',
-    'api/shared/protectedAssets/ncscQuestionnaire.js', 'app/dashboard.css'];
+    'api/shared/protectedAssets/checkHeadlines.js', 'api/shared/protectedAssets/ncscQuestionnaire.js', 'app/dashboard.css'];
 const sources = files.map(file => ({ file, content: read(file) }));
-const app = sources.slice(0, 2).map(source => source.content).join('\n');
-const css = sources[2].content;
+const app = sources.slice(0, -1).map(source => source.content).join('\n');
+const css = sources.at(-1).content;
 const fixtures = buildFixtures();
 const selectedId = 'assessment-submitted'; // Deliberately beyond the first two-record list page.
 const selected = fixtures.tenants[0].assessments.find(row => row.assessmentId === selectedId);

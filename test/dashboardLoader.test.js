@@ -222,9 +222,14 @@ describe('selected-organisation readiness pages', () => {
         const session = state(A, GA, { purpose: 'customer' });
         const model = JSON.parse(JSON.stringify(projection()));
         model.modules.push({ key: tool.key, state: 'ready' });
-        const mount = jest.fn(holder => {
-            Object.defineProperty(holder, 'isConnected', { get: () => h.elements.dashboardApp.contains(holder) });
+        const mount = jest.fn();
+        Object.defineProperty(Object.getPrototypeOf(h.elements.dashboardApp), 'isConnected', {
+            get() { return h.elements.dashboardApp.contains(this); }
         });
+        h.window.NoFriesCheckHeadlines = require('../api/shared/protectedAssets/checkHeadlines');
+        h.window.NoFriesEssentialEightMl1Content = require('../api/shared/tools/essentialEightMl1Content');
+        h.window.NoFriesNzPrivacyContent = require('../api/shared/tools/nzPrivacyContent');
+        h.window.NoFriesAuPrivacyCheckContent = require('../api/shared/tools/auPrivacyContent');
         h.window.NoFriesDashboardRegistry = registry;
         h.window[tool.component] = { mount };
         await flush();
@@ -239,18 +244,33 @@ describe('selected-organisation readiness pages', () => {
         const options = mount.mock.calls[0][1];
         expect(options.answers).toEqual({ answers: {} });
         expect(options.canWrite).toBe(true);
-        const payload = { answers: { example: 'yes' } };
+        expect(h.elements.dashboardApp.querySelector('.check-headline')).toBeNull();
+        const id = { essential_eight_ml1: 'ml1-os-find', nz_privacy: 'ipp1', au_privacy: 'app1' }[tool.key];
+        const payload = { answers: { [id]: 'yes' } };
         const first = options.save(payload); await flush();
         expect(h.requests[5].url).toBe(path);
         expect(JSON.parse(h.requests[5].init.body)).toEqual({ action: 'answers', expectedUpdatedAt: null, payload });
         const answers = { payload, updatedAt: NOW };
         await h.reply(5, 200, { ...envelope, answers }); await expect(first).resolves.toBe(true);
+        expect(h.elements.dashboardApp.querySelector('.check-headline').textContent).toMatch(/^1 of \d+ practices in place/);
         const next = options.save(payload); await flush();
         expect(JSON.parse(h.requests[6].init.body).expectedUpdatedAt).toBe(NOW);
         const conflict = expect(next).rejects.toThrow('tool_records_conflict');
         await h.reply(6, 409, { code: 'tool_records_conflict', tools: { ...envelope, answers } });
         await conflict;
+        expect(h.elements.dashboardApp.querySelector('.check-headline')).toBeNull();
         await expect(options.save(payload)).rejects.toThrow();
+        await h.mounts[0].controller.navigate('overview'); await flush();
+        const request = h.requests.at(-1);
+        expect(request.url).toBe(path);
+        expect(request.init.method).toBe('GET');
+        expect(request.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+        await h.reply(h.requests.length - 1, 200, { ...envelope, answers: { ...answers, updatedAt: '2026-12-08T23:59:59.000Z' } });
+        const card = h.elements.dashboardApp.querySelector('.overview-check');
+        expect(card.textContent).toContain(tool.label);
+        expect(card.textContent).toContain('Saved 9 Dec 2026');
+        expect(card.textContent).toMatch(/1 of \d+ practices in place/);
+        expect(card.querySelector('a').href).toBe('#' + tool.route);
         h.window.dispatch('pagehide');
     });
 });
@@ -2083,9 +2103,10 @@ describe('dashboard asynchronous ownership and sign-out', () => {
 
 
 describe('ready Cyber composition', () => {
-    async function ready(h, mode = 'editable', extra = {}, session = state()) {
+    async function ready(h, mode = 'editable', extra = {}, session = state(), prepareModel) {
         await flush(); await h.reply(0, 200, session); await h.reply(1, 200, listing());
         const model = JSON.parse(JSON.stringify(projection())); model.modules.find(item => item.key === 'cyber_security').state = 'ready';
+        if (prepareModel) prepareModel(model);
         await h.reply(2, 200, model); h.load(0); h.load(1); await flush();
         expect(h.requests[3].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
         h.cyberProjection = { schemaVersion: 1, context: model.context, generatedAt: model.generatedAt, module: model.modules.find(item => item.key === 'cyber_security'), summary: { state: 'empty', attention: [], metrics: [] }, services: [], admissionGranted: false, providerAccessGranted: false, metadata: createNcscQuestionnaireMetadata(), presentationMode: mode, ...extra };
@@ -2120,6 +2141,38 @@ describe('ready Cyber composition', () => {
     }
     const pickButton = (h, text) => h.elements.dashboardApp.querySelectorAll('button').find(button => button.textContent === text);
     const previewHref = '/fictional-iso-example.html';
+    test('a read-only hub with a draft reports no submission and leaves the draft unread', async () => {
+        const h = harness({ cyber: true, hash: '#cyber-security' });
+        h.window.NoFriesDashboardRegistry = registry;
+        const stored = await records();
+        stored.execute(createCommand('private-draft', 'draft-create', 'Fictional workshop'));
+        await ready(h, 'read-only', { paidFrameworks: [] });
+        await ncscReply(h, 5, 200, stored.list());
+        expect(h.elements.dashboardApp.textContent).toContain('No submitted result');
+        expect(h.elements.dashboardApp.textContent).not.toMatch(/Not started|private-draft/);
+        expect(h.requests).toHaveLength(6);
+        h.window.dispatch('pagehide');
+    });
+    test('the hub uses the shared result headline and opens the same submitted NCSC assessment', async () => {
+        const h = harness({ cyber: true, hash: '#cyber-security' });
+        h.window.NoFriesDashboardRegistry = registry;
+        const ncsc = jest.fn(() => ({ headline: 'Shared NCSC headline', note: '' }));
+        h.window.NoFriesCheckHeadlines = { ncsc };
+        const stored = await records();
+        stored.execute(createCommand('hub-result', 'hub-create', 'Fictional workshop'));
+        stored.execute(saveCommand('hub-result', 0, 'hub-save', allResponses('yes')));
+        stored.execute(submitCommand('hub-result', 1, 'hub-submit'));
+        await ready(h, 'editable', { paidFrameworks: [] });
+        await ncscReply(h, 5, 200, stored.list());
+        await ncscReply(h, 6, 200, stored.read('hub-result'));
+        expect(ncsc).toHaveBeenCalledTimes(1);
+        const button = pickButton(h, 'View results');
+        expect(button.parentElement.textContent).toContain(' · Shared NCSC headline');
+        button.click(); await flush();
+        expect(h.requests[7].url).toBe('/api/dashboard/ncsc/assessments/hub-result');
+        expect(h.requests.every(request => request.init.method === 'GET')).toBe(true);
+        h.window.dispatch('pagehide');
+    });
     test.each([
         ['flag off', undefined, 0], ['free only', [], 1], ['NIST', [0], 0], ['ISO', [1], 0], ['both', [0, 1], 0]
     ])('free comparison on Overview and submitted NCSC results: %s', async (_, included, count) => {
@@ -2129,21 +2182,13 @@ describe('ready Cyber composition', () => {
         await ready(h, 'editable', projection);
         const root = h.elements.dashboardApp;
         const comparison = () => root.querySelectorAll('a').filter(link => link.textContent === 'Compare assessment options');
-        expect(comparison()).toHaveLength(count);
-        if (count) {
-            const main = root.querySelector('main');
-            expect(main.children.indexOf(comparison()[0].parentElement)).toBeGreaterThan(
-                main.children.indexOf(root.querySelector('.dashboard-picture-workspace')));
-            expect(comparison()[0].href).toBe('/dashboard#cyber-security');
-            comparison()[0].click();
-        } else {
-            root.querySelectorAll('a').find(link => link.href === '#cyber-security').click();
-        }
+        expect(comparison()).toHaveLength(0);
+        root.querySelectorAll('a').find(link => link.href === '#cyber-security').click();
         await flush();
         expect(comparison()).toHaveLength(0);
         if (included) {
             await ncscReply(h, 5, 200, { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
-            pickButton(h, 'Open NCSC check').click();
+            pickButton(h, 'Start').click();
         }
         await flush();
         const stored = await records();
@@ -2174,21 +2219,15 @@ describe('ready Cyber composition', () => {
             };
             for (const [index, ref] of registry.paidFrameworks.entries()) {
                 const card = root.querySelectorAll('.dashboard-panel').find(panel => panel.querySelector('h2')?.textContent === ref.label);
-                // #1132: no price or enquiry on each card; one offer card carries them.
-                expect(card.querySelectorAll('a').filter(link => link.href === '/contact.html')).toHaveLength(0);
-                expect(card.textContent).not.toContain('NZ$9.90');
+                const requests = card.querySelectorAll('a').filter(link => link.href === '/contact.html?service=framework_readiness');
+                const locked = !included.includes(index);
+                expect(requests.map(link => link.textContent)).toEqual(locked ? ['Request access'] : []);
+                expect(card.textContent.includes('NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.')).toBe(locked);
                 const links = card.querySelectorAll('a').filter(link => link.href.startsWith('/fictional-'));
                 expect(links).toHaveLength(included.includes(index) || !previews[ref.profileId] ? 0 : 1);
                 if (links.length) expect([links[0].href, links[0].textContent]).toEqual(previews[ref.profileId]);
             }
             expect(root.querySelectorAll('a').filter(link => link.href?.startsWith('/fictional-'))).toHaveLength(2 - included.filter(index => index < 2).length);
-            const offers = root.querySelectorAll('.dashboard-framework-offer');
-            expect(offers).toHaveLength(included.length === 3 ? 0 : 1);
-            if (offers.length) {
-                const action = offers[0].querySelectorAll('a').map(link => [link.href, link.textContent]);
-                expect(action).toEqual([['/contact.html?service=framework_readiness', 'Request assessment access']]);
-                expect(offers[0].textContent.match(/NZ\$9\.90 \+ GST a month/g)).toHaveLength(1);
-            }
             expect(h.requests.some(row => row.url.includes('/frameworks/'))).toBe(false);
         });
     test('the flag-off Cyber Security view has no buyer example entry', async () => {
@@ -2211,9 +2250,9 @@ describe('ready Cyber composition', () => {
         const h = await pick([]), root = h.elements.dashboardApp;
         expect(root.textContent.match(/Locked/g)).toHaveLength(3);
         expect(root.textContent).toContain('This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.');
-        const link = root.querySelectorAll('a').find(a => a.textContent === 'Request assessment access');
+        const link = root.querySelectorAll('a').find(a => a.textContent === 'Request access');
         expect(link.href).toBe('/contact.html?service=framework_readiness'); expect(h.requests).toHaveLength(6);
-        pickButton(h, 'Open NCSC check').click(); await flush();
+        pickButton(h, 'Start').click(); await flush();
         expect(h.requests[6].url).toMatch(/^\/api\/dashboard\/ncsc\/assessments/);
         pickButton(h, 'Back to assessment choices').click(); await flush();
         expect(root.textContent).toContain('Choose an assessment');
@@ -2287,13 +2326,11 @@ describe('ready Cyber composition', () => {
             expect(index).toBeGreaterThan(4); expect(h.requests[index].init.method).toBe('GET');
             await h.reply(index, 200, body);
         }
-        await reply(prefix, list('draft-a', 'draft-a')); await reply(prefix + '/draft-a', detail('draft-a', []));
-        expect(root.textContent).toContain('0 of 2 answered');
-        pickButton(h, 'Check more saved assessments').click(); await flush();
+        await reply(prefix, list('draft-a', 'draft-a'));
         await reply(prefix + '?afterAssessmentId=draft-a', list('draft-b', null));
         await reply(prefix + '/draft-b', detail('draft-b', [{ itemId: 'q2' }]));
         expect(root.textContent).toContain('1 of 2 answered'); expect(root.textContent).not.toContain('0 of 2 answered');
-        root.querySelectorAll('a').find(link => link.textContent === 'Resume ' + ref.label).click(); await flush();
+        root.querySelectorAll('a').find(link => link.textContent === 'Resume assessment').click(); await flush();
         await reply(prefix, list('draft-a', 'draft-a'));
         expect(h.requests.at(-1).url).toBe(prefix + '/draft-b');
         expect(h.requests.at(-1).init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
@@ -2305,7 +2342,7 @@ describe('ready Cyber composition', () => {
         await h.reply(list, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version },
             questions: [{ id: 'q' }] }, assessments: [{ assessmentId: 'private-draft', status: 'in-progress', revision: 1, updatedAt: NOW }],
             nextAfterAssessmentId: null });
-        expect(root.textContent).toContain('No submitted assessments yet.');
+        expect(root.textContent).toMatch(/No checks started yet|Not started yet/);
         expect(root.textContent).not.toContain('Resume');
         expect(h.requests.some(row => row.url.includes('private-draft'))).toBe(false);
     });
@@ -2415,7 +2452,7 @@ describe('ready Cyber composition', () => {
         expect(h.requests[5].init.credentials).toBe('same-origin');
         const empty = { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null };
         await h.reply(5, 200, empty, { text: async () => JSON.stringify(empty) });
-        expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet');
+        expect(h.elements.dashboardApp.textContent).toContain('No checks started yet');
         h.window.dispatch('pagehide');
         expect(h.elements.dashboardApp.children).toHaveLength(0);
     });
@@ -2459,7 +2496,7 @@ describe('ready Cyber composition', () => {
         await ncscReply(h, 5, 200, stored.list());
         await ncscReply(h, 6, 200, stored.read('assessment-direct'));
         expect(h.ncscMounts).toHaveLength(0);
-        control(h, 'Continue saved assessment').click(); await flush();
+        h.elements.dashboardApp.querySelectorAll('a').find(link => link.textContent === 'Continue saved assessment').click(); await flush();
         expect(h.requests).toHaveLength(8);
         expect(h.requests[7].url).toBe('/api/dashboard/ncsc/assessments/assessment-direct');
         expect(h.requests[7].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
@@ -2476,6 +2513,43 @@ describe('ready Cyber composition', () => {
         expect(stored.versions.size).toBe(1);
         h.window.dispatch('pagehide');
     });
+    test.each(['customer', 'operator_dashboard'])('Board Reports reads eligible saved checks in the selected %s session', async purpose => {
+        const h = harness({ cyber: true, hash: '#board-reports' });
+        const nz = registry.readinessChecks.find(tool => tool.key === 'nz_privacy');
+        Object.assign(h.window, {
+            NoFriesBoardReports: require('../api/shared/protectedAssets/boardReports'),
+            NoFriesCheckHeadlines: require('../api/shared/protectedAssets/checkHeadlines'),
+            NoFriesDashboardRegistry: registry,
+            NoFriesNzPrivacyContent: require('../api/shared/tools/nzPrivacyContent'),
+            [nz.component]: { mount: jest.fn() },
+            NoFriesItReview: { mount: jest.fn() },
+            NoFriesItReviewContent: require('../api/shared/tools/itReviewContent'),
+            NoFriesAiUseCheck: { mount: jest.fn() }, NoFriesAiToolRegister: { mount: jest.fn() }
+        });
+        await ready(h, 'editable', {}, state(A, GA, { purpose }), model => {
+            for (const item of model.modules) if (['board_reports', 'it_optimisation'].includes(item.key)) item.state = 'ready';
+            model.modules.push({ key: nz.key, state: 'ready' });
+        });
+        const toolReads = h.requests.filter(req => req.url.startsWith('/api/dashboard/tools/'));
+        expect(toolReads.map(req => req.url)).toEqual(purpose === 'customer'
+            ? ['/api/dashboard/tools/nz-privacy', '/api/dashboard/tools/it-optimisation'] : []);
+        for (const req of toolReads) {
+            expect(req.init.method).toBe('GET');
+            expect(req.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+        }
+        const listIndex = h.requests.findIndex(req => req.url.startsWith('/api/dashboard/ncsc/assessments'));
+        await ncscReply(h, listIndex, 200, { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
+        if (purpose === 'customer') {
+            await h.reply(h.requests.indexOf(toolReads[0]), 200, { schemaVersion: 1, module: nz.key, records: [],
+                answers: { updatedAt: NOW, payload: { answers: { ipp1: 'yes' } } } });
+            const device = { kind: 'device_group', recordId: 'sample', updatedAt: NOW, payload: { warranty: 'Expired' } };
+            await h.reply(h.requests.indexOf(toolReads[1]), 200, { schemaVersion: 1, module: 'it_optimisation', answers: null,
+                records: [{ ...device, archived: false }, { ...device, recordId: 'past', archived: true }] });
+            expect(h.elements.dashboardApp.textContent).toContain('NZ Privacy check: 1 of 16 practices in place · 9 Sept 2026');
+            expect(h.elements.dashboardApp.textContent).toContain('IT review: 1 thing to review · 9 Sept 2026');
+        } else expect(h.elements.dashboardApp.textContent).toContain('Submit a cyber check');
+        h.window.dispatch('pagehide');
+    });
     test('Board Reports retains its existing module view without loading assessment records', async () => {
         const h = harness({ cyber: true, picture: true, hash: '#board-reports' }); await ready(h);
         expect(h.requests).toHaveLength(5);
@@ -2483,12 +2557,39 @@ describe('ready Cyber composition', () => {
         expect(h.elements.dashboardApp.textContent).not.toContain('Draft assessment snapshot');
         h.window.dispatch('pagehide');
     });
+    test.each([
+        ['text/html; charset=utf-8', 'unavailable'],
+        ['application/json', 'denied']
+    ])('a company Overview record read returning a 403 %s clears the shell and offers the appropriate retry', async (type, expected) => {
+        const h = harness({ cyber: true, picture: true, hash: '#overview' });
+        h.window.location.reload = jest.fn();
+        const owner = state(A, GA, { purpose: 'customer', accountType: 'company' });
+        await ready(h, 'editable', {}, owner);
+        await h.reply(5, 403, { code: 'ncsc_access_denied' }, { headers: { get: () => type } });
+        expect(h.status).toBe(expected);
+        expect(h.elements.dashboardApp.children).toHaveLength(0);
+        expect(h.elements.dashboardChoices.children).toHaveLength(0);
+        const count = h.requests.length;
+        if (expected === 'unavailable') {
+            h.window.dispatch('focus'); await flush();
+            expect(h.status).toBe('unavailable');
+            expect(h.window.location.reload).not.toHaveBeenCalled();
+        }
+        h.click('dashboardRetry'); await flush();
+        if (expected === 'unavailable') {
+            expect(h.window.location.reload).toHaveBeenCalledTimes(1);
+            expect(h.requests).toHaveLength(count);
+        } else {
+            expect(h.window.location.reload).not.toHaveBeenCalled();
+            expect(h.requests[count].url).toBe('/api/dashboard/session');
+        }
+    });
     test('denied overview record access clears the full selected organisation view', async () => {
         const h = harness({ cyber: true, picture: true, hash: '#overview' }); await ready(h);
         await h.reply(5, 403, { code: 'ncsc_access_denied' });
         expect(h.status).toBe('denied'); expect(h.elements.dashboardApp.children).toHaveLength(0);
     });
-    describe('Overview Plan this', () => {
+    describe('Saved NCSC details Plan this', () => {
         async function planReady(h, stored, extra = {}) {
             await flush(); await h.reply(0, 200, state()); await h.reply(1, 200, listing());
             const model = JSON.parse(JSON.stringify(projection()));
@@ -2496,12 +2597,15 @@ describe('ready Cyber composition', () => {
             await h.reply(2, 200, model); h.load(0); h.load(1); await flush();
             h.cyberProjection = { schemaVersion: 1, context: model.context, generatedAt: model.generatedAt, module: model.modules.find(item => item.key === 'cyber_security'), summary: { state: 'empty', attention: [], metrics: [] }, services: [], admissionGranted: false, providerAccessGranted: false, metadata: createNcscQuestionnaireMetadata(), presentationMode: 'editable', ...extra };
             await h.reply(3, 200, h.cyberProjection); await h.reply(4, 200, state());
-            // With improvement actions on, Overview also reads the plan index for its Actions card.
-            const atUrl = pattern => h.requests.findIndex(item => pattern.test(item.url));
-            const index = atUrl(/^\/api\/dashboard\/improvement\/plans\?limit=/), assessments = atUrl(/^\/api\/dashboard\/ncsc\/assessments/);
+            await ncscReply(h, 5, 200, stored.list());
+            h.elements.dashboardApp.querySelector('.ncsc-assessment-list').querySelector('button').click(); await flush();
+            await ncscReply(h, 6, 200, stored.read('assessment-plan'));
+            control(h, 'Explore saved NCSC details').click(); await flush();
+            const index = h.requests.findIndex(item => item.url.includes('/improvement/plans'));
+            const assessments = h.requests.findLastIndex(item => item.url.includes('/ncsc/assessments?'));
             await h.reply(index, 200, { schemaVersion: 1, scope: { tenantId: fixture().scope.tenantId, organisationId: model.context.organisationId },
                 asOf: NOW, plans: [], nextAfterPlanId: null });
-            await ncscReply(h, assessments, 200, stored.list()); await ncscReply(h, 7, 200, stored.read('assessment-plan'));
+            await ncscReply(h, assessments, 200, stored.list()); await ncscReply(h, 9, 200, stored.read('assessment-plan'));
             const record = stored.read('assessment-plan').assessment;
             const itemId = h.elements.dashboardApp.querySelector('.picture-top-gap').dataset.gapItem;
             const planId = 'overview-plan-' + record.revisionSha256;
@@ -2517,11 +2621,33 @@ describe('ready Cyber composition', () => {
             stored.execute(submitCommand('assessment-plan', 1, 'submit-plan'));
             return stored;
         }
+        test.each([['editable', 503], ['read-only', 200], ['editable', 200]])('Overview plan creation requires a submission, edit access and a confirmed empty index (%s, %s)', async (mode, status) => {
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' }), stored = await submitted();
+            await ready(h, mode, {}, state(), model => { model.modules.find(item => item.key === 'improvement_plan').state = 'ready'; });
+            const request = path => h.requests.findIndex(row => row.url.includes(path));
+            await ncscReply(h, request('/ncsc/assessments?'), 200, stored.list());
+            await ncscReply(h, request('/ncsc/assessments/assessment-plan'), 200, stored.read('assessment-plan'));
+            const create = () => control(h, 'Make your improvement plan');
+            expect(create()).toBeUndefined();
+            await h.reply(request('/improvement/plans?'), status, { plans: [], nextAfterPlanId: null });
+            if (mode === 'editable' && status === 200) {
+                create().click(); create().click(); await flush();
+                await h.reply(request('/improvement/view?'), 404, { code: 'not_found' });
+                const writes = h.requests.filter(row => row.init.method === 'POST');
+                expect(writes).toHaveLength(1);
+                expect(JSON.parse(writes[0].init.body).operationId).toBe('overview-plan-generate-' + stored.read('assessment-plan').assessment.revisionSha256);
+            } else expect(create()).toBeUndefined();
+            h.window.dispatch('pagehide');
+        });
         const target = planId => ({ planId, actionId: 'action:gap', planRevision: 2 });
         test('is absent when improvement actions are off', async () => {
             const stored = await submitted();
-            const h = harness({ cyber: true, picture: true, hash: '#overview' }); await ready(h);
-            await ncscReply(h, 5, 200, stored.list()); await ncscReply(h, 6, 200, stored.read('assessment-plan'));
+            const h = harness({ cyber: true, picture: true, hash: '#cyber-security' }); await ready(h);
+            await ncscReply(h, 5, 200, stored.list());
+            h.elements.dashboardApp.querySelector('.ncsc-assessment-list').querySelector('button').click(); await flush();
+            await ncscReply(h, 6, 200, stored.read('assessment-plan'));
+            control(h, 'Explore saved NCSC details').click(); await flush();
+            await ncscReply(h, 7, 200, stored.list()); await ncscReply(h, 8, 200, stored.read('assessment-plan'));
             expect(h.elements.dashboardApp.querySelector('.picture-top-gap')).not.toBeNull();
             expect(control(h, 'Plan this')).toBeUndefined();
             h.window.dispatch('pagehide');
@@ -2597,21 +2723,21 @@ describe('ready Cyber composition', () => {
         });
         test('creates the plan for the submitted revision, then opens the editor at that gap', async () => {
             const stored = await submitted();
-            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { record, planId, view } = await planReady(h, stored);
             control(h, 'Plan this').click(); await flush();
             expect(h.elements.dashboardApp.textContent).toContain('Opening plan…');
-            expect(h.requests[8].url).toBe('/api/dashboard/improvement/view?planId=' + planId);
-            expect(h.requests[8].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
-            await h.reply(8, 404, { code: 'improvement_not_found' });
-            expect(h.requests[9].url).toBe('/api/dashboard/improvement/execute');
-            expect(h.requests[9].init.method).toBe('POST');
-            expect(JSON.parse(h.requests[9].init.body)).toEqual({ planId, type: 'generate', operationId: 'overview-plan-generate-' + record.revisionSha256,
+            expect(h.requests[10].url).toBe('/api/dashboard/improvement/view?planId=' + planId);
+            expect(h.requests[10].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+            await h.reply(10, 404, { code: 'improvement_not_found' });
+            expect(h.requests[11].url).toBe('/api/dashboard/improvement/execute');
+            expect(h.requests[11].init.method).toBe('POST');
+            expect(JSON.parse(h.requests[11].init.body)).toEqual({ planId, type: 'generate', operationId: 'overview-plan-generate-' + record.revisionSha256,
                 expectedRevision: null, actionId: null, payload: { assessmentId: record.assessmentId,
                     assessmentRevision: record.revision, assessmentRevisionSha256: record.revisionSha256 } });
-            await h.reply(9, 200, { schemaVersion: 1, plan: { planId } });
-            expect(h.requests[10].url).toBe('/api/dashboard/improvement/view?planId=' + planId);
-            await h.reply(10, 200, view);
+            await h.reply(11, 200, { schemaVersion: 1, plan: { planId } });
+            expect(h.requests[12].url).toBe('/api/dashboard/improvement/view?planId=' + planId);
+            await h.reply(12, 200, view);
             expect(h.improvementMounts).toHaveLength(1);
             expect(h.improvementMounts[0].input.initialTarget).toEqual(target(planId));
             expect(h.improvementMounts[0].input.openOwnerForm).toBe(true);
@@ -2626,18 +2752,18 @@ describe('ready Cyber composition', () => {
             // Without further profiles (flag off) there is no per-plan wording.
             expect(h.improvementMounts[0].input).not.toHaveProperty('planWording');
             expect(h.window.location.hash).toBe('#improvement-plan');
-            expect(h.requests[11].url).toMatch(/^\/api\/dashboard\/improvement\/plans/);
+            expect(h.requests[13].url).toMatch(/^\/api\/dashboard\/improvement\/plans/);
             h.window.dispatch('pagehide');
         });
         test('scoring v2 (#399): with v2 metadata, plans get agreed wording and each plan\'s own profile wording', async () => {
             const v2 = require('../api/shared/ncscQuestionnaireMetadata').createNcscQuestionnaireMetadataV2();
             const stored = await submitted();
-            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { record, planId, view } = await planReady(h, stored, { profileMetadata: [v2] });
             control(h, 'Plan this').click(); await flush();
-            await h.reply(8, 404, { code: 'improvement_not_found' });
-            await h.reply(9, 200, { schemaVersion: 1, plan: { planId } });
-            await h.reply(10, 200, view);
+            await h.reply(10, 404, { code: 'improvement_not_found' });
+            await h.reply(11, 200, { schemaVersion: 1, plan: { planId } });
+            await h.reply(12, 200, view);
             const input = h.improvementMounts[0].input, v1 = h.cyberProjection.metadata;
             const title = (metadata, id) => metadata.controls.find(item => item.id === id).title;
             // Until a plan's profile is known, only wording both profiles agree on is offered.
@@ -2667,21 +2793,21 @@ describe('ready Cyber composition', () => {
         });
         test('Plan this and the older create button create the same revision-derived plan ID', async () => {
             const stored = await submitted();
-            const first = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const first = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { record, planId } = await planReady(first, stored);
             control(first, 'Plan this').click(); await flush();
-            await first.reply(8, 404, { code: 'improvement_not_found' });
-            const fromGap = JSON.parse(first.requests[9].init.body);
+            await first.reply(10, 404, { code: 'improvement_not_found' });
+            const fromGap = JSON.parse(first.requests[11].init.body);
             first.window.dispatch('pagehide');
-            const second = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const second = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { model } = await planReady(second, stored);
             control(second, 'Plan improvements for this assessment').click(); await flush();
-            expect(second.requests[8].url).toMatch(/^\/api\/dashboard\/improvement\/plans/);
-            await second.reply(8, 200, { schemaVersion: 1, scope: { tenantId: fixture().scope.tenantId,
+            expect(second.requests[10].url).toMatch(/^\/api\/dashboard\/improvement\/plans/);
+            await second.reply(10, 200, { schemaVersion: 1, scope: { tenantId: fixture().scope.tenantId,
                 organisationId: model.context.organisationId }, asOf: NOW, plans: [], nextAfterPlanId: null });
             control(second, 'Create improvement plan for this assessment').click(); await flush();
-            expect(second.requests[9].url).toBe('/api/dashboard/improvement/execute');
-            const fromButton = JSON.parse(second.requests[9].init.body);
+            expect(second.requests[11].url).toBe('/api/dashboard/improvement/execute');
+            const fromButton = JSON.parse(second.requests[11].init.body);
             expect(fromButton.planId).toBe(planId); expect(fromGap.planId).toBe(planId);
             expect(fromButton.operationId).toBe(fromGap.operationId);
             expect(planId).toBe('overview-plan-' + record.revisionSha256);
@@ -2692,27 +2818,27 @@ describe('ready Cyber composition', () => {
             stored.execute(createCommand('assessment-zeta', 'create-zeta', 'Synthetic second scope.'));
             stored.execute(saveCommand('assessment-zeta', 0, 'save-zeta', allResponses().map((row, index) => ({ ...row, optionId: index < 3 ? 'partial' : 'yes' }))));
             stored.execute(submitCommand('assessment-zeta', 1, 'submit-zeta'));
-            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { view } = await planReady(h, stored);
             control(h, 'Plan this').click(); await flush();
             const picker = h.elements.dashboardApp.querySelector('.picture-toolbar').querySelector('select');
             picker.value = 'assessment-zeta'; for (const callback of picker.events.change) callback(); await flush();
-            expect(h.requests[9].url).toBe('/api/dashboard/ncsc/assessments/assessment-zeta');
-            await h.reply(8, status, status === 200 ? view : { code: 'improvement_not_found' });
-            await ncscReply(h, 9, 200, stored.read('assessment-zeta'));
+            expect(h.requests[11].url).toBe('/api/dashboard/ncsc/assessments/assessment-zeta');
+            await h.reply(10, status, status === 200 ? view : { code: 'improvement_not_found' });
+            await ncscReply(h, 11, 200, stored.read('assessment-zeta'));
             expect(h.requests.filter(item => item.init.method === 'POST')).toHaveLength(0);
-            expect(h.requests).toHaveLength(10);
+            expect(h.requests).toHaveLength(12);
             expect(h.improvementMounts).toHaveLength(0);
-            expect(h.window.location.hash).toBe('#overview');
+            expect(h.window.location.hash).toBe('#cyber-security');
             expect(h.elements.dashboardApp.textContent).not.toContain('Couldn\'t open the plan');
             h.window.dispatch('pagehide');
         });
         test('opens an existing plan at that gap without creating another', async () => {
             const stored = await submitted();
-            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { planId, view } = await planReady(h, stored);
             control(h, 'Plan this').click(); await flush();
-            await h.reply(8, 200, view);
+            await h.reply(10, 200, view);
             expect(h.requests.filter(item => item.init.method === 'POST')).toHaveLength(0);
             expect(h.improvementMounts).toHaveLength(1);
             expect(h.improvementMounts[0].input.initialTarget).toEqual(target(planId));
@@ -2720,14 +2846,14 @@ describe('ready Cyber composition', () => {
         });
         test.each([[503, null], [404, 403], [200, 'mismatch']])('a failed open (%s, %s) keeps Overview and offers a retry', async (first, second) => {
             const stored = await submitted();
-            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { view } = await planReady(h, stored);
             control(h, 'Plan this').click(); await flush();
-            await h.reply(8, first, second === 'mismatch' ? { ...view, source: { ...view.source, assessmentId: 'other' } } : { code: 'improvement_unavailable' });
-            if (first === 404) { expect(h.requests[9].init.method).toBe('POST'); await h.reply(9, second, { code: 'improvement_access_denied' }); }
+            await h.reply(10, first, second === 'mismatch' ? { ...view, source: { ...view.source, assessmentId: 'other' } } : { code: 'improvement_unavailable' });
+            if (first === 404) { expect(h.requests[11].init.method).toBe('POST'); await h.reply(11, second, { code: 'improvement_access_denied' }); }
             expect(h.improvementMounts).toHaveLength(0);
             expect(h.status).toBe('ready');
-            expect(h.window.location.hash).toBe('#overview');
+            expect(h.window.location.hash).toBe('#cyber-security');
             expect(h.elements.dashboardApp.textContent).toContain('Couldn\'t open the plan. Try again.');
             expect(h.elements.dashboardApp.querySelector('.picture-priority')).not.toBeNull();
             expect(control(h, 'Plan this').disabled).toBe(false);
@@ -4481,7 +4607,7 @@ describe('Overview Actions card', () => {
         return model;
     }
     const at = (h, pattern) => h.requests.findIndex(item => pattern.test(item.url));
-    const card = h => h.elements.dashboardApp.querySelector('.picture-actions');
+    const card = h => { const card = h.elements.dashboardApp.querySelector('.overview-priorities'); return card?.hidden ? null : card; };
     const empty = { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null };
     const plans = model => ({ schemaVersion: 1, scope: { tenantId: fixture().scope.tenantId, organisationId: model.context.organisationId },
         asOf: NOW, plans: [{ planId: 'plan-a', planRevision: 2 }], nextAfterPlanId: null });
@@ -4500,9 +4626,9 @@ describe('Overview Actions card', () => {
         const read = at(h, /^\/api\/dashboard\/improvement\/list\?planId=plan-a$/);
         expect(read).toBe(7); expect(h.requests[read].init.method).toBe('GET');
         await h.reply(read, 200, list);
-        expect(card(h).textContent).toMatch(/Next open actions.*Synthetic overdue action.*Owner: Synthetic owner.*Synthetic upcoming action.*Overdue \(1\).*Due in the next 14 days \(1\)/s);
+        expect(card(h).textContent).toMatch(/Do these next.*Synthetic overdue action.*Owner: Synthetic owner.*Due 1 Sept 2026.*Synthetic upcoming action.*Open the plan/s);
         await h.reply(assessments, 200, empty, { text: async () => JSON.stringify(empty) });
-        expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet');
+        expect(h.elements.dashboardApp.textContent).toContain('No checks started yet');
         expect(card(h)).not.toBeNull();
         expect(h.requests.every(item => item.init.method === 'GET')).toBe(true);
         h.window.dispatch('pagehide');
@@ -4515,7 +4641,7 @@ describe('Overview Actions card', () => {
         await h.reply(at(h, /ncsc\/assessments/), 200, empty, { text: async () => JSON.stringify(empty) });
         expect(card(h)).toBeNull();
         expect(h.status).toBe('ready');
-        expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet');
+        expect(h.elements.dashboardApp.textContent).toContain('No checks started yet');
         expect(h.mounts[0].destroy).not.toHaveBeenCalled();
         h.window.dispatch('pagehide');
     });
@@ -4573,7 +4699,7 @@ describe('Overview Actions card', () => {
         expect(h.requests.some(item => item.url.includes('/improvement/'))).toBe(false);
         await h.reply(5, 200, empty, { text: async () => JSON.stringify(empty) });
         expect(card(h)).toBeNull();
-        expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet');
+        expect(h.elements.dashboardApp.textContent).toContain('No checks started yet');
         h.window.dispatch('pagehide');
     });
 });

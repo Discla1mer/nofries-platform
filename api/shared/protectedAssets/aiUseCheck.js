@@ -1,8 +1,8 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('../tools/aiUseCheckContent'));
-    else root.NoFriesAiUseCheck = factory(root.NoFriesAiUseCheckContent);
-}(globalThis, function (content) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('../tools/aiUseCheckContent'), require('./checkHeadlines'));
+    else root.NoFriesAiUseCheck = factory(root.NoFriesAiUseCheckContent, root.NoFriesCheckHeadlines);
+}(globalThis, function (content, headlines) {
     'use strict';
     const { questions, score, guidance } = content;
     const choices = { '': 'Unanswered', yes: 'Yes', partly: 'Partly', no: 'No', not_sure: 'Not sure' };
@@ -13,7 +13,7 @@
     const shownDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z'))
         ? dateFormat.format(new Date(value + 'T00:00:00Z')) : value;
     // The host passes and saves the whole {version, answers, actions} payload.
-    function mount(root, { answers = {}, canWrite, save, requestHelp, layout }) {
+    function mount(root, { answers = {}, canWrite, save, requestHelp, layout, pageHeading }) {
         let record = { version: 1, ...answers };
         const writable = canWrite === true && typeof save === 'function';
         function node(tag, text, className) {
@@ -63,9 +63,10 @@
             } finally { section.inert = false; }
         }
         function start(title, focus) {
-            const heading = node('h2', title);
+            const heading = title === 'AI use check' && pageHeading ? pageHeading : node('h2', title);
             heading.tabIndex = -1;
-            section.replaceChildren(heading);
+            section.replaceChildren();
+            if (heading !== pageHeading) section.append(heading);
             message.textContent = '';
             if (focus) heading.focus();
         }
@@ -108,16 +109,15 @@
         }
         function results(focus) {
             const result = score(record.answers);
-            start('AI use check', focus);
-            const summary = node('div', null, 'ncsc-scorecard');
-            summary.append(node('div', result.answered + ' of ' + questions.length + ' answered', 'improvement-progress-headline'));
-            if (result.answered) summary.append(node('p', result.score + '% of the weighted points for these answers.'));
+            start('Results', focus);
+            const headline = headlines.practices('ai_governance', questions, record.answers);
+            const summary = headline ? headlines.card(root.ownerDocument, headline) : node('div');
             summary.append(button(writable ? 'Edit answers' : 'View answers', () => questionnaire(true)));
+            section.append(summary);
             const remainingGaps = result.gaps.slice();
             if (layout === 'action-first' && remainingGaps.length) {
                 section.append(node('h3', 'Start here'), gapCard(remainingGaps.shift()));
             }
-            section.append(summary);
             if (remainingGaps.length) {
                 const grid = node('div', null, 'ncsc-result-metrics');
                 grid.append(...remainingGaps.map(gapCard));

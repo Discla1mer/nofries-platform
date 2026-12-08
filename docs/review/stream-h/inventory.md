@@ -1,5 +1,7 @@
 # Stream H public-page checklist
 
+Later addition for #1278: `health-records-review.html` is a free desk aid linked from the FAQ.
+
 Integration snapshot: main `c443f9177172685cd3154c2dc77276138260d1a2`.
 Independently verified live snapshot: `c443f9177172685cd3154c2dc77276138260d1a2`.
 The [new official receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7076315188)
@@ -33,6 +35,7 @@ availability tests. Legal pages were reviewed only for references and meaning.
 | [/scope.html](https://nofries.nz/scope.html) | `scope.html`: access-checked service-guide shell, explicitly information rather than a signed agreement; no paid-assessment availability claim. | No change needed. |
 | [/insurance.html](https://nofries.nz/insurance.html) | `insurance.html`: free NCSC check/top gaps and separate paid service summary. Preserve campaign ownership in #490/#493; #541 is merged and release-verified separately; no H campaign changes. | No change needed for H. |
 | [/supplier-questionnaire.html](https://nofries.nz/supplier-questionnaire.html) | `supplier-questionnaire.html`: self-reported answers and separate service; no claim of enabled paid frameworks. Preserve #490/#493 campaign work. | No change needed for H. |
+| Supplier review preview | `supplier-review.html` lets visitors compare fictional workspaces and choose a decision for each use. | Linked from the supplier guide (#1261). |
 | [/board.html](https://nofries.nz/board.html) | `board.html`: current summary versus separate paid written summary; no self-service downloadable assessment-report promise. Preserve #490/#493. | No change needed for H. |
 | [/invoice-scams.html](https://nofries.nz/invoice-scams.html) | `invoice-scams.html`: payment checks/free NCSC entry and separately scoped help. Preserve #490/#493 campaign edits. | No change needed for H. |
 | [/sample-result.html](https://nofries.nz/sample-result.html) | `sample-result.html`: fictional NCSC result, copy/print example and no paid availability claim; #493 owns further examples. | No change needed for H. |
@@ -103,3 +106,5 @@ PR descriptions, together with final-head hosted CI, in the descriptions.
 - `offer.html` (public route `/offer`): Browns Bay local licence enquiry. Linked from the homepage footer; special pricing appears on the offer page only, subject to vendor confirmation.
 - `law-firms.html` at `/for/law-firms` covers trust account payments, client files and professional indemnity insurer questions.
 - `accountants.html` at `/for/accountants` covers tax and bank data, payee changes and client or insurer questions.
+- `health.html` at `/for/health` explains the Health NZ and Ministry of Health Level 2 expectations for organisations handling personal health information. The homepage links to it.
+- `health-profiles.html` provides a free micro/small and supplier guide from the health landing page (#1259).

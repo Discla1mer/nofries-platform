@@ -17,3 +17,11 @@ The release owner installs 0048 after 0047 and verifies its checksum and validat
 The constraint replacement takes an access-exclusive table lock and scans existing rows. The lock wait is capped at two seconds and the statement at 15 seconds. On timeout the migration transaction rolls back. Retry in a quieter window.
 
 For a reviewed rollback, stop the three writers and run the [0048 inverse](../database/proposals/0048-readiness-tool-records-rollback.sql) in one transaction. It restores the validated 0047 check and removes only the 0048 ledger entry. Any new-module row, including an archived answer, prevents rollback. Keep 0048 and the rows in place pending a reviewed recovery decision. The ordinary migration runner will reapply 0048 if it remains in the install catalogue.
+
+## Supplier review register (#1276)
+
+Install 0050 after the reserved 0049 obligation migration. The two migrations own distinct data. 0050 validates the expanded module and kind checks under a table lock and builds an index on active supplier scopes. It caps lock wait at two seconds and each statement at 15 seconds. Retry the transaction in a quieter window if it times out.
+
+Verify the migration checksum, both validated kind/module checks, the payload validation trigger and the unique index before deploying the paid service. A review stores bounded scope labels, a human decision and dated choices for three evidence layers. The existing runtime and wipe roles keep their 0047 permissions. The paid service must enforce entitlement and audit each accepted write. The free fictional self-check needs no storage.
+
+Before rollback stop the register writers. Run the [0050 inverse](../database/proposals/0050-supplier-review-records-rollback.sql) in a single transaction, before any 0048 inverse. Restoring the old validated checks aborts the transaction if **any** review exists, including archived rows. Retain the schema and use a forward fix in that case. With no reviews, the inverse removes only the supplier validation, scope index and 0050 ledger entry and restores the previous checks. An install catalogue containing 0050 will reapply it.

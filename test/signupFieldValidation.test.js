@@ -16,7 +16,7 @@ const response = (state, token = 'a') => new Response(JSON.stringify({ state, cs
     { status: 200, headers: { 'content-type': 'application/json' } });
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(setImmediate); };
 
-async function fixture(state = initial, accountType = 'consultant', optionalDefault = false, suppliedFetch) {
+async function fixture(state = initial, optionalDefault = false, suppliedFetch) {
     const dom = createDom(), create = dom.document.createElement;
     dom.document.createElement = tag => {
         const node = create(tag);
@@ -43,7 +43,6 @@ async function fixture(state = initial, accountType = 'consultant', optionalDefa
         return node;
     };
     const fill = () => {
-        dom.root.querySelector('select').value = state.reservation?.accountType || accountType;
         for (const [name, value] of Object.entries(text)) {
             if (!fields()[name].disabled && !(name === 'registrationId' && optionalDefault)) fields()[name].value = value;
         }
@@ -129,7 +128,7 @@ test('clearing optional NZBN removes its custom error and empty NZBN remains val
 });
 
 test('an untouched optional NZBN retains its native empty default and permits submission', async () => {
-    const f = await fixture(initial, 'company', true);
+    const f = await fixture(initial, true);
     try {
         expect(f.fields().registrationId.value).toBe('');
         expect(f.fields().registrationId.required).toBe(false);
@@ -140,7 +139,7 @@ test('an untouched optional NZBN retains its native empty default and permits su
 });
 
 test.each(['company', 'consultant'])('meaningful padded values retain the existing %s payload and consent', async accountType => {
-    const f = await fixture(initial, accountType);
+    const f = await fixture(accountType === 'consultant' ? { ...initial, reservation: { accountType, organisationName: text.organisationName.trim() } } : initial);
     try {
         f.fetch.mockResolvedValueOnce(response({ status: 'continue_authentication' })); await f.submit();
         expect(JSON.parse(f.fetch.mock.calls[1][1].body)).toEqual({ accountType, organisationName: text.organisationName.trim(),
@@ -155,7 +154,6 @@ test('reserved controls remain locked, are not validated and submit their captur
         const organisation = f.fields().organisationName;
         organisation.setCustomValidity = jest.fn(organisation.setCustomValidity.bind(organisation));
         f.input('organisationName', '   '); // Even an altered disabled DOM value cannot replace server data.
-        f.root.querySelector('select').value = 'consultant';
         f.fetch.mockResolvedValueOnce(response({ status: 'continue_authentication' })); await f.submit();
         expect(organisation.setCustomValidity).not.toHaveBeenCalled();
         expect(organisation.disabled).toBe(true);
@@ -322,14 +320,14 @@ test('existing runtime and normalizer accept corrected text without entering the
         results.push({ method: req.method, status: result.status, code: result.body.code });
         return new Response(JSON.stringify(result.body), { status: result.status, headers: { 'content-type': 'application/json' } });
     });
-    const f = await fixture(initial, 'consultant', false, fetch);
+    const f = await fixture(initial, false, fetch);
     try {
         // The existing runtime still maps the actual server normalizer's
         // rejection to its private generic error. The UI must catch it first.
         let rejected;
         try {
             await runtime.handle({ method: 'POST', headers: { origin: 'https://nofries.nz', 'x-csrf-token': 'a'.repeat(43) },
-                body: { accountType: 'consultant', organisationName: 'Synthetic company',
+                body: { accountType: 'company', organisationName: 'Synthetic company',
                     details: { name: 'Synthetic Owner', role: '<Director>', address: 'Synthetic address', registrationId: '', authorityConfirmed: true } } }, 'setup');
         } catch (error) { rejected = customerSignupErrorResponse(error); }
         expect(rejected).toMatchObject({ status: 503, body: { code: 'signup_unavailable' } });

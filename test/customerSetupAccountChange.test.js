@@ -75,7 +75,7 @@ async function setupSession(h) {
 }
 async function saveSetup(h, session) {
     const response = await h.sameOrigin(request(h.app).post('/api/external-customer-signup/setup'))
-        .set('Cookie', session.cookie).set('X-CSRF-Token', session.state.body.csrfToken).send({ accountType: 'consultant',
+        .set('Cookie', session.cookie).set('X-CSRF-Token', session.state.body.csrfToken).send({ accountType: 'company',
             organisationName: 'Synthetic retained consultancy', details: { name: 'Synthetic person', role: 'Owner',
                 address: 'Synthetic address', registrationId: '', authorityConfirmed: true } });
     expect(response.body.state).toEqual({ status: 'continue_authentication' });
@@ -321,7 +321,7 @@ test('the native logout submit is disabled while another setup mutation awaits a
     try {
         await view.ready; const forms = dom.root.querySelectorAll('form'), setup = forms.find(form => !form.action);
         const logout = forms.find(form => form.action === LOGOUT); expect(logout.querySelector('button').disabled).toBeFalsy();
-        setup.reportValidity = () => true; setup.querySelector('select').value = 'company';
+        setup.reportValidity = () => true;
         for (const input of setup.querySelectorAll('input')) { input.value = 'Synthetic value'; if (input.type === 'checkbox') input.checked = true; }
         for (const submit of setup.events.submit) submit({ preventDefault() {} });
         expect(completeSetup).toHaveBeenCalledTimes(1); expect(logout.querySelector('button').disabled).toBe(true);

@@ -24,7 +24,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const viewport = { width: 375, height: 844 }, campaign = 'meta/paid/insurance';
 const taggedLanding = '/insurance.html?utm_source=meta&utm_medium=paid&utm_campaign=insurance';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const bundle = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js',
+const bundle = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js',
     'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js'];
 const app = bundle.map(file => read('api/shared/protectedAssets/' + file)).join('\n');
 const dashboard = buildDashboardDocument({ template: read('app/dashboard.html'), customerLogin: true, customerTransport: 'auto',
@@ -182,7 +182,7 @@ async function journey(browser, engine, provider, tls, output) {
             step = 'setup-email'; await page.locator('#organisation-email').fill('synthetic@example.test'); await page.locator('#organisation-send').click();
             await page.getByRole('heading', { name: 'Check your inbox', exact: true }).waitFor();
             step = 'setup-code'; await page.locator('#organisation-code').fill('12345678'); await page.locator('#organisation-verify').click();
-            step = 'setup-account'; await page.locator('#organisation-company').click(); await page.locator('#organisation-name').fill('Synthetic Renewal Workshop');
+            step = 'setup-account'; await page.locator('#organisation-name').fill('Synthetic Renewal Workshop');
             await page.locator('#organisation-profile-form button[type=submit]').click();
             step = 'setup-details';
             for (const [id, value] of Object.entries({ name: 'Synthetic Owner', role: 'Owner', address: '1 Synthetic Test Street' })) await page.locator('#representative-' + id).fill(value);

@@ -17,7 +17,7 @@ async function run() {
                 '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fictional assessment</title><body class="nofries-dashboard"><main></main></body></html>' }));
             await page.goto('http://127.0.0.1/fixture');
             await page.addStyleTag({ path: 'app/dashboard.css' });
-            for (const name of ['ncscAssessmentClient', 'ncscQuestionnaire']) {
+            for (const name of ['ncscAssessmentClient', 'checkHeadlines', 'ncscQuestionnaire']) {
                 await page.addScriptTag({ path: 'api/shared/protectedAssets/' + name + '.js' });
             }
             await page.addScriptTag({ content: createSyntheticTransport.toString() });

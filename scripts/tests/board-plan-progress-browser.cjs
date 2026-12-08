@@ -41,7 +41,7 @@ async function run() {
                     '<body class="nofries-dashboard"><main class="dashboard-main"></main></body></html>' });
             });
             await page.goto(origin + '/dashboard#overview');
-            for (const file of ['ncscQuestionnaire', 'organisationPicture']) {
+            for (const file of ['checkHeadlines', 'ncscQuestionnaire', 'organisationPicture']) {
                 await page.addScriptTag({ path: path.join(root, 'api/shared/protectedAssets', file + '.js') });
             }
             await page.evaluate(({ metadata, detail, actions, organisationId, liveAssessmentAvailable }) => {

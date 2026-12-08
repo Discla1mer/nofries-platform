@@ -100,11 +100,12 @@ test('enabled local route is self-contained, cookieless, blocks network, forms a
 });
 
 test('the page runs the real dashboard assets and scoring modules, with no fixture data', () => {
-    assert.deepEqual(SOURCES.slice(0, 7), ['protectedAssets/dashboardRegistry.js', 'protectedAssets/dashboardShell.js',
-        'protectedAssets/ncscAssessmentClient.js', 'reporting/questionnaireAnswerPack.js', 'protectedAssets/ncscQuestionnaire.js',
-        'protectedAssets/assessmentExplanation.js', 'protectedAssets/organisationPicture.js'].map(file => 'api/shared/' + file));
+    const shared = ['protectedAssets/dashboardRegistry.js', 'protectedAssets/dashboardShell.js',
+        'protectedAssets/ncscAssessmentClient.js', 'reporting/questionnaireAnswerPack.js', 'protectedAssets/checkHeadlines.js', 'protectedAssets/ncscQuestionnaire.js',
+        'protectedAssets/assessmentExplanation.js', 'protectedAssets/organisationPicture.js'].map(file => 'api/shared/' + file);
+    assert.deepEqual(SOURCES.slice(0, shared.length), shared);
     const gateway = require('../api/shared/protectedDashboardApplication').protectedDashboardApplication();
-    for (const file of SOURCES.slice(0, 7)) assert.ok(gateway.includes(read(file)), file + ' is in the signed-in dashboard bundle');
+    for (const file of shared) assert.ok(gateway.includes(read(file)), file + ' is in the signed-in dashboard bundle');
     const modules = [...engineModules().keys()];
     assert.ok(modules.includes('api/shared/assessmentEngine/assessmentEvaluatorV2.js') && modules.includes('api/shared/ncscQuestionnaireMetadata.js'));
     assert.ok(modules.every(file => /^api\/shared\/(assessmentEngine|securityGap)\/|^api\/shared\/ncscQuestionnaireMetadata\.js$/.test(file)), modules.join());
@@ -239,7 +240,7 @@ test('start mounts the real shell with the real Overview and Cyber Security work
     assert.equal(dom.root.querySelector('h1').textContent, 'Overview');
     for (let index = 0; index < 20 && !/38\.6%–51\.1%/.test(dom.root.textContent); index++) await new Promise(resolve => setImmediate(resolve));
     assert.match(dom.root.textContent, /Cyber baseline[\s\S]*38\.6%–51\.1%/);
-    dom.root.querySelectorAll('a').find(link => link.textContent.includes('Cyber Security')).click();
+    dom.root.querySelectorAll('a').find(link => link.textContent.includes('Cyber checks')).click();
     for (let index = 0; index < 20 && !/Start an assessment/.test(dom.root.textContent); index++) await new Promise(resolve => setImmediate(resolve));
     assert.match(dom.root.textContent, /Cyber security assessment[\s\S]*Start an assessment/);
     storage.setItem(demo.STORAGE_KEY, JSON.stringify({ log: [] })); storage.touched.clear();

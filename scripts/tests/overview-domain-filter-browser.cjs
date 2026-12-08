@@ -37,7 +37,7 @@ const expectedIds = (index, domainId) => metadata.questions.filter(question =>
     (!domainId || domainByControl.get(question.controlId) === domainId) &&
     (!optionGroups[index] || optionGroups[index].includes(responses.find(row => row.itemId === question.id).optionId)))
     .map(question => question.id);
-const app = ['ncscQuestionnaire.js', 'organisationPicture.js']
+const app = ['checkHeadlines.js', 'ncscQuestionnaire.js', 'organisationPicture.js']
     .map(file => read('api/shared/protectedAssets/' + file)).join('\n');
 const css = read('app/dashboard.css');
 const document = buildDashboardDocument({ template: read('app/dashboard.html'),

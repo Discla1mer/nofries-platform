@@ -117,19 +117,21 @@ test('access expiring after lookup withholds the page', async () => {
 });
 
 const op = { ...first, reviewId: 'bbbb0000-0000-4000-8000-000000000003', expectedReviewId: null, observedOn: '2026-01-01' };
-test.each(['viewer','feature disabled','revoked plan','read-only adviser','wrong organisation'])(
+test.each(['viewer','feature disabled','revoked plan','free plan','read-only adviser','wrong organisation','wrong tenant'])(
     'proof write refuses %s before looking up the linked requirement', async reason => {
         const h = await harness(reason === 'read-only adviser'
             ? { role: 'fractional_advisor', service: true } : { role: reason === 'viewer' ? 'viewer' : 'admin' });
         if (reason === 'feature disabled') h.state.flags.enabled[FEATURE] = false;
         if (reason === 'revoked plan') h.decisions = [{ ...tuples[1], granted: false }];
+        if (reason === 'free plan') h.state.entitlementState.grants[0].frameworks = [];
+        if (reason === 'wrong tenant') h.state.entitlementState.tenantId = 'another';
         if (reason === 'wrong organisation') h.state.flags.organisationId = 'another';
         if (reason === 'read-only adviser') h.state.advisorAssignments[0].permissions = ['assessment.read'];
         await expect(h.save(op)).rejects.toMatchObject({ statusCode: 403 });
         expect(h.reads).toBe(0); expect(h.events).toHaveLength(0);
     });
 test.each([{ reviewedBy: 'synthetic' }, { proofKind: 'document_reviewed' }, { organisationId: 'peer' },
-    { observedOn: '2026-02-30' }, { note: 'free text' }])('rejects injected proof metadata before opening a transaction', async patch => {
+    { tenantId: 'other' }, { observedOn: ['2026-01-01'] }, { observedOn: '2026-02-30' }, { note: 'free text' }])('rejects injected proof metadata before opening a transaction', async patch => {
     const h = await harness();
     await expect(h.save({ ...op, ...patch })).rejects.toMatchObject({ statusCode: 400 });
     expect(h.database.withTenantTransaction).not.toHaveBeenCalled();

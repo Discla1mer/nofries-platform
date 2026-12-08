@@ -5,7 +5,7 @@ const path = require('node:path');
 const { createDom } = require('./fixtures/dashboardDom');
 const source = fs.readFileSync(path.join(__dirname, '../js/organisation-setup.js'), 'utf8');
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-function fixture({ external = false, search = '', hash = '', beacon, navigator, businessOnly = false } = {}) {
+function fixture({ external = false, search = '', hash = '', beacon, navigator } = {}) {
     const { document, window } = createDom();
     if (beacon) window.fetch = beacon;
     if (navigator) window.navigator = navigator;
@@ -17,17 +17,11 @@ function fixture({ external = false, search = '', hash = '', beacon, navigator, 
     const lifecycle = (name, event = { persisted: true }) => {
         for (const fn of pageEvents[name] || []) fn(event);
     };
-    const historyStates = [null]; let historyIndex = 0;
-    window.history.replaceState = state => { historyStates[historyIndex] = state; };
-    window.history.pushState = state => { historyStates.splice(historyIndex + 1); historyStates.push(state); historyIndex++; };
-    window.history.back = () => { if (historyIndex > 0) lifecycle('popstate', { state: historyStates[--historyIndex] }); };
-    window.history.forward = () => { if (historyIndex < historyStates.length - 1) lifecycle('popstate', { state: historyStates[++historyIndex] }); };
     const representativeNames = ['representative-name', 'representative-role', 'representative-address', 'representative-registration', 'representative-authority'];
-    const names = ['signup-code-notice', 'form', 'code-form', 'profile-form', 'details-form', 'verified', 'verified-title', 'status', 'email-hint', 'verified-name', 'name', 'email', 'code', 'restart', 'refresh', 'continue', 'choice', 'company', 'consultant', 'back', 'title', 'intro', 'name-label', 'switch', 'leave', 'returning', 'returning-sign-in', 'errors', 'verify', 'details-summary', 'name-count', 'step-email', 'step-code', 'step-account', 'step-signin', 'step-organisation', ...representativeNames, ...['email', 'name', 'code', ...representativeNames].map(name => name + '-error')];
+    const names = ['signup-code-notice', 'form', 'code-form', 'profile-form', 'details-form', 'verified', 'verified-title', 'status', 'opening-help', 'email-hint', 'verified-name', 'name', 'email', 'code', 'restart', 'refresh', 'continue', 'title', 'intro', 'name-label', 'switch', 'leave', 'returning', 'returning-sign-in', 'errors', 'verify', 'details-summary', 'name-count', 'step-email', 'step-code', 'step-account', 'step-signin', 'step-organisation', ...representativeNames, ...['email', 'name', 'code', ...representativeNames].map(name => name + '-error')];
     const nodes = Object.fromEntries(names.map(name => [name, document.createElement(name.includes('form') ? 'form' : ['name','email','code', ...representativeNames].includes(name) ? 'input' : 'div')]));
-    if (businessOnly) delete nodes.consultant;
     document.getElementById = id => nodes[id.replace('organisation-', '')];
-    document.querySelectorAll = () => [nodes.name, nodes.email, nodes.code, nodes.restart, nodes.refresh, nodes.company, nodes.consultant, nodes.back, nodes.leave, ...representativeNames.map(name => nodes[name])].filter(Boolean);
+    document.querySelectorAll = () => [nodes.name, nodes.email, nodes.code, nodes.restart, nodes.refresh, nodes.leave, ...representativeNames.map(name => nodes[name])].filter(Boolean);
     nodes.verified.hidden = true; nodes['code-form'].hidden = true; nodes.returning.hidden = true;
     nodes.form.reportValidity = () => true; nodes['profile-form'].reportValidity = () => true;
     nodes.form.reset = () => { nodes.email.value = ''; }; nodes['profile-form'].reset = () => { nodes.name.value = ''; }; nodes['code-form'].reportValidity = () => true;
@@ -53,13 +47,13 @@ function fixture({ external = false, search = '', hash = '', beacon, navigator, 
                 Object.hasOwn(responseHeaders, name) ? responseHeaders[name] : name === 'x-nofries-customer-entry' ? 'legacy' : null },
             text: async () => JSON.stringify(value) }); await flush();
     };
-    const choose = (type = 'company') => nodes[type].click();
     const fillDetails = () => {
         for (const name of representativeNames) nodes[name].value = name === 'representative-registration' ? '' : 'Synthetic detail';
         nodes['representative-authority'].checked = true;
     };
-    const submit = (name, { autofill = true } = {}) => { if (autofill && name === 'form' && !nodes.email.value) nodes.email.value = 'owner@acme.example'; if (autofill && name === 'code-form' && !nodes.code.value) nodes.code.value = '12345678'; if (name === 'form' && !nodes.choice.hidden) choose(); for (const fn of nodes[name].events.submit) fn({ preventDefault() {} }); };
-    return { nodes, document, window, requests, reply, submit, lifecycle, choose, fillDetails };
+    const initialEmail = nodes.email.value;
+    const submit = (name, { autofill = true } = {}) => { if (autofill && name === 'form' && !nodes.email.value) nodes.email.value = initialEmail; if (autofill && name === 'code-form' && !nodes.code.value) nodes.code.value = '12345678'; for (const fn of nodes[name].events.submit) fn({ preventDefault() {} }); };
+    return { nodes, document, window, requests, reply, submit, lifecycle, fillDetails };
 }
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); });
@@ -80,10 +74,12 @@ test('default entry waits for an effective provider before permitting any email 
 test('homepage create entry shows an explicit opening state instead of a disabled Check progress (F1-R03)', async () => {
     const h = fixture({ search: '?intent=create' });
     expect(h.nodes.refresh.hidden).toBe(true);
-    expect(h.nodes.status.textContent).toBe('Opening account setup…');
+    expect(h.nodes.status.textContent).toBe('Checking how to open account setup. Keep this tab open.');
+    expect(h.nodes['opening-help'].hidden).toBe(false);
     expect(h.nodes.form.getAttribute('aria-busy')).toBe('true');
     await h.reply(0, 200, { state: 'start' });
     expect(h.nodes.refresh.hidden).toBe(false);
+    expect(h.nodes['opening-help'].hidden).toBe(true);
     expect(h.nodes.refresh.disabled).toBe(false);
     expect(h.nodes.status.textContent).toBe('');
     h.lifecycle('pagehide');
@@ -393,7 +389,7 @@ test('leaving during a send aborts it and cached return never replays the email 
     h.lifecycle('pagehide'); h.lifecycle('pageshow');
     expect(h.requests[3].options.method).toBe('GET');
     await h.reply(3, 200, { state: 'start' });
-    expect(h.nodes.form.hidden).toBe(false); expect(h.nodes.choice.hidden).toBe(true);
+    expect(h.nodes.form.hidden).toBe(false);
 });
 test('ordinary initial pageshow does not duplicate the state request', async () => {
     const h = fixture(); h.lifecycle('pageshow', { persisted: false });
@@ -414,11 +410,11 @@ test('only a cookie-bound server continuation exposes account setup without clai
 });
 
 test('with no Consultant choice on the page, a verified new sign-up goes straight to naming the business', async () => {
-    const h = fixture({ businessOnly: true });
+    const h = fixture();
     await h.reply(0, 200, { state: 'verified', accountType: null, organisationName: null, accessGranted: false, nextStep: 'choose_account' });
-    expect(h.nodes.choice.hidden).toBe(true);
+
     expect(h.nodes['profile-form'].hidden).toBe(false);
-    expect(h.nodes.back.hidden).toBe(true);
+    expect(fs.readFileSync(path.join(__dirname, '../login.html'), 'utf8')).not.toMatch(/id="organisation-(?:choice|company|consultant|back)"/);
     expect(h.nodes.title.textContent).toBe('Name your organisation');
     h.nodes.name.value = 'Example Business'; h.submit('profile-form');
     const sent = h.requests.at(-1);
@@ -427,19 +423,17 @@ test('with no Consultant choice on the page, a verified new sign-up goes straigh
     h.lifecycle('pagehide');
 });
 
-test.each(['company', 'consultant'])('email comes before the new %s account choice', async type => {
+test('email verification precedes naming the new company', async () => {
     const h = fixture(); await h.reply(0, 200, { state: 'start' });
-    expect(h.nodes.form.hidden).toBe(false); expect(h.nodes.choice.hidden).toBe(true);
-    h.choose(type); expect(h.nodes.choice.hidden).toBe(true);
+    expect(h.nodes.form.hidden).toBe(false);
     h.nodes.email.value = 'tester@gmail.com'; h.submit('form');
     expect(JSON.parse(h.requests[1].options.body)).toEqual({ email: 'tester@gmail.com' });
     await h.reply(1, 202, { state: 'awaiting_code', accountType: null, emailHint: 't***@gmail.com' });
     h.nodes.code.value = '12345678'; h.submit('code-form');
     await h.reply(2, 200, { state: 'verified', accountType: null, organisationName: null, accessGranted: false, nextStep: 'choose_account' });
-    expect(h.nodes.choice.hidden).toBe(false); h.choose(type);
     expect(h.nodes['profile-form'].hidden).toBe(false); expect(h.nodes.form.hidden).toBe(true);
     h.nodes.name.value = 'Example'; h.submit('profile-form');
-    expect(JSON.parse(h.requests[3].options.body)).toEqual({ accountType: type, organisationName: 'Example' });
+    expect(JSON.parse(h.requests[3].options.body)).toEqual({ accountType: 'company', organisationName: 'Example' });
     expect(h.requests[3].options.headers['X-NoFries-Setup-Request']).toBe('10000000-0000-4000-8000-000000000001');
 });
 test('reload uses the server-stored consultant choice and rejects unknown account types', async () => {
@@ -454,7 +448,7 @@ test('reload uses the server-stored consultant choice and rejects unknown accoun
 test('returning users proceed to the saved account without account choice or details', async () => {
     const h = fixture();
     await h.reply(0, 200, { state: 'verified', accountType: 'consultant', organisationName: 'Saved workspace', accessGranted: false, nextStep: 'account_found' });
-    expect(h.nodes.choice.hidden).toBe(true); expect(h.nodes['details-form'].hidden).toBe(true);
+    expect(h.nodes['details-form'].hidden).toBe(true);
     expect(h.nodes.continue.hidden).toBe(false); expect(h.nodes['verified-name'].textContent).toContain('Saved workspace');
     expect(h.requests).toHaveLength(1);
 });
@@ -519,9 +513,9 @@ test.each(['details_required', 'pending_activation', 'check_invitation', 'setup_
         expect(h.requests).toHaveLength(2);
         expect(h.requests[1].url).toBe('/api/organisation-setup/state');
         expect(h.requests[1].options).toMatchObject({ method: 'POST', credentials: 'same-origin', body: JSON.stringify({ action: 'leave' }) });
-        expect(h.nodes.choice.hidden).toBe(true); expect(h.nodes.leave.disabled).toBe(true);
+        expect(h.nodes.leave.disabled).toBe(true);
         await h.reply(1, 200, { state: 'start' });
-        expect(h.nodes.choice.hidden).toBe(true); expect(h.nodes.switch.hidden).toBe(true);
+        expect(h.nodes.switch.hidden).toBe(true);
         expect(h.nodes.form.hidden).toBe(false); expect(h.nodes['details-form'].hidden).toBe(true);
         expect(h.nodes.continue.hidden).toBe(true); expect(h.nodes.verified.hidden).toBe(true);
         for (const name of ['name', 'email', 'code', 'representative-name', 'representative-role', 'representative-address', 'representative-registration']) expect(h.nodes[name].value).toBe('');
@@ -530,10 +524,11 @@ test.each(['details_required', 'pending_activation', 'check_invitation', 'setup_
         expect(h.nodes.status.textContent).toContain('saved account are kept');
         expect(h.document.activeElement).toBe(h.nodes.title);
         h.nodes.refresh.click(); await h.reply(2, 200, { state: 'start' });
-        expect(h.nodes.choice.hidden).toBe(true);
-        h.choose('consultant'); h.nodes.name.value = 'New consultancy'; h.nodes.email.value = 'new@example.test';
+
+        const email = `owner-${require('node:crypto').randomUUID()}@example.invalid`;
+        h.nodes.name.value = 'New consultancy'; h.nodes.email.value = email;
         h.submit('form');
-        expect(JSON.parse(h.requests[3].options.body)).toEqual({ email: 'new@example.test' });
+        expect(JSON.parse(h.requests[3].options.body)).toEqual({ email });
         await h.reply(3, 202, { state: 'awaiting_code', accountType: 'consultant', emailHint: 'n***@example.test' });
         expect(h.nodes['code-form'].hidden).toBe(false); expect(h.nodes.verified.hidden).toBe(true);
     });
@@ -546,11 +541,11 @@ test.each(['network', 'timeout', 'server', 'unexpected-state'])('unconfirmed lea
     else if (failure === 'timeout') { jest.advanceTimersByTime(20001); await flush(); }
     else await h.reply(1, failure === 'server' ? 503 : 200, failure === 'server' ? { code: 'setup_unavailable' } : { state: 'verified' });
     expect(h.nodes.status.textContent).toContain('Leaving could not be confirmed');
-    expect(h.nodes.choice.hidden).toBe(true); expect(h.nodes.switch.hidden).toBe(false);
+    expect(h.nodes.switch.hidden).toBe(false);
     expect(h.nodes['verified-name'].textContent).toBe('Organisation: Old organisation');
     expect(h.requests).toHaveLength(2); expect(h.nodes.leave.disabled).toBe(false);
     h.nodes.refresh.click(); await h.reply(2, 200, { state: 'start' });
-    expect(h.nodes.choice.hidden).toBe(true); expect(h.nodes.email.value).toBe('');
+    expect(h.nodes.email.value).toBe('');
     expect(h.requests.filter(r => r.options.method === 'POST').map(r => r.url)).toEqual(['/api/organisation-setup/state']);
 });
 
@@ -560,7 +555,7 @@ test('cached return reconciles an interrupted leave without restoring the previo
     expect(h.nodes.switch.hidden).toBe(false);
     h.nodes.leave.click(); h.lifecycle('pagehide'); await flush(); h.lifecycle('pageshow');
     await h.reply(2, 200, { state: 'start' });
-    expect(h.nodes.choice.hidden).toBe(true); expect(h.nodes.form.hidden).toBe(false);
+    expect(h.nodes.form.hidden).toBe(false);
     expect(h.nodes.email.value).toBe(''); expect(h.nodes.name.value).toBe('');
     expect(h.requests.filter(r => r.options.method === 'POST')).toHaveLength(1);
 });
@@ -571,23 +566,24 @@ test.each(['awaiting_code', 'verified'])('another tab leaving a %s setup clears 
         ? { state, accountType: 'company', organisationName: 'Old organisation', accessGranted: false, nextStep: 'setup_review_required' }
         : { state, accountType: 'company', emailHint: 'o***@example.test' });
     h.nodes.refresh.click(); await h.reply(1, 200, { state: 'start' });
-    expect(h.nodes.choice.hidden).toBe(true); expect(h.nodes.form.hidden).toBe(false);
+    expect(h.nodes.form.hidden).toBe(false);
     expect(h.nodes.email.value).toBe(''); expect(h.nodes.name.value).toBe('');
     expect(h.nodes['representative-name'].value).toBe(''); expect(h.nodes['representative-authority'].checked).toBe(false);
-    h.choose('consultant');
+
     expect(h.nodes.email.value).toBe(''); expect(h.nodes.name.value).toBe('');
     expect(h.requests.every(r => r.options.method === 'GET')).toBe(true);
 });
 
 test('a fresh start clears browser-restored values, while checking a new unsent draft preserves its inputs', async () => {
     const h = fixture(); await h.reply(0, 200, { state: 'start' });
-    expect(h.nodes.choice.hidden).toBe(true);
+
     for (const name of ['name', 'email', 'code', 'representative-name']) expect(h.nodes[name].value).toBe('');
     expect(h.nodes['representative-authority'].checked).toBe(false);
-    h.choose('consultant'); h.nodes.name.value = 'Unsent consultancy'; h.nodes.email.value = 'unsent@example.test';
+    const email = `owner-${require('node:crypto').randomUUID()}@example.invalid`;
+    h.nodes.name.value = 'Unsent consultancy'; h.nodes.email.value = email;
     h.nodes.refresh.click(); await h.reply(1, 200, { state: 'start' });
     expect(h.nodes.form.hidden).toBe(false); expect(h.nodes.name.value).toBe('Unsent consultancy');
-    expect(h.nodes.email.value).toBe('unsent@example.test');
+    expect(h.nodes.email.value).toBe(email);
 });
 
 test('details are bound to the displayed request and discarded when another verified request replaces it', async () => {
@@ -612,10 +608,11 @@ test.each(['server', 'network', 'timeout'])('recovering the initial state check 
     if (failure === 'server') await h.reply(0, 503, { code: 'setup_unavailable' });
     else if (failure === 'network') { h.requests[0].reject(new Error('Network failure')); await flush(); }
     else { jest.advanceTimersByTime(20001); await flush(); }
-    h.choose('consultant'); h.nodes.name.value = 'New unsent consultancy'; h.nodes.email.value = 'new@example.test';
+    const email = `owner-${require('node:crypto').randomUUID()}@example.invalid`;
+    h.nodes.name.value = 'New unsent consultancy'; h.nodes.email.value = email;
     h.nodes.refresh.click(); await h.reply(1, 200, { state: 'start' });
-    expect(h.nodes.form.hidden).toBe(false); expect(h.nodes.choice.hidden).toBe(true);
-    expect(h.nodes.name.value).toBe('New unsent consultancy'); expect(h.nodes.email.value).toBe('new@example.test');
+    expect(h.nodes.form.hidden).toBe(false);
+    expect(h.nodes.name.value).toBe('New unsent consultancy'); expect(h.nodes.email.value).toBe(email);
     expect(h.nodes.title.textContent).toBe('Sign up / Sign in');
     expect(h.requests.every(r => r.options.method === 'GET')).toBe(true);
 });
@@ -627,12 +624,12 @@ test('a stale tab cannot leave a newer setup without first displaying its curren
     expect(h.requests[1].options.headers['X-NoFries-Setup-Request']).toBe(firstId);
     await h.reply(1, 409, { code: 'setup_changed' });
     expect(h.nodes.status.textContent).toContain('linked to another setup');
-    expect(h.nodes.choice.hidden).toBe(true);
+
     h.nodes.refresh.click();
     await h.reply(2, 200, { state: 'awaiting_code', requestId: nextId, accountType: 'consultant', emailHint: 'n***@example.test' });
     expect(h.nodes['code-form'].hidden).toBe(false);
     h.nodes.leave.click(); expect(h.requests[3].options.headers['X-NoFries-Setup-Request']).toBe(nextId);
-    await h.reply(3, 200, { state: 'start' }); expect(h.nodes.choice.hidden).toBe(true);
+    await h.reply(3, 200, { state: 'start' });
 });
 
 test('verification carries the displayed request and clears an old code when another request is shown', async () => {
@@ -648,7 +645,6 @@ test('verification carries the displayed request and clears an old code when ano
     expect(h.requests[3].options.headers['X-NoFries-Setup-Request']).toBe(nextId);
     expect(JSON.parse(h.requests[3].options.body)).toEqual({ code: '87654321' });
 });
-
 
 test('the static login document exposes direct customer sign-in from the runtime capability response', async () => {
     const request = require('supertest');
@@ -667,7 +663,7 @@ test('the static login document exposes direct customer sign-in from the runtime
     expect(response.headers['set-cookie']).toBeUndefined();
     await h.reply(0, response.status, response.body, false, response.headers);
     expect(h.nodes.form.hidden).toBe(true);
-    expect(h.nodes.choice.hidden).toBe(true);
+
     expect(h.nodes.verified.hidden).toBe(false);
     expect(h.nodes.continue.hidden).toBe(false);
     expect(h.nodes['verified-title'].textContent).toBe('Continue to your account');
@@ -759,10 +755,12 @@ test.each([undefined, 'false', 'true', 'https://foreign.example'])('returning si
     h.lifecycle('pagehide');
 });
 
-test('production sign-up is business-only by default: a new consultant choice is refused', async () => {
+test('public email signup refuses a new consultant choice even with the retired opt-in', async () => {
     const request = require('supertest');
     const { customerProductionHarness } = require('./helpers/customerProductionHarness');
-    const production = customerProductionHarness({ organisationSetup: true, customerSignup: false, consultantSignup: false });
+    const production = customerProductionHarness({ organisationSetup: true, customerSignup: false, configureExternal({ env }) {
+        env.NOFRIES_SIGNUP_CONSULTANT_ENABLED = 'true';
+    } });
     const start = await production.sameOrigin(request(production.app).post('/api/organisation-setup/request')).send({ email: 'person@gmail.com' });
     expect(start.status).toBe(202);
     const cookie = start.headers['set-cookie'][0].split(';')[0], requestId = start.body.requestId;
@@ -778,7 +776,7 @@ test('production sign-up is business-only by default: a new consultant choice is
 });
 
 test.each([
-    ['company', false], ['consultant', false], ['company', true], ['consultant', true]
+    ['company', false], ['company', true], ['consultant', true]
 ])('verification-only production configuration preserves %s setup (saved choice=%s)', async (accountType, savedChoice) => {
     const request = require('supertest');
     const { customerProductionHarness } = require('./helpers/customerProductionHarness');
@@ -786,8 +784,9 @@ test.each([
     const initial = await request(production.app).get('/api/organisation-setup/state');
     expect(initial.headers['x-nofries-customer-sign-in']).toBeUndefined();
     const selection = { accountType, organisationName: 'Saved organisation' };
-    const start = await production.sameOrigin(request(production.app).post('/api/organisation-setup/request'))
-        .send({ email: 'person@gmail.com', ...(savedChoice ? selection : {}) });
+    const email = `owner-${require('node:crypto').randomUUID()}@example.invalid`;
+    const start = savedChoice ? await production.startSavedSetup({ email, ...selection })
+        : await production.sameOrigin(request(production.app).post('/api/organisation-setup/request')).send({ email });
     expect(start.status).toBe(202);
     const cookie = start.headers['set-cookie'][0].split(';')[0];
     const h = fixture();
@@ -807,8 +806,8 @@ test.each([
     let result = await deliver(1);
     if (!savedChoice) {
         expect(result.body.nextStep).toBe('choose_account');
-        expect(h.nodes.choice.hidden).toBe(false);
-        h.choose(accountType); h.nodes.name.value = selection.organisationName;
+        expect(h.nodes['profile-form'].hidden).toBe(false);
+        h.nodes.name.value = selection.organisationName;
         h.submit('profile-form'); result = await deliver(2);
     }
     expect(result.body).toMatchObject({ state: 'verified', ...selection, accessGranted: false });
@@ -873,13 +872,8 @@ test('create intent has one primary action and follows the chosen account step w
     expect(h.nodes['step-account'].getAttribute('aria-current')).toBe('step');
     const repeat = { key: 'Enter', repeat: true, preventDefault: jest.fn() };
     h.lifecycle('keydown', repeat); expect(repeat.preventDefault).toHaveBeenCalled();
-    expect(h.nodes.choice.hidden).toBe(false);
-    h.choose('consultant');
-    expect(h.nodes.title.textContent).toBe('Name your consultancy');
-    expect(h.nodes.intro.textContent).toContain('Consultant');
-    expect(h.document.activeElement).toBe(h.nodes.title);
-    h.nodes.back.click();
-    expect(h.nodes.title.textContent).toBe('How will you use No Fries?');
+    expect(h.nodes.title.textContent).toBe('Name your organisation');
+    expect(h.nodes.intro.textContent).toContain('Add the name of your organisation');
     expect(h.document.activeElement).toBe(h.nodes.title);
 });
 
@@ -963,7 +957,7 @@ test('required details and the optional NZBN validate independently and clear af
 test('organisation names are counted and rejected without silent truncation', async () => {
     const h = fixture();
     await h.reply(0, 200, { state: 'verified', accountType: null, organisationName: null, accessGranted: false, nextStep: 'choose_account' });
-    h.choose(); h.nodes.name.value = 'a'.repeat(130);
+    h.nodes.name.value = 'a'.repeat(130);
     for (const fn of h.nodes.name.events.input) fn();
     expect(h.nodes['name-count'].textContent).toBe('130 of 120 characters');
     h.submit('profile-form'); expect(h.requests).toHaveLength(1);
@@ -974,16 +968,12 @@ test('organisation names are counted and rejected without silent truncation', as
     expect(html.match(/<input id="organisation-code"[^>]*>/)[0]).not.toContain('maxlength');
 });
 
-test('browser Back and Forward retain the unsaved account choice without storing personal details in history', async () => {
+test('a browser history entry cannot change the type of a new company', async () => {
     const h = fixture();
     await h.reply(0, 200, { state: 'verified', accountType: null, organisationName: null, accessGranted: false, nextStep: 'choose_account' });
-    h.choose('consultant'); h.nodes.name.value = 'Private company draft';
-    h.window.history.back(); expect(h.nodes.choice.hidden).toBe(false);
-    expect(h.document.activeElement).toBe(h.nodes.title);
-    h.window.history.forward(); expect(h.nodes['profile-form'].hidden).toBe(false);
-    expect(h.nodes.title.textContent).toBe('Name your consultancy');
-    expect(h.nodes.name.value).toBe('Private company draft');
-    expect(h.requests).toHaveLength(1);
+    h.lifecycle('popstate', { state: { noFriesSetupView: 'consultant' } });
+    h.nodes.name.value = 'Example Workshop'; h.submit('profile-form');
+    expect(JSON.parse(h.requests[1].options.body)).toEqual({ accountType: 'company', organisationName: 'Example Workshop' });
 });
 
 test('navigation warnings apply to unsaved details and stop once account setup is saved', async () => {

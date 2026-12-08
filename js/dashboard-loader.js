@@ -516,6 +516,7 @@
         const revoked = error && (error.expired || [401, 403].includes(error.status));
         cycle = begin(revoked ? null : clientDraft(cycle));
         cycle.busy = false;
+        if (revoked) renderAccountIdentity(cycle);
         if (error && (error.status === 401 || error.expired)) {
             unresolved = null;
             // A later sign-in may be a different person; do not reopen this one's organisation.
@@ -523,9 +524,13 @@
             show(cycle, hadSession ? 'expired' : 'unauthenticated');
         } else if (unresolved && unresolved.kind === 'logout') show(cycle, 'signout');
         else {
-            const denied = error && error.status === 403;
+            const denied = error && error.status === 403 && !error.interruptedOverview;
             show(cycle, denied ? 'denied' : 'unavailable');
-            if (!denied && unresolved?.kind === 'selection') {
+            if (error?.interruptedOverview && !unresolved) {
+                cycle.reloadOverview = true;
+                elements.message.textContent = 'Overview was interrupted. Choose Retry to reopen the dashboard and check access to your organisation.';
+                elements.status.textContent = 'Your organisation information is hidden until access is confirmed.';
+            } else if (!denied && unresolved?.kind === 'selection') {
                 elements.message.textContent = 'We could not confirm your organisation selection. Choose Retry to try the same selection again.';
             } else if (!denied && loadingSelection && !unresolved) {
                 // Retry reads the current session again. Keep only the stage for the error message.
@@ -812,6 +817,13 @@
             }
         };
     }
+    function downloadHtml(blob, filename) {
+        const url = URL.createObjectURL(blob), link = document.createElement('a');
+        link.href = url; link.download = filename; link.rel = 'noopener';
+        document.body.append(link); link.click(); link.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        return true;
+    }
     // #1041: the submitted result saved as a standalone report file from
     // memory; never opened in the page. Offered only when the server says so.
     function reportDownloadOptions(cycle, snapshot) {
@@ -821,13 +833,9 @@
                 if (!current(cycle) || cycle.authorityPending || typeof assessmentId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(assessmentId)) return false;
                 const result = await evidenceFetch(cycle, '/api/dashboard/ncsc/assessments/' + encodeURIComponent(assessmentId) + '/report', snapshot.generation);
                 if (!current(cycle) || result.status !== 200 || !result.blob || !/^text\/html(?:\s*;|\s*$)/i.test(String(result.type))) return false;
-                const url = URL.createObjectURL(result.blob), link = document.createElement('a');
                 const stamp = typeof issuedLabel === 'string' && /^(?:\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z|undated)(?:-\d+)?$/.test(issuedLabel)
                     ? issuedLabel : new Date().toLocaleDateString('en-CA');
-                link.href = url; link.download = 'no-fries-assessment-report-' + stamp + '.html'; link.rel = 'noopener';
-                document.body.append(link); link.click(); link.remove();
-                window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
-                return true;
+                return downloadHtml(result.blob, 'no-fries-assessment-report-' + stamp + '.html');
             }
         };
     }
@@ -1125,9 +1133,11 @@
         const improvementReady = model.modules.some(function (item) { return item.key === 'improvement_plan' && item.state === 'ready'; });
         const improvement = improvementReady ? improvementOptions(cycle, snapshot, model.context.organisationId, cyber) : null;
         const evidenceReady = model.modules.some(function (item) { return item.key === 'evidence' && item.state === 'ready'; });
-        const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, cyber) : null;
+        const adminReportPreview = value.purpose === 'customer' && value.accountType === 'company' &&
+            model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' &&
+                ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id));
+        const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, cyber, adminReportPreview) : null;
         const boardReady = model.modules.some(function (item) { return item.key === 'board_reports' && item.state === 'ready'; });
-        const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, cyber, improvement) : null;
         // #1082, #1083: customer sessions only; editors and admins can save, the server checks again.
         const toolReady = function (key) { return value.purpose === 'customer' && model.modules.some(function (item) { return item.key === key && item.state === 'ready'; }); };
         const toolWrite = model.audience === 'IT manager';
@@ -1135,11 +1145,25 @@
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
-            const component = window[tool.component];
+            const original = window[tool.component];
+            const component = tool.key === 'au_privacy' && typeof original?.mount === 'function' && toolWrite && value.purpose === 'customer'
+                ? auPrivacyComponent(original, cycle, snapshot, model.context.organisationId, prepared[1], toolReady('ai_governance')) : original;
             if (toolReady(tool.key) && typeof component?.mount === 'function') {
-                readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite);
+                // The NZ drill shares the existing paid plan. All reads use the selected generation.
+                const drillAvailable = tool.key === 'nz_privacy' && toolWrite &&
+                    cyber && prepared[1]?.nzPrivacyBreachDrill === true;
+                const checkDrillAccess = drillAvailable ? async function () {
+                    const fresh = requireSuccess(await request(cycle, '/api/dashboard/modules/cyber_security', undefined, snapshot.generation));
+                    return readinessSelectionCurrent(cycle, snapshot) && fresh.context?.organisationId === model.context.organisationId &&
+                        fresh.nzPrivacyBreachDrill === true && cyberContract(fresh) === cycle.cyberContract;
+                } : null;
+                readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite, checkDrillAccess);
             }
         }
+        const boardTools = [...(window.NoFriesDashboardRegistry?.readinessChecks || []).filter(tool => readinessMounts[tool.key]),
+            ...(aiPage ? [{ key: 'ai_governance', route: 'ai-governance', label: 'AI use check' }] : []),
+            ...(itPage ? [{ key: 'it_optimisation', route: 'it-optimisation', label: 'IT review' }] : [])];
+        const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, cyber, improvement, boardTools) : null;
         const witnessed = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
         const fresh = session(requireSuccess(witnessed));
         if (!current(cycle)) return;
@@ -1170,9 +1194,17 @@
             ...(cyber && cyber.mountPicture ? { mountPicture: cyber.mountPicture } : {}),
             ...(cyber && typeof cyber.readBaseline === 'function' ? { readBaseline: function () { return cyber.readBaseline(); } } : {}),
             ...(improvement ? { mountImprovement: improvement } : {}),
-            ...(evidencePage ? { mountEvidence: evidencePage } : {}),
+            ...(evidencePage ? { mountEvidence: evidencePage,
+                showEvidenceConnections: fresh.purpose === 'customer' && fresh.accountType === 'company' &&
+                    model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' &&
+                ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id)) } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
-            readinessMounts,
+            readinessMounts, readOverviewCheck: item => readOverviewCheck(cycle, snapshot, item),
+            readToolCheckStatus: (key, onPicker) => {
+                if (!(aiPage && key === 'ai_governance' || itPage && key === 'it_optimisation' ||
+                    Object.hasOwn(readinessMounts, key))) throw invalid();
+                return readToolCheckStatus(cycle, snapshot, key, onPicker, toolWrite);
+            },
             ...(aiPage ? { mountAiGovernance: aiPage } : {}),
             ...(itPage ? { mountItOptimisation: itPage } : {}),
             ...(fresh.representativeDetailsAvailable === true ? { representativeDetails: detailsPort(cycle, snapshot) } : {}),
@@ -2082,7 +2114,13 @@
             funnelMarked(result);
             if (!current(cycle)) throw invalid();
             if (result && [401, 403].includes(result.status)) {
-                const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+                const error = invalid();
+                error.status = result.status;
+                // An HTML service page cannot confirm an application denial. Clear the view in either case.
+                error.interruptedOverview = result.status === 403 && options.method === 'GET' &&
+                    cycle.session?.accountType === 'company' && currentRoute() === '#overview' && !result.redirected &&
+                    result.type === 'basic' && /^text\/html(?:\s*;|\s*$)/i.test(result.headers.get('content-type') || '');
+                failure(cycle, error); throw error;
             }
             return result;
         }, onAccepted: function () {
@@ -2116,29 +2154,39 @@
                 onLocation: presentation && presentation.onLocation, onFunnelStep: funnelStep,
                 appendFrameworkComparison: presentation && presentation.appendFrameworkComparison,
                 // Overview's first-use action opens the new-assessment step directly.
+                openResultDetails: presentation?.openResultDetails,
                 startNew: !!(presentation && presentation.startNew === true),
                 ...(presentation && typeof presentation.openImprovement === 'function' ? { openImprovement: function (sourceAssessment) {
                     if (!current(cycle) || cycle.authorityPending) return Promise.resolve(false);
                     return presentation.openImprovement(sourceAssessment);
                 } } : {}) });
         };
-        if (value.paidFrameworks && value.presentationMode === 'editable') {
-            mountCyber.readSavedDraft = async function (onPicker) {
-                const live = () => current(cycle) && !cycle.authorityPending && Date.parse(cycle.session?.expiresAt) > Date.now() && onPicker();
-                const query = Object.assign(Object.create(null), { limit: 50 });
-                // The list is in ID order. Offer a saved draft from the first page
-                // containing one, without asking for its answers until Continue.
-                while (live()) {
-                    const page = await client.list(query);
-                    if (!live()) return null;
-                    const draft = page.assessments.filter(row => row.status === 'in-progress' && row.progress.answered > 0)
-                        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-                    if (draft || page.nextAfterAssessmentId === null) return draft || null;
-                    query.afterAssessmentId = page.nextAfterAssessmentId;
+        mountCyber.canStartCheck = value.presentationMode === 'editable';
+        mountCyber.readCheckStatus = async function (onPicker) {
+            const live = () => onPicker() && readinessSelectionCurrent(cycle, snapshot);
+            const query = Object.assign(Object.create(null), { limit: 50 });
+            let latest = null;
+            for (let n = 0; n < 100 && live(); n++) {
+                const page = await client.list(query);
+                if (!live()) throw invalid();
+                for (const row of page.assessments) {
+                    if (value.presentationMode !== 'editable' && row.status !== 'submitted') continue;
+                    if (!latest || row.updatedAt > latest.updatedAt ||
+                        row.updatedAt === latest.updatedAt && row.status === 'submitted') latest = row;
                 }
-                return null;
-            };
-        }
+                if (page.nextAfterAssessmentId !== null) { query.afterAssessmentId = page.nextAfterAssessmentId; continue; }
+                if (!latest) return { state: value.presentationMode === 'editable' ? 'empty' : 'no-submission',
+                        editable: value.presentationMode === 'editable' };
+                const id = latest.assessmentId;
+                if (latest.status !== 'submitted') return { state: 'draft', id, ...latest.progress };
+                const { assessment } = await client.read(id);
+                if (!live() || assessment.revisionSha256 !== latest.revisionSha256) throw invalid();
+                const model = questionnaire.resultModel(assessment, metadataFor(assessment.profileRef), organisationId);
+                if (!model) throw invalid();
+                return { state: 'done', id, date: latest.updatedAt, result: window.NoFriesCheckHeadlines?.ncsc(model) };
+            }
+            throw invalid();
+        };
         if (value.paidFrameworks) {
             mountCyber.paidFrameworks = value.paidFrameworks;
             mountCyber.paidHost = function (ref, selected) {
@@ -2419,7 +2467,9 @@
                 const score = attainment.status === 'scored'
                     ? { kind: 'range', lower: attainment.lowerPercentTenths / 10, upper: attainment.upperPercentTenths / 10 } : null;
                 return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: score,
-                    gaps: questionnaire.topGaps(model, metadata, 5).map(function (gap) { return { title: gap.title, itemId: gap.itemId }; }),
+                    headline: window.NoFriesCheckHeadlines.ncsc(model),
+                    controlTitles: planTitles(metadata),
+                    gaps: questionnaire.topGaps(model, metadata, metadata.questions.length).map(function (gap) { return { title: gap.title, itemId: gap.itemId }; }),
                     profileKey: JSON.stringify(assessment.profileRef) };
             };
             const latest = submitted[0] ? await detail(submitted[0]) : null;
@@ -2475,9 +2525,9 @@
                             presentation.openCategory(selection);
                         }
                     } } : {}),
-                    displayName: presentation.displayName,
+                    summary: presentation.summary, displayName: presentation.displayName,
                     ...(typeof presentation.contactControl === 'function' ? { contactControl: presentation.contactControl } : {}),
-                    ...(!pictureSelection ? { readFirstPaint: async function () {
+                    ...(!pictureSelection && !presentation.detailsId ? { readFirstPaint: async function () {
                         if (!current(cycle) || cycle.authorityPending) throw invalid();
                         const actions = typeof presentation.openImprovement === 'function' && cycle.improvement;
                         const response = await request(cycle, '/api/dashboard/modules/overview?view=first-paint' + (actions ? '&actions=1' : ''),
@@ -2494,7 +2544,7 @@
                         informationRead(cycle);
                         return { ...checked, actions: result.actions };
                     } } : {}),
-                    ...(pictureSelection ? { initialAssessmentId: pictureSelection }
+                    ...(presentation.detailsId || pictureSelection ? { initialAssessmentId: presentation.detailsId || pictureSelection }
                         : pictureLatestHint(snapshot.selectedBindingId) ? { likelyAssessmentId: pictureLatestHint(snapshot.selectedBindingId) } : {}),
                     onSelection: function (assessmentId, source) {
                         if (!current(cycle)) return;
@@ -2856,7 +2906,7 @@
         };
     }
     // #1084: the Evidence page lists files and reviews from applicable completed actions. Read-only; any failure stays on the page.
-    function evidencePageOptions(cycle, snapshot, cyber) {
+    function evidencePageOptions(cycle, snapshot, cyber, adminReportPreview) {
         const register = window.NoFriesEvidenceRegister, client = window.NoFriesImprovementActionPlanClient;
         if (!register || typeof register.mount !== 'function' || !client || typeof client.readApplicableActions !== 'function' ||
             !cyber || typeof cyber.readToolActions !== 'function') return null;
@@ -2872,7 +2922,10 @@
         };
         return function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
-            let alive = true, handle = null;
+            let alive = true, handle = null, preview = null;
+            const isCurrent = () => alive && current(cycle) && !cycle.authorityPending &&
+                cycle.session?.selectedBindingId === snapshot.selectedBindingId && cycle.session.generation === snapshot.generation &&
+                Date.parse(cycle.session.expiresAt) > Date.now();
             const loading = document.createElement('p');
             loading.textContent = 'Loading your evidence…';
             root.replaceChildren(loading);
@@ -2884,17 +2937,55 @@
                     handle = register.mount(root, { plan: { actions: actions || [] }, now: new Date(),
                         ...(typeof files.downloadEvidence === 'function' ? { downloadEvidence: files.downloadEvidence } : {}),
                         openPlan: function () { presentation.navigate('improvement_plan'); } });
+                    if (adminReportPreview && isCurrent()) preview = window.NoFriesAdminReportPreview.mount(root, isCurrent, {
+                        organisation: cycle.selectedOrganisationName, newId: secureId,
+                        async send(body) {
+                            if (!isCurrent()) throw invalid();
+                            const result = await request(cycle, '/api/dashboard/evidence/admin-reports', body, snapshot.generation);
+                            if (!isCurrent()) throw invalid();
+                            if (result.status === 401 || result.status === 403 && result.value?.code === 'dashboard_access_denied') {
+                                const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+                            }
+                            return result;
+                        }
+                    });
                     informationRead(cycle);
                 } catch (_) {
                     if (alive && current(cycle)) loading.textContent = 'Evidence could not load. Refresh the page to try again.';
                 }
             })();
-            return { destroy: function () { alive = false; if (handle) handle.destroy(); } };
+            return { destroy: function () { alive = false; preview?.destroy(); if (handle) handle.destroy(); } };
         };
+    }
+    function readinessQuestions(key) {
+        if (key === 'essential_eight_ml1') return window.NoFriesEssentialEightMl1Content.groups.flatMap(group => group.questions);
+        if (key === 'nz_privacy') return window.NoFriesNzPrivacyContent.questions;
+        if (key === 'au_privacy') return window.NoFriesAuPrivacyCheckContent.questions;
+    }
+    function boardToolResult(tool, tools) {
+        const headlines = window.NoFriesCheckHeadlines;
+        let result, updatedAt = tools.answers?.updatedAt;
+        if (tool.key === 'it_optimisation') {
+            const inputs = itReviewInputs(tools);
+            const hasValue = value => value != null && value !== '';
+            if (!Object.values(inputs.support).some(hasValue) && !IT_KINDS.some(kind => inputs[kind].some(row =>
+                Object.entries(row).some(([key, value]) => key !== 'id' && hasValue(value))))) return null;
+            result = headlines.itReview(window.NoFriesItReviewContent.findings(inputs));
+            // Removing a row can also change the findings.
+            const stamps = [...tools.records, ...(tools.answers ? [tools.answers] : [])].map(row => row.updatedAt);
+            if (!stamps.every(canonicalDate)) throw invalid();
+            updatedAt = stamps.sort().at(-1);
+        } else {
+            const questions = tool.key === 'ai_governance' ? window.NoFriesAiUseCheckContent.questions : readinessQuestions(tool.key);
+            result = headlines.practices(tool.key, questions, tools.answers?.payload?.answers);
+        }
+        if (!result) return null;
+        if (!canonicalDate(updatedAt)) throw invalid();
+        return { label: tool.label, headline: result.headline, updatedAt };
     }
     // #1084: Board Reports. Built from the NCSC checks the client has already
     // validated; plan progress uses the same applicable actions as Evidence.
-    function boardReportsPageOptions(cycle, snapshot, cyber, improvement) {
+    function boardReportsPageOptions(cycle, snapshot, cyber, improvement, boardTools) {
         const reports = window.NoFriesBoardReports, planClient = window.NoFriesImprovementActionPlanClient;
         if (!reports || typeof reports.mount !== 'function' || !cyber || typeof cyber.readBoardChecks !== 'function') return null;
         const downloads = reportDownloadOptions(cycle, snapshot);
@@ -2915,17 +3006,28 @@
             root.replaceChildren(loading);
             (async function () {
                 try {
-                    const checks = await cyber.readBoardChecks();
+                    const [checks, results] = await Promise.all([cyber.readBoardChecks(), Promise.allSettled(boardTools.map(async tool => {
+                        const readiness = tool.key !== 'ai_governance' && tool.key !== 'it_optimisation';
+                        const tools = await toolPort(cycle, snapshot, tool.route, readiness ? tool.key : undefined).read();
+                        if (tools.module !== tool.key) throw invalid();
+                        return boardToolResult(tool, tools);
+                    }))]);
+                    if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return;
                     let plan = null;
                     if (improvement && planClient && typeof planClient.readApplicableActions === 'function' && checks.latest) {
                         try { plan = await cyber.readToolActions(read, checks.context); }
                         catch (_) { plan = null; /* The summary says plan progress is unavailable. */ }
                     }
-                    if (!alive || !current(cycle) || cycle.authorityPending) return;
+                    if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return;
                     root.replaceChildren();
                     handle = reports.mount(root, { latest: checks.latest, previous: checks.previous, submitted: checks.submitted, plan: plan,
+                        savedChecks: results.flatMap(result => result.value ? [result.value] : []),
+                        checksUnavailable: results.some(result => result.status === 'rejected'),
                         now: new Date(), organisationName: cycle.selectedOrganisationName || '',
-                        ...(typeof downloads.downloadReport === 'function' ? { downloadReport: downloads.downloadReport } : {}),
+                        ...(typeof downloads.downloadReport === 'function' ? { ...downloads, downloadSummary(html) {
+                            if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return false;
+                            return downloadHtml(new Blob([html], { type: 'text/html;charset=utf-8' }), 'no-fries-board-summary.html');
+                        } } : {}),
                         openCyber: function () { presentation.navigate('cyber_security'); } });
                     informationRead(cycle);
                 } catch (_) {
@@ -2998,6 +3100,34 @@
             }
         };
     }
+    async function readToolCheckStatus(cycle, snapshot, key, onPicker, editable) {
+        const live = () => onPicker() && readinessSelectionCurrent(cycle, snapshot);
+        if (!live()) throw invalid();
+        const tool = window.NoFriesDashboardRegistry.pages.find(item => item.key === key);
+        const readiness = window.NoFriesDashboardRegistry.readinessChecks.includes(tool);
+        const tools = await toolPort(cycle, snapshot, tool.route, readiness ? key : undefined).read();
+        if (!live()) throw invalid();
+        if (tools.module !== key) throw invalid();
+        const row = tools.answers, headlines = window.NoFriesCheckHeadlines;
+        if (!row) {
+            if (key === 'it_optimisation' && tools.records.some(record => !record.archived)) return { state: 'draft' };
+            return { state: 'empty', editable };
+        }
+        if (!canonicalDate(row.updatedAt)) throw invalid();
+        if (key === 'it_optimisation') {
+            const findings = window.NoFriesItReviewContent.findings(itReviewInputs(tools));
+            return { state: 'done', date: row.updatedAt, result: headlines?.itReview(findings) };
+        }
+        const content = { essential_eight_ml1: window.NoFriesEssentialEightMl1Content, nz_privacy: window.NoFriesNzPrivacyContent,
+            au_privacy: window.NoFriesAuPrivacyCheckContent, ai_governance: window.NoFriesAiUseCheckContent }[key];
+        const questions = content.questions || content.groups.flatMap(group => group.questions);
+        const answers = row.payload.answers;
+        if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw invalid();
+        const answered = key === 'ai_governance' ? content.score(answers).answered :
+            questions.filter(q => Object.hasOwn(answers, q.id) && Object.hasOwn(content.choices, answers[q.id])).length;
+        if (answered < questions.length) return { state: 'draft', answered, total: questions.length };
+        return { state: 'done', date: row.updatedAt, result: headlines?.practices(key, questions, answers) };
+    }
     // Same order-free comparison the server applies (it sorts keys and trims text).
     function toolSame(a, b) {
         const norm = function (value) {
@@ -3043,11 +3173,58 @@
             return { destroy: function () { alive = false; clear(); } };
         };
     }
+    function auPrivacyComponent(component, cycle, snapshot, organisationId, initial, aiReady) {
+        const features = initial?.auPrivacyWorkflows;
+        if (!Array.isArray(features) || initial.presentationMode !== 'editable') return component;
+        return { mount(holder, options) {
+            const selected = () => holder.isConnected && readinessSelectionCurrent(cycle, snapshot);
+            async function confirm(feature) {
+                if (!selected()) return false;
+                const fresh = requireSuccess(await request(cycle, '/api/dashboard/modules/cyber_security', undefined, snapshot.generation));
+                return selected() && fresh.context?.organisationId === organisationId && fresh.presentationMode === 'editable' &&
+                    fresh.auPrivacyWorkflows?.includes(feature) === true && cyberContract(fresh) === cycle.cyberContract;
+            }
+            const access = {};
+            if (features.includes('au_privacy_breach_drill')) access.confirmAuBreach = () => confirm('au_privacy_breach_drill');
+            if (features.includes('au_privacy_proof_review')) access.confirmAuProof = () => confirm('au_privacy_proof_review');
+            if (aiReady && features.includes('au_privacy_decision_review')) access.readDecisionTools = async () => {
+                if (!await confirm('au_privacy_decision_review')) throw invalid();
+                const tools = await toolPort(cycle, snapshot, 'ai-governance').read();
+                if (!await confirm('au_privacy_decision_review') || tools.module !== 'ai_governance') throw invalid();
+                return tools.records.filter(row => row.kind === 'ai_tool' && row.archived === false).map(row => {
+                    if (typeof row.recordId !== 'string' || typeof row.payload?.name !== 'string' || !canonicalDate(row.updatedAt)) throw invalid();
+                    return { id: row.recordId, name: row.payload.name, revision: row.updatedAt };
+                });
+            };
+            return component.mount(holder, { ...options, ...access });
+        } };
+    }
     function readinessSelectionCurrent(cycle, snapshot) {
         return current(cycle) && !cycle.authorityPending && cycle.session?.generation === snapshot.generation &&
             cycle.session.selectedBindingId === snapshot.selectedBindingId && Date.parse(cycle.session.expiresAt) > Date.now();
     }
-    function readinessCheck(cycle, snapshot, tool, component, canWrite) {
+    async function readOverviewCheck(cycle, snapshot, item) {
+        if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+        const readiness = window.NoFriesDashboardRegistry.readinessChecks.includes(item);
+        const tools = await toolPort(cycle, snapshot, item.route, readiness ? item.key : undefined).read();
+        if (!readinessSelectionCurrent(cycle, snapshot) || tools.module !== item.key) throw invalid();
+        const headlines = window.NoFriesCheckHeadlines;
+        let result, updatedAt = tools.answers?.updatedAt;
+        if (item.key === 'it_optimisation') {
+            const inputs = itReviewInputs(tools);
+            const records = tools.records.filter(row => IT_KINDS.includes(row.kind) && !row.archived);
+            if (!records.length && !Object.values(inputs.support).some(value => value != null && value !== '')) return null;
+            updatedAt = [updatedAt, ...records.map(row => row.updatedAt)].filter(Boolean).sort().pop();
+            result = headlines.itReview(window.NoFriesItReviewContent.findings(inputs));
+        } else {
+            const questions = item.key === 'ai_governance' ? window.NoFriesAiUseCheckContent.questions : readinessQuestions(item.key);
+            result = headlines.practices(item.key, questions, tools.answers?.payload.answers);
+        }
+        if (!result && (!tools.answers || !Object.keys(tools.answers.payload.answers || {}).length)) return null;
+        if (!result || !canonicalDate(updatedAt)) throw invalid();
+        return { ...result, updatedAt };
+    }
+    function readinessCheck(cycle, snapshot, tool, component, canWrite, checkDrillAccess) {
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, tool.route, tool.key);
             return toolPage(cycle, port, 'Loading saved answers…', 'Saved answers could not load. Reopen this page to try again.',
@@ -3056,8 +3233,19 @@
                     const holder = document.createElement('div');
                     host.append(holder);
                     const selected = () => holder.isConnected && readinessSelectionCurrent(cycle, snapshot);
-                    const options = { answers: tools.answers === null ? { answers: {} } : tools.answers.payload, canWrite,
+                    const resultSlot = document.createElement('div');
+                    const formRoot = document.createElement('div');
+                    holder.append(resultSlot, formRoot);
+                    const questions = readinessQuestions(tool.key);
+                    function showHeadline(payload) {
+                        const headlines = window.NoFriesCheckHeadlines;
+                        const result = headlines.practices(tool.key, questions, payload?.answers);
+                        resultSlot.replaceChildren(...(result ? [headlines.card(document, result)] : []));
+                    }
+                    showHeadline(tools.answers?.payload);
+                    const options = { answers: tools.answers === null ? { answers: {} } : tools.answers.payload, canWrite, pageHeading: nav.pageHeading,
                         requestHelp() { if (selected()) nav.navigate('services'); } };
+                    if (checkDrillAccess) options.checkDrillAccess = async () => selected() && await checkDrillAccess() && selected();
                     if (canWrite) options.save = async function (payload) {
                         if (!selected()) throw invalid();
                         const result = await port.answers(payload);
@@ -3067,10 +3255,11 @@
                             reload();
                             throw new Error('tool_records_conflict');
                         }
+                        showHeadline(result.tools.answers?.payload);
                         return true;
                     };
                     try {
-                        const handle = component.mount(holder, options);
+                        const handle = component.mount(formRoot, options);
                         return [{ destroy() { holder.remove(); handle?.destroy?.(); } }];
                     } catch (error) { holder.remove(); throw error; }
                 })(root, presentation);
@@ -3090,7 +3279,7 @@
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                     return Object.assign({}, result.record.payload, { id: result.record.recordId });
                 };
-                return [check.mount(checkRoot, { layout: 'action-first', ...(tools.answers ? { answers: tools.answers.payload } : {}), canWrite: canWrite,
+                return [check.mount(checkRoot, { layout: 'action-first', pageHeading: nav.pageHeading, ...(tools.answers ? { answers: tools.answers.payload } : {}), canWrite: canWrite,
                     save: async function (record) {
                         const result = await port.answers(record);
                         if (result.status === 'conflict') { stale(); return false; }
@@ -3113,6 +3302,15 @@
     // page showed and the user removed archived, and {support, actions} kept as
     // the answers. Rows another editor added meanwhile are left alone.
     const IT_KINDS = ['device_group', 'licence', 'subscription'];
+    function itReviewInputs(tools) {
+        const inputs = { support: {}, actions: {} };
+        IT_KINDS.forEach(function (kind) {
+            inputs[kind] = tools.records.filter(function (row) { return row.kind === kind && !row.archived; })
+                .map(function (row) { return Object.assign(toolPayload(row.payload, ['rowId']), { id: row.payload.rowId || row.recordId }); });
+        });
+        if (tools.answers) { inputs.support = tools.answers.payload.support || {}; inputs.actions = tools.answers.payload.actions || {}; }
+        return inputs;
+    }
     function itOptimisationPageOptions(cycle, snapshot, canWrite) {
         const review = window.NoFriesItReview;
         if (!review || typeof review.mount !== 'function') return null;
@@ -3122,16 +3320,11 @@
             return toolPage(cycle, port, 'Loading your IT review…', 'The IT review could not load. Refresh the page to try again.', function (host, nav, tools, stale) {
                 const holder = document.createElement('div');
                 host.append(holder);
-                const inputs = { support: {}, actions: {} };
-                IT_KINDS.forEach(function (kind) {
-                    inputs[kind] = tools.records.filter(function (row) { return row.kind === kind && !row.archived; })
-                        .map(function (row) { return Object.assign(toolPayload(row.payload, ['rowId']), { id: row.payload.rowId || row.recordId }); });
-                });
-                if (tools.answers) { inputs.support = tools.answers.payload.support || {}; inputs.actions = tools.answers.payload.actions || {}; }
+                const inputs = itReviewInputs(tools);
                 const step = function (result) {
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                 };
-                return [review.mount(holder, { layout: 'findings-first', inputs: inputs, canWrite: canWrite,
+                return [review.mount(holder, { layout: 'findings-first', pageHeading: nav.pageHeading, inputs: inputs, canWrite: canWrite,
                     save: async function (state) {
                         const shown = new Map(port.shownRecords().filter(function (row) { return IT_KINDS.includes(row.kind) && !row.archived; })
                             .map(function (row) { return [rowKey(row), row]; }));
@@ -3163,7 +3356,7 @@
         // The Overview selection can change while this runs. Stop silently,
         // before creating or opening, once the clicked selection is stale.
         const selected = function () { return live() && typeof stillCurrent === 'function' && stillCurrent() === true; };
-        if (!selected() || !source || typeof itemId !== 'string' || typeof source.revisionSha256 !== 'string' ||
+        if (!selected() || !source || itemId !== null && typeof itemId !== 'string' || typeof source.revisionSha256 !== 'string' ||
             !/^[a-f0-9]{64}$/.test(source.revisionSha256)) return false;
         const planId = 'overview-plan-' + source.revisionSha256;
         async function send(path, body) {
@@ -3190,6 +3383,7 @@
             if (result.status !== 200 || !value || !value.scope || value.scope.planId !== planId || !value.source ||
                 value.source.assessmentId !== source.assessmentId || value.source.evaluationOutputSha256 !== source.outputSha256 ||
                 !Number.isSafeInteger(value.planRevision) || !Array.isArray(value.actions)) return false;
+            if (itemId === null) return selected() && await presentation.openImprovement(source) === true;
             const action = value.actions.find(function (row) { return row && row.itemId === itemId; });
             if (!action || typeof action.actionId !== 'string' || !selected()) return false;
             target = Object.freeze({ bindingId: snapshot.selectedBindingId, planId: planId, actionId: action.actionId,
@@ -3217,11 +3411,31 @@
                     !registry.paidFrameworks.some(ref => registry.sameFramework(ref, row)) ||
                     rows.slice(0, i).some(other => registry.sameFramework(other, row)))) throw invalid();
         }
+        const drill = value && Object.hasOwn(value, 'nzPrivacyBreachDrill');
+        const au = value?.auPrivacyWorkflows;
+        if (drill || au !== undefined) {
+            const registry = window.NoFriesDashboardRegistry;
+            const plan = registry.paidFrameworks.filter(ref => ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].includes(ref.profileId));
+            if (!paid || plan.length !== 2 || !plan.every(ref => value.paidFrameworks.some(row => registry.sameFramework(ref, row))) ||
+                value.presentationMode !== 'editable') throw invalid();
+        }
+        if (drill) {
+            if (value.nzPrivacyBreachDrill !== true) throw invalid();
+            keys.push('nzPrivacyBreachDrill');
+        }
+        if (au !== undefined) {
+            const known = ['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review'];
+            if (!Array.isArray(au) || !au.length || au.length > known.length ||
+                au.some((key, i) => !known.includes(key) || i > 0 && au[i - 1] >= key)) throw invalid();
+            keys.push('auPrivacyWorkflows');
+        }
         if (!fields(value, keys) ||
             value.schemaVersion !== 1 || value.module?.key !== 'cyber_security' || value.module?.state !== 'ready' ||
             value.admissionGranted !== false || value.providerAccessGranted !== false ||
             !['editable', 'read-only'].includes(value.presentationMode)) throw invalid();
         const contract = [value.metadata, value.presentationMode, value.context, value.module];
+        if (drill) contract.push({ nzPrivacyBreachDrill: true });
+        if (au) contract.push({ auPrivacyWorkflows: au });
         if (extra) contract.push(value.profileMetadata);
         if (paid) contract.push({ paidFrameworks: value.paidFrameworks });
         return JSON.stringify(contract);
@@ -3501,7 +3715,9 @@
     }
     elements.retry.addEventListener('click', function () {
         if (!active || active.busy) return;
-        if (active.quietRefreshFailed) revalidate(active);
+        // Reload the entry as well as the reads: a new build may now serve different protected assets.
+        if (active.reloadOverview && !unresolved) window.location.reload();
+        else if (active.quietRefreshFailed) revalidate(active);
         else if (active.authorityPending) revalidate(active);
         else start(active.retrySelectionLoad);
     });
@@ -3604,6 +3820,7 @@
     }
     window.addEventListener('focus', function () {
         const cycle = active;
+        if (cycle?.reloadOverview) return; // Keep explicit Retry available when the user refocuses the window.
         if (cycle && current(cycle) && cycle.session && Date.parse(cycle.session.expiresAt) > Date.now() &&
             !unresolved && (controller || document.body.dataset.dashboardState === 'selection' && !currentRoute()) &&
             !cycle.clientMutationPending) { revalidate(cycle); return; }

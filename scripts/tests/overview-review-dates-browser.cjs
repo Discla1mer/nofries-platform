@@ -10,7 +10,7 @@ const { createHash } = require('node:crypto');
 const { chromium } = require('playwright');
 const { buildFixtures } = require('../build-ncsc-questionnaire-preview');
 const root = path.resolve(__dirname, '../..'), artifacts = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-overview-reviews-'));
-const files = ['api/shared/protectedAssets/ncscQuestionnaire.js', 'api/shared/protectedAssets/assessmentExplanation.js',
+const files = ['api/shared/protectedAssets/checkHeadlines.js', 'api/shared/protectedAssets/ncscQuestionnaire.js', 'api/shared/protectedAssets/assessmentExplanation.js',
     'api/shared/protectedAssets/organisationPicture.js', 'app/dashboard.css'];
 const hashes = () => Object.fromEntries(files.map(file => [file, createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex')]));
 const frozen = hashes(), fixtures = buildFixtures(), record = fixtures.tenants[0].assessments[2];
@@ -22,8 +22,8 @@ const value = { more: true, lists: [{ asOf: '2026-11-12T23:59:00.000Z', actions:
     action('one', '2026-11-01'), action('two', '2026-11-12'), action('three', '2026-11-13'), action('four', '2026-11-26')] }] };
 const routes = {
     '/': ['text/html', '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/dashboard.css"></head><body class="nofries-dashboard"><main class="dashboard-main"><div id="picture"></div></main><script src="/view.js"></script></body></html>'],
-    '/dashboard.css': ['text/css', fs.readFileSync(path.join(root, files[3]))],
-    '/view.js': ['text/javascript', files.slice(0, 3).map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n')]
+    '/dashboard.css': ['text/css', fs.readFileSync(path.join(root, files.at(-1)))],
+    '/view.js': ['text/javascript', files.slice(0, -1).map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n')]
 };
 const blocked = [], errors = [], observations = [];
 const server = http.createServer((request, response) => {

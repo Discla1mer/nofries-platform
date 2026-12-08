@@ -20,6 +20,7 @@ const scopeOptions = ['covered', 'potentially_exempt', 'unsure'];
 
 const KINDS = Object.freeze({
     ...Object.fromEntries(READINESS_MODULES.map(key => [key, Object.freeze([])])),
+    supplier_review: Object.freeze(['supplier_review']),
     ai_governance: Object.freeze(['ai_tool']),
     it_optimisation: Object.freeze(['device_group', 'licence', 'subscription'])
 });
@@ -85,6 +86,10 @@ function normalisePayload(value) {
     return out;
 }
 function modulePayload(moduleKey, value) {
+    if (moduleKey === 'supplier_review') {
+        try { return require('../supplierReview/record').normaliseRecord(value); }
+        catch { return invalid(); }
+    }
     if (READINESS_MODULES.includes(moduleKey)) {
         if (!exact(value, ['answers']) || !plain(value.answers)) invalid();
         for (const [key, response] of Object.entries(value.answers)) {
@@ -113,19 +118,19 @@ function normaliseToolCommand(moduleKey, input) {
     if (!MODULES.includes(moduleKey)) fail('tool_records_not_found', 404);
     if (input === undefined) return null;
     if (!plain(input)) invalid();
-    if (input.action === 'answers' && exact(input, ['action', 'expectedUpdatedAt', 'payload'])) {
+    if (moduleKey !== 'supplier_review' && input.action === 'answers' && exact(input, ['action', 'expectedUpdatedAt', 'payload'])) {
         return Object.freeze({ action: 'answers', expectedUpdatedAt: stamp(input.expectedUpdatedAt), payload: modulePayload(moduleKey, input.payload) });
     }
     if (READINESS_MODULES.includes(moduleKey)) invalid();
     if (input.action === 'add' && exact(input, ['action', 'kind', 'payload'])) {
         if (!KINDS[moduleKey].includes(input.kind)) invalid();
-        return Object.freeze({ action: 'add', kind: input.kind, payload: normalisePayload(input.payload) });
+        return Object.freeze({ action: 'add', kind: input.kind, payload: modulePayload(moduleKey, input.payload) });
     }
     if (input.action === 'update' && exact(input, ['action', 'recordId', 'expectedUpdatedAt', 'payload', 'archived'])) {
         if (typeof input.recordId !== 'string' || !UUID.test(input.recordId) || typeof input.archived !== 'boolean') invalid();
         const expectedUpdatedAt = stamp(input.expectedUpdatedAt);
         if (expectedUpdatedAt === null) invalid();
-        return Object.freeze({ action: 'update', recordId: input.recordId, expectedUpdatedAt, payload: normalisePayload(input.payload), archived: input.archived });
+        return Object.freeze({ action: 'update', recordId: input.recordId, expectedUpdatedAt, payload: modulePayload(moduleKey, input.payload), archived: input.archived });
     }
     return invalid();
 }
@@ -182,6 +187,8 @@ async function toolRecords({ database, context: contextInput, clock, audit, newI
             const existing = current.records.find(row => row.recordId === command.recordId);
             if (!existing) fail('tool_records_not_found', 404);
             if (existing.updatedAt !== command.expectedUpdatedAt) return Object.freeze({ conflict: current });
+            if (moduleKey === 'supplier_review' && ['vendor', 'product', 'plan', 'instance', 'intendedUse']
+                .some(key => existing.payload[key] !== command.payload[key])) invalid();
             if (existing.archived === command.archived && JSON.stringify(existing.payload) === JSON.stringify(command.payload)) return current;
             recordId = existing.recordId;
             result = await tx.query(UPDATE_SQL, [...base, recordId, JSON.stringify(command.payload), command.archived, at, subject, existing.updatedAt]);

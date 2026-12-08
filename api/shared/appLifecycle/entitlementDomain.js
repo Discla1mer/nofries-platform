@@ -53,8 +53,10 @@ const LIMIT_MODULES = freeze({
     memberships: ['overview'],
     ai_requests: [...ASSESSMENT_MODULES, 'evidence', 'board_reports', 'improvement_plan']
 });
-const FLAGS = Object.freeze(['dashboard', 'governance_workflow', 'ai_drafting', 'monthly_obligation_review',
-    ...MODULES, ...Object.keys(SERVICES).map(code => `service:${code}`)]);
+const AU_PRIVACY_FEATURES = Object.freeze(['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review']);
+const FLAGS = Object.freeze(['dashboard', 'governance_workflow', 'ai_drafting', 'monthly_obligation_review', ...AU_PRIVACY_FEATURES,
+    'supplier_review', 'health_proof_pack',
+    ...MODULES, 'nz_privacy_breach_drill', ...Object.keys(SERVICES).map(code => `service:${code}`)]);
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 class EntitlementDomainError extends Error {
@@ -335,5 +337,5 @@ function freeze(value) {
     return value;
 }
 
-module.exports = { SCHEMA_VERSION, MODULES, TIERS, SERVICES, EntitlementDomainError,
+module.exports = { SCHEMA_VERSION, AU_PRIVACY_FEATURES, MODULES, TIERS, SERVICES, EntitlementDomainError,
     normaliseEntitlementState, resolveEntitlements, currentProductGrant, assertServiceEntitlement, consumeEntitlementLimit };

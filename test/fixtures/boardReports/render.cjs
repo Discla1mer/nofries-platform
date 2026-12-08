@@ -29,11 +29,12 @@ async function render() {
             });
             await page.goto(origin + '/fixture');
             // Mobile exercises the standalone UMD. Desktop exercises the shared Results print helper.
-            const modules = width === 390 ? ['boardReports'] : ['ncscQuestionnaire', 'boardReports'];
+            const modules = width === 390 ? ['evidenceRegister', 'boardReports'] : ['checkHeadlines', 'ncscQuestionnaire', 'evidenceRegister', 'boardReports'];
             for (const name of modules) await page.addScriptTag({ path: path.join(root, 'api/shared/protectedAssets', name + '.js') });
             await page.evaluate(options => {
                 window.calls = [];
                 NoFriesBoardReports.mount(document.querySelector('main'), { ...options,
+                    downloadSummary: html => { window.summaryFile = html; },
                     downloadReport: id => calls.push(id), openShare: id => calls.push(id) });
                 window.print = () => { window.printState = document.body.cloneNode(true); };
             }, sample);
@@ -41,6 +42,15 @@ async function render() {
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             assert.ok(await page.locator('.dashboard-muted').evaluateAll(els => els.every(el => parseFloat(getComputedStyle(el).fontSize) >= 15)));
             await page.screenshot({ path: path.join(__dirname, 'board-reports-' + width + '.png'), fullPage: true });
+            await page.getByRole('button', { name: 'Download board summary' }).click();
+            const summaries = await page.evaluate(() => {
+                const file = new DOMParser().parseFromString(window.summaryFile, 'text/html');
+                const lines = article => Array.from(article.querySelectorAll('h2,h3,p,li'), el => el.textContent).join('\n');
+                return [lines(file.querySelector('article')), lines(document.querySelector('.board-paper')),
+                    document.querySelector('textarea').value];
+            });
+            assert.equal(summaries[0], summaries[1]);
+            assert.equal(summaries[0], summaries[2]);
             await page.getByRole('button', { name: 'Print board summary' }).press('Enter');
             assert.ok(await page.evaluate(() => !calls.length && !document.querySelector('.picture-print-only,.picture-print-hide') &&
                 printState.querySelectorAll('.picture-print-only').length === 1));

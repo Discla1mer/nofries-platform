@@ -1204,7 +1204,7 @@ test('a single submitted assessment explains that there is nothing to compare ye
     assert.equal(section.querySelector('h3').textContent, 'Change over time');
     assert.match(section.textContent, /This is the only submitted assessment so far\. Another submitted assessment is needed/);
     // #719: the single-result state says what a second assessment is for.
-    assert.match(section.textContent, /A second assessment shows whether the gaps you worked on have closed\. Repeat the check in six to twelve months, or after a big change such as switching IT providers\./);
+    assert.match(section.textContent, /A second assessment shows whether the gaps you worked on have closed\. Repeat the check in six to twelve months, or after a big change, like new systems, new staff or a move\./);
     // The interval is advice, not a claim about what other businesses do.
     assert.doesNotMatch(section.textContent, /Most small businesses/);
     assert.equal(section.querySelectorAll('button').length, 0);

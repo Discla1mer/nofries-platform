@@ -1624,7 +1624,7 @@ describe('submitted assessment results', () => {
     });
     // A-019: under half answered Yes, Partial or No, the range is not the headline; it stays below as detail.
     // With enough answers, #266's lead-with-lower headline applies; without, its rewrite is skipped.
-    test.each([[6, null, null], [7, '50.0% in place', 'Up to 100.0%'], [14, '100.0%', null]])('with %i of 14 answered Yes, Partial or No, the range leads only when enough answers are known', async (answered, headline, upTo) => {
+    test.each([[6, null, null], [7, '50% in place', 'Up to 100%'], [14, '100% in place', null]])('with %i of 14 answered Yes, Partial or No, the range leads only when enough answers are known', async (answered, headline, upTo) => {
         const h = await backend(); await h.execute(createCommand());
         const rows = allResponses('unknown'); rows.slice(0, answered).forEach(row => { row.optionId = 'yes'; });
         await h.execute(saveCommand('assessment-a', 0, 'save-a', rows)); await h.execute(submitCommand());
@@ -1717,9 +1717,9 @@ describe('submitted assessment results', () => {
         expect(panel.getAttribute('aria-label')).toBe('Assessment results');
         const metrics = panel.querySelectorAll('.ncsc-result-metric');
         expect(metrics.map(card => card.querySelector('h3').textContent)).toEqual(['Reported implementation', 'Questions submitted']);
-        expect(metrics[0].querySelector('.ncsc-result-value').textContent).toBe('100.0%');
+        expect(metrics[0].querySelector('.ncsc-result-value').textContent).toBe('100% in place');
         // One figure is shown, so the caption does not talk about a lower and a higher figure.
-        expect(metrics[0].textContent).toContain('This is what you reported as in place.');
+        expect(metrics[0].querySelector('.ncsc-result-upper')).toBeNull();
         expect(metrics[0].textContent).not.toMatch(/lower figure|higher figure/);
         // Internal calculation provenance and the always-empty evidence measure stay out of customer results.
         expect(panel.querySelector('.ncsc-result-provenance')).toBeNull();
@@ -1751,12 +1751,12 @@ describe('submitted assessment results', () => {
         await h.execute(submitCommand()); const ui = await resumeUi(h);
         const panel = ui.root.querySelector('.ncsc-results');
         const reported = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Reported implementation');
-        expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46.4% in place');
-        expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 60.7% if every answer still to confirm turns out to be in place.');
+        expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46% in place');
+        expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 61% once 2 answers are confirmed');
         // The bar sits under the figure; it is drawn from the same text figures and hidden from screen readers.
-        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper', '']);
+        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper']);
         expect(reported.querySelector('.ncsc-meter').getAttribute('aria-hidden')).toBe('true');
-        expect(reported.textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
+        expect(panel.querySelector('.ncsc-result-method').textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
         const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions submitted');
         expect(resolved.textContent).toContain('12 of 14'); expect(resolved.textContent).toContain('85.7%');
         const assessment = (await h.client.read('assessment-a')).assessment;
@@ -2634,7 +2634,7 @@ describe('questionnaire boundary and navigation regressions', () => {
         else { navigation = controller.navigate('services'); control(ui, 'Back to assessments').click(); }
         expect(ui.root.querySelectorAll('dialog')).toHaveLength(1);
         control(ui, 'Discard unsent changes').click(); await navigation; await pause();
-        expect(ui.root.querySelector('h1').textContent).toBe(firstTarget === 'assessment' ? 'Cyber Security' : 'Services');
+        expect(ui.root.querySelector('h1').textContent).toBe(firstTarget === 'assessment' ? 'Cyber checks' : 'Services');
         expect(Boolean(control(ui, 'Start an assessment'))).toBe(firstTarget === 'assessment');
         expect(h.records.filter(row => row.action === 'save')).toHaveLength(0); controller.destroy();
     });
@@ -3379,7 +3379,7 @@ describe('final submission review step', () => {
             questions.forEach((question, index) => {
                 // The heading repeats the plain question that was answered; the framework wording is optional and collapsed.
                 expect(reviewItem(ui, index).querySelector('h4').textContent).toBe(question.smallBusiness.question);
-                const framework = reviewItem(ui, index).querySelector('details');
+                const framework = reviewItem(ui, index).querySelector('.ncsc-review-framework');
                 expect(framework.open).toBeFalsy();
                 expect(framework.querySelector('summary').textContent).toBe('Full framework question');
                 expect(framework.textContent).toContain(question.prompt);
@@ -3435,8 +3435,8 @@ describe('final submission review step', () => {
             await until(() => ui.root.querySelector('.ncsc-result-metric'));
             // The server evaluator's submitted result matches the preview.
             // The headline leads with the lower figure (#266); the upper figure follows.
-            expect(ui.root.querySelector('.ncsc-result-value').textContent).toBe('64.3% in place');
-            expect(ui.root.querySelector('.ncsc-result-upper').textContent).toBe('Up to 78.6% if every answer still to confirm turns out to be in place.');
+            expect(ui.root.querySelector('.ncsc-result-value').textContent).toBe('64% in place');
+            expect(ui.root.querySelector('.ncsc-result-upper').textContent).toBe('Up to 79% once 2 answers are confirmed');
         } finally { ui.controller.destroy(); }
     });
 
@@ -3481,8 +3481,9 @@ describe('final submission review step', () => {
             expect(ui.root.textContent).not.toContain('with an owner and a due date for each item');
             expect(ui.root.textContent).not.toContain('improvement plan was built');
             const panel = ui.root.querySelector('.ncsc-results');
-            expect(panel.children.indexOf(panel.querySelector('.ncsc-plan-followup'))).toBeGreaterThan(panel.children.indexOf(panel.querySelector('.ncsc-scorecard')));
-            expect(panel.children.indexOf(panel.querySelector('.ncsc-scorecard'))).toBeGreaterThan(-1);
+            const columns = panel.querySelector('.ncsc-result-columns');
+            expect(columns.children.map(child => child.className)).toEqual(['ncsc-scorecard check-headline', 'ncsc-result-detail']);
+            expect(columns.children[1].querySelector('.ncsc-plan-followup')).toBe(panel.querySelector('.ncsc-plan-followup'));
             const link = panel.querySelector('.ncsc-plan-followup').querySelector('a');
             expect(link.href).toBe('#improvement-plan');
             link.click();
@@ -3528,7 +3529,7 @@ describe('final submission review step', () => {
             control(ui, 'Review and submit').click();
             control(ui, 'Save and submit assessment').click();
             const dialog = ui.root.querySelector('.ncsc-submit-dialog');
-            expect(dialog.textContent).toMatch(/locks this assessment and its scope/);
+            expect(dialog.textContent).toMatch(/record this scope and these answers together/);
             expect(dialog.textContent).toMatch(/read-only/);
             control(ui, 'Cancel').click();
             expect(ui.root.querySelector('.ncsc-submit-dialog')).toBeNull();
@@ -4057,21 +4058,37 @@ describe('campaign Results next steps', () => {
             expect(byId(ui, 'ncsc-questionnaire-answer-text').rows).toBe(12);
         } finally { ui.controller.destroy(); }
     });
+    test('a ready Board Reports route opens separately from the gated assessment exports', async () => {
+        const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
+        const dom = campaignDom('');
+        dom.root.dataset.boardReportsRoute = 'board-reports';
+        const gated = () => dom.document.createElement('div');
+        const ui = await resumeUi(h, { dom, boardExportGate: gated, questionnaireExportGate: gated });
+        try {
+            const link = ui.root.querySelector('[aria-label="Result reports"]').querySelector('a');
+            expect(link.textContent).toBe('Board summary');
+            expect(link.href).toBe('#board-reports');
+            expect(control(ui, 'Copy board summary')).toBeFalsy();
+            expect(control(ui, 'Copy all')).toBeFalsy();
+        } finally { ui.controller.destroy(); }
+    });
     test.each(cases)('%s changes DOM order only and retains existing actions and scores', async (campaign, order) => {
         const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
         const before = clone([...h.versions.values()]), dom = campaignDom(campaign), ui = await resumeUi(h, { dom });
         try {
             const panel = ui.root.querySelector('.ncsc-results');
             // The score card leads, then the report links; the follow-up summary sits inside the follow-ups.
-            expect(panel.children.slice(1, 3 + order.length).map(node => node.className)).toEqual(['ncsc-scorecard', 'dashboard-group-links', ...order]);
+            const columns = panel.querySelector('.ncsc-result-columns');
+            expect(columns.children.map(child => child.className)).toEqual(['ncsc-scorecard check-headline', 'ncsc-result-detail']);
+            expect(columns.children[1].children.slice(0, 1 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', ...order]);
             expect(panel.querySelector('.ncsc-next-steps').querySelector('.ncsc-followup-summary')).toBeTruthy();
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
             expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
             const reports = panel.querySelector('[aria-label="Result reports"]');
             const insurerFirst = campaign === 'supplier' || campaign === 'insurance';
             expect(reports.children.map(node => node.textContent)).toEqual(insurerFirst
-                ? ['Insurer answers', 'Board summary'] : ['Board summary', 'Insurer answers']);
-            for (const [label, id] of [['Board summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']]) {
+                ? ['Insurer answers', 'Assessment summary'] : ['Assessment summary', 'Insurer answers']);
+            for (const [label, id] of [['Assessment summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']]) {
                 control(ui, label).click();
                 expect(ui.document.activeElement).toBe(byId(ui, id));
             }
@@ -4492,21 +4509,24 @@ describe('live editable scope', () => {
             await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
             await until(() => byId(ui, 'ncsc-scope-panel'));
             const panel = byId(ui, 'ncsc-scope-panel');
-            expect(panel.textContent).toContain('Assessment scope');
-            expect(panel.textContent).toContain('Change it whenever they change.');
+            expect(panel.textContent).toContain(status === 'submitted' ? 'Scope recorded with this check (locked)' : 'Scope of this draft');
+            expect(panel.textContent).toContain('save a new ' + (status === 'submitted' ? 'submitted' : 'draft') + ' version');
             expect(ui.root.textContent).not.toMatch(/saved declaration|start a new assessment with the corrected scope/);
-            control(ui, 'Edit scope').click();
+            control(ui, 'Edit scope for a new version').click();
             await until(() => byId(ui, 'ncsc-scope-edit-text'));
             enter(byId(ui, 'ncsc-scope-edit-text'), '');
-            control(ui, 'Save scope').click(); await pause();
+            byId(ui, 'ncsc-scope-save').click(); await pause();
             expect(byId(ui, 'ncsc-scope-edit-error').textContent).toBe('Enter the assessment scope.');
             expect(amend).not.toHaveBeenCalled();
             enter(byId(ui, 'ncsc-scope-edit-text'), 'Eight staff, laptops, one office, Microsoft 365. Not included: personal phones.');
-            control(ui, 'Save scope').click();
+            byId(ui, 'ncsc-scope-save').click();
             await until(() => ui.root.textContent.includes('Scope saved.'));
             expect(amend).toHaveBeenCalledWith('assessment-a', { assessmentId: expect.any(String), idempotencyKey: expect.any(String),
                 expectedRevision: status === 'submitted' ? 2 : 1, responses: [],
                 scopePopulation: { description: 'Eight staff, laptops, one office, Microsoft 365. Not included: personal phones.' } });
+            const earlier = (await h.repository.readNcscAssessment(h.context, { assessmentId: 'assessment-a' })).assessment;
+            expect(earlier.scopePopulation.description).toBe('Synthetic office and cloud services.');
+            expect(ui.root.textContent).toContain('You are viewing the new ' + (status === 'submitted' ? 'submitted' : 'draft') + ' version.');
             expect(byId(ui, 'ncsc-scope-panel').textContent).toContain('Eight staff, laptops, one office');
             expect(byId(ui, 'ncsc-scope-edit-text')).toBeUndefined();
         } finally { ui.controller.destroy(); }
@@ -4522,16 +4542,16 @@ describe('live editable scope', () => {
         const ui = mountUi(h, { client, liveAssessmentAvailable: true });
         try {
             await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
-            await until(() => control(ui, 'Edit scope')); control(ui, 'Edit scope').click();
+            await until(() => control(ui, 'Edit scope for a new version')); control(ui, 'Edit scope for a new version').click();
             await until(() => byId(ui, 'ncsc-scope-edit-text'));
             enter(byId(ui, 'ncsc-scope-edit-text'), 'Two staff and their laptops.');
             // Leaving with the edit open asks first; staying keeps it.
             control(ui, 'Back to assessments').click(); await pause();
             expect(control(ui, 'Stay here')).toBeDefined(); control(ui, 'Stay here').click(); await pause();
-            control(ui, 'Save scope').click();
+            byId(ui, 'ncsc-scope-save').click();
             await until(() => byId(ui, 'ncsc-scope-edit-error'));
             expect(byId(ui, 'ncsc-scope-edit-error').textContent).toBe('The scope may not have saved. Try again.');
-            control(ui, 'Save scope').click();
+            byId(ui, 'ncsc-scope-save').click();
             await until(() => ui.root.textContent.includes('Scope saved.'));
             expect(amend).toHaveBeenCalledTimes(2);
             expect(amend.mock.calls[1][1]).toEqual(amend.mock.calls[0][1]);
@@ -4547,10 +4567,10 @@ describe('live editable scope', () => {
         const ui = mountUi(h, { client, liveAssessmentAvailable: true });
         try {
             await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
-            await until(() => control(ui, 'Edit scope')); control(ui, 'Edit scope').click();
+            await until(() => control(ui, 'Edit scope for a new version')); control(ui, 'Edit scope for a new version').click();
             await until(() => byId(ui, 'ncsc-scope-edit-text'));
             enter(byId(ui, 'ncsc-scope-edit-text'), 'Two staff and their laptops.');
-            control(ui, 'Save scope').click(); await pause();
+            byId(ui, 'ncsc-scope-save').click(); await pause();
             const question = metadata().questions[0], option = question.responseOptionIds[0];
             choose(ui, 0, option);
             release();
@@ -4567,7 +4587,7 @@ describe('live editable scope', () => {
         try {
             await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
             await until(() => byId(ui, 'ncsc-scope-panel'));
-            expect(control(ui, 'Edit scope')).toBeUndefined();
+            expect(control(ui, 'Edit scope for a new version')).toBeUndefined();
             expect(ui.root.textContent).not.toMatch(/saved declaration|start a new assessment with the corrected scope/);
         } finally { ui.controller.destroy(); }
     });

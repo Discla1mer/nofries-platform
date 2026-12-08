@@ -57,8 +57,11 @@ test('shows only five newest global revisions across actions, including equal ti
     expect(recent(dom).textContent).not.toContain(OWNER);
     expect(recent(dom).textContent).not.toContain('evidence:synthetic');
     expect(recent(dom).textContent).toContain('Assignment updated · Due date: 1 Oct 2026');
-    expect(history(dom).map(section => section.querySelectorAll('h5').map(item => item.textContent)))
-        .toEqual(value.actions.map(action => action.history.map(event => event.label + ' · ' + nzDateTime(event.at))));
+    for (const action of value.actions) {
+        const row = dom.root.querySelectorAll('article').find(item => item.querySelectorAll('dd').some(dd => dd.textContent === action.actionId));
+        expect(row.querySelector('.improvement-action-history').querySelectorAll('h5').map(node => node.textContent))
+            .toEqual(action.history.map(event => event.label + ' · ' + nzDateTime(event.at)));
+    }
     expect({ state, value }).toEqual(before);
 });
 
@@ -80,14 +83,15 @@ test.each([{ status: 'blocked' }, { status: 'open' }, { owner: 'unassigned' }, {
         const value = model(mixed(), filters), dom = render(value);
         const expected = value.actions.flatMap(action => action.history.map(event => ({ action, event })))
             .sort((a, b) => b.event.revision - a.event.revision).slice(0, 5);
+        if (!expected.length) { expect(recent(dom)).toBeNull(); return; }
         expect(recent(dom).textContent).toContain('Updates for the actions shown. Open Action history below for the full record.');
         expect(recent(dom).querySelectorAll('li')).toHaveLength(expected.length);
         recent(dom).querySelectorAll('li').forEach((entry, index) => expect(entry.children[1].textContent)
             .toBe(actionTitle(expected[index].action) + ' · ' + nzDateTime(expected[index].event.at)));
     });
 
-test('valid untouched actions get a scoped empty message; empty selections never imply the whole plan has no updates', () => {
-    expect(recent(render(model(seed()))).textContent).toContain('No saved updates for the actions shown.');
+test('untouched actions omit the recent panel; empty selections never imply the whole plan has no updates', () => {
+    expect(recent(render(model(seed())))).toBeNull();
     const selected = render(model(mixed(), { status: 'completed' }));
     expect(recent(selected)).toBeNull();
     expect(selected.root.textContent).toContain('No actions match these filters.');

@@ -134,6 +134,7 @@
                 if (value.status !== 'details_required') throw new Error();
                 status.textContent = purpose === 'questionnaire'
                     ? 'Add your name, role and business address before copying or printing questionnaire answers.'
+                    : purpose === 'reports' ? 'Add your name, role and business address before sharing an assessment summary or exporting insurer answers.'
                     : 'Add your name, role and business address before sharing a board or insurer summary or requesting a service.';
                 const open = button('Add your details');
                 if (purpose === 'reports') open.setAttribute('aria-label', 'Add your details to share reports');
@@ -195,7 +196,7 @@
     const mounted = new WeakMap();
     const START_NEW_ASSESSMENT = Object.freeze({ startNew: true });
     let mountSequence = 0;
-    const moduleStates = { ready: 'Included', planned: 'Coming next', disabled: 'Included · unavailable' };
+    const moduleStates = ['ready', 'planned', 'disabled'];
     const serviceStates = { not_included: 'Available to scope', disabled: 'Included · unavailable', setup_required: 'Waiting for setup' };
     // Customer-facing plan names. The projection keeps its stored codes.
     const planNames = { Score: 'Free plan', Govern: 'Governance plan' };
@@ -220,15 +221,9 @@
             return registry.resolveRoute(route, permitted);
         }
         const available = registry.pages.filter(function (item) { return permitted.includes(item.key); });
-        // Presentation priority only: destinations still come from the current
-        // server-filtered registry, and readiness comes from its display state.
-        const primary = available.filter(function (item) {
-            const implemented = ['overview', 'cyber_security', 'services'].includes(item.key) ||
-                item.key === 'improvement_plan' && typeof options.mountImprovement === 'function';
-            return implemented && stateFor(item.key) === 'ready';
-        });
+        const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports'];
+        const checkKeys = ['cyber_security', 'essential_eight_ml1', 'nz_privacy', 'au_privacy', 'ai_governance', 'it_optimisation'];
         const showFrameworkComparison = Array.isArray(options.paidFrameworks) && options.paidFrameworks.length === 0;
-        const secondary = available.filter(function (item) { return !primary.includes(item); });
         const pictureAvailable = typeof options.mountPicture === 'function' && model.modules.some(function (item) {
             return item.key === 'cyber_security' && item.state === 'ready';
         });
@@ -245,6 +240,7 @@
         let main;
         let status;
         let groups;
+        let pagesSheet;
         let rail;
         let child = null;
         let navigation = null;
@@ -317,41 +313,108 @@
             link.href = '#' + item.route;
             link.dataset.module = item.key;
             const icon = element('span', 'dashboard-icon', item.icon); icon.setAttribute('aria-hidden', 'true');
-            const label = element('span', '', item.label);
+            const label = element('span', 'dashboard-route-label', item.label);
             if (availability) label.append(element('span', 'dashboard-menu-state dashboard-muted', availability));
             link.append(icon, label);
             if (item.key === current.key) link.setAttribute('aria-current', 'page');
             link.addEventListener('click', function (event) { event.preventDefault(); navigate(item.route, true); });
             return link;
         }
-        function appendMenu(nav, mobile) {
-            const links = element('div', 'dashboard-menu-primary');
-            links.append(element('p', 'dashboard-eyebrow', 'Workspace'));
-            primary.forEach(function (item) {
-                links.append(routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null));
+        const menuSymbols = {
+            overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+            cyber_security: 'M12 2l8 3v6c0 5-4 8-8 11-4-3-8-6-8-11V5z M8 12l3 3 5-6',
+            ai_governance: 'M6 6h12v12H6z M9 2v4m6-4v4m-6 12v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4 M10 10h4v4h-4z',
+            it_optimisation: 'M2 4h20v13H2z M12 17v4m-5 0h10 M6 12l3-3 3 2 5-5',
+            improvement_plan: 'M3 6l1.5 1.5L7 4m3 2h11 M3 13l1.5 1.5L7 11m3 2h11 M3 20l1.5 1.5L7 18m3 2h11',
+            evidence: 'M2 7V4h7l3 3h10v13H2z M2 9h20',
+            board_reports: 'M4 2h11l5 5v15H4z M14 2v6h6 M8 17v-3m4 3v-6m4 6v-4',
+            services: 'M2 7h20v14H2z M8 7V3h8v4 M2 11l10 3 10-3',
+            essential_eight_ml1: 'M8 2h8l6 6v8l-6 6H8l-6-6V8z M7 12l3.5 3.5L17 8'
+        };
+        function menuLink(item, mobile, availability) {
+            const link = routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null, availability);
+            if (mobile || !menuSymbols[item.key] || typeof doc.createElementNS !== 'function') return link;
+            const ns = 'http://www.w3.org/2000/svg';
+            const svg = doc.createElementNS(ns, 'svg'), path = doc.createElementNS(ns, 'path');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('focusable', 'false');
+            path.setAttribute('d', menuSymbols[item.key]);
+            svg.append(path);
+            link.querySelector('.dashboard-icon').replaceChildren(svg);
+            return link;
+        }
+        function appendMenu(nav, mobile, idSuffix = mobile ? '-tabs' : '-rail') {
+            function appendGroup(keys, heading, className) {
+                const pages = keys.map(key => available.find(item => item.key === key)).filter(Boolean);
+                if (!pages.length) return;
+                const group = element('div', className);
+                const label = element('p', 'dashboard-eyebrow', heading);
+                label.id = className + idSuffix;
+                group.setAttribute('role', 'group');
+                group.setAttribute('aria-labelledby', label.id);
+                group.append(label);
+                pages.forEach(item => group.append(menuLink(item, mobile, menuState(item))));
+                nav.append(group);
+            }
+            // Put both entry points in view on a phone, using the native tab order.
+            if (mobile) {
+                for (const key of ['overview', 'cyber_security']) {
+                    const item = available.find(page => page.key === key);
+                    if (item) nav.append(menuLink(item, true, menuState(item)));
+                }
+            }
+            appendGroup(mobile ? businessKeys.slice(1) : businessKeys, 'Your business', 'dashboard-menu-primary');
+            appendGroup(mobile ? checkKeys.slice(1) : checkKeys, 'Checks', 'dashboard-menu-other');
+            const services = available.find(item => item.key === 'services');
+            if (services) nav.append(menuLink(services, mobile, menuState(services)));
+        }
+        function mobilePagesBar() {
+            const bar = element('div', 'dashboard-pages-bar');
+            const open = button('All pages', openSheet, 'dashboard-all-pages');
+            open.setAttribute('aria-haspopup', 'dialog');
+            pagesSheet = element('dialog', 'dashboard-pages-sheet');
+            pagesSheet.setAttribute('aria-labelledby', 'dashboard-pages-title');
+            const heading = element('h2', '', 'All pages');
+            heading.id = 'dashboard-pages-title';
+            const close = button('Close', () => pagesSheet.close(), 'dashboard-text-button');
+            const header = element('div', 'dashboard-pages-sheet-heading');
+            header.append(heading, close);
+            const links = element('nav');
+            links.setAttribute('aria-label', 'All pages');
+            pagesSheet.append(header, links);
+            // Close before the ordinary route handler runs, including its unsaved-change prompt.
+            links.addEventListener('click', event => {
+                if (event.target.closest('a')) pagesSheet.close();
+            }, true);
+            const phone = win?.matchMedia?.('(max-width: 48rem)');
+            const closeOnDesktop = () => { if (!phone.matches && pagesSheet.open) pagesSheet.close(); };
+            pagesSheet.addEventListener('close', () => {
+                if (pagesSheet.open) return;
+                phone?.removeEventListener('change', closeOnDesktop);
+                pagesSheet.remove();
             });
-            nav.append(links);
-            if (!secondary.length) return;
-            // Joel, 6 Dec 2026: show every page, not a collapsed "More tools" group.
-            const other = element('div', 'dashboard-menu-other');
-            other.append(element('p', 'dashboard-eyebrow', 'More tools'));
-            secondary.forEach(function (item) {
-                const labels = { ready: 'Available', planned: 'Coming next', disabled: 'Unavailable' };
-                // D-010: the Improvement Plan is part of every plan, so say so while it is planned.
-                // The public demo has no local plan, so its menu does not say the plan is coming next.
-                // #1084: a ready Evidence, Board Reports, AI or IT page still needs its renderer from the host.
-                const unmounted = item.key === 'evidence' && typeof options.mountEvidence !== 'function' ||
-                    item.key === 'board_reports' && typeof options.mountBoardReports !== 'function' ||
-                    item.key === 'ai_governance' && typeof options.mountAiGovernance !== 'function' ||
-                    item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function' ||
-                    registry.readinessChecks.includes(item) && typeof options.readinessMounts?.[item.key] !== 'function';
-                const state = stateFor(item.key) === 'ready' && unmounted ? 'planned' : stateFor(item.key);
-                const plannedLabel = options.demoGuide === true ? 'With an account' : 'Included · coming next';
-                // Every page is listed now, so only pages that are not open yet carry a note.
-                other.append(routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null,
-                    state === 'ready' ? null : item.key === 'improvement_plan' && state === 'planned' ? plannedLabel : labels[state]));
-            });
-            nav.append(other);
+            function openSheet() {
+                links.replaceChildren();
+                appendMenu(links, false, '-sheet');
+                bar.append(pagesSheet);
+                pagesSheet.showModal();
+                phone?.addEventListener('change', closeOnDesktop);
+            }
+            bar.append(groups, open);
+            return bar;
+        }
+        function menuState(item) {
+            const unmounted = item.key === 'improvement_plan' && typeof options.mountImprovement !== 'function' ||
+                item.key === 'evidence' && typeof options.mountEvidence !== 'function' ||
+                item.key === 'board_reports' && typeof options.mountBoardReports !== 'function' ||
+                item.key === 'ai_governance' && typeof options.mountAiGovernance !== 'function' ||
+                item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function' ||
+                registry.readinessChecks.includes(item) && typeof options.readinessMounts?.[item.key] !== 'function';
+            const state = stateFor(item.key);
+            if (state === 'disabled') return 'Unavailable';
+            if (state === 'ready' && !unmounted) return null;
+            if (item.key === 'improvement_plan' && options.demoGuide === true) return 'With an account';
+            return 'Coming next';
         }
         function panel(title, copy) {
             const section = element('section', 'dashboard-panel');
@@ -380,11 +443,24 @@
             appendMenu(nav, false);
             const subscription = element('div', 'dashboard-subscription');
             // #1092: point people to No Fries for Managed IT.
-            const managed = element('a', '', 'Ask No Fries about Managed IT'); managed.href = '/contact.html?service=managed_it';
-            const managedNote = element('p', '', 'Managed IT and advisory services are arranged separately. ');
+            const managed = element('a', '', 'Talk to No Fries about Managed IT'); managed.href = '/contact.html?service=managed_it';
+            const managedNote = element('p', '', 'Want it done for you? ');
             managedNote.append(managed);
             subscription.append(element('span', 'dashboard-eyebrow', 'Your plan'), element('strong', '', planNames[model.subscription]), managedNote);
-            rail.append(brand, context, nav, subscription);
+            nav.id = 'dashboard-workspace-nav';
+            const toggle = button('', function () {
+                const compact = toggle.getAttribute('aria-expanded') === 'true';
+                layout.dataset.compactMenu = String(compact);
+                toggle.setAttribute('aria-expanded', String(!compact));
+                toggle.setAttribute('aria-label', compact ? 'Expand workspace menu' : 'Collapse workspace menu');
+            }, 'dashboard-rail-toggle');
+            toggle.setAttribute('aria-expanded', 'true');
+            toggle.setAttribute('aria-controls', nav.id);
+            toggle.setAttribute('aria-label', 'Collapse workspace menu');
+            const arrow = element('span', 'dashboard-rail-arrow', '‹');
+            arrow.setAttribute('aria-hidden', 'true');
+            toggle.append(arrow, element('span', 'dashboard-toggle-label', 'Collapse menu'));
+            rail.append(brand, context, toggle, nav, subscription);
             const workspace = element('div', 'dashboard-workspace');
             const top = element('header', 'dashboard-topbar');
             top.append(element('strong', '', model.context.displayName));
@@ -393,12 +469,13 @@
             main = element('main', 'dashboard-main'); main.id = 'dashboard-content'; main.tabIndex = -1;
             groups = element('nav', 'dashboard-mobile-nav'); groups.setAttribute('aria-label', 'Dashboard tasks');
             appendMenu(groups, true);
-            workspace.append(top, status, groups, main); layout.append(rail, workspace);
+            workspace.append(top, status, mobilePagesBar(), main); layout.append(rail, workspace);
             if (skip) root.append(skip);
             root.append(layout);
             navigate(options.initialRoute == null ? (win && win.location.hash || '') : options.initialRoute, false);
         }
         function updateNavigation() {
+            if (pagesSheet?.open) pagesSheet.close();
             [rail, groups].forEach(function (nav) {
                 nav.querySelectorAll('[data-module]').forEach(function (link) {
                     if (link.dataset.module === current.key) link.setAttribute('aria-current', 'page');
@@ -551,7 +628,8 @@
             const head = element('header', 'dashboard-page-heading');
             if (current.key === 'overview') head.classList.add('dashboard-overview-heading');
             const title = element('h1', '', current.label); title.tabIndex = -1;
-            head.append(element('p', 'dashboard-eyebrow', (clientName || 'Your organisation') + ' / ' + current.label), title);
+            const parent = checkKeys.includes(current.key) ? 'Checks' : current.label;
+            head.append(element('p', 'dashboard-eyebrow', (clientName || 'Your organisation') + ' / ' + parent), title);
             if (current === settingsRoute) {
                 head.classList.add('dashboard-settings-heading');
                 const illustration = element('img', 'dashboard-settings-illustration');
@@ -562,23 +640,23 @@
                 renderSettings();
                 return;
             }
-            // Navigation already labels a planned module "Coming next". Do not repeat it in the page badge.
-            if (stateFor(current.key) !== 'planned') head.append(badge(moduleStates[stateFor(current.key)]));
+            if (stateFor(current.key) === 'disabled') head.append(badge('Unavailable'));
             main.append(head);
-            const siblings = primary.filter(function (item) { return item.group === current.group; });
-            if (siblings.length > 1) {
-                const subnav = element('nav', 'dashboard-group-links'); subnav.setAttribute('aria-label', current.group + ' modules');
-                subnav.append.apply(subnav, siblings.map(function (item) { return routeLink(item); })); main.append(subnav);
-            }
             if (stateFor(current.key) === 'disabled') {
                 main.append(panel('This module is temporarily unavailable', 'Your subscription includes this module, but it has not been enabled. Other included modules remain available.'));
             } else if (current.key === 'overview') {
-                renderOverview();
-                if (showFrameworkComparison) appendFrameworkComparison(main);
+                if (options.readOverviewCheck) renderChecksOverview();
+                else {
+                    renderOverview();
+                    if (showFrameworkComparison) appendFrameworkComparison(main);
+                }
             } else if (current.key === 'services') renderServices();
             else if (current.key === 'cyber_security' && stateFor(current.key) === 'ready' && typeof options.mountCyber === 'function') renderCyber(initialAssessmentId);
             else if (current.key === 'improvement_plan' && stateFor(current.key) === 'ready' && typeof options.mountImprovement === 'function') renderImprovement(sourceAssessment);
-            else if (current.key === 'evidence' && stateFor(current.key) === 'ready' && typeof options.mountEvidence === 'function') renderTool(options.mountEvidence, 'Evidence');
+            else if (current.key === 'evidence' && stateFor(current.key) === 'ready' && typeof options.mountEvidence === 'function') {
+                renderTool(options.mountEvidence, 'Evidence');
+                if (options.showEvidenceConnections === true) renderEvidenceConnections();
+            }
             else if (current.key === 'board_reports' && stateFor(current.key) === 'ready' && typeof options.mountBoardReports === 'function') renderTool(options.mountBoardReports, 'Board Reports');
             // #1082, #1083: the free AI use check and IT review, supplied by the host.
             else if (current.key === 'ai_governance' && stateFor(current.key) === 'ready' && typeof options.mountAiGovernance === 'function') renderTool(options.mountAiGovernance, 'The AI use check');
@@ -610,6 +688,29 @@
         function informationRead(value) {
             if (disposed || !canonicalInstant(value) || Date.parse(value) <= Date.parse(informationAt)) return;
             informationAt = value; showInformationTime();
+        }
+        function renderEvidenceConnections() {
+            const section = panel('Evidence connections', 'Provider readings for this dashboard appear here when a source is connected.');
+            const add = (name, scope, reason, example) => {
+                const article = element('article', 'dashboard-help-item');
+                article.append(element('h3', '', name), element('strong', '', 'Not connected'), element('p', '', reason));
+                const facts = element('dl', 'improvement-action-key');
+                for (const [key, value] of [['Read-only scope', scope], ['Last read', 'Never'], ['Current result', 'Unknown']]) {
+                    facts.append(element('dt', '', key), element('dd', '', value));
+                }
+                const details = element('details');
+                details.append(element('summary', '', 'View fictional example'), element('p', '', example));
+                article.append(facts, details);
+                section.append(article);
+            };
+            add('Microsoft Graph', 'MFA-capable account count', 'The dashboard reporting app has not been registered.',
+                'Fictional example only. 18 of 20 accounts have a method that can satisfy MFA.');
+            if (model.services.some(service => service.key === 'managed_endpoint' && service.state === 'setup_required')) {
+                add('Datto RMM', 'Device patch, antivirus and operating system support status',
+                    'No device reporting site is connected to this dashboard.',
+                    'Fictional example only. Of 12 devices, 9 are fully patched, 2 have updates pending and 1 has unknown patch status.');
+            }
+            main.append(section);
         }
         function renderSettings() {
             const account = panel('Your account');
@@ -980,6 +1081,109 @@
                 if (!disposed) status.textContent = 'Your organisation details could not be loaded. Refresh to try again.';
             });
         }
+        function renderChecksOverview() {
+            const section = element('section', 'overview-checks');
+            const grid = element('div', 'overview-check-grid'), missing = element('div');
+            const priorities = element('section', 'dashboard-panel overview-priorities');
+            const checks = new Map();
+            const here = () => active() && main.contains(section);
+            const link = (label, route, open) => {
+                const a = element('a', '', label);
+                a.href = '#' + route;
+                a.addEventListener('click', event => {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return;
+                    event.preventDefault();
+                    if (here() && main.contains(a)) open();
+                });
+                return a;
+            };
+            const route = (label, destination) => link(label, destination, () => navigate(destination, true));
+            const heading = element('header', 'overview-check-heading');
+            heading.append(element('h2', '', 'Your checks'));
+            if (available.some(item => item.key === 'board_reports' && stateFor(item.key) === 'ready')) heading.append(route('Board summary →', 'board-reports'));
+            section.append(heading, grid, missing);
+            main.append(section, priorities);
+            let hasActions = null, noPlan = !options.mountImprovement;
+            priorities.hidden = true;
+            function showPriorities(value, confirmedEmpty) {
+                hasActions = value;
+                noPlan = !options.mountImprovement || confirmedEmpty;
+                updateMissing();
+            }
+            function updateMissing() {
+                const absent = [...checks].filter(([, state]) => state === 'empty').map(([label]) => label);
+                priorities.hidden = hasActions === null || !hasActions && ![...checks.values()].includes('saved');
+                missing.replaceChildren();
+                if (!absent.length) return;
+                const empty = absent.length === checks.size;
+                if (empty && noPlan && pictureAvailable && options.mountCyber?.canStartCheck && !clientName) {
+                    const card = element('section', 'picture-first-use');
+                    const start = button('Start your cyber check', () => {
+                        if (here() && main.contains(start)) navigate('cyber-security', true, undefined, START_NEW_ASSESSMENT);
+                    }, 'dashboard-button picture-first-use-action');
+                    const steps = element('ol');
+                    for (const step of ['Set up your organisation (done)', 'Answer the questions', 'See your results', 'Fix the gaps']) steps.append(element('li', '', step));
+                    card.append(element('h3', '', 'No checks started yet.'), start, steps); missing.append(card);
+                    return;
+                }
+                const line = element('p', '', empty ? 'No checks started yet. ' : 'Not started yet: ' + absent.join(', ') + '. ');
+                if (pictureAvailable) line.append(route('Start one from Cyber checks', 'cyber-security'));
+                missing.append(line);
+            }
+            function check(label, destination) {
+                checks.set(label, 'loading');
+                const slot = element('article', 'dashboard-panel overview-check');
+                slot.hidden = true; grid.append(slot);
+                return (result, open, controls) => {
+                    if (!here()) return;
+                    checks.set(label, result === null ? 'empty' : result ? 'saved' : 'loading');
+                    slot.hidden = !result;
+                    slot.replaceChildren();
+                    if (result) {
+                        slot.append(element('h3', '', label), element('strong', 'overview-headline', result.headline));
+                        if (result.note) slot.append(element('p', '', result.note));
+                        if (result.updatedAt) slot.append(element('p', '', 'Saved ' + new Intl.DateTimeFormat('en-NZ',
+                            { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(result.updatedAt))));
+                        if (open) {
+                            const action = link(result.link || 'View results', destination, open);
+                            action.setAttribute('aria-label', action.textContent + ' — ' + label);
+                            slot.append(action);
+                        }
+                        if (controls) { controls.remove(); slot.append(controls); }
+                    }
+                    updateMissing();
+                };
+            }
+            if (pictureAvailable) {
+                const report = check('NCSC cyber security check', 'cyber-security');
+                renderPicture({ report, priorities, link, showPriorities, editable: options.mountCyber?.canStartCheck && model.audience === 'IT manager' });
+            }
+            for (const item of available) {
+                if (stateFor(item.key) !== 'ready') continue;
+                const mounted = options.readinessMounts?.[item.key] ||
+                    item.key === 'ai_governance' && options.mountAiGovernance ||
+                    item.key === 'it_optimisation' && options.mountItOptimisation;
+                if (!mounted) continue;
+                const label = ({ ai_governance: 'AI use check', it_optimisation: 'IT review' })[item.key] || item.label;
+                const report = check(label, item.route);
+                options.readOverviewCheck(item).then(result => report(result, () => navigate(item.route, true)),
+                    () => report({ headline: 'Saved result unavailable', link: 'Open check' }, () => navigate(item.route, true)));
+            }
+            for (const ref of registry.paidFrameworks.filter(ref => options.paidFrameworks?.some(row => registry.sameFramework(ref, row)))) {
+                const report = check(ref.label, 'cyber-security'), host = options.paidHost(ref, here);
+                overviewHosts.push(host);
+                host.renderer('collection').then(factory => factory.summary(ref, host)).then(result => {
+                    if (host.live()) report(result, () => navigate('cyber-security', true, undefined, { ref, assessmentId: result.assessmentId }));
+                }).catch(() => { if (host.live()) report({ headline: 'Saved result unavailable', link: 'Open check' },
+                    () => navigate('cyber-security', true, undefined, { ref })); });
+            }
+            if (!checks.size) missing.textContent = 'No checks are available in this view.';
+            const help = panel('Want this done for you?');
+            const contact = element('a', '', 'Talk to No Fries about Managed IT');
+            contact.href = '/contact.html?service=managed_it'; help.append(contact); main.append(help);
+            if (model.summary.state === 'stale') main.append(panel('This snapshot needs a refresh',
+                'These figures are historical. Reopen through the authenticated dashboard before relying on them.'));
+        }
         function renderOverview() {
             if (options.demoGuide === true) {
                 const guide = panel('Start here', 'Take the assessment for this fictional business. The result already on screen is only an example.');
@@ -1058,7 +1262,7 @@
                 }).catch(() => slot.replaceChildren());
             }
         }
-        function renderPicture() {
+        function renderPicture(summary, detailsId) {
             const childRoot = element('div', 'dashboard-picture-workspace'); main.append(childRoot);
             const cyber = available.find(function (item) { return item.key === 'cyber_security' && stateFor(item.key) === 'ready'; });
             const improvement = typeof options.mountImprovement === 'function' && available.find(function (item) {
@@ -1066,12 +1270,13 @@
             });
             let pictureChild = null;
             try {
-                const result = options.mountPicture(childRoot, { generation: generation,
+                const result = options.mountPicture(childRoot, { generation: generation, summary, detailsId,
                     displayName: model.context.displayName,
                     detailsGate: options.representativeDetails ? gated : undefined,
                     contactControl: contactSend ? function (reportGate, subject, gapLabel) { return (reportGate || gated)(() => contactControl(doc, 'results', contactSend, subject, gapLabel)); } : undefined,
                     openCyber: cyber ? function (assessmentId, intent) {
                         if (!active() || !pictureChild || child !== pictureChild) return Promise.resolve(false);
+                        if (detailsId) return pictureChild.requestLeave(() => { render(assessmentId); main.querySelector('h1').focus(); });
                         // The first-use action opens the new-assessment step directly.
                         return navigate(cyber.route, true, undefined, assessmentId === undefined && intent && intent.startNew === true ? START_NEW_ASSESSMENT : assessmentId);
                     } : undefined,
@@ -1105,9 +1310,13 @@
         }
         function renderCyber(initialAssessmentId) {
             const childRoot = element('div', 'dashboard-cyber-workspace'); main.append(childRoot);
-            if (initialAssessmentId?.ref && options.paidFrameworks?.some(row => registry.sameFramework(row, initialAssessmentId.ref))) {
+            if (initialAssessmentId?.detailsId && pictureAvailable) {
+                childRoot.remove(); renderPicture(null, initialAssessmentId.detailsId);
+            } else if (initialAssessmentId?.ref && options.paidFrameworks?.some(row => registry.sameFramework(row, initialAssessmentId.ref))) {
                 openFramework(childRoot, initialAssessmentId.ref, initialAssessmentId.assessmentId);
-            } else if (options.paidFrameworks && initialAssessmentId === undefined && !validCyberLocation(cyberLocation)) {
+            } else if (initialAssessmentId === undefined && !validCyberLocation(cyberLocation) && (options.paidFrameworks ||
+                typeof options.readToolCheckStatus === 'function' &&
+                available.some(item => checkKeys.includes(item.key) && item.key !== 'cyber_security' && !menuState(item)))) {
                 renderFrameworkPicker(childRoot);
             } else mountFreeCyber(childRoot, initialAssessmentId);
         }
@@ -1140,23 +1349,65 @@
         function renderFrameworkPicker(root) {
             const heading = element('h2', '', 'Choose an assessment');
             const cards = element('div', 'dashboard-service-cards');
-            const free = panel('NCSC cyber security check', 'Check the basics and see what your organisation can improve first.');
-            free.append(badge('Free'), button('Open NCSC check', function () {
-                root.replaceChildren();
+            root.replaceChildren(heading, cards);
+            function checkCard(title, read, open, fallback) {
+                const card = panel(title);
+                const status = element('p', 'dashboard-muted', 'Checking saved progress…');
+                const live = () => active() && main.contains(card);
+                let state;
+                const action = button(fallback, function () { if (live()) open(state); });
+                function label(text) {
+                    action.textContent = text;
+                    action.setAttribute('aria-label', text + ' — ' + title);
+                }
+                label(fallback);
+                status.setAttribute('role', 'status');
+                card.append(status, action);
+                cards.append(card);
+                Promise.resolve().then(() => live() && read(live)).then(value => {
+                    if (!live()) return;
+                    if (!value) throw new Error();
+                    state = value;
+                    if (state.state === 'no-submission') {
+                        status.textContent = 'No submitted result';
+                    } else if (state.state === 'empty') {
+                        status.textContent = 'Not started';
+                        if (state.editable !== false) label('Start');
+                    } else if (state.state === 'draft') {
+                        status.textContent = 'In progress' + (Number.isInteger(state.answered) ?
+                            ' · ' + state.answered + ' of ' + state.total : '');
+                        label('Continue');
+                    } else if (state.state === 'done') {
+                        const day = new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', timeZone: 'Pacific/Auckland' });
+                        status.textContent = 'Done ' + day.format(new Date(state.date)) + (state.result?.headline ? ' · ' + state.result.headline : '');
+                        label('View results');
+                    }
+                }).catch(() => { if (live()) status.textContent = 'Saved progress unavailable'; });
+            }
+            checkCard('NCSC cyber security check', live => options.mountCyber.readCheckStatus(live), state => {
                 const back = button('Back to assessment choices', backToFrameworkPicker, 'dashboard-text-button');
                 const workspace = element('div');
-                root.append(back, workspace);
-                mountFreeCyber(workspace);
+                root.replaceChildren(back, workspace);
+                mountFreeCyber(workspace, state?.id || (state?.state === 'empty' && state.editable ? START_NEW_ASSESSMENT : undefined));
                 back.focus();
-            }));
-            cards.append(free);
+            }, 'Open NCSC check');
+            for (const key of checkKeys) {
+                if (key === 'cyber_security') continue;
+                const item = available.find(page => page.key === key);
+                if (!item) continue;
+                const availability = menuState(item);
+                if (availability) cards.append(panel(item.label, availability));
+                else checkCard(item.label, live => options.readToolCheckStatus(key, live),
+                    () => navigate(item.route, true), 'Open check');
+            }
             const examples = {
                 'nf-nist-csf-2-0-core': { href: '/fictional-nist-example.html', label: 'View a fictional NIST CSF 2.0 example' },
                 'nf-iso-27001-2022-readiness': { href: '/fictional-iso-example.html', label: 'View a fictional ISO 27001 example' }
             };
-            const lockedRefs = [];
-            for (const ref of registry.paidFrameworks) {
-                const included = options.paidFrameworks.some(row => registry.sameFramework(row, ref));
+            const frameworks = options.paidFrameworks ? registry.paidFrameworks : [];
+            const lockedRefs = frameworks.filter(ref => !options.paidFrameworks.some(row => registry.sameFramework(row, ref)));
+            for (const ref of frameworks) {
+                const included = !lockedRefs.includes(ref);
                 const card = panel(ref.label, ref.description);
                 card.append(badge(included ? 'Included' : 'Locked'));
                 if (included) {
@@ -1175,40 +1426,17 @@
                         });
                         card.append(example);
                     }
-                    lockedRefs.push(ref);
+                    const contact = element('a', 'dashboard-button dashboard-framework-contact', 'Request access');
+                    contact.href = '/contact.html?service=framework_readiness';
+                    if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
+                    contact.addEventListener('click', function (event) {
+                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
+                            !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
+                        if (options.openFrameworkEnquiry(contact, { bundle: lockedRefs.slice() }, 'monthly')) event.preventDefault();
+                    });
+                    card.append(element('p', 'dashboard-access-price', 'NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.'), contact);
                 }
                 cards.append(card);
-            }
-            if (lockedRefs.length) {
-                const offer = panel('Paid assessment plan', 'NZ$9.90 + GST a month for this organisation covers all three paid checks.');
-                offer.classList.add('dashboard-framework-offer');
-                const contact = element('a', 'dashboard-button dashboard-framework-contact', 'Request assessment access');
-                contact.href = '/contact.html?service=framework_readiness';
-                if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
-                contact.addEventListener('click', function (event) {
-                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
-                        !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
-                    if (options.openFrameworkEnquiry(contact, { bundle: lockedRefs.slice() }, 'monthly')) event.preventDefault();
-                });
-                offer.append(contact);
-                cards.append(offer);
-            }
-            const terms = element('p', '', 'One monthly invoice covers NIST CSF 2.0, ISO 27001 and Health Level 2 readiness. Staff activate access for your organisation.');
-            const resume = element('div');
-            root.replaceChildren(resume, heading, terms, cards);
-            if (typeof options.mountCyber.readSavedDraft === 'function') {
-                const onPicker = () => active() && main.contains(resume);
-                options.mountCyber.readSavedDraft(onPicker).then(function (draft) {
-                    if (!onPicker() || !draft) return;
-                    const saved = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' })
-                        .format(new Date(draft.updatedAt));
-                    const card = panel('Your cyber check is in progress', draft.progress.answered + ' of ' + draft.progress.total +
-                        ' responses saved · Last saved ' + saved + ' NZ time');
-                    card.append(button('Continue saved assessment', function () {
-                        if (onPicker()) navigate('cyber-security', true, undefined, draft.assessmentId);
-                    }));
-                    resume.append(card);
-                }).catch(function () { /* The ordinary NCSC entry still offers the full list and its retry control. */ });
             }
         }
         function openFramework(root, ref, assessmentId) {
@@ -1233,6 +1461,10 @@
         }
         function mountFreeCyber(childRoot, initialAssessmentId) {
             try {
+                const board = available.find(item => item.key === 'board_reports');
+                if (board && stateFor(board.key) === 'ready' && typeof options.mountBoardReports === 'function') {
+                    childRoot.dataset.boardReportsRoute = board.route;
+                }
                 const presentation = { generation: generation, displayName: model.context.displayName, detailsGate: options.representativeDetails ? gated : undefined };
                 if (showFrameworkComparison) presentation.appendFrameworkComparison = appendFrameworkComparison;
                 if (initialAssessmentId === undefined && validCyberLocation(cyberLocation)) {
@@ -1246,6 +1478,11 @@
                 });
                 let mountedChild;
                 const overview = available.find(item => item.key === 'overview' && stateFor(item.key) === 'ready');
+                if (pictureAvailable) presentation.openResultDetails = function (detailsId) {
+                    if (active() && child === mountedChild) return mountedChild.requestLeave(() => {
+                        render({ detailsId }); main.querySelector('h1').focus();
+                    });
+                };
                 if (overview) presentation.openLiveOverview = function () {
                     if (active() && mountedChild && child === mountedChild) return navigate(overview.route, true);
                     return false;
@@ -1292,6 +1529,7 @@
             try {
                 const result = mountTool(childRoot, {
                     generation: generation,
+                    pageHeading: main.querySelector('h1'),
                     navigate: function (key) {
                         const target = available.find(function (item) { return item.key === key && stateFor(item.key) === 'ready'; });
                         if (target) navigate(target.route, true);
@@ -1335,7 +1573,7 @@
             }
             const section = panel('Your improvement plan appears after you submit your first assessment.',
                 cyber && typeof options.readBaseline === 'function' ? 'Checking your saved assessments…'
-                    : cyber ? 'Submit an assessment in Cyber Security. This page does not list gaps until then.'
+                    : cyber ? 'Submit an assessment in Cyber checks. This page does not list gaps until then.'
                     : 'For now, use the parts of the dashboard that are available.');
             function homeButton() {
                 if (home) section.append(button('Return to Overview', function () { navigate(home.route, true); }));
@@ -1352,8 +1590,8 @@
                         section.append(button('Review gaps in your results', function () { navigate(cyber.route, true, undefined, baseline.submittedId); }));
                     } else if (baseline && baseline.complete === false) {
                         title.textContent = 'Your improvement plan appears after you submit your first assessment';
-                        copy.textContent = 'We could not check every saved assessment from here. Open Cyber Security to see a submitted result or continue a draft.';
-                        section.append(button('Open Cyber Security', function () { navigate(cyber.route, true); }));
+                        copy.textContent = 'We could not check every saved assessment from here. Open Cyber checks to see a submitted result or continue a draft.';
+                        section.append(button('Open Cyber checks', function () { navigate(cyber.route, true); }));
                     } else if (baseline && baseline.draftId) {
                         section.prepend(emptyIllustration('plan-empty.webp'));
                         title.textContent = 'Your improvement plan appears after you submit your first assessment';
@@ -1361,15 +1599,15 @@
                         section.append(button('Continue your draft', function () { navigate(cyber.route, true, undefined, baseline.draftId); }));
                     } else {
                         section.prepend(emptyIllustration('plan-empty.webp'));
-                        copy.textContent = 'There is no submitted assessment yet. Start one in Cyber Security, then come back here after you submit it.';
+                        copy.textContent = 'There is no submitted assessment yet. Start one in Cyber checks, then come back here after you submit it.';
                         section.append(button('Open assessment', function () { navigate(cyber.route, true); }));
                     }
                     homeButton();
                 }, function () {
                     if (!active() || token !== planBaselineToken || current.key !== 'improvement_plan') return;
                     const copy = section.querySelector('p');
-                    if (copy) copy.textContent = 'We could not check your saved assessments just now. Open Cyber Security to continue a draft or read a submitted result.';
-                    section.append(button('Open Cyber Security', function () { navigate(cyber.route, true); }));
+                    if (copy) copy.textContent = 'We could not check your saved assessments just now. Open Cyber checks to continue a draft or read a submitted result.';
+                    section.append(button('Open Cyber checks', function () { navigate(cyber.route, true); }));
                     homeButton();
                 });
             } else {
@@ -1568,6 +1806,7 @@
             if (navigation) { navigation.resolve(false); navigation = null; }
             if (travelling) { travelling.resolve(false); travelling = null; }
             historyEntries.clear();
+            if (pagesSheet?.open) pagesSheet.close();
             if (win) { win.removeEventListener('hashchange', locationChanged); win.removeEventListener('popstate', locationChanged); }
             if (doc) doc.title = previousTitle || '';
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
@@ -1593,7 +1832,7 @@
             model.currentUser.jobTitle !== null && !safeJobTitle(model.currentUser.jobTitle)) throw new Error('invalid');
         const keys = model.modules.map(function (item) {
             if (!registry.pages.some(function (entry) { return entry.key === item.key; }) ||
-                !Object.prototype.hasOwnProperty.call(moduleStates, item.state)) throw new Error('invalid');
+                !moduleStates.includes(item.state)) throw new Error('invalid');
             return item.key;
         });
         if (new Set(keys).size !== keys.length) throw new Error('invalid');

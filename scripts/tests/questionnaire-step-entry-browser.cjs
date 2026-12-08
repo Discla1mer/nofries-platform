@@ -9,14 +9,14 @@ const root = path.resolve(__dirname, '../..');
 async function run() {
     const fixtures = buildFixtures(), tenant = { ...fixtures.tenants[0], assessments: [] };
     const metadata = fixtures.metadata, v2 = createNcscQuestionnaireMetadataV2();
-    const files = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'ncscQuestionnaire', 'organisationPicture'];
+    const files = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'checkHeadlines', 'ncscQuestionnaire', 'organisationPicture'];
     const documentHtml = fs.readFileSync(path.join(root, 'app/dashboard.html'), 'utf8')
         .replace('<body data-page="operator-dashboard">', '<body data-page="operator-dashboard" data-dashboard-gateway="true" data-dashboard-state="ready">')
         .replace('id="dashboardApp" hidden', 'id="dashboardApp"')
         .replace('id="dashboardStatusPanel"', 'id="dashboardStatusPanel" hidden');
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || '/usr/bin/chromium', headless: true });
     try {
-        for (const [width, height] of [[375, 660], [375, 812], [390, 844], [768, 1024], [1280, 800]]) for (const keyboard of [false, true]) {
+        for (const [width, height] of [[375, 660], [375, 812], [390, 844], [768, 1024], [1280, 800], [1440, 900]]) for (const keyboard of [false, true]) {
             const phone = width < 500;
             const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone });
             const page = await context.newPage();
@@ -86,8 +86,19 @@ async function run() {
             await page.locator('#ncsc-scope').fill('Fictional test organisation, all staff and company devices.');
             await activate('Create assessment');
             await page.waitForFunction(() => document.activeElement.id === 'ncsc-question-text');
+            if (width === 1440) {
+                const navigation = await page.locator('.ncsc-focus-header').boundingBox();
+                const answers = await page.locator('.ncsc-question-column').boundingBox();
+                const help = await page.locator('.ncsc-focus-help').boundingBox();
+                assert.ok(navigation.x + navigation.width <= answers.x && answers.x + answers.width <= help.x);
+                assert.ok(Math.abs(navigation.y - answers.y) < 2 && Math.abs(answers.y - help.y) < 2);
+            }
             await visible('#ncsc-question-text'); await visible('.ncsc-option:first-of-type input');
             assert.match(await page.locator('.ncsc-focus-header').innerText(), /16/);
+            if (width === 390) {
+                await visible('.ncsc-option:last-child');
+                await visible('.ncsc-navigation-actions > button:nth-child(2)');
+            }
             await shot('question');
             const next = page.getByRole('button', { name: 'Next question', exact: true });
             const firstNext = await next.boundingBox();
@@ -138,9 +149,25 @@ async function run() {
             assert.equal(await next.isVisible(), false);
             await activate('Review and submit');
             await page.locator('.ncsc-review').waitFor();
+            if (width === 390 && !keyboard) {
+                assert.equal(await page.locator('.ncsc-review-question').count(), 16);
+                assert.ok(await page.evaluate(() => document.documentElement.scrollHeight < 3000));
+                await visible('#ncsc-review-submit');
+                const edit = page.getByRole('button', { name: 'Edit question 13', exact: true });
+                await edit.press('Enter');
+                const examples = page.locator('.ncsc-focus-help details').filter({ has: page.getByText('See examples', { exact: true }) }).first();
+                await examples.locator(':scope > summary').press('Enter');
+                assert.match(await examples.innerText(), /call|phone/i);
+                await page.getByRole('button', { name: 'Return to review' }).press('Enter');
+                assert.equal(await edit.evaluate(el => el === document.activeElement), true);
+                await page.locator('#ncsc-review-submit').press('Enter');
+                await page.getByRole('dialog').waitFor();
+                await page.keyboard.press('Escape');
+                assert.equal(await page.getByRole('dialog').count(), 0);
+            }
             await context.close();
         }
-        console.log('Passed first-use scope and all 16 questions at five viewports, using pointer and keyboard.');
+        console.log('Passed first-use scope and all 16 questions at six viewports, using pointer and keyboard.');
     } finally { await browser.close(); }
 }
 if (require.main === module) run().catch(error => { console.error(error); process.exitCode = 1; });

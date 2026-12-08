@@ -720,7 +720,9 @@ function registerRealPostgresTests() {
                 'dashboard_improvement_revisions', 'dashboard_improvement_heads', 'email_outbox', 'email_preferences',
                 'dashboard_contact_requests', 'dashboard_representative_details', 'dashboard_deferred_agreements',
                 'dashboard_framework_revisions', 'dashboard_iso_report_artifacts', 'dashboard_iso_report_decisions',
-                'dashboard_paid_framework_access', 'dashboard_organisation_profiles', 'dashboard_share_links', 'dashboard_consultant_assignments', 'dashboard_answer_events', 'dashboard_applicability_reviews', 'dashboard_assessment_successions', 'dashboard_own_requirements', 'dashboard_tool_records'];
+                'dashboard_paid_framework_access', 'dashboard_organisation_profiles', 'dashboard_share_links', 'dashboard_consultant_assignments', 'dashboard_answer_events', 'dashboard_applicability_reviews', 'dashboard_assessment_successions', 'dashboard_own_requirements', 'dashboard_tool_records',
+                'dashboard_health_documents', 'dashboard_admin_report_imports',
+                'dashboard_obligation_profiles', 'dashboard_obligation_links', 'dashboard_obligation_reviews'];
             await ownerPool.query('TRUNCATE ' + tables.map(table => 'nofries.' + table).join(', '));
             fixture = harness();
         });
@@ -1034,6 +1036,7 @@ function registerRealPostgresTests() {
             const details = { name: 'Synthetic Representative', role: 'Consultant', address: 'Synthetic address', registrationId: '', authorityConfirmed: true };
             const provisional = await h.loginExternal(); expect(provisional.response.status).toBe(303);
             const initial = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', provisional.cookie);
+            await h.reserveSavedConsultant('Synthetic consultant workspace');
             expect((await post('/api/external-customer-signup/setup', provisional.cookie,
                 { accountType: 'consultant', organisationName: 'Synthetic consultant workspace', details }, initial.body.csrfToken)).status).toBe(200);
             const login = await h.loginExternal(); expect(login.response.status).toBe(303);
@@ -1143,6 +1146,7 @@ function registerRealPostgresTests() {
             const post = (path, cookie, body, csrf) => h.sameOrigin(request(h.app).post(path)).set('Cookie', cookie).set('X-CSRF-Token', csrf).send(body);
             const provisional = await h.loginExternal(); expect(provisional.response.status).toBe(303);
             const initial = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', provisional.cookie);
+            await h.reserveSavedConsultant('Synthetic consultant workspace');
             expect((await post('/api/external-customer-signup/setup', provisional.cookie,
                 { accountType: 'consultant', organisationName: 'Synthetic consultant workspace', details }, initial.body.csrfToken)).status).toBe(200);
             let login = await h.loginExternal(); expect(login.response.status).toBe(303);
@@ -1274,11 +1278,13 @@ function registerRealPostgresTests() {
                 }
                 return records;
             }
+            const email = `owner-${crypto.randomUUID()}@example.invalid`;
             const firstJourneyPool = reconstruct ? journeyPool('original') : null;
             const originalConnection = firstJourneyPool ? await connectionIdentity(firstJourneyPool.raw) : null;
             const h = customerProductionHarness({ pool: firstJourneyPool?.restricted || f.restrictedPool, instanceId: f.instanceId, restoreEpoch: f.state.restoreEpoch,
                 identity: { ...f.customerIdentity, audience: uid(7) }, now: Date.now(), starter: true, external, customerClientId: external ? uid(105) : null,
-                ...(external ? { configureExternal({ env, dependencies }) {
+                ...(external ? { configureExternal({ env, dependencies, state }) {
+                    state.externalEmail = email;
                     if (deferred) env.NOFRIES_DEFER_STARTER_DETAILS = 'true';
                     // Count before denying: a caught provider failure must still
                     // expose any Graph dependency throughout this customer journey.
@@ -1321,7 +1327,7 @@ function registerRealPostgresTests() {
                 } } : {}) });
             expectNoGraphAttempts();
             if (userType === 'Member') h.state.directoryUsers = [{ id: h.state.oid, mail: null,
-                userPrincipalName: 'synthetic_gmail.com#EXT#@resource.example.test', otherMails: ['synthetic@gmail.com'],
+                userPrincipalName: `guest-${crypto.randomUUID()}#EXT#@example.invalid`, otherMails: [email],
                 proxyAddresses: [], accountEnabled: true, userType }];
             const post = (path, cookie, body, setupRequestId) => {
                 const pending = h.sameOrigin(request(h.app).post(path)).set('Cookie', cookie || '');
@@ -1332,8 +1338,9 @@ function registerRealPostgresTests() {
             if (external) {
                 const provisional = await h.loginExternal(); expect(provisional.response.status).toBe(303);
                 const before = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', provisional.cookie);
-                expect(before.body.state).toEqual({ status: 'setup_details', email: 'synthetic@gmail.com', ...(deferred ? { deferredDetails: true } : {}) });
+                expect(before.body.state).toEqual({ status: 'setup_details', email, ...(deferred ? { deferredDetails: true } : {}) });
                 expect((await request(h.app).get('/api/dashboard/session').set('Cookie', provisional.cookie)).status).toBeGreaterThanOrEqual(400);
+                if (accountType === 'consultant') await h.reserveSavedConsultant('Unrelated synthetic business');
                 const submitted = await post('/api/external-customer-signup/setup', provisional.cookie,
                     { accountType, organisationName: 'Unrelated synthetic business', details: deferred ? { authorityConfirmed: true } : details }).set('X-CSRF-Token', before.body.csrfToken);
                 expect({ status: submitted.status, body: submitted.body }).toEqual({ status: 200, body: { state: { status: 'continue_authentication' } } });
@@ -1341,7 +1348,9 @@ function registerRealPostgresTests() {
                 expect((await request(h.app).get('/api/dashboard/session').set('Cookie', provisional.cookie)).status).toBeGreaterThanOrEqual(400);
                 expectNoGraphAttempts();
             } else {
-                const start = await post('/api/organisation-setup/request', '', { organisationName: 'Unrelated synthetic business', email: 'synthetic@gmail.com', accountType });
+                const selection = { email, accountType, organisationName: 'Unrelated synthetic business' };
+                const start = accountType === 'consultant' ? await h.startSavedSetup(selection)
+                    : await post('/api/organisation-setup/request', '', selection);
                 expect(start.status).toBe(202);
                 const setupCookie = start.headers['set-cookie'][0].split(';')[0], code = h.state.delivered.find(d => d.kind === 'code').text.match(/\b\d{8}\b/)[0];
                 const verified = await post('/api/organisation-setup/verify', setupCookie, { code }, start.body.requestId);
@@ -1728,6 +1737,7 @@ function registerRealPostgresTests() {
                 identity: { ...f.customerIdentity, audience: uid(7) }, now: Date.now(), starter: true, external: true, customerClientId: uid(105) });
             const provisional = await h.loginExternal(); expect(provisional.response.status).toBe(303);
             const before = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', provisional.cookie);
+            await h.reserveSavedConsultant('Synthetic retained Consultant');
             const saved = await h.sameOrigin(request(h.app).post('/api/external-customer-signup/setup')).set('Cookie', provisional.cookie)
                 .set('X-CSRF-Token', before.body.csrfToken).send({ accountType: 'consultant', organisationName: 'Synthetic retained Consultant',
                     details: { name: 'Synthetic representative', role: 'Owner', address: 'Synthetic address', registrationId: '', authorityConfirmed: true } });
@@ -1784,8 +1794,7 @@ function registerRealPostgresTests() {
             const email = 'preserved-consultant@example.invalid', organisationName = 'Original synthetic Consultant workspace';
             h.state.directoryUsers = [{ id: h.state.oid, mail: email, userPrincipalName: email,
                 otherMails: [], proxyAddresses: [], accountEnabled: true, userType: 'Member' }];
-            const start = await h.sameOrigin(request(h.app).post('/api/organisation-setup/request'))
-                .send({ organisationName, email, accountType: 'consultant' });
+            const start = await h.startSavedSetup({ organisationName, email, accountType: 'consultant' });
             expect(start.status).toBe(202);
             const setupCookie = start.headers['set-cookie'][0].split(';')[0];
             const setupPost = action => h.sameOrigin(request(h.app).post('/api/organisation-setup/' + action))
@@ -2660,8 +2669,8 @@ function registerRealPostgresTests() {
                 for (const route of ['app.js', 'dashboard.css']) {
                     const call = host(f, route), before = await exportAll(), response = await call.invoke();
                     expect(response.status).toBe(200); expect(response.isRaw).toBe(true);
-                    const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
-        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js']
+                    const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
+        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
                     expect(response.body).toBe(expectedBytes);
@@ -5046,8 +5055,8 @@ function registerRealPostgresTests() {
                     const response = await h.get(route); expect(response.status).toBe(200);
                     expect(response.headers['cache-control']).toMatch(/private.*no-store/);
                     expect(response.headers['content-type']).toMatch(route === 'app.js' ? /javascript/ : /^text\/css/);
-                    const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
-        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js']
+                    const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
+        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
                     expect(response.text).toBe(expected);
@@ -5410,6 +5419,9 @@ function registerRealPostgresTests() {
                 require('./consultantWorkQueuePostgres')({ improvementHttpSetup, ncscHttpSetup, httpJson,
                     getOwnerPool: () => ownerPool, loginClean, subject, nextId, exportAll,
                     createCommand, saveCommand, submitCommand, evidenceSeedDatabase });
+                require('./confirmedAdminReportHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool,
+                    nextId, generationHeader, evidenceSeedDatabase, subject });
+                require('./supplierReviewHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, generationHeader, evidenceSeedDatabase, subject, nextId });
                 require('./paidFrameworkStatusPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, loginClean,
                     subject, nextId, exportAll, evidenceSeedDatabase, generationHeader });
                 require('./accountWipeHttpPostgres')({ improvementHttpSetup, httpJson, getOwnerPool: () => ownerPool,

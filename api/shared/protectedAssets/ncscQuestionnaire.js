@@ -1,8 +1,8 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('../reporting/questionnaireAnswerPack').projectAnswerPack);
-    else root.NoFriesNcscQuestionnaire = factory(root.NoFriesProjectAnswerPack);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (projectAnswerPack) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('../reporting/questionnaireAnswerPack').projectAnswerPack, require('./checkHeadlines'));
+    else root.NoFriesNcscQuestionnaire = factory(root.NoFriesProjectAnswerPack, root.NoFriesCheckHeadlines);
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (projectAnswerPack, headlines) {
     'use strict';
     const mounted = new WeakMap();
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,13 +58,13 @@
             'Laptops update automatically, but the office file server and an old PC that runs the label printer are months behind.',
             '12.4.4.C.01; 12.4.4.C.02 (CIDs 3448, 3449)', 'NZISM asks government agencies to apply critical patches within 2 days, for all systems. The 2-week target here is NCSC NZ guidance for other systems.'],
         'NF-NCSC-MCSS-MF-01-Q1': ['A stolen password on its own should not be enough to get into email, banking or admin tools.', 'partly',
-            'Email and banking ask for a code, but our accounting software and the IT provider’s admin login do not.',
+            'Email and banking ask for a code, but our accounting software and the login used to manage our systems do not.',
             '16.7.42.C.01–03 (CIDs 7563, 6953, 7564)', 'Check enforcement, secure recovery, exclusions and phishing-resistant MFA guidance.'],
         'NF-NCSC-MCSS-MF-01-Q2': ['Text and email codes can be intercepted or phished. Number matching is better than a plain tap. Only passkeys and security keys resist real-time phishing.', 'mfa_mixed',
             'Most of us use the authenticator app, but the finance manager still gets codes by text.',
             '16.7.42.C.05–06 (CIDs 7566, 7567)', 'These cover phishing-resistant MFA. Check which accounts, especially privileged and remote access, must use it.'],
         'NF-NCSC-MCSS-DU-01-Q1': ['Someone needs to notice an attack within hours, not weeks, while it can still be contained.', 'unknown',
-            'Our IT provider says they monitor things, but we do not know which alerts they get or who acts after hours.',
+            'Whoever looks after our IT says they monitor things, but we do not know which alerts they get or who acts after hours.',
             '16.6.10.C.02; 23.5.12.C.01 (CIDs 2013, 7498)', 'Check retention, protected logs, time alignment, detection quality and response coverage.'],
         'NF-NCSC-MCSS-LP-01-Q1': ['If an everyday account is taken over, limited access limits the damage.', 'partly',
             'Leavers lose access on their last day, but two staff still use admin accounts for their daily email.',
@@ -76,7 +76,7 @@
             'We restored one file last month, but have never tried restoring a whole mailbox or the accounts system.',
             '6.4.5.C.01; 6.4.6.C.01 (CIDs 1120, 1123)', 'A sampled restore leaves whole-service recovery, dependencies and continuity untested.'],
         'NF-NCSC-MCSS-RP-01-Q1': ['In the first hours, knowing who to call and what to switch off saves time, money and evidence.', 'partly',
-            'We have numbers for our IT provider and insurer, but we have never practised what we would actually do.',
+            'We have numbers for whoever looks after our IT and our insurer, but we have never practised what we would actually do.',
             '5.1.12.C.01–02 (CIDs 708, 709)', 'Reporting duties, evidence preservation, supplier coordination and response need deeper review.'],
         'NF-NCSC-CC-PM-01-Q1': ['Unique passwords stop one leaked password unlocking everything, and shared logins stay under control.', 'partly',
             'We pay for a password manager, but the shared bank and supplier logins still live in a spreadsheet.',
@@ -88,7 +88,7 @@
             'Guest Wi-Fi is separate, but the router still has its factory admin password.',
             '10.8.34.C.01–02; 10.8.35.C.01 (CIDs 5815, 5816, 5820)', 'Test enforced isolation, routes, identity paths, gateways and permitted traffic.'],
         'NF-NCSC-CC-SU-01-Q1': ['Many breaches come through a supplier’s access, and you stay responsible for your data.', 'partly',
-            'Our IT provider uses an extra login step for admin access, but our agreement says nothing about telling us about a breach.'],
+            'Whoever looks after our IT uses an extra login step for admin access, but our agreement says nothing about telling us about a breach.'],
         'NF-NCSC-CC-EM-01-Q1': ['Without anti-spoofing settings, anyone can send email that looks like it came from you to your customers and suppliers.', 'unknown',
             'We use Microsoft 365, but we do not know whether SPF, DKIM and DMARC are set up.']
     };
@@ -96,7 +96,7 @@
     // hint, so the published profile (and every stored assessment's profile digest) is unchanged.
     const V2_ANSWER_HELP = Object.freeze({
         'NF-NCSC-MCSS-RP-01-Q1': {
-            text: 'A plan fits on one page: who to call (your IT provider, your insurer, a lawyer and NCSC), what to switch off or disconnect first to contain the damage, and another way to reach each other if email is down. Keep a printed copy somewhere you can reach if the network is down. If personal information may be involved, the Privacy Commissioner expects to hear about a serious breach as soon as practicable, ideally within 72 hours.',
+            text: 'A plan fits on one page: who to call (No Fries, your insurer, a lawyer and NCSC), what to switch off or disconnect first to contain the damage, and another way to reach each other if email is down. Keep a printed copy somewhere you can reach if the network is down. If personal information may be involved, the Privacy Commissioner expects to hear about a serious breach as soon as practicable, ideally within 72 hours.',
             links: [['Report an incident to NCSC', 'https://www.ncsc.govt.nz/report/'],
                 ['Privacy Commissioner: NotifyUs for privacy breaches', 'https://www.privacy.org.nz/responsibilities/privacy-breaches/notify-us/']]
         },
@@ -292,10 +292,7 @@
     // UX log A-019: when fewer than about half the questions are answered Yes,
     // Partial or No, the range is too wide to tell anyone anything, so it is
     // not used as the headline. Display only; scoring is unchanged.
-    const ESTIMATE_MIN_ANSWERED_SHARE = 0.5;
-    function enoughAnswersToEstimate(result) {
-        return !!result && result.total > 0 && result.completed / result.total >= ESTIMATE_MIN_ANSWERED_SHARE;
-    }
+    const enoughAnswersToEstimate = headlines.enoughAnswersToEstimate;
     // #632 and #873 Not applicable rule, worded once here (#665) for the
     // questionnaire, Results, the board summary, the sample result and the
     // organisation picture. v2 evaluator 2026-12-05.1: a claimed Not applicable
@@ -583,7 +580,7 @@
             // #702: every v2 answer reaches the pack, including the asset list.
             ['assets', '', 'NF-NCSC-MCSS-AI-01-Q1', true, '', 'Ask IT for the current list of important devices, software, cloud apps and data, with owners.'],
             ['supplier-access', '', 'NF-NCSC-CC-SU-01-Q1', true, '', 'Get the supplier access list, sign-in settings and written breach-notification terms.'],
-            ['email-protection', '', 'NF-NCSC-CC-EM-01-Q1', true, '', 'Ask your email provider for the domain protection and phishing filter settings.']
+            ['email-protection', '', 'NF-NCSC-CC-EM-01-Q1', true, '', 'Ask No Fries for help checking the domain protection and phishing filter settings.']
         );
         const items = definitions.map(function ([id, question, source, allowPartial, action, evidence]) {
             if (v2 && id === 'backup-storage') source = 'NF-NCSC-MCSS-DR-01-Q1';
@@ -1288,6 +1285,28 @@
                 domains: projectedDomains };
         } catch (_) { return null; }
     }
+    // Update only the private display copy. The archived profile and submitted answers retain their wording.
+    function applyHelpWording(metadata) {
+        for (const question of metadata.questions) {
+            const plain = question.smallBusiness;
+            if (typeof plain?.example === 'string') plain.example = plain.example
+                .replaceAll('Your IT provider', 'The person responsible for IT')
+                .replaceAll('your IT provider', 'the person responsible for IT')
+                .replaceAll('the IT provider', 'the person responsible for IT')
+                .replace('their IT provider’s number', 'a number for No Fries');
+        }
+        if (!isV2(metadata)) return;
+        for (const row of [...metadata.controls, ...metadata.questions]) {
+            if (row.id === 'NF-NCSC-MCSS-RP-01-Q1') row.prompt = row.prompt.replace(
+                'including your IT provider and NCSC if needed', 'including technical help and NCSC if needed');
+            if (row.id === 'NF-NCSC-MCSS-DU-01-Q1') row.guidance.startingActions[0] = 'Send high-risk alerts to a named person.';
+            if (row.id === 'NF-NCSC-CC-EM-01-Q1') row.guidance.startingActions[0] = 'Switch on anti-spoofing and phishing filters.';
+            if (row.controlId === 'NF-NCSC-CC-EM-01' || row.id === 'NF-NCSC-CC-EM-01') {
+                row.guidance.evidenceExamples = row.guidance.evidenceExamples.map(example =>
+                    example === 'Confirmation from your email or IT provider' ? 'Confirmation that email domain protection and phishing filters are on' : example);
+            }
+        }
+    }
     function mount(root, options) {
         options = options || {};
         if (!root || !root.ownerDocument) throw new Error('ncsc_root_required');
@@ -1313,6 +1332,7 @@
             !client || !['list', 'read', 'create', 'save', 'submit', 'normaliseCommand', 'commandByteLength'].every(function (key) { return typeof client[key] === 'function'; })) {
             throw new Error('ncsc_composition_required');
         }
+        [baseMetadata, ...profileMetadata].forEach(applyHelpWording);
         const editable = options.presentationMode === 'editable';
         // Optional anonymous funnel hook (#151 F4): the composer sends at most
         // one count per step per page view. Never affects the questionnaire.
@@ -2004,7 +2024,12 @@
                 if (id === initialAssessmentId && acknowledged.status !== 'submitted' && Number.isInteger(options.initialQuestionIndex) &&
                     options.initialQuestionIndex >= 0 && options.initialQuestionIndex < questions.length) activeQuestion = options.initialQuestionIndex;
             } catch (error) { if (live(expected)) fixedFailure(error); }
-            finally { if (live(expected)) { loading = false; render(); } }
+            finally {
+                if (live(expected)) {
+                    loading = false; render();
+                    if (questionRegion && canEdit() && win.matchMedia?.('(max-width: 480px)').matches) focusQuestionStart();
+                }
+            }
         }
         function focusScopeStart() {
             const first = content.querySelector('[id="ncsc-scope-headcount"]');
@@ -2172,13 +2197,15 @@
         function scopePanel() {
             const panel = node('details', 'ncsc-scope'); panel.id = 'ncsc-scope-panel';
             panel.open = scopeEditing !== null;
-            panel.append(node('summary', '', 'Assessment scope'));
+            const submitted = acknowledged.status === 'submitted';
+            const version = submitted ? 'submitted version' : 'draft version';
+            panel.append(node('summary', '', submitted ? 'Scope recorded with this check (locked)' : 'Scope of this draft'));
             if (scopeEditing === null) {
                 panel.append(node('p', 'ncsc-preserve-text', acknowledged.scopePopulation.description),
                     node('p', 'dashboard-muted', 'A snapshot of your people, devices, places and online services. ' +
-                        (scopeCanChange() ? 'Change it whenever they change. Your answers stay as they are.' : '')));
+                        (scopeCanChange() ? 'To record a change, save a new ' + version + '.' : '')));
                 if (scopeCanChange()) {
-                    const edit = button('Edit scope', function () {
+                    const edit = button('Edit scope for a new version', function () {
                         if (busy || pending || !live()) return;
                         scopeEditing = acknowledged.scopePopulation.description; scopeError = ''; render();
                         const box = content.querySelector('[id="ncsc-scope-edit-text"]'); if (box) box.focus();
@@ -2191,10 +2218,14 @@
             label.setAttribute('for', 'ncsc-scope-edit-text');
             const input = node('textarea', 'ncsc-textarea'); input.id = 'ncsc-scope-edit-text'; input.value = scopeEditing; input.rows = 6;
             input.readOnly = busy; input.addEventListener('input', function () { if (!busy) { scopeEditing = input.value; syncUnloadWarning(); } });
-            panel.append(label, input);
+            const explanation = node('p', 'dashboard-muted', 'Saving creates and opens a new ' + version +
+                ' with the updated scope. ' + (submitted ? 'This submitted result keeps its original scope.' : 'Your earlier draft keeps its original scope.'));
+            explanation.id = 'ncsc-scope-edit-help';
+            input.setAttribute('aria-describedby', explanation.id);
+            panel.append(explanation, label, input);
             if (scopeError) { const error = node('p', 'ncsc-scope-error', scopeError); error.id = 'ncsc-scope-edit-error'; error.setAttribute('role', 'alert'); panel.append(error); }
             const actions = node('div', 'ncsc-scope-edit-actions');
-            const save = button(busy ? 'Saving scope' : 'Save scope', function () { saveScope(true); }); save.id = 'ncsc-scope-save'; save.disabled = busy; save.dataset.mutation = 'true';
+            const save = button(busy ? 'Saving scope' : 'Save new ' + version, function () { saveScope(true); }); save.id = 'ncsc-scope-save'; save.disabled = busy; save.dataset.mutation = 'true';
             const cancel = button('Cancel', function () { if (busy) return; scopeEditing = null; scopeError = ''; render(); }, 'dashboard-text-button');
             cancel.disabled = busy; actions.append(save, cancel); panel.append(actions);
             return panel;
@@ -2243,7 +2274,7 @@
                     carried.forEach(function (value) { if (drafts.has(value.itemId)) drafts.set(value.itemId, { value: value, generation: ++editGeneration }); });
                     scheduleAutosave(); render();
                 }
-                statusText = 'Scope saved. Your earlier scope stays in your history.'; updateStatus();
+                statusText = 'Scope saved. You are viewing the new ' + (acknowledged.status === 'submitted' ? 'submitted version.' : 'draft version.'); updateStatus();
             }
             return true;
         }
@@ -2428,7 +2459,7 @@
             const unsaved = rows.filter(function (row) { return row.unsaved; }).length;
             const panel = node('section', 'ncsc-review'); panel.setAttribute('aria-labelledby', 'ncsc-review-title');
             const title = node('h3', '', 'Review your answers before submitting'); title.id = 'ncsc-review-title'; title.tabIndex = -1;
-            panel.append(title, node('p', 'dashboard-muted', 'Check these answers before you submit. Nothing is submitted until you choose Save and submit assessment.'));
+            panel.append(title, node('p', 'dashboard-muted', 'Nothing is submitted until you choose Save and submit assessment.'));
             const counts = node('ul', 'ncsc-review-counts'); counts.id = 'ncsc-review-counts';
             [(questions.length - unanswered) + ' of ' + questions.length + ' answered', unanswered + ' unanswered',
                 unexplained + ' N/A ' + (unexplained === 1 ? 'answer needs' : 'answers need') + ' an explanation',
@@ -2454,22 +2485,29 @@
                         function () { editFromReview(row.index); }, 'dashboard-text-button'));
                     jumps.append(item);
                 });
-                panel.append(jumps);
+                const missing = node('details', 'ncsc-guidance');
+                missing.append(node('summary', '', 'Questions to finish (' + incomplete.length + ')'), jumps);
+                panel.append(missing);
             }
-            panel.append(counts, glossary());
+            const reviewDetails = node('details', 'ncsc-guidance ncsc-review-details');
+            reviewDetails.append(node('summary', '', 'Completion details'), counts, glossary());
+            panel.append(node('p', '', (questions.length - unanswered) + ' of ' + questions.length + ' answered'), reviewDetails);
             renderReviewRange(panel, rows, unanswered);
             const scope = node('section', 'ncsc-review-scope'); scope.append(node('h4', '', 'Assessment scope'), scopeText(acknowledged.scopePopulation.description));
-            panel.append(scope);
+            reviewDetails.append(scope);
             const list = node('ol', 'ncsc-review-list');
             rows.forEach(function (row) {
                 const item = node('li', 'ncsc-review-item' + (row.unsaved ? ' ncsc-review-unsaved' : '') + (!row.option || row.missingRationale ? ' ncsc-review-incomplete' : ''));
                 item.id = 'ncsc-review-item-' + row.question.id;
                 const control = metadata.controls.find(function (entry) { return entry.id === row.question.controlId; });
-                item.append(node('p', 'dashboard-eyebrow', 'Question ' + (row.index + 1) + (control ? ' · ' + plainControlTitle(control.title) : '')), node('h4', '', plainQuestion(row.question)));
-                // The same plain question that was answered; the framework wording stays one click away.
+                const question = node('details', 'ncsc-review-question');
+                const topic = control ? plainControlTitle(questionTitle(metadata, row.question, control.title)) : 'Question';
+                question.append(node('summary', '', (row.index + 1) + '. ' + topic), node('h4', '', plainQuestion(row.question)));
+                item.append(question);
+                // Keep the exact question and the optional framework wording with its answer.
                 if (row.question.smallBusiness) {
                     const wording = node('details', 'ncsc-review-framework'); wording.append(node('summary', '', 'Full framework question'), node('p', '', row.question.prompt));
-                    item.append(wording);
+                    question.append(wording);
                 }
                 const answerText = row.option ? (row.option.applicable ? row.option.label : 'N/A (pending claim)') : row.cleared ? 'Unanswered (answer cleared)' : 'Unanswered';
                 item.append(node('p', 'ncsc-review-answer', 'Answer: ' + answerText));
@@ -2478,14 +2516,15 @@
                         : node('p', 'ncsc-preserve-text', 'N/A explanation: ' + row.value.rationale.text));
                 }
                 if (row.unsaved) item.append(node('p', 'ncsc-review-badge', 'Not saved yet'));
-                const edit = button('Edit question ' + (row.index + 1), function () { editFromReview(row.index); }, 'dashboard-text-button');
+                const edit = button('Edit', function () { editFromReview(row.index); }, 'dashboard-text-button');
+                edit.append(node('span', 'ncsc-edit-number', ' question ' + (row.index + 1)));
                 edit.id = 'ncsc-review-edit-' + row.question.id; item.append(edit);
                 list.append(item);
             });
             panel.append(list);
             controls = node('div', 'ncsc-actions ncsc-review-actions');
             const consequence = node('p', 'dashboard-muted', (unsaved ? 'When you submit, your ' + unsaved + ' unsaved ' + (unsaved === 1 ? 'answer is' : 'answers are') + ' saved first, then these answers are used. ' : 'When you submit, these saved answers are used. ') +
-                'A submitted assessment is read-only and cannot be edited.');
+                'Your scope and answers will be recorded together in a read-only version.');
             consequence.id = 'ncsc-review-consequence';
             const confirm = button('Save and submit assessment', requestSubmit); confirm.id = 'ncsc-review-submit'; confirm.dataset.mutation = 'true'; confirm.setAttribute('aria-describedby', consequence.id);
             controls.append(confirm, button('Back to questions', closeReview, 'dashboard-text-button'));
@@ -2498,6 +2537,8 @@
             const section = node('section', 'ncsc-review-range'); section.id = 'ncsc-review-range';
             section.setAttribute('aria-labelledby', 'ncsc-review-range-title');
             const heading = node('h4', '', 'Projected implementation range'); heading.id = 'ncsc-review-range-title'; section.append(heading);
+            const method = node('details', 'ncsc-guidance ncsc-review-method');
+            method.append(node('summary', '', 'How this is scored'));
             const count = pendingRows.length;
             // Mention not applicable answers only when there are some (#297).
             if (count) section.append(node('p', '', count + (count === 1 ? ' answer' : ' answers') + ' marked not applicable' + (isV2(metadata) ? '.' : ', to confirm.')));
@@ -2509,29 +2550,30 @@
                 const shown = range.lower === null ? 'not scored' : range.lower === range.upper ? percentDisplay(range.lower) : percentDisplay(range.lower) + '–' + percentDisplay(range.upper);
                 const value = node('p', '', 'With your current answers, reported implementation would be ' + shown + '.'); value.id = 'ncsc-review-range-value';
                 section.append(value);
-                if (range.lower !== null && range.lower !== range.upper) section.append(node('p', '', implementationExplanation(isV2(metadata))));
+                if (range.lower !== null && range.lower !== range.upper) method.append(node('p', '', implementationExplanation(isV2(metadata))));
                 if (count && isV2(metadata)) {
                     const weight = notApplicableWeight(rows.map(function (row) { return row.value; }));
-                    if (weight.leftOutQuestions) section.append(node('p', '', notApplicableLeftOut(weight.leftOutQuestions)));
-                    section.append(node('p', '', notApplicableWeightNote(weight)));
+                    if (weight.leftOutQuestions) method.append(node('p', '', notApplicableLeftOut(weight.leftOutQuestions)));
+                    method.append(node('p', '', notApplicableWeightNote(weight)));
                 }
                 else if (count) {
                     const widened = percentTenths(count * creditUnits('unknown', 1).upper, rows.length * 2);
-                    section.append(node('p', '', 'Answers marked not applicable, to confirm, are not counted as in place: they add nothing to the lower figure and full credit to the upper figure. Yours widen the range by ' +
+                    method.append(node('p', '', 'Answers marked not applicable, to confirm, are not counted as in place: they add nothing to the lower figure and full credit to the upper figure. Yours widen the range by ' +
                         (widened / 10).toFixed(1) + ' percentage points.'));
                 }
             }
             if (count) {
-                section.append(node('p', '', notApplicableRule(isV2(metadata)) + ' If you can say what is in place, change the answer to Yes, Partial or No.'));
+                method.append(node('p', '', notApplicableRule(isV2(metadata)) + ' If you can say what is in place, change the answer to Yes, Partial or No.'));
                 const list = node('ul', 'ncsc-review-pending-list');
                 pendingRows.forEach(function (row) {
                     const change = button('Change question ' + (row.index + 1), function () { editFromReview(row.index); }, 'dashboard-text-button');
                     change.id = 'ncsc-review-pending-edit-' + row.question.id;
                     const item = node('li'); item.append(change); list.append(item);
                 });
-                section.append(list);
+                method.append(list);
             }
-            section.append(node('p', 'dashboard-muted', 'This is a preview of your draft. The results page shows the figures calculated from the submitted answers.'));
+            method.append(node('p', 'dashboard-muted', 'This is a preview of your draft. The results page shows the figures calculated from the submitted answers.'));
+            section.append(method);
             panel.append(section);
         }
         function focusTarget(target) {
@@ -2583,18 +2625,24 @@
         function renderResults(results) {
             const token = epoch, assessment = acknowledged.assessmentId;
             options.reportDetails?.begin(() => live(token) && view === 'assessment' && selected === assessment);
-            const panel = node('section', 'ncsc-results'); panel.setAttribute('aria-label', 'Assessment results');
-            panel.append(node('h2', '', 'Assessment results'));
+            const section = node('section', 'ncsc-results'); section.setAttribute('aria-label', 'Assessment results');
+            section.append(node('h2', '', 'Assessment results'));
             const countOf = function (ids) { return questions.filter(function (question) { return ids.includes(answerGroup(savedAnswer(question.id).optionId)); }).length; };
             const toFix = countOf(['no', 'partial']), toCheck = countOf(['unknown', 'not_applicable']);
             const plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
-            // One plain verdict before any percentages. The list follows answer groups, not risk.
-            if (toFix || toCheck) panel.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
-            content.append(panel);
+            content.append(section);
             const campaign = resultsCampaign(win);
             // The score leads: one card with the figure, a bar and each NCSC function, before any lists.
-            if (results) panel.append(renderScorecard(results));
+            const panel = results ? node('div', 'ncsc-result-detail') : section;
+            if (results) {
+                const columns = node('div', 'ncsc-result-columns');
+                columns.append(renderScorecard(results), panel);
+                section.append(columns);
+            }
+            if (toFix || toCheck) panel.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
             const reportJumps = node('div', 'dashboard-group-links');
+            if (results && options.openResultDetails) reportJumps.append(button('Explore saved NCSC details',
+                () => options.openResultDetails(assessment)));
             reportJumps.setAttribute('role', 'group');
             reportJumps.setAttribute('aria-label', 'Result reports');
             const handoff = node('div', 'ncsc-followup-summary');
@@ -2628,9 +2676,11 @@
             function appendBoardSummary() {
                 const section = node('section', 'ncsc-board-next-step picture-summary');
                 const copied = node('p', 'dashboard-muted'); copied.setAttribute('role', 'status');
-                const heading = node('h3', '', 'Board or insurer summary'); heading.id = 'ncsc-board-summary-heading';
-                section.append(heading,
-                    boardExportGate(details => boardSummaryBlock(node, button, win, acknowledged, metadata, 'ncsc-board-summary', copied, undefined, undefined, topGaps(results, metadata), previousSubmission(), options.displayName, results, details, options.liveAssessmentAvailable)), copied);
+                const heading = node('h3', '', 'Share this assessment summary'); heading.id = 'ncsc-board-summary-heading';
+                section.append(heading);
+                if (options.boardExportGate) section.append(node('p', 'dashboard-muted',
+                    'Your profile identifies who prepared the copy or printout of this assessment.'));
+                section.append(boardExportGate(details => boardSummaryBlock(node, button, win, acknowledged, metadata, 'ncsc-board-summary', copied, undefined, undefined, topGaps(results, metadata), previousSubmission(), options.displayName, results, details, options.liveAssessmentAvailable)), copied);
                 if (campaign === 'board' && topGaps(results, metadata, 1).length) {
                     section.append(node('p', '', 'Use a reported gap to agree a next action, an owner and a date with your board.'),
                         button('Go to your top gaps', function () {
@@ -2680,9 +2730,21 @@
                 return;
             }
             // Link only to rendered report headings. The controls within each report keep their own gates.
-            const destinations = [['Board summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']];
+            const boardRoute = root.dataset.boardReportsRoute;
+            const destinations = [[boardRoute ? 'Board summary' : 'Assessment summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']];
             if (questionnaireFirst) destinations.reverse();
             for (const [label, id] of destinations) {
+                if (label === 'Board summary') {
+                    const link = node('a', 'dashboard-text-button', label);
+                    link.href = '#' + boardRoute;
+                    link.addEventListener('click', function (event) {
+                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                        event.preventDefault();
+                        requestLeave(() => { win.location.hash = link.hash; });
+                    });
+                    reportJumps.append(link);
+                    continue;
+                }
                 const heading = panel.querySelector('[id="' + id + '"]');
                 if (heading) reportJumps.append(button(label, () => {
                     const disclosure = heading.closest('.ncsc-mobile-results');
@@ -2728,30 +2790,24 @@
         function displayTenths(display) { const value = parseFloat(String(display || '')); return Number.isFinite(value) ? Math.round(value * 10) : null; }
         function renderScorecard(results) {
             const card = node('section', 'ncsc-scorecard'); card.setAttribute('aria-label', 'Your score at a glance');
+            card.classList.add('check-headline'); card.tabIndex = -1;
             const metrics = node('div', 'ncsc-result-metrics'); card.append(metrics);
             function metric(title, value, explanation) {
-                const item = node('section', 'ncsc-result-metric'); item.append(node('h3', '', title), node('p', 'ncsc-result-value', value), node('p', '', explanation)); metrics.append(item);
+                const item = node('section', 'ncsc-result-metric'); item.append(node('h3', '', title), node('p', 'ncsc-result-value', value));
+                if (explanation) item.append(node('p', '', explanation));
+                metrics.append(item);
                 return item;
             }
-            // Describe only what is shown: a range has a lower and higher figure, a single figure does not.
-            // #873: say how much weight Not applicable answers leave out or leave not confirmed.
-            const naWeightNote = notApplicableWeightNote(results.notApplicableWeight);
-            const naNote = (results.notApplicable ? ' ' + notApplicableLeftOut(results.notApplicable, results.notApplicableConfirmed) : '') + (naWeightNote ? ' ' + naWeightNote : '');
-            const rangeHelp = (results.lowerCreditUnits === results.upperCreditUnits
-                ? 'This is what you reported as in place.'
-                : implementationExplanation(isV2(metadata))) + naNote;
-            const estimated = enoughAnswersToEstimate(results);
-            const main = estimated ? metric('Reported implementation', results.attainment, rangeHelp)
-                // Results exist only for a submitted, read-only assessment, so do not ask the customer to confirm answers here.
-                : metric('Reported implementation', 'Not enough answers to estimate yet, confirm your Unknowns first', results.unknown + ' answers still to confirm. Only ' + results.completed + ' of ' + results.total +
-                    ' answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ' + results.attainment + '. ' +
-                    (editable && !allowanceExhausted() ? 'Start a new assessment once more answers are known. ' : '') + rangeHelp);
+            const headline = headlines.ncsc(results);
+            const main = metric('Reported implementation', headline?.headline || 'Result unavailable');
             main.classList.add('ncsc-result-metric-main');
-            leadWithLowerBound(main, '.ncsc-result-value', results);
-            if (estimated && results.lowerDisplay) {
-                const children = Array.from(main.children), value = main.querySelector('.ncsc-result-value');
-                children.splice(children.indexOf(value) + 1, 0, meter(displayTenths(results.lowerDisplay), displayTenths(results.upperDisplay)));
-                main.replaceChildren.apply(main, children);
+            if (headline && enoughAnswersToEstimate(results)) {
+                main.append(meter(displayTenths(results.lowerDisplay), displayTenths(results.upperDisplay)));
+                if (headline.note) main.append(node('p', 'ncsc-result-upper', headline.note));
+            } else if (headline) {
+                main.append(node('p', '', results.unknown + ' answers still to confirm. Only ' + results.completed + ' of ' + results.total +
+                    ' answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ' + results.attainment + '.' +
+                    (editable && !allowanceExhausted() ? ' Start a new assessment once more answers are known.' : '')));
             }
             // #1127 (persona run, 6 Dec 2026): a check answered all "I don't know" read
             // "0 of 16 answered", as if nothing had been sent. Lead with what was submitted.
@@ -2793,7 +2849,11 @@
             const details = node('details', 'ncsc-result-method');
             details.append(node('summary', '', 'How this score is worked out'),
                 node('p', '', 'These results describe the saved submission and its declared scope. They are gap indicators, not an audit or certification.'),
-                node('p', '', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, use Change over time on the Overview.'));
+                node('p', '', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, ' +
+                    (options.openResultDetails ? 'open the saved NCSC details.' : 'use Change over time on the Overview.')));
+            if (results.lowerCreditUnits !== results.upperCreditUnits) details.append(node('p', '', implementationExplanation(isV2(metadata))));
+            if (results.notApplicable) details.append(node('p', '', notApplicableLeftOut(results.notApplicable, results.notApplicableConfirmed)));
+            if (results.notApplicableNote) details.append(node('p', '', results.notApplicableNote));
             // results.unknown already includes answers marked not applicable, so state one total.
             details.append(node('p', '', results.unknown ? 'Answers still to confirm: ' + results.unknown + ' (' + confirmBreakdown(results.unknown - results.pending, results.pending) + ').'
                 : 'Every answer is confirmed as Yes, Partial or No' + (results.notApplicable ? ', or marked not applicable.' : '.')));
@@ -2803,14 +2863,6 @@
                 ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. ' + NA_RULE_V2 + ' This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.'
                 : 'No Fries weights every question equally: Yes earns 1, Partial 0.5 and No 0. The lower end gives answers still to confirm 0; the upper end gives them 1. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that. This is a No Fries calculation, not an NCSC score.'));
             return details;
-        }
-        // Show the reported (lower) figure first; the upper figure follows in a plain sentence.
-        function leadWithLowerBound(card, valueSelector, model) {
-            const value = card && card.querySelector(valueSelector);
-            if (!value || !model.lowerDisplay || model.lowerDisplay === model.upperDisplay || value.textContent !== model.attainment) return;
-            value.textContent = model.lowerDisplay + ' in place';
-            const upTo = node('p', 'ncsc-result-upper', 'Up to ' + model.upperDisplay + ' if every answer still to confirm turns out to be in place.');
-            const children = Array.from(card.children); children.splice(children.indexOf(value) + 1, 0, upTo); card.replaceChildren.apply(card, children);
         }
         function renderNextSteps(panel, gaps, toCheck, handoff) {
             // Top gaps are already shown as cards above, so this list starts after them (no repeats, no drop-down).
@@ -3074,7 +3126,14 @@
             }
             const side = node('aside', 'ncsc-focus-help'); side.setAttribute('aria-label', 'Question guidance');
             const points = isV2(metadata) && TALKING_POINTS[question.id];
-            if (points) side.append(talkingPoints(question, points));
+            if (points) {
+                const examples = node('details', 'ncsc-guidance');
+                examples.append(node('summary', '', 'See examples'), talkingPoints(question, points));
+                const key = 'example-' + question.id;
+                examples.open = questionHelpOpen.get(key) === true;
+                examples.addEventListener('toggle', function () { if (live(renderedEpoch)) questionHelpOpen.set(key, examples.open); });
+                side.append(examples);
+            }
             side.append(help); layout.append(side);
             const guidance = node('details', 'ncsc-guidance'); guidance.append(node('summary', '', 'Guidance and evidence examples'));
             if (inputGuidance) guidance.append(node('p', 'ncsc-input-example', 'Example: ' + inputGuidance.example));
@@ -3390,7 +3449,8 @@
             dialog = node('dialog', 'ncsc-leave-dialog ncsc-submit-dialog');
             dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-labelledby', 'ncsc-submit-title');
             const title = node('h3', '', 'Submit this assessment?'); title.id = 'ncsc-submit-title';
-            dialog.append(title, node('p', '', 'Submitting locks this assessment and its scope. The assessment becomes read-only.'));
+            dialog.append(title, node('p', '', 'Submit to record this scope and these answers together. This version will be read-only.' +
+                (scopeCanChange() ? ' Later scope changes create a new submitted version.' : '')));
             const submit = button('Submit', acceptSubmit);
             const cancel = button('Cancel', cancelSubmit, 'dashboard-text-button');
             dialog.append(submit, cancel);

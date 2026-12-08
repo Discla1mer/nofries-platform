@@ -115,6 +115,10 @@ test('native discovery accepts only explicit loopback test URLs and preserves th
         const example = await seed(), context = example.context, original = example.submitted.assessment;
         const report = detail => renderSubmittedAssessmentReportHtml(detail.submission.evaluation, { generatedAt: NOW });
         const issued = report(original);
+        const selector = { assessmentId: original.assessmentId };
+        expect(await ncsc.readNcscAssessment(context, selector)).not.toHaveProperty('organisationName');
+        const exportRead = await ncsc.readNcscAssessment(context, selector, true);
+        expect(exportRead.organisationName).toBe(example.state.tenantAggregate.organisations[0].displayName);
         const planId = 'overview-plan-' + original.revisionSha256;
         let { plan } = await repository.executeImprovementPlan(context, generate(example, 'generate-original', planId));
         const first = plan.actions[0], other = plan.actions[1];

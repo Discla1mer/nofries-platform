@@ -401,7 +401,7 @@ test.each([undefined, { ...savedAccount }])('setup identifies only supported inp
         }
         expect(inputs.registrationId.getAttribute('autocomplete')).toBeNull();
         expect(inputs.authorityConfirmed.getAttribute('autocomplete')).toBeNull();
-        expect(form.querySelector('select').getAttribute('autocomplete')).toBeNull();
+        expect(form.querySelector('select')).toBeNull();
         expect(inputs.authorityConfirmed.checked).toBe(false);
         expect(inputs.email).toBeUndefined();
         expect(f.client.completeSetup).not.toHaveBeenCalled();
@@ -435,13 +435,13 @@ test('reserved account fields stay locked and submission uses their captured can
     try {
         const form = f.root.querySelector('form'), select = form.querySelector('select');
         const inputs = Object.fromEntries(form.querySelectorAll('input').map(input => [input.name, input]));
-        expect(select.value).toBe('consultant'); expect(select.disabled).toBe(true);
+        expect(select).toBeNull(); expect(form.textContent).toContain('Account type: Consultant');
         expect(inputs.organisationName.value).toBe(savedAccount.organisationName); expect(inputs.organisationName.disabled).toBe(true);
         for (const name of ['name', 'role', 'address', 'registrationId', 'authorityConfirmed']) expect(inputs[name].disabled).toBeFalsy();
         expect(f.client.completeSetup).not.toHaveBeenCalled();
         // Disabled controls are presentation only; even altered DOM/client
         // records cannot replace the canonical account captured by this view.
-        select.value = 'company'; inputs.organisationName.value = 'Altered DOM organisation';
+        inputs.organisationName.value = 'Altered DOM organisation';
         state.reservation.organisationName = 'Altered client record';
         Object.assign(inputs.name, { value: 'Synthetic name' }); Object.assign(inputs.role, { value: 'Owner' });
         Object.assign(inputs.address, { value: 'Synthetic address' }); Object.assign(inputs.registrationId, { value: '9429000000000' });
@@ -780,7 +780,6 @@ test('read-only setup clears a cached details draft and stale form before an exp
     const f = setup(editable, externalOptions); await f.view.ready;
     try {
         const form = f.root.querySelector('form'), inputs = Object.fromEntries(form.querySelectorAll('input').map(node => [node.name, node]));
-        f.root.querySelector('select').value = 'consultant';
         for (const name of ['organisationName', 'name', 'role', 'address']) inputs[name].value = 'Synthetic private ' + name;
         inputs.registrationId.value = ''; inputs.authorityConfirmed.checked = true; form.reportValidity = () => true;
         const submitOld = () => { for (const fn of form.events.submit) fn({ preventDefault() {} }); };
@@ -872,21 +871,44 @@ describe('named progress while setup and acceptance run (F1 / D-013)', () => {
         } finally { f.view.dispose(); }
     });
 
-    test('accepting terms names the acceptance and dashboard preparation', async () => {
+    test('pending acceptance offers help while only the original submission can finish', async () => {
         const f = setup(TERMS); await f.view.ready;
         let finish; f.client.acceptTerms.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-        const box = f.root.querySelector('input'), submit = f.root.querySelector('button');
+        const box = f.root.querySelector('input'), submit = f.root.querySelectorAll('button').find(node => node.textContent === 'Accept and continue');
         box.checked = true; for (const fn of box.events.change) fn();
-        submit.click(); await flush();
+        submit.click(); submit.click(); await flush();
         const progress = f.root.querySelector('.signup-progress');
         expect(progress.getAttribute('role')).toBe('status');
-        expect(progress.textContent).toBe('Saving your acceptance and preparing your dashboard. This can take up to 20 seconds. Please keep this page open.');
+        expect(progress.textContent).toContain('checks whether your acceptance was recorded');
+        expect(f.root.querySelector('progress').getAttribute('value')).toBeNull();
+        expect(f.document.activeElement.textContent).toBe('Waiting for confirmation');
+        expect(f.root.querySelector('a')).toMatchObject({ href: '/account-help.html#setup-wait', target: '_blank', rel: 'noopener noreferrer' });
+        expect(f.root.querySelector('button')).toBeNull();
+        expect(f.client.acceptTerms).toHaveBeenCalledTimes(1);
         finish({ status: 'continue_to_dashboard', accountType: 'company' }); await flush();
         const opening = f.root.querySelector('.signup-progress');
         expect(opening.getAttribute('role')).toBe('status');
         expect(opening.textContent).toBe('Preparing your dashboard. Please keep this page open.');
         expect(f.root.querySelector('a').getAttribute('href') || f.root.querySelector('a').href).toBe('/dashboard');
         f.view.dispose();
+    });
+
+    test('a lost acceptance response asks for help without offering another submission', async () => {
+        const f = setup(TERMS, { customerTransport: 'external' });
+        try {
+            await f.view.ready;
+            f.client.acceptTerms.mockRejectedValueOnce(new Error('response lost'));
+            f.root.querySelector('input').checked = true;
+            const submit = f.root.querySelectorAll('button').find(node => node.textContent === 'Accept and continue');
+            submit.click(); await flush();
+            expect(f.root.textContent).toContain('We could not confirm your account setup.');
+            expect(f.root.textContent).not.toContain('Account setup complete');
+            expect(f.root.querySelector('progress')).toBeNull();
+            expect(f.root.querySelector('button')).toBeNull();
+            submit.click(); await flush();
+            expect(f.client.acceptTerms).toHaveBeenCalledTimes(1);
+            expect(f.client.resumeAcceptance).not.toHaveBeenCalled();
+        } finally { f.view.dispose(); }
     });
 
     test('other waits keep the general progress message', async () => {

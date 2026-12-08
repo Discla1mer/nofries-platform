@@ -98,15 +98,15 @@
     const setupRoute = externalCustomer ? '/api/external-organisation-setup/' : '/api/organisation-setup/';
     const codeForm = byId('organisation-code-form'), profileForm = byId('organisation-profile-form');
     const detailsForm = byId('organisation-details-form'), status = byId('organisation-status');
-    let current = { state: 'start' }, selectedType = null, requestId = null, initialReadFailed = false, rendered = false;
+    let current = { state: 'start' }, requestId = null, initialReadFailed = false, rendered = false;
     let busy = false, sequence = 0, disposed = false, controller;
-    let emailRecord = null, returningAvailable = false, step = null, localAccountHistory = false;
+    let emailRecord = null, returningAvailable = false, step = null;
     const fieldErrors = new Map();
     let entryChosen = !defaultEntry, ready = !defaultEntry, navigating = false;
     const messages = {
         work_email_invalid: 'Enter a valid email address.',
-        account_type_invalid: 'Choose Company or Consultant.',
-        account_type_unavailable: 'New accounts are for businesses. Advisers and consultants: email hello@nofries.nz and we will set you up.',
+        account_type_invalid: 'Check your organisation details and try again.',
+        account_type_unavailable: 'Public sign-up creates an account for one business. Contact No Fries if you advise clients.',
         organisation_name_invalid: 'Enter your organisation’s name, using up to 120 characters.',
         verification_code_invalid: 'That code is not correct. Check the eight digits and try again.',
         verification_code_expired: 'That code has expired. Request a new code.',
@@ -174,12 +174,6 @@
         if (fieldErrors.size) byId(fieldErrors.keys().next().value).focus();
         return fieldErrors.size === 0;
     }
-    function rememberAccountChoice(type, push = false) {
-        const history = window.history;
-        if (!history?.replaceState || push && !history.pushState) return;
-        history[push ? 'pushState' : 'replaceState']({ noFriesSetupView: type || 'choose' }, '');
-        localAccountHistory = true;
-    }
     function focusHeading() {
         const heading = byId('organisation-title'); heading.focus({ preventScroll: true }); heading.scrollIntoView?.({ block: 'start', behavior: 'instant' });
     }
@@ -189,7 +183,9 @@
         // an explicit busy message instead of an unavailable recovery action.
         const opening = !rendered && !initialReadFailed;
         byId('organisation-refresh').hidden = opening;
-        if (opening && value) status.textContent = entryIntent === 'create' ? 'Opening account setup…' : 'Checking account access…';
+        const openingHelp = byId('organisation-opening-help');
+        if (openingHelp) openingHelp.hidden = !(opening && value && entryIntent === 'create');
+        if (opening && value) status.textContent = entryIntent === 'create' ? 'Checking how to open account setup. Keep this tab open.' : 'Checking account access…';
         for (const item of [form, codeForm, profileForm, detailsForm]) item.setAttribute('aria-busy', String(value));
         for (const control of document.querySelectorAll('#create-organisation input, #create-organisation button')) {
             control.disabled = value || navigating || !ready && control !== byId('organisation-refresh');
@@ -199,7 +195,7 @@
         }
     }
     function hideLegacyEntry() {
-        for (const item of [form, codeForm, profileForm, detailsForm, byId('organisation-choice'),
+        for (const item of [form, codeForm, profileForm, detailsForm,
             byId('organisation-verified'), byId('organisation-returning'), byId('organisation-switch')]) item.hidden = true;
     }
     function validateState(value) {
@@ -219,36 +215,28 @@
         const { legacySignIn, verificationOnly } = validateState(value);
         const nextId = ['start', 'sign_in'].includes(value.state) ? null : value.requestId;
         if (nextId !== requestId || !rendered && !initialReadFailed) {
-            selectedType = null; detailsForm.reset(); profileForm.reset(); byId('organisation-code').value = '';
+            detailsForm.reset(); profileForm.reset(); byId('organisation-code').value = '';
             if (value.state === 'start') form.reset();
         }
-        if (nextId !== requestId) localAccountHistory = false;
         if (emailRecord && emailRecord.requestId !== nextId) emailRecord = null;
         requestId = nextId; current = value; rendered = true;
-        const nextStep = value.state + ':' + (value.nextStep || '') + ':' + (selectedType || '');
+        const selectedType = value.accountType || 'company';
+        const nextStep = value.state + ':' + (value.nextStep || '') + ':' + selectedType;
         const stepChanged = step !== nextStep; step = nextStep;
         if (stepChanged) clearErrors();
-        if (value.accountType) selectedType = value.accountType;
         const choosing = value.state === 'verified' && value.nextStep === 'choose_account';
-        // New sign-ups are business (company) accounts only: with no Consultant
-        // choice on the page, the company choice is made for the person.
-        if (choosing && selectedType === null && !byId('organisation-consultant')) selectedType = 'company';
-        if (choosing && !localAccountHistory) rememberAccountChoice(selectedType);
         const details = value.state === 'verified' && value.nextStep === 'details_required';
         const continuing = legacySignIn || value.state === 'verified' && ['account_found', 'check_invitation', 'secure_sign_in'].includes(value.nextStep);
         form.hidden = value.state !== 'start'; codeForm.hidden = value.state !== 'awaiting_code';
-        byId('organisation-choice').hidden = !choosing || selectedType !== null;
-        profileForm.hidden = !choosing || selectedType === null; detailsForm.hidden = !details;
-        // Only one account type to go back to when Consultant is not offered.
-        byId('organisation-back').hidden = !byId('organisation-consultant');
+        profileForm.hidden = !choosing; detailsForm.hidden = !details;
         byId('organisation-verified').hidden = !legacySignIn && (value.state !== 'verified' || choosing || details);
         byId('organisation-verified-title').textContent = legacySignIn ? 'Continue to your account' : 'Email verified';
         byId('organisation-continue').hidden = !continuing;
         byId('organisation-switch').hidden = ['start', 'sign_in'].includes(value.state);
         const steps = byId('organisation-steps');
         if (steps) steps.hidden = false;
-        byId('organisation-title').textContent = choosing ? selectedType ? selectedType === 'consultant' ? 'Name your consultancy' : 'Name your organisation' : 'How will you use No Fries?' : value.state === 'awaiting_code' ? 'Check your inbox' : details ? 'Your account details' : continuing ? 'Welcome back to No Fries' : entryIntent === 'create' ? 'Create your account' : 'Sign up / Sign in';
-        byId('organisation-intro').textContent = legacySignIn ? 'Use the email address associated with your existing account.' : choosing ? selectedType ? 'Email verified. You chose ' + (selectedType === 'consultant' ? 'Consultant' : 'Company') + '. Add the name for this organisation.' : 'Email verified. Choose the account that fits you.' : details ? 'Add the person and business details for your dashboard agreement.' : continuing ? 'Your saved account is ready to continue.' : value.state === 'awaiting_code' ? 'Enter the 8 digits we emailed you to confirm this address.' : 'New here or coming back, start with your email.';
+        byId('organisation-title').textContent = choosing ? 'Name your organisation' : value.state === 'awaiting_code' ? 'Check your inbox' : details ? 'Your account details' : continuing ? 'Welcome back to No Fries' : entryIntent === 'create' ? 'Create your account' : 'Sign up / Sign in';
+        byId('organisation-intro').textContent = legacySignIn ? 'Use the email address associated with your existing account.' : choosing ? 'Email verified. Add the name of your organisation.' : details ? 'Add the person and business details for your dashboard agreement.' : continuing ? 'Your saved account is ready to continue.' : value.state === 'awaiting_code' ? 'Enter the 8 digits we emailed you to confirm this address.' : 'New here or coming back, start with your email.';
         byId('organisation-name-label').textContent = selectedType === 'consultant' ? 'Your name or consultancy' : 'Organisation name';
         if (legacySignIn) {
             byId('organisation-verified-name').textContent = '';
@@ -387,21 +375,12 @@
     }
     form.addEventListener('submit', event => { event.preventDefault(); if (validateForm(form)) request('request', { email: byId('organisation-email').value }); });
     codeForm.addEventListener('submit', event => { event.preventDefault(); normalizeCode(); if (!byId('organisation-code').disabled && validateForm(codeForm)) request('verify', { code: byId('organisation-code').value.trim() }); });
-    profileForm.addEventListener('submit', event => { event.preventDefault(); if (selectedType && validateForm(profileForm)) request('choose', { accountType: selectedType, organisationName: byId('organisation-name').value }); });
+    profileForm.addEventListener('submit', event => { event.preventDefault(); if (validateForm(profileForm)) request('choose', { accountType: 'company', organisationName: byId('organisation-name').value }); });
     detailsForm.addEventListener('submit', event => {
         event.preventDefault(); if (!validateForm(detailsForm)) return;
         request('details', { name: byId('representative-name').value, role: byId('representative-role').value,
             address: byId('representative-address').value, registrationId: byId('representative-registration').value,
             authorityConfirmed: byId('representative-authority').checked });
-    });
-    for (const type of ['company', 'consultant']) byId('organisation-' + type)?.addEventListener('click', () => {
-        if (busy || navigating || !ready || current.nextStep !== 'choose_account') return;
-        rememberAccountChoice(type, true); selectedType = type; render(current); focusHeading();
-    });
-    byId('organisation-back').addEventListener('click', () => {
-        if (busy || !ready || navigating) return;
-        if (localAccountHistory && window.history.back) window.history.back();
-        else { selectedType = null; render(current); focusHeading(); }
     });
     byId('organisation-restart').addEventListener('click', () => {
         if (busy || !ready || navigating) return;
@@ -420,12 +399,6 @@
         };
         input.addEventListener('input', correct); input.addEventListener('change', correct);
     }
-    window.addEventListener('popstate', event => {
-        if (!localAccountHistory || busy || navigating || !ready || current.state !== 'verified' || current.nextStep !== 'choose_account') return;
-        const choice = event.state?.noFriesSetupView;
-        if (!['choose', 'company', 'consultant'].includes(choice)) return;
-        selectedType = choice === 'choose' ? null : choice; render(current); focusHeading();
-    });
     window.addEventListener('beforeunload', event => {
         const unsavedName = !profileForm.hidden && byId('organisation-name').value.trim();
         const unsavedDetails = !detailsForm.hidden && ['representative-name', 'representative-role', 'representative-address', 'representative-registration']

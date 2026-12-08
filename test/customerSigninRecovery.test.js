@@ -278,7 +278,7 @@ test('an expired production-composed external attempt keeps saved setup, immutab
     const before = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', provisional.cookie);
     expect(before.body.state).toEqual({ status: 'setup_details', email: h.state.externalEmail });
     const submitted = await h.sameOrigin(request(h.app).post('/api/external-customer-signup/setup'))
-        .set('Cookie', provisional.cookie).set('X-CSRF-Token', before.body.csrfToken).send({ accountType: 'consultant',
+        .set('Cookie', provisional.cookie).set('X-CSRF-Token', before.body.csrfToken).send({ accountType: 'company',
             organisationName: 'Synthetic retained consultancy', details: { name: 'Synthetic representative', role: 'Owner',
                 address: 'Synthetic address', registrationId: '', authorityConfirmed: true } });
     expect(submitted.body.state).toEqual({ status: 'continue_authentication' });

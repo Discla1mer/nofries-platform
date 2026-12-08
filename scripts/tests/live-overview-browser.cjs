@@ -20,7 +20,7 @@ async function main() {
             page.on('pageerror', error => errors.push(error.message));
             await page.setContent('<!doctype html><html lang="en-NZ"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fictional NCSC Overview</title><body class="nofries-dashboard"><main></main></body></html>');
             await page.addStyleTag({ path: 'app/dashboard.css' });
-            for (const name of ['ncscQuestionnaire', 'organisationPicture']) {
+            for (const name of ['checkHeadlines', 'ncscQuestionnaire', 'organisationPicture']) {
                 await page.addScriptTag({ path: 'api/shared/protectedAssets/' + name + '.js' });
             }
             for (const source of ['draft', 'submitted']) {

@@ -316,9 +316,9 @@ function createNcscAssessmentService(adapters) {
             const page = normaliseNcscPage(input);
             return list(await context(request), page);
         },
-        async read(request, input) {
+        async read(request, input, forReport) {
             const selector = normaliseNcscSelector(input);
-            return read(await context(request), selector);
+            return read(await context(request), selector, ...(forReport === true ? [true] : []));
         },
         async execute(request, input) {
             const command = normaliseNcscCommand(input);

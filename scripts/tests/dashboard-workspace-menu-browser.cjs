@@ -25,7 +25,7 @@ assert.ok(path.relative(root, artifacts).startsWith('..' + path.sep), 'Keep evid
 fs.mkdirSync(artifacts, { recursive: true, mode: 0o700 });
 const read = file => fs.readFileSync(path.join(root, file));
 const sha256 = value => createHash('sha256').update(value).digest('hex');
-const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
+const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
 const sourceFiles = ['app/dashboard.css', 'app/dashboard.html', 'index.html', 'style.css', 'home.css',
     'js/dashboard-loader.js', 'lib/dashboardDocument.js', 'lib/gatewayDocument.js',
     'js/home.js', 'js/organisation-setup.js', 'scripts/tests/dashboard-workspace-menu-browser.cjs', 'scripts/build-ncsc-questionnaire-preview.js',
@@ -275,7 +275,7 @@ async function guardChecks(page, shell, width) {
     assert.equal(await page.locator('.ncsc-question input[value="no"]').isChecked(), true);
     await page.evaluate(() => history.back()); await dialog(page);
     await activate(page, button(page, 'Discard unsent changes')); await expectHeading(page, 'Overview');
-    await page.evaluate(() => history.forward()); await expectHeading(page, 'Cyber Security');
+    await page.evaluate(() => history.forward()); await expectHeading(page, 'Cyber checks');
     assert.equal(await page.evaluate(() => history.length), length);
     guards.push({ shell, width, nativeBackStay: true, nativeBackDiscard: true, nativeForward: true,
         branchLengthPreserved: true, baseline: 'Exact PR5923e5ce505 synthetic Chromium control passes this same sequence; no history source changes.' });

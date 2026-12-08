@@ -26,6 +26,7 @@ const model = projectDashboard(fixture());
 const assets = { '/style.css': 'style.css', '/home.css': 'home.css', '/dashboard.css': 'app/dashboard.css',
     '/registry.js': 'api/shared/protectedAssets/dashboardRegistry.js',
     '/dashboard.js': 'api/shared/protectedAssets/dashboardShell.js',
+    '/headlines.js': 'api/shared/protectedAssets/checkHeadlines.js',
     '/questionnaire.js': 'api/shared/protectedAssets/ncscQuestionnaire.js',
     '/favicon.svg': 'favicon.svg', '/images/nofrieslogo.png': 'images/nofrieslogo.png' };
 let signupState = 'terms', holdBootstrap = false, releaseBootstrap;
@@ -40,7 +41,7 @@ function fixtureHtml(mode, dashboard) {
     return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Synthetic presentation acceptance</title><link rel="stylesheet" href="/dashboard.css">
         <body class="nofries-dashboard"><div id="fixture" class="dashboard-main"></div>
-        <script src="/registry.js"></script><script src="/dashboard.js"></script><script src="/questionnaire.js"></script>
+        <script src="/registry.js"></script><script src="/dashboard.js"></script><script src="/headlines.js"></script><script src="/questionnaire.js"></script>
         <script>
         const metadata = ${JSON.stringify(metadata)}, assessment = ${JSON.stringify(assessment)};
         const forbidden = () => { throw new Error('Unexpected synthetic mutation'); };
