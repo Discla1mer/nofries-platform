@@ -12,7 +12,7 @@ Supply a synchronous publisher-owned catalogue adapter:
 
 ```js
 function decide(ref, profile, asOf) {
-    const edition = catalogue.get(ref.id)?.get(ref.version);
+    const edition = catalogue.edition(ref);
     return edition ? evaluateObligation(edition, profile, asOf) : null;
 }
 ```
@@ -25,4 +25,4 @@ With both this service and migration 0049 available locally, run `node scripts/t
 
 ## Record a self-report
 
-Call `recordSelfReportedReview(dependencies, context, command)` from a generation-bound mutation with the usual CSRF protection. Send the pinned id, version and requirementId shown in the queue, a new reviewId UUID, expectedReviewId (the current proof.reviewId, or null for an unreviewed link), and observedOn (a YYYY-MM-DD date). The authorising transaction checks assessment.write and the same feature entitlement. It verifies the current catalogue decision still applies, commits only a self-report, and derives attribution from the authenticated context. A stale head returns a conflict. Retry the same reviewId and claim after a lost response.
+Call `recordSelfReportedReview(dependencies, context, command)` from a generation-bound mutation with the usual CSRF protection. Send the pinned id, version and requirementId shown in the queue, a new reviewId UUID, expectedReviewId (the current proof.reviewId, or null for an unreviewed link), and observedOn (a YYYY-MM-DD date). The authorising transaction checks assessment.write and the same feature entitlement. It verifies the current catalogue decision still applies, commits only a self-report, and derives attribution from the authenticated context. A stale head returns a conflict. Retry the same reviewId and claim after a lost response. The replay must match the original reviewer, linked requirement and edition, observation date and expected predecessor. A successful retry returns its original reviewId without adding a second review or audit event.

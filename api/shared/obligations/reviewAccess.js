@@ -39,6 +39,15 @@ async function withinReview({ database, clock, audit }, context, permission, wor
             const at = new Date(clock()).toISOString();
             const snapshot = await paidSnapshot(tx, context.scope, raw, at);
             const initial = checkAccess(snapshot, context, at, permission);
+            if (write) {
+                // 0049 stamps the subject from the transaction. Match it to the
+                // actor whose authority was checked before recording any proof.
+                const binding = await tx.query(`SELECT current_setting('nofries.tenant_id', true) = $1
+                    AND current_setting('nofries.organisation_id', true) = $2
+                    AND current_setting('nofries.subject_key', true) = $3 AS matches`,
+                [context.scope.tenantId, context.scope.organisationId, context.identity.subjectKey]);
+                if (binding.rows[0]?.matches !== true) throw denied();
+            }
             const { result, auditRequired } = await work(tx, at);
             if (auditRequired) await audit.writeEvent(audit.createEvent(context, { action: permission, module: 'cyber_security', result: 'succeeded' }));
             const end = new Date(clock()).toISOString();

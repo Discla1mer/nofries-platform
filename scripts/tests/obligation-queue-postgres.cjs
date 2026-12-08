@@ -5,6 +5,8 @@ const { randomUUID } = require('node:crypto');
 const { Client } = require('pg');
 const { recordSelfReportedReview } = require('../../api/shared/obligations/recordReview');
 const { readMonthlyQueue, FEATURE } = require('../../api/shared/obligations/monthlyReviewQueue');
+const { createObligationCatalogue } = require('../../api/shared/obligations/catalogue');
+const { fields, evaluateObligation } = require('../../api/shared/obligations/applicability');
 const { tuples } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
 const { createPostgresDashboardRepository } = require('../../api/shared/appLifecycle/postgresDashboardRepository');
 const { ncscFixture, createContext, createClock, createNcscAdapters, initialiseNcsc } = require('../../test/fixtures/ncscAssessmentFixture');
@@ -18,7 +20,7 @@ async function main() {
     try {
         await db.query('BEGIN');
         const clock = createClock('2028-02-28T23:00:00.000Z');
-        const f = ncscFixture({ now: clock.now(), tenantId: 'synthetic-' + randomUUID(),
+        const f = ncscFixture({ role: 'editor', now: clock.now(), tenantId: 'synthetic-' + randomUUID(),
             profileRefs: tuples.map(row => ({ profileId: row.profileId, profileVersion: row.version })) });
         const database = { withTenantTransaction: (tenant, work) => {
             assert.equal(tenant, f.scope.tenantId); return work(db);
@@ -68,14 +70,39 @@ async function main() {
         const op = { requirementId: ids[1], id: 'example.contract.restore', version: '1', expectedReviewId: null,
             reviewId: randomUUID(), observedOn: '2026-01-01' };
         await assert.rejects(recordSelfReportedReview(deps,context,op), { code: 'obligation_scope_unconfirmed' });
-        const writer = { ...deps, decide: (ref, profile, asOf) => ({ ...ref, asOf, status: 'applies' }) };
+        const catalogue = createObligationCatalogue({ editions: [{
+            id: op.id, version: op.version, title: 'Review a synthetic restore',
+            sourceType: 'contract', citation: { label: 'Sample clause', url: null },
+            effectiveOn: '2026-01-01', reviewOn: '2028-12-01', publication: 'published',
+            appliesWhen: [], exceptions: [], requiredProof: ['Self-report']
+        }], controls: [], mappings: [] }, fields);
+        const writer = { ...deps, decide(ref, profile, asOf) {
+            const edition = catalogue.edition(ref);
+            return edition && evaluateObligation(edition, profile, asOf);
+        } };
+        for (const [setting, expected] of [['organisation_id', organisationId], ['subject_key', subject], ['tenant_id', tenantId]]) {
+            await db.query("SELECT set_config($1,'synthetic-peer',true)", ['nofries.' + setting]);
+            await assert.rejects(recordSelfReportedReview(writer,context,op));
+            await db.query("SELECT set_config($1,$2,true)", ['nofries.' + setting, expected]);
+        }
+        await assert.rejects(recordSelfReportedReview(writer,context,{ ...op, requirementId: randomUUID() }),
+            { code: 'obligation_link_not_found' });
         assert.deepEqual(await recordSelfReportedReview(writer,context,op), { reviewId: op.reviewId });
         assert.deepEqual(await recordSelfReportedReview(writer,context,op), { reviewId: op.reviewId });
         assert.equal(events.length, 3);
         await assert.rejects(recordSelfReportedReview(writer,context,{ ...op,observedOn: '2026-01-02' }), { statusCode: 409 });
         await assert.rejects(recordSelfReportedReview(writer,context,{ ...op,reviewId: randomUUID() }), { statusCode: 409 });
         await assert.rejects(recordSelfReportedReview(writer,context,{ ...op,proofKind: 'system_observed' }), { statusCode: 400 });
-        assert.equal(events.length, 3);
+        await assert.rejects(recordSelfReportedReview(writer,context,{ ...op,expectedReviewId: randomUUID() }), { statusCode: 409 });
+        const successor = { ...op, reviewId: randomUUID(), expectedReviewId: op.reviewId };
+        assert.deepEqual(await recordSelfReportedReview(writer,context,successor), { reviewId: successor.reviewId });
+        assert.deepEqual(await recordSelfReportedReview(writer,context,op), { reviewId: op.reviewId });
+        assert.deepEqual(await recordSelfReportedReview(writer,context,successor), { reviewId: successor.reviewId });
+        await assert.rejects(recordSelfReportedReview(writer,context,{ ...successor,expectedReviewId: null }), { statusCode: 409 });
+        const stored = await db.query(`SELECT proof_kind, reviewed_by = $2 AS mine, reviewed_at >= observed_at AS dated
+            FROM nofries.dashboard_obligation_reviews WHERE review_id = $1`, [op.reviewId, subject]);
+        assert.deepEqual(stored.rows, [{ proof_kind: 'self_reported', mine: true, dated: true }]);
+        assert.equal(events.length, 4);
         console.log('Passed restricted proof write, retry, conflict and provenance checks.');
         console.log('Passed restricted queue reads before and on the leap-day calendar anniversary.');
     } finally { try { await db.query('ROLLBACK'); } finally { await db.end(); } }
