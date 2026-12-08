@@ -41,9 +41,12 @@ test('scope, destination and stop/reconnect isolate synthetic subscriptions', ()
     expect(() => b.port.receive(delivery)).toThrow();
     expect(() => a.port.receive({ ...delivery, destination: endpoint + '?other' })).toThrow();
     expect(() => a.port.prepare({ ...value, notes: 'unused synthetic text' })).toThrow();
+    expect(() => a.port.prepare({ ...value, tenantId: 'different-tenant' })).toThrow();
+    expect(a.port.receive(delivery).result).toBe('accepted');
     a.port.disconnect();
     expect(() => a.port.receive(delivery)).toThrow();
     expect(() => a.port.prepare(value)).toThrow();
     a.confirm();
     expect(() => a.port.receive(delivery)).toThrow();
+    expect(a.port.receive(a.port.prepare(value)).result).toBe('duplicate');
 });

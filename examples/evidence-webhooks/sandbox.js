@@ -41,7 +41,6 @@ function createSandbox({ organisationId = 'sandbox-workshop', clock = Date.now }
     function disconnect() {
         if (secret) secret.fill(0);
         secret = null;
-        received.clear();
     }
     function event(type) {
         if (!types.includes(type)) reject();
