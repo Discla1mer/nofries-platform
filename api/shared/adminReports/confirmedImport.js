@@ -71,14 +71,9 @@ async function importReport(pair, context, input) {
             const row = input.rows.find(item => item.check === check);
             return row ? [row.covered, row.total, row.observedAt] : [null, null, null];
         });
-        // Reset clears working data but retains the audit. A retry after reset must not
-        // resurrect the erased report. A newly reviewed operation has a fresh event ID.
-        const eventId = auditEventId(context.scope, operationId);
         const saved = await tx.query(`INSERT INTO ${table} (tenant_id, organisation_id, operation_id, report_sha256,
             mfa_registered, mfa_total, mfa_observed_at, devices_managed, devices_total, devices_observed_at)
-            SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10 WHERE NOT EXISTS (
-                SELECT 1 FROM nofries.dashboard_runtime_audit WHERE event_id=$11 AND tenant_id=$1 AND organisation_id=$2
-            ) ON CONFLICT DO NOTHING RETURNING operation_id`, [...key, ...values, eventId]);
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING RETURNING operation_id`, [...key, ...values]);
         if (saved.rowCount === 1) {
             await pair.audit.writeEvent(pair.audit.createEvent(context, { action: 'evidence.link', module: 'evidence', result: 'succeeded' }));
         }

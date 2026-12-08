@@ -716,7 +716,8 @@ async function writeAudit(inv, operation, event) {
     current();
     const projected = inv.inspect(() => auditProjection(inv, c, value));
     inv.inspect(() => copy(projected.envelope, MAX_SMALL));
-    const found = rows(inv, await inv.query(c.tx, `SELECT ${AUDIT_COLUMNS.join(', ')} FROM nofries.dashboard_runtime_audit WHERE event_id = $1`, [value.eventId]));
+    const report = operation.name === adminReports.operation;
+    const found = !report && rows(inv, await inv.query(c.tx, `SELECT ${AUDIT_COLUMNS.join(', ')} FROM nofries.dashboard_runtime_audit WHERE event_id = $1`, [value.eventId]));
     current();
     if (found) {
         if (!equal(readAuditRow(inv, found), projected.row)) inv.unavailable();
@@ -729,7 +730,13 @@ async function writeAudit(inv, operation, event) {
     });
     current();
     const parameters = AUDIT_COLUMNS.map(key => ['payload', 'scope_json'].includes(key) ? JSON.stringify(projected.row[key]) : projected.row[key]);
-    await inv.query(c.tx, `INSERT INTO nofries.dashboard_runtime_audit (${AUDIT_COLUMNS.join(', ')}) VALUES (${AUDIT_COLUMNS.map((_, i) => '$' + (i + 1)).join(', ')})`, parameters);
+    const sql = `INSERT INTO nofries.dashboard_runtime_audit (${AUDIT_COLUMNS.join(', ')}) VALUES (${AUDIT_COLUMNS.map((_, i) => '$' + (i + 1)).join(', ')})`;
+    const saved = await inv.query(c.tx, report ? sql + ' ON CONFLICT (event_id) DO NOTHING' : sql, parameters);
+    if (report && saved.rowCount !== 1) {
+        // A reset retains the scoped acceptance event, including when RLS hides its original editor.
+        active.failure = new EvidenceMetadataError('evidence_import_conflict', 409);
+        throw active.failure;
+    }
     current();
 }
 
@@ -787,7 +794,11 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
             const active = operation.active;
             if (!active || active.phase !== 'work' || !operation.events.has(event)) return Promise.reject(mapped(privateError(false), name));
             const pending = auditFactory.writeEvent(event)
-                .catch(error => { if (!active.failure) active.failure = error; throw error; })
+                .catch(error => {
+                    if (report && active.failure instanceof EvidenceMetadataError) throw active.failure;
+                    if (!active.failure) active.failure = error;
+                    throw error;
+                })
                 .finally(() => active.pending.delete(pending));
             active.pending.add(pending);
             // A premature callback return cannot create an unobserved rejection

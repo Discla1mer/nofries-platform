@@ -12,12 +12,25 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
     const confirm = (command, result) => ({ ...command, action: 'confirm', confirmed: true, reviewDigest: result.body.reviewDigest });
     const stored = async () => (await getOwnerPool().query('SELECT * FROM ' + table)).rows;
     const audits = async () => (await getOwnerPool().query("SELECT payload FROM nofries.dashboard_runtime_audit WHERE payload->>'action'='evidence.link'")).rows;
-    async function setup({ account = 'company', role = 'editor', pins = tuples, customer = true, scope } = {}) {
+    async function setup({ account = 'company', role = 'editor', pins = tuples, customer = true, scope, secondOid } = {}) {
         const h = await httpSetup({ customerProvider: customer, customerAccountType: account, paidFrameworksEnabled: true, scope,
             prepareCanonical(initial) {
                 initial.membershipState = { ...initial.membershipState,
                     invitations: initial.membershipState.invitations.map(row => ({ ...row, roles: [role] })),
                     memberships: initial.membershipState.memberships.map(row => ({ ...row, roles: [role] })) };
+                if (secondOid) {
+                    const { applyMembershipCommand } = require('../../api/shared/appLifecycle/membershipDomain');
+                    const first = initial.membershipState.memberships[0];
+                    const subjectKey = first.subjectKey.split(':')[0] + ':' + secondOid;
+                    const mutate = (action, actorSubjectKey, payload) => {
+                        initial.membershipState = applyMembershipCommand(initial.membershipState, initial.tenantAggregate, {
+                            tenantId: first.tenantId, organisationId: first.organisationId, now: first.createdAt,
+                            expectedRevision: initial.membershipState.revision, action, actorSubjectKey, payload });
+                    };
+                    mutate('invite', first.subjectKey, { invitationId: 'second-invite', roles: ['editor'], subjectKey, validFrom: first.validFrom,
+                        validUntil: first.validUntil, grantEvidenceId: 'second-approved', expiresAt: first.validUntil });
+                    mutate('accept', subjectKey, { invitationId: 'second-invite', membershipId: 'second-member' });
+                }
                 initial.entitlementState.grants[0].modules = ['cyber_security', 'evidence', 'overview'];
                 initial.entitlementState.grants[0].frameworks = pins;
                 initial.flags = { ...initial.flags, enabled: { ...initial.flags.enabled, cyber_security: true, evidence: true }, frameworks: pins };
@@ -103,7 +116,8 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
         });
 
         test('stale and empty counts are unknown, and a retry after a data reset cannot restore the report', async () => {
-            const h = await setup(), input = { ...review(), rows: [
+            const secondOid = nextId();
+            const h = await setup({ secondOid }), input = { ...review(), rows: [
                 { ...rows[0], observedAt: new Date(Date.parse(h.state.now) - 7 * 86400000).toISOString() },
                 { ...rows[0], check: 'devices_managed', covered: 0, total: 0 }
             ] };
@@ -122,6 +136,22 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             httpJson(await h.report(accepted), 409, 'evidence_import_conflict');
             expect(await stored()).toEqual([]);
             expect(await audits()).toHaveLength(1);
+            const { prepared } = h.binding;
+            h.principal.oid = secondOid;
+            const effect = { ...prepared.approvedEffect, bindingId: nextId(), identity: { ...h.principal }, membershipId: 'second-member',
+                invitationId: 'second-invite', grantEvidenceId: 'second-approved' };
+            const { hash } = require('../../api/shared/appLifecycle/dashboardRuntimeRecords');
+            const approval = await h.f.maintenance.publishAdmissionDecision({ ...prepared.admissionInput, operationId: nextId(), authorityId: nextId(),
+                payload: { ...prepared.admissionInput.payload, approvedEffectSha256: hash(effect) } });
+            const { operationType, schemaVersion, ...binding } = effect;
+            await h.f.repository.publishExistingMembershipBinding(h.f.operator(), { ...binding, operationId: nextId(),
+                authorityRef: { authorityId: approval.record.authorityId, revision: approval.record.revision, sha256: approval.record.decisionSha256 } });
+            h.binding = binding;
+            await h.login(); await h.initialize();
+            h.generation = (await h.get('session')).body.generation;
+            const secondReview = await h.report(input); httpJson(secondReview, 200);
+            httpJson(await h.report(confirm(input, secondReview)), 409, 'evidence_import_conflict');
+            expect(await stored()).toEqual([]);
             const fresh = { ...input, operationId: nextId() };
             httpJson(await h.report(confirm(fresh, await h.report(fresh))), 200);
         });
