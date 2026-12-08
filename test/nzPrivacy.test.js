@@ -39,7 +39,8 @@ test('restores answers, saves only choices and preserves edits for retry', async
     root.querySelector('button').click();
     await tick();
     expect(save).toHaveBeenLastCalledWith({ answers: { ipp2: 'unknown' } });
-    expect(root.querySelector('li').textContent).toBe(questions[1].action);
+    const results = root.querySelectorAll('h3').find(el => el.textContent === 'Suggested next steps').parentElement;
+    expect(results.querySelector('li').textContent).toBe(questions[1].action);
 });
 test('read-only view offers No Fries help and distinguishes statutory timing from guidance', () => {
     const { root } = createDom();
@@ -54,5 +55,43 @@ test('read-only view offers No Fries help and distinguishes statutory timing fro
     expect(root.textContent).toContain('72 hours');
     expect(root.querySelectorAll('textarea')).toHaveLength(0);
     expect(root.querySelectorAll('input')).toHaveLength(0);
-    expect(root.querySelectorAll('a')).toHaveLength(17);
+    const links = root.querySelectorAll('a');
+    expect(links.filter(el => el.href.startsWith('https://'))).toHaveLength(17);
+    const brief = links.find(el => el.download === 'nz-privacy-officer-brief.html');
+    const text = decodeURIComponent(brief.href.slice(brief.href.indexOf(',') + 1));
+    expect(text).toContain('20 working days');
+    expect(text).toContain('Section 11');
+    expect(text).toContain('1 May 2026');
+    expect(text).toContain('72 hours');
+    expect(text).not.toContain('partly');
+});
+
+test('the officer brief contains only the pinned guidance edition, independent of customer answers', () => {
+    const { briefCatalogue, officerBrief } = require('../api/shared/tools/nzPrivacyContent');
+    expect(briefCatalogue.map(rule => [rule.id, rule.version])).toEqual(
+        ['indirect', 'offshore', 'requests', 'breach'].map(key => ['nz.privacy.review.' + key, '1']));
+    const brief = officerBrief();
+    for (const rule of briefCatalogue) {
+        expect(Object.keys(rule).sort()).toEqual(['id','version','title','sourceType','citation','effectiveOn',
+            'reviewOn','publication','appliesWhen','exceptions','requiredProof'].sort());
+        expect(rule.sourceType).toBe('guidance');
+        expect(brief).toContain(rule.citation.url);
+    }
+    expect(brief).not.toMatch(/<script|<form|<img|<iframe/i);
+});
+
+test('a read-only officer can inspect metadata examples without adding a record field', () => {
+    const { root } = createDom();
+    mount(root, { canWrite: false });
+    const guide = root.querySelector('details');
+    expect(guide.querySelector('summary').textContent).toMatch(/map a system/);
+    expect(guide.querySelectorAll('h3').map(el => el.textContent)).toEqual(['IT service desk', 'AI meeting summary tool']);
+    for (const list of guide.querySelectorAll('dl')) {
+        expect(list.querySelectorAll('dt').map(el => el.textContent)).toEqual([
+            'Information kinds', 'Purpose', 'Recipients', 'Hosting country', 'Support country', 'Retention trigger'
+        ]);
+        expect(list.querySelectorAll('dd')).toHaveLength(6);
+    }
+    expect(guide.querySelectorAll('select')).toHaveLength(0);
+    expect(root.querySelectorAll('button')).toHaveLength(0);
 });

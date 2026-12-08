@@ -17,7 +17,7 @@ const { allResponses } = require('../../test/fixtures/ncscAssessmentFixture');
 
 async function checkSharedDetails(browser, origin, artifacts) {
     for (const [width, campaign, account] of [[375, 'board', 'company'], [390, 'insurance', 'company'],
-        [1280, 'board', 'company'], [390, 'board', 'advisor'], [1280, 'insurance', 'historical']]) {
+        [1280, 'board', 'company'], [1440, 'board', 'company'], [390, 'board', 'advisor'], [1280, 'insurance', 'historical']]) {
         const context = await browser.newContext({ viewport: { width, height: width === 1280 ? 800 : 844 } });
         let saved = false, writes = 0, reads = 0, refuseRead = false;
         const page = await context.newPage();
@@ -47,7 +47,20 @@ async function checkSharedDetails(browser, origin, artifacts) {
             await page.goto(origin + '/dashboard#cyber-security');
             await page.getByRole('button', { name: 'Load more assessments', exact: true }).click();
             await page.getByRole('button', { name: 'View results', exact: true }).click();
+            const scorecard = page.locator('.ncsc-scorecard'), detail = page.locator('.ncsc-result-detail');
+            const left = await scorecard.boundingBox(), right = await detail.boundingBox();
+            if (width >= 1220) {
+                assert.ok(left.x + left.width <= right.x + 1, 'the scorecard and reports have separate columns');
+                await scorecard.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top + 180));
+                assert.ok(Math.abs((await scorecard.boundingBox()).y - 16) < 2, 'summary stays in view');
+            } else assert.ok(left.y + left.height <= right.y + 1, 'read the scorecard before reports on phones');
             const button = name => page.getByRole('button', { name, exact: true });
+            const openAnswerPack = async () => {
+                await page.locator('.ncsc-questionnaire-answers').waitFor({ state: 'attached' });
+                const disclosure = page.locator('details.ncsc-mobile-results').filter({ has: page.locator('.ncsc-questionnaire-answers') });
+                if (await disclosure.count() && !await disclosure.evaluate(el => el.open)) await button('Insurer answers').click();
+            };
+            if (campaign === 'insurance') await openAnswerPack();
             const prompt = button('Add your details to share reports');
             if (account === 'company') {
                 await prompt.waitFor();
@@ -67,6 +80,7 @@ async function checkSharedDetails(browser, origin, artifacts) {
                 await more.or(button('View results')).first().waitFor();
                 if (await more.isVisible()) await more.click();
                 await button('View results').click();
+                if (campaign === 'insurance') await openAnswerPack();
                 await prompt.click();
                 assert.equal(await page.getByLabel('Your name', { exact: true }).inputValue(), '');
                 await page.getByLabel('Your name', { exact: true }).fill('Synthetic Person');
@@ -80,9 +94,11 @@ async function checkSharedDetails(browser, origin, artifacts) {
                     assert.equal(await button('Copy board summary').count() + await button('Copy all').count(), 0);
                     await button('Cancel').click();
                 }
+                await openAnswerPack();
                 await button('Copy all').waitFor();
                 assert.equal(writes, 1); assert.ok(reads >= before + (width === 375 ? 4 : 2));
             }
+            await openAnswerPack();
             for (const name of ['Copy board summary', 'Print board summary', 'Copy all', 'Print answers']) await button(name).waitFor();
             await page.getByRole('link', { name: 'Download CSV' }).waitFor();
             assert.equal(await prompt.count(), 0);
@@ -181,6 +197,7 @@ async function main() {
         await page.goto(origin + '/dashboard#cyber-security');
         await page.getByRole('button', { name: 'Load more assessments', exact: true }).click();
         await page.getByRole('button', { name: 'View results', exact: true }).click();
+        await page.getByRole('button', { name: 'Insurer answers', exact: true }).click();
         const section = page.locator('.ncsc-questionnaire-answers'); await section.waitFor();
         assert.equal(await section.count(), 1);
         assert.deepEqual(await section.locator('li h4').allTextContents(), pack.items.map(item => item.question));

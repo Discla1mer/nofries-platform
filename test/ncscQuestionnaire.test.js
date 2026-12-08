@@ -3481,8 +3481,9 @@ describe('final submission review step', () => {
             expect(ui.root.textContent).not.toContain('with an owner and a due date for each item');
             expect(ui.root.textContent).not.toContain('improvement plan was built');
             const panel = ui.root.querySelector('.ncsc-results');
-            expect(panel.children.indexOf(panel.querySelector('.ncsc-plan-followup'))).toBeGreaterThan(panel.children.indexOf(panel.querySelector('.ncsc-scorecard')));
-            expect(panel.children.indexOf(panel.querySelector('.ncsc-scorecard'))).toBeGreaterThan(-1);
+            const columns = panel.querySelector('.ncsc-result-columns');
+            expect(columns.children.map(child => child.className)).toEqual(['ncsc-scorecard', 'ncsc-result-detail']);
+            expect(columns.children[1].querySelector('.ncsc-plan-followup')).toBe(panel.querySelector('.ncsc-plan-followup'));
             const link = panel.querySelector('.ncsc-plan-followup').querySelector('a');
             expect(link.href).toBe('#improvement-plan');
             link.click();
@@ -4063,7 +4064,9 @@ describe('campaign Results next steps', () => {
         try {
             const panel = ui.root.querySelector('.ncsc-results');
             // The score card leads, then the report links; the follow-up summary sits inside the follow-ups.
-            expect(panel.children.slice(1, 3 + order.length).map(node => node.className)).toEqual(['ncsc-scorecard', 'dashboard-group-links', ...order]);
+            const columns = panel.querySelector('.ncsc-result-columns');
+            expect(columns.children.map(child => child.className)).toEqual(['ncsc-scorecard', 'ncsc-result-detail']);
+            expect(columns.children[1].children.slice(0, 1 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', ...order]);
             expect(panel.querySelector('.ncsc-next-steps').querySelector('.ncsc-followup-summary')).toBeTruthy();
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
             expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();

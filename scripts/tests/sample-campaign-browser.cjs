@@ -122,7 +122,7 @@ async function journey(browser, name, landing, destination) {
         let heading;
         if (destination === 'signup') {
             await actions.getByRole('link', { name: 'Start your free assessment' }).click();
-            const first = page.locator('.ncsc-results > section > h3').first();
+            const first = page.locator('.ncsc-result-detail > section > h3').first();
             await first.waitFor();
             heading = await first.textContent();
             assert.equal(heading, sections[campaign]);
