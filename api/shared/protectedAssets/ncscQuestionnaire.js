@@ -1285,23 +1285,27 @@
                 domains: projectedDomains };
         } catch (_) { return null; }
     }
-    // These are published profile strings. Only the renderer's private display copy changes.
-    const plainGuidance = new Map([
-        ['Confirmation from your email or IT provider', 'Confirmation that email domain protection and phishing filters are on'],
-        ['Ask your IT provider to send high-risk alerts to a named person.', 'Send high-risk alerts to a named person.'],
-        ['Ask your email or IT provider to switch on anti-spoofing and phishing filters.', 'Switch on anti-spoofing and phishing filters.'],
-        ['Do you have a written plan for the first hours of a cyber incident, saying who to call (including your IT provider and NCSC if needed), and have you practised it in the last 12 months?',
-            'Do you have a written plan for the first hours of a cyber incident, saying who to call (including technical help and NCSC if needed), and have you practised it in the last 12 months?']
-    ]);
-    function displayMetadata(value) {
-        return JSON.parse(JSON.stringify(value), (key, item) => {
-            if (key === 'example' && typeof item === 'string') return item
+    // Update only the private display copy. The archived profile and submitted answers retain their wording.
+    function applyHelpWording(metadata) {
+        for (const question of metadata.questions) {
+            const plain = question.smallBusiness;
+            if (typeof plain?.example === 'string') plain.example = plain.example
                 .replaceAll('Your IT provider', 'The person responsible for IT')
                 .replaceAll('your IT provider', 'the person responsible for IT')
                 .replaceAll('the IT provider', 'the person responsible for IT')
                 .replace('their IT provider’s number', 'a number for No Fries');
-            return plainGuidance.get(item) ?? item;
-        });
+        }
+        if (!isV2(metadata)) return;
+        for (const row of [...metadata.controls, ...metadata.questions]) {
+            if (row.id === 'NF-NCSC-MCSS-RP-01-Q1') row.prompt = row.prompt.replace(
+                'including your IT provider and NCSC if needed', 'including technical help and NCSC if needed');
+            if (row.id === 'NF-NCSC-MCSS-DU-01-Q1') row.guidance.startingActions[0] = 'Send high-risk alerts to a named person.';
+            if (row.id === 'NF-NCSC-CC-EM-01-Q1') row.guidance.startingActions[0] = 'Switch on anti-spoofing and phishing filters.';
+            if (row.controlId === 'NF-NCSC-CC-EM-01' || row.id === 'NF-NCSC-CC-EM-01') {
+                row.guidance.evidenceExamples = row.guidance.evidenceExamples.map(example =>
+                    example === 'Confirmation from your email or IT provider' ? 'Confirmation that email domain protection and phishing filters are on' : example);
+            }
+        }
     }
     function mount(root, options) {
         options = options || {};
@@ -1310,7 +1314,7 @@
         const doc = root.ownerDocument;
         const win = options.window || doc.defaultView;
         let stopNavigation = null;
-        const baseMetadata = displayMetadata(options.metadata);
+        const baseMetadata = copy(options.metadata);
         let metadata = baseMetadata;
         const client = options.client;
         const organisationId = options.organisationId;
@@ -1320,7 +1324,7 @@
         // Scoring v2 (#399): further readable profiles, sent only while their flag is on.
         // Each must be exactly the pinned v2 profile (all six fields); a near
         // match would otherwise be read and scored with the accepted profile's scale.
-        const profileMetadata = options.profileMetadata === undefined ? [] : displayMetadata(options.profileMetadata);
+        const profileMetadata = options.profileMetadata === undefined ? [] : copy(options.profileMetadata);
         const usable = function (value) { return !!value && value.schemaVersion === 1 && Array.isArray(value.questions) && value.questions.length > 0; };
         if (!usable(metadata) || !Array.isArray(profileMetadata) || profileMetadata.length > 4 ||
             !profileMetadata.every(function (value) { return usable(value) && value.moduleId === metadata.moduleId && !profileMatches(value.profileRef, metadata.profileRef) && isV2(value); }) ||
@@ -1328,6 +1332,7 @@
             !client || !['list', 'read', 'create', 'save', 'submit', 'normaliseCommand', 'commandByteLength'].every(function (key) { return typeof client[key] === 'function'; })) {
             throw new Error('ncsc_composition_required');
         }
+        [baseMetadata, ...profileMetadata].forEach(applyHelpWording);
         const editable = options.presentationMode === 'editable';
         // Optional anonymous funnel hook (#151 F4): the composer sends at most
         // one count per step per page view. Never affects the questionnaire.
