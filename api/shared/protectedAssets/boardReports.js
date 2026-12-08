@@ -73,6 +73,16 @@
         return [title, 'Owner: ' + owner, due, statuses[action.status]].join(' · ');
     }
 
+    const SUMMARY_CSS = `
+body { margin: 0; background: #fffdf8; color: #261f17; font: 16px/1.45 Georgia, serif; }
+article { max-width: 46rem; margin: auto; padding: clamp(1rem, 3vw, 2rem); overflow-wrap: anywhere; }
+header { border-bottom: 1px solid #4b3a24; } footer { border-top: 1px solid #4b3a24; margin-top: 1.2em; }
+.dashboard-muted { color: #4b3a24; font-size: 15px; } .ncsc-result-value { font-size: 1.5em; font-weight: bold; }
+h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
+@page { size: A4; margin: 14mm; }
+@media print { body { background: white; } article { max-width: none; margin: 0; padding: 0; } }
+`;
+
     function summaryFile(paper) {
         const file = paper.ownerDocument.implementation.createHTMLDocument('Board summary');
         file.documentElement.lang = 'en-NZ';
@@ -84,20 +94,11 @@
         const policy = file.createElement('meta');
         policy.httpEquiv = 'Content-Security-Policy';
         policy.content = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
-        const style = file.createElement('style');
-        style.textContent = `
-body { margin: 0; background: #fffdf8; color: #261f17; font: 16px/1.45 Georgia, serif; }
-article { max-width: 46rem; margin: auto; padding: clamp(1rem, 3vw, 2rem); overflow-wrap: anywhere; }
-header { border-bottom: 1px solid #4b3a24; } footer { border-top: 1px solid #4b3a24; margin-top: 1.2em; }
-.dashboard-muted { color: #4b3a24; font-size: 15px; } .ncsc-result-value { font-size: 1.5em; font-weight: bold; }
-h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
-@page { size: A4; margin: 14mm; }
-@media print { body { background: white; } article { max-width: none; margin: 0; padding: 0; } }
-`;
         file.head.prepend(charset, viewport, policy);
-        file.head.append(style);
         file.body.append(file.importNode(paper, true));
-        return '<!doctype html>\n' + file.documentElement.outerHTML;
+        // Add the stylesheet as text: a <style> element built in this document would
+        // inherit the dashboard's style-src 'self' policy and log a violation.
+        return '<!doctype html>\n' + file.documentElement.outerHTML.replace('</head>', '<style>' + SUMMARY_CSS + '<\/style></head>');
     }
 
     function mount(root, options = {}) {
