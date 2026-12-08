@@ -77,6 +77,9 @@ module.exports = ({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, id
                 await link().waitFor();
                 if (accountType === 'company') {
                     expect(await page.locator('#dashboardChooser').isVisible()).toBe(false);
+                    await page.setViewportSize({ width: 900, height: 812 });
+                    expect(await page.locator('#dashboardAccountToggle').isVisible()).toBe(true);
+                    await page.setViewportSize({ width: 375, height: 812 });
                     const skip = page.locator('#dashboardSkipLink');
                     expect(await skip.evaluate(node => getComputedStyle(node).clipPath)).toBe('inset(50%)');
                     await page.keyboard.press('Tab');

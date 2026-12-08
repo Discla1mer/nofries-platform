@@ -602,10 +602,11 @@ progress.ncsc-saved-progress::-moz-progress-bar { background: var(--dashboard-bl
 .organisation-picture { overflow-wrap: anywhere; }
 @media (forced-colors: active) { .picture-domain-uncertainty { border: 1px dashed Highlight; background: Canvas; box-sizing: border-box; } }
 
-/* Compact workspace controls once the protected dashboard is ready. */
-body[data-page="operator-dashboard"][data-dashboard-state="ready"] #dashboardStatusPanel,
 /* A selected, complete directory with one company workspace has no switching action. */
 body[data-dashboard-state="ready"][data-dashboard-account-type="company"] #dashboardChooser:has(#dashboardChoices > button[aria-pressed="true"]:only-child):has(#dashboardMore[hidden]) { display: none; }
+
+/* Compact workspace controls once the protected dashboard is ready. */
+body[data-page="operator-dashboard"][data-dashboard-state="ready"] #dashboardStatusPanel,
 body[data-page="operator-dashboard"][data-dashboard-state="ready"] #dashboardChooser { max-width: none; margin: .6rem auto; padding: .75rem 1rem; border-radius: .6rem; box-shadow: none; }
 body[data-page="operator-dashboard"][data-dashboard-state="ready"] #dashboardStatusPanel > .eyebrow,
 body[data-page="operator-dashboard"][data-dashboard-state="ready"] #dashboardMessage { display: none; }
