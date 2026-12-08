@@ -4,7 +4,7 @@
     else root.NoFriesAuPrivacyCheck = factory(root.NoFriesAuPrivacyCheckContent);
 }(globalThis, function (content) {
     'use strict';
-    function mount(root, { answers = {}, canWrite, save } = {}) {
+    function mount(root, { answers = {}, canWrite, save, checkDrillAccess } = {}) {
         const writable = canWrite === true && typeof save === 'function';
         const initial = content.isValidAnswers(answers?.answers) ? answers.answers : {};
         const doc = root.ownerDocument;
@@ -34,6 +34,34 @@
             fields.set(id, field);
             label.append(field);
             parent.append(label);
+        }
+        function addProofReview(group, review) {
+            const button = node('button', review.edition.title, 'dashboard-button dashboard-button-secondary');
+            button.type = 'button';
+            const panel = node('div');
+            const status = node('p');
+            status.setAttribute('role', 'status');
+            button.addEventListener('click', async () => {
+                if (button.disabled || !root.contains(button)) return;
+                button.disabled = true;
+                panel.replaceChildren();
+                try {
+                    if (await checkDrillAccess() !== true) throw new Error();
+                    if (!root.contains(button)) return;
+                    const law = node('a', review.edition.citation.label);
+                    law.href = review.edition.citation.url;
+                    const question = node('h4', review.prompt);
+                    question.tabIndex = -1;
+                    panel.append(question, node('p', review.followUp), node('h4', 'Example proof to review'),
+                        node('p', review.edition.requiredProof[0]), law,
+                        node('p', 'Guide edition ' + review.edition.version + ' · Next source review ' + review.edition.reviewOn));
+                    status.textContent = '';
+                    question.focus();
+                } catch {
+                    if (root.contains(button)) status.textContent = 'The paid review could not be opened. Reopen the page to check access.';
+                } finally { button.disabled = false; }
+            });
+            group.append(button, panel, status);
         }
         const heading = node('h2', 'Australian privacy check');
         const feedback = node('p', '', 'work-queue-checked');
@@ -65,6 +93,7 @@
                 group.append(node('h4', number + q.title));
                 if (q.id === 'ndb') group.append(node('p', content.breachNote), source('ndb', 'OAIC: respond to a data breach'));
                 select(group, q.id, q.prompt, content.choices);
+                if (q.review && writable && typeof checkDrillAccess === 'function') addProofReview(group, q.review);
             }
             section.append(group);
         }
