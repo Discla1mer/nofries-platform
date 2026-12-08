@@ -17,6 +17,12 @@
     // with its id, or the host can remount with authoritative records after a write.
     function mount(root, { records = [], canWrite, add, update }) {
         const rows = records.filter(row => !row.archived).slice();
+        const collator = new Intl.Collator('en-NZ', { numeric: true, sensitivity: 'base' });
+        let sortKey = null, ascending = true;
+        function valueFor(row, key, options) {
+            if (key === 'approved') return typeof row.approved === 'boolean' ? (row.approved ? 'Yes' : 'No') : '';
+            return options ? options[row[key]] || '' : row[key] || '';
+        }
         function node(tag, text, className) {
             const el = root.ownerDocument.createElement(tag);
             if (text != null) el.textContent = text;
@@ -39,24 +45,73 @@
             section.replaceChildren(heading);
             if (focus) heading.focus();
             if (canWrite === true && typeof add === 'function') section.append(button('Add a tool', () => edit()));
-            if (!rows.length) section.append(node('p', 'No AI tools recorded yet.'));
-            const grid = node('div', null, 'ncsc-result-metrics');
-            for (const row of rows) {
-                const card = node('article', null, 'dashboard-panel improvement-action-card');
-                const facts = node('dl', null, 'improvement-action-key');
-                for (const [key, label, options] of fields.slice(1)) {
-                    let value = row[key];
-                    if (key === 'approved') value = typeof value === 'boolean' ? (value ? 'yes' : 'no') : '';
-                    const display = options ? options[value] : key === 'reviewDate' ? shownDate(value) : value;
-                    const detail = node('dd');
-                    detail.append(node('span', display || 'Not recorded', 'work-queue-blocked-reason'));
-                    facts.append(node('dt', label), detail);
-                }
-                card.append(node('h3', row.name), facts);
-                if (canWrite === true && row.id && typeof update === 'function') card.append(button('Edit tool', () => edit(row), true));
-                grid.append(card);
+            if (!rows.length) {
+                section.append(node('p', 'No AI tools recorded yet.'), message);
+                return;
             }
-            section.append(grid, message);
+            const table = node('table', null, 'ai-register-table');
+            table.setAttribute('aria-label', 'AI tool register');
+            const head = node('thead'), header = node('tr'), body = node('tbody');
+            const headers = new Map();
+            const showEdit = canWrite === true && typeof update === 'function' && rows.some(row => row.id);
+            function drawRows() {
+                const ordered = rows.slice();
+                if (sortKey) {
+                    const options = fields.find(([key]) => key === sortKey)[2];
+                    ordered.sort((a, b) => {
+                        const left = valueFor(a, sortKey, options), right = valueFor(b, sortKey, options);
+                        if (!left || !right) return Number(!left) - Number(!right);
+                        return collator.compare(left, right) * (ascending ? 1 : -1);
+                    });
+                }
+                body.replaceChildren();
+                for (const row of ordered) {
+                    const tr = node('tr');
+                    for (const [key, label, options] of fields) {
+                        const cell = node(key === 'name' ? 'th' : 'td');
+                        if (key === 'name') cell.setAttribute('scope', 'row');
+                        const caption = node('span', label, 'ai-register-label');
+                        caption.setAttribute('aria-hidden', 'true');
+                        const value = valueFor(row, key, options);
+                        cell.append(caption, node('span', (key === 'reviewDate' ? shownDate(value) : value) || 'Not recorded'));
+                        tr.append(cell);
+                    }
+                    if (showEdit) {
+                        const cell = node('td');
+                        if (row.id) {
+                            const control = button('Edit tool', () => edit(row), true);
+                            control.setAttribute('aria-label', 'Edit tool: ' + row.name);
+                            cell.append(control);
+                        }
+                        tr.append(cell);
+                    }
+                    body.append(tr);
+                }
+            }
+            for (const [key, label] of fields) {
+                const th = node('th'); th.setAttribute('scope', 'col');
+                headers.set(key, th);
+                if (key === sortKey) th.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+                if (rows.length > 1) {
+                    const control = button(label, () => {
+                        if (sortKey) headers.get(sortKey).removeAttribute('aria-sort');
+                        ascending = sortKey !== key || !ascending;
+                        sortKey = key;
+                        th.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+                        drawRows();
+                        message.textContent = 'Sorted by ' + label + ', ' + (ascending ? 'ascending.' : 'descending.');
+                    });
+                    control.className = 'ai-register-sort';
+                    th.append(control);
+                } else th.textContent = label;
+                header.append(th);
+            }
+            if (showEdit) {
+                const actions = node('th', 'Actions'); actions.setAttribute('scope', 'col'); header.append(actions);
+            }
+            head.append(header); table.append(head, body);
+            drawRows();
+            section.append(table, message);
         }
         function edit(row) {
             const card = node('div', null, 'dashboard-panel improvement-action-card');

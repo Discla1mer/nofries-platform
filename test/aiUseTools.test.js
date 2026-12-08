@@ -149,7 +149,7 @@ test('register filters archived records and ignores detached controls after a re
     register.mount(root, { records, canWrite: false, add, update });
     submit(form);
     expect(update).not.toHaveBeenCalled();
-    expect(all(root, 'article')).toHaveLength(1);
+    expect(all(root.querySelector('tbody'), 'tr')).toHaveLength(1);
     expect(all(root, 'button')).toHaveLength(0);
 });
 
@@ -191,4 +191,21 @@ test('the public Brightwater sample opens with its first AI action before the sc
         NoFriesNcscAssessmentClient: { createClient: () => ({}) } };
     demo.mountOptions(win, {}).mountAiGovernance(dom.root, {});
     expect(dom.root.textContent).toMatch(/Start here[\s\S]*Set limits on what goes in[\s\S]*7 of 12 answered[\s\S]*Other next steps/);
+});
+
+test('sorting read-only rows leaves host order intact and identifies one active column', () => {
+    const { root } = createDom();
+    const records = [{ ...tool, name: 'Tool 11', reviewDate: null }, { ...tool, name: 'Tool 2', reviewDate: '2027-01-01' }];
+    register.mount(root, { records, canWrite: false });
+    const names = () => all(root.querySelector('tbody'), 'th').map(cell => cell.children[1].textContent);
+    button(root, 'Tool name').click();
+    expect(names()).toEqual(['Tool 2', 'Tool 11']);
+    button(root, 'Tool name').click();
+    expect(names()).toEqual(['Tool 11', 'Tool 2']);
+    button(root, 'Review date').click();
+    expect(names()).toEqual(['Tool 2', 'Tool 11']);
+    expect(all(root, '[aria-sort]').map(th => th.textContent)).toEqual(['Review date']);
+    expect(root.querySelector('[aria-sort]').getAttribute('aria-sort')).toBe('ascending');
+    expect(records.map(row => row.name)).toEqual(['Tool 11', 'Tool 2']);
+    expect(button(root, 'Edit tool')).toBeUndefined();
 });

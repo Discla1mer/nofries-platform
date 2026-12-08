@@ -153,6 +153,35 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .picture-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin-bottom: .7rem; }
 .picture-selected-title { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
 .picture-toolbar label { font-weight: var(--dashboard-weight-regular); font-size: var(--dashboard-font-body); }
+.nofries-dashboard .ai-register-table {
+    width: 100%; table-layout: fixed; border-collapse: collapse; margin-block: 1rem;
+    background: var(--dashboard-surface); color: var(--dashboard-ink);
+}
+.ai-register-table :is(th, td) {
+    padding: .65rem; border-bottom: 1px solid var(--dashboard-line);
+    text-align: start; vertical-align: top; overflow-wrap: anywhere;
+}
+.ai-register-table .ai-register-sort {
+    width: 100%; min-height: 44px; padding: .2rem; color: var(--dashboard-blue);
+    border: 0; background: transparent; text-align: start; text-decoration: underline;
+}
+.ai-register-table [aria-sort] button::after { content: ''; display: inline-block; margin-inline-start: .4em; border: .3em solid transparent; }
+.ai-register-table [aria-sort="ascending"] button::after { border-top: 0; border-bottom-color: currentColor; }
+.ai-register-table [aria-sort="descending"] button::after { border-bottom: 0; border-top-color: currentColor; }
+.ai-register-label { display: none; }
+@media screen and (max-width: 72rem) {
+    .ai-register-table, .ai-register-table :is(thead, tbody) { display: block; }
+    .ai-register-table thead tr { display: flex; flex-wrap: wrap; }
+    .ai-register-table thead th { padding: .15rem .4rem; }
+    .ai-register-table thead th:not(:has(button)) {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0;
+    }
+    .ai-register-table tbody tr { display: grid; gap: .4rem; padding: 1rem; border-block-start: 1px solid var(--dashboard-line); }
+    .ai-register-table tbody :is(th, td) { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 2fr); gap: .75rem; padding: 0; border: 0; }
+    .ai-register-table tbody td:has(button) { display: block; }
+    .ai-register-table .ai-register-label { display: block; color: var(--dashboard-muted); }
+}
+
 /* Settings → Organisation profile (#608): existing control colours and borders. */
 .dashboard-profile-form { display: grid; gap: .25rem; max-width: 32rem; }
 .dashboard-profile-form .dashboard-field { display: grid; gap: .35rem; margin: 0 0 .75rem; }
