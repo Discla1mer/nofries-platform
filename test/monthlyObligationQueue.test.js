@@ -2,15 +2,16 @@
 const { ncscFixture, createClock, createContext, createNcscAdapters, NOW } = require('./fixtures/ncscAssessmentFixture');
 const { tuples } = require('../api/shared/appLifecycle/paidFrameworkDecisions');
 const { dataStorage } = require('../api/shared/appLifecycle/postgresDashboardBootstrap');
+const { recordSelfReportedReview } = require('../api/shared/obligations/recordReview');
 const { readMonthlyQueue, FEATURE } = require('../api/shared/obligations/monthlyReviewQueue');
 jest.mock('../api/shared/appLifecycle/postgresDashboardBootstrap', () => {
     const actual = jest.requireActual('../api/shared/appLifecycle/postgresDashboardBootstrap');
-    return { ...actual, dataStorage: { ...actual.dataStorage, loadSnapshotForShare: jest.fn() } };
+    return { ...actual, dataStorage: { ...actual.dataStorage, loadSnapshotForShare: jest.fn(), loadSnapshotForUpdate: jest.fn() } };
 });
 
 const pin = { id: 'example.contract.supplier-review', version: '1' };
 const first = { requirementId: 'aaaa0000-0000-4000-8000-000000000001', ...pin };
-const due = { ...first, proofKind: 'document_reviewed', observedOn: '2026-01-31', reviewedOn: '2026-01-31',
+const due = { ...first, reviewId: 'aaaa0000-0000-4000-8000-000000000002', proofKind: 'document_reviewed', observedOn: '2026-01-31', reviewedOn: '2026-01-31',
     reviewedByMe: false, proofAgeDays: 219, dueOn: '2026-02-28', reviewed_by: 'private-subject', extra: 'private-text' };
 async function harness(options = {}) {
     const f = ncscFixture({ profileRefs: tuples.map(pin => ({ profileId: pin.profileId, profileVersion: pin.version })), ...options });
@@ -29,6 +30,7 @@ async function harness(options = {}) {
     dataStorage.loadSnapshotForShare.mockImplementation(async (actual, scope) => {
         expect(actual).toBe(tx); expect(scope).toEqual(f.scope); return f.state;
     });
+    dataStorage.loadSnapshotForUpdate.mockImplementation(dataStorage.loadSnapshotForShare.getMockImplementation());
     const database = { withTenantTransaction: jest.fn(async (tenant, work) => {
         expect(tenant).toBe(f.scope.tenantId); const result = await work(tx); h.committed = true; return result;
     }) };
@@ -37,6 +39,7 @@ async function harness(options = {}) {
         return { ...ref, status: 'applies', asOf };
     });
     h.decide = decide; h.database = database; h.context = context;
+    h.save = input => recordSelfReportedReview({ database, clock: clock.now, audit, decide }, context, input);
     h.read = (cursor = null, selected = context) => readMonthlyQueue({ database, clock: clock.now, audit, decide }, selected, cursor);
     return h;
 }
@@ -46,7 +49,7 @@ test('paid reviewer sees scoped proof age and attribution, and a bounded audit r
     const h = await harness({ role: 'editor' });
     const result = await h.read();
     expect(result).toEqual({ schemaVersion: 1, asOf: NOW.slice(0,10), next: null, items: [
-        { ...first, applicability: 'applies', dueOn: '2026-02-28', proof: { kind: 'document_reviewed',
+        { ...first, applicability: 'applies', dueOn: '2026-02-28', proof: { reviewId: due.reviewId, kind: 'document_reviewed',
             observedOn: '2026-01-31', ageDays: 219, reviewedOn: '2026-01-31', reviewedBy: 'colleague' } }
     ] });
     expect(h.events).toHaveLength(1);
@@ -107,4 +110,25 @@ test('access expiring after lookup withholds the page', async () => {
     });
     await expect(h.read()).rejects.toMatchObject({ statusCode: 403 });
     expect(h.committed).toBe(false);
+});
+
+const op = { ...first, reviewId: 'bbbb0000-0000-4000-8000-000000000003', expectedReviewId: null, observedOn: '2026-01-01' };
+test.each(['viewer','feature disabled','revoked plan','free plan','read-only adviser','wrong organisation','wrong tenant'])(
+    'proof write refuses %s before looking up the linked requirement', async reason => {
+        const h = await harness(reason === 'read-only adviser'
+            ? { role: 'fractional_advisor', service: true } : { role: reason === 'viewer' ? 'viewer' : 'admin' });
+        if (reason === 'feature disabled') h.state.flags.enabled[FEATURE] = false;
+        if (reason === 'revoked plan') h.decisions = [{ ...tuples[1], granted: false }];
+        if (reason === 'free plan') h.state.entitlementState.grants[0].frameworks = [];
+        if (reason === 'wrong tenant') h.state.entitlementState.tenantId = 'another';
+        if (reason === 'wrong organisation') h.state.flags.organisationId = 'another';
+        if (reason === 'read-only adviser') h.state.advisorAssignments[0].permissions = ['assessment.read'];
+        await expect(h.save(op)).rejects.toMatchObject({ statusCode: 403 });
+        expect(h.reads).toBe(0); expect(h.events).toHaveLength(0);
+    });
+test.each([{ reviewedBy: 'synthetic' }, { proofKind: 'document_reviewed' }, { organisationId: 'peer' },
+    { tenantId: 'other' }, { observedOn: ['2026-01-01'] }, { observedOn: '2026-02-30' }, { note: 'free text' }])('rejects injected proof metadata before opening a transaction', async patch => {
+    const h = await harness();
+    await expect(h.save({ ...op, ...patch })).rejects.toMatchObject({ statusCode: 400 });
+    expect(h.database.withTenantTransaction).not.toHaveBeenCalled();
 });
