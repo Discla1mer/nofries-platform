@@ -91,7 +91,7 @@
         panel.append(title, region, status);
         root.append(panel);
     }
-    function mount(root, { answers = {}, canWrite, save, checkDrillAccess } = {}) {
+    function mount(root, { answers = {}, canWrite, save, confirmAuBreach } = {}) {
         const writable = canWrite === true && typeof save === 'function';
         const initial = content.isValidAnswers(answers?.answers) ? answers.answers : {};
         const doc = root.ownerDocument;
@@ -187,7 +187,7 @@
             });
             section.append(button);
         }
-        if (writable && typeof checkDrillAccess === 'function') mountDrill(section, checkDrillAccess);
+        if (writable && typeof confirmAuBreach === 'function') mountDrill(section, confirmAuBreach);
         section.append(feedback);
         results(initial);
         root.replaceChildren(section);

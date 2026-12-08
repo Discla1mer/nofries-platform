@@ -45,14 +45,14 @@ test('a revoked decision supersedes an earlier sample draft and no notification 
     expect(root.querySelectorAll('button')).toHaveLength(0);
 });
 
-test.each([[true, null], [false, jest.fn()]])('no drill entry without both access and write authority', (canWrite, checkDrillAccess) => {
+test.each([[true, null], [false, jest.fn()]])('no drill entry without both access and write authority', (canWrite, confirmAuBreach) => {
     const { root } = createDom();
-    mount(root, { canWrite, save: jest.fn(), checkDrillAccess });
+    mount(root, { canWrite, save: jest.fn(), confirmAuBreach });
     expect(root.textContent).not.toContain('Start fictional breach drill');
 });
 test('the ordinary AU mount shows the drill with an authorised callback', async () => {
     const { root } = createDom();
-    mount(root, { canWrite: true, save: jest.fn(), checkDrillAccess: async () => true });
+    mount(root, { canWrite: true, save: jest.fn(), confirmAuBreach: async () => true });
     root.querySelectorAll('button').find(b => b.textContent === 'Start fictional breach drill').click();
     await flush();
     expect(root.textContent).toContain('fictional Australian business');
