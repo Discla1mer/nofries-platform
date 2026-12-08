@@ -1137,7 +1137,15 @@
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
             const component = window[tool.component];
             if (toolReady(tool.key) && typeof component?.mount === 'function') {
-                readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite);
+                // The NZ drill shares the existing paid plan. All reads use the selected generation.
+                const drillAvailable = tool.key === 'nz_privacy' && toolWrite &&
+                    prepared[1]?.presentationMode === 'editable' && cyber?.paidFrameworks?.length > 0;
+                const checkDrillAccess = drillAvailable ? async function () {
+                    const fresh = requireSuccess(await request(cycle, '/api/dashboard/modules/cyber_security', undefined, snapshot.generation));
+                    return readinessSelectionCurrent(cycle, snapshot) && fresh.context?.organisationId === model.context.organisationId &&
+                        fresh.presentationMode === 'editable' && fresh.paidFrameworks?.length > 0 && cyberContract(fresh) === cycle.cyberContract;
+                } : null;
+                readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite, checkDrillAccess);
             }
         }
         const witnessed = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
@@ -3047,7 +3055,7 @@
         return current(cycle) && !cycle.authorityPending && cycle.session?.generation === snapshot.generation &&
             cycle.session.selectedBindingId === snapshot.selectedBindingId && Date.parse(cycle.session.expiresAt) > Date.now();
     }
-    function readinessCheck(cycle, snapshot, tool, component, canWrite) {
+    function readinessCheck(cycle, snapshot, tool, component, canWrite, checkDrillAccess) {
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, tool.route, tool.key);
             return toolPage(cycle, port, 'Loading saved answers…', 'Saved answers could not load. Reopen this page to try again.',
@@ -3058,6 +3066,7 @@
                     const selected = () => holder.isConnected && readinessSelectionCurrent(cycle, snapshot);
                     const options = { answers: tools.answers === null ? { answers: {} } : tools.answers.payload, canWrite,
                         requestHelp() { if (selected()) nav.navigate('services'); } };
+                    if (checkDrillAccess) options.checkDrillAccess = async () => selected() && await checkDrillAccess() && selected();
                     if (canWrite) options.save = async function (payload) {
                         if (!selected()) throw invalid();
                         const result = await port.answers(payload);
