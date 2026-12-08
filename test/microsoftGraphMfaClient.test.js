@@ -6,7 +6,7 @@ const CLIENT = '11111111-2222-4333-8444-555555555555';
 const TENANT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const OTHER = 'ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const NOW = '2026-12-09T01:00:00.000Z';
-const env = { NOFRIES_M365_CLIENT_ID: CLIENT, NOFRIES_M365_CLIENT_SECRET: 'synthetic-client-secret-value' };
+const env = { NOFRIES_M365_CLIENT_ID: CLIENT, NOFRIES_M365_CLIENT_SECRET: 'synthetic-client-secret-value', NOFRIES_PUBLIC_URL: 'https://nofries.example' };
 const jwt = claims => ['e30', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'sig'].join('.');
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const user = (id, userType, isMfaRegistered, isMfaCapable) => ({ id, userType, isMfaRegistered, isMfaCapable,
@@ -82,5 +82,42 @@ describe('Microsoft Graph MFA registration reader', () => {
         expect(offsite).toHaveBeenCalledTimes(2);
         const many = graph({ pages: [[], [], [], []] });
         await expect(client(many, { maxPages: 2 }).readMfaRegistration(TENANT)).rejects.toMatchObject({ code: 'graph_directory_too_large' });
+    });
+});
+
+describe('Microsoft 365 connect steps', () => {
+    const redirect = 'https://nofries.example/api/dashboard/evidence/microsoft-365/consent';
+    test('consent and sign-in addresses carry the app, the fixed return address and the state', () => {
+        const c = client(jest.fn());
+        const consent = new URL(c.consentUrl('state-one'));
+        expect(consent.origin + consent.pathname).toBe('https://login.microsoftonline.com/organizations/v2.0/adminconsent');
+        expect(Object.fromEntries(consent.searchParams)).toEqual({ client_id: CLIENT, scope: 'https://graph.microsoft.com/.default', redirect_uri: redirect, state: 'state-one' });
+        const signIn = new URL(c.signInUrl(TENANT, 'state-two', 'nonce-two'));
+        expect(signIn.pathname).toBe(`/${TENANT}/oauth2/v2.0/authorize`);
+        expect(Object.fromEntries(signIn.searchParams)).toEqual({ client_id: CLIENT, response_type: 'code', redirect_uri: redirect,
+            response_mode: 'query', scope: 'openid', state: 'state-two', nonce: 'nonce-two' });
+        expect(() => c.signInUrl('../evil', 's', 'n')).toThrow();
+        expect(createGraphMfaClient({ env: { ...env, NOFRIES_PUBLIC_URL: 'http://nofries.example' }, fetch: jest.fn() }).status().configured).toBe(false);
+    });
+    function redeem(idToken, status = 200) {
+        return jest.fn(async (url, init) => {
+            expect(url).toBe(`https://login.microsoftonline.com/${TENANT}/oauth2/v2.0/token`);
+            expect(Object.fromEntries(new URLSearchParams(init.body))).toMatchObject({ grant_type: 'authorization_code', code: 'c'.repeat(32), redirect_uri: redirect });
+            return json({ id_token: jwt(idToken) }, status);
+        });
+    }
+    const good = { aud: CLIENT, tid: TENANT, nonce: 'nonce-two', iss: `https://login.microsoftonline.com/${TENANT}/v2.0`, oid: 'synthetic-user' };
+    test('a redeemed sign-in proves only the directory id', async () => {
+        await expect(client(redeem(good)).redeemSignIn(TENANT, 'c'.repeat(32), 'nonce-two')).resolves.toEqual({ directoryId: TENANT });
+    });
+    test.each([['another directory', { tid: OTHER }], ['another app', { aud: OTHER }], ['another nonce', { nonce: 'replayed' }],
+        ['another issuer', { iss: 'https://login.microsoftonline.com/common/v2.0' }]])('refuses a sign-in for %s', async (_name, change) => {
+        await expect(client(redeem({ ...good, ...change })).redeemSignIn(TENANT, 'c'.repeat(32), 'nonce-two')).rejects.toMatchObject({ code: 'graph_signin_invalid' });
+    });
+    test('refuses a failed or malformed code before trusting anything', async () => {
+        await expect(client(redeem(good, 400)).redeemSignIn(TENANT, 'c'.repeat(32), 'nonce-two')).rejects.toMatchObject({ code: 'graph_signin_invalid' });
+        const fetch = jest.fn();
+        await expect(client(fetch).redeemSignIn(TENANT, 'bad code!', 'nonce-two')).rejects.toMatchObject({ code: 'graph_signin_invalid' });
+        expect(fetch).not.toHaveBeenCalled();
     });
 });

@@ -263,6 +263,18 @@ function createDashboardResourceRuntime(options) {
                     return result;
                 } finally { pair.finish(); }
             }
+            // #1287: Microsoft 365 connection. No Fries' own app credentials; no customer tokens.
+            async function microsoft365(account, command, onDisclosure) {
+                const m365 = require('./integrations/microsoft365Connection');
+                const createClient = now => require('./integrations/microsoftGraphMfaClient').createGraphMfaClient({ now });
+                const pair = binding.createOperation(m365.operation, context, { account, operationId: command.operationId });
+                try {
+                    const result = await m365.connection(pair, context, command, { createClient, secret: process.env.NOFRIES_M365_CLIENT_SECRET });
+                    pair.assertReportDisclosure();
+                    onDisclosure(pair.assertReportDisclosure);
+                    return result;
+                } finally { pair.finish(); }
+            }
             async function activity() {
                 let pair;
                 try {
@@ -277,7 +289,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(paidFrameworksEnabled ? { adminReport, deviceHealth } : {}),
+                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365 } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {

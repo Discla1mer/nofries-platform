@@ -370,6 +370,28 @@ app.get('/api/dashboard/login', (_req, res) => {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.redirect(303, '/login');
 });
+// #1287: Microsoft returns here after admin consent or sign-in. Nothing is read or written:
+// the checked values move into the dashboard address's fragment, which browsers never send to
+// a server, and the signed-in dashboard finishes the step with its own session.
+app.get('/api/dashboard/evidence/microsoft-365/consent', (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    const one = key => typeof req.query[key] === 'string' ? req.query[key] : undefined;
+    const state = one('state'), tenant = one('tenant'), code = one('code'), error = one('error');
+    const out = new URLSearchParams();
+    if (state !== undefined && /^[A-Za-z0-9_-]{16,1024}\.[A-Za-z0-9_-]{43}$/.test(state)) out.set('state', state);
+    if (error !== undefined) out.set('error', /^[a-z_]{1,64}$/.test(error) ? error : 'invalid_request');
+    else if (code !== undefined && /^[A-Za-z0-9._-]{16,4096}$/.test(code)) out.set('code', code);
+    else if (one('admin_consent') === 'True' && tenant !== undefined && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(tenant)) out.set('tenant', tenant);
+    if (!out.has('state') || out.size !== 2) {
+        const valid = out.get('state');
+        for (const key of [...out.keys()]) out.delete(key);
+        if (valid) out.set('state', valid);
+        out.set('error', 'invalid_request');
+    }
+    res.redirect(303, '/dashboard/#microsoft-365=' + encodeURIComponent(out.toString()));
+});
 app.get('/login', (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');

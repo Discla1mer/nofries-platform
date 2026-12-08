@@ -3,8 +3,10 @@
 const { tuples, sameTuple, withHealth } = require('../appLifecycle/paidFrameworkDecisions');
 const adminReports = require('../adminReports/confirmedImport');
 const deviceHealth = require('../integrations/dattoDeviceHealthImport');
+const microsoft365 = require('../integrations/microsoft365Connection');
 // Confirmed evidence imports share one review-then-confirm authority path.
-const REPORTS = Object.freeze({ [adminReports.operation]: adminReports, [deviceHealth.operation]: deviceHealth });
+const REPORTS = Object.freeze({ [adminReports.operation]: adminReports, [deviceHealth.operation]: deviceHealth,
+    [microsoft365.operation]: microsoft365 });
 const isReport = name => Object.hasOwn(REPORTS, name);
 const serverTiming = require('../serverTiming');
 const TIMING_STAGES = Object.freeze({ captureRequest: 'session', readExternalRuntimeEpoch: 'epoch' });

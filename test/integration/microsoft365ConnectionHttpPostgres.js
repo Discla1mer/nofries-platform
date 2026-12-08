@@ -1,0 +1,102 @@
+'use strict';
+
+const { tuples } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
+
+// #1287: the Microsoft 365 connect steps through the signed-in dashboard route.
+module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, generationHeader }) {
+    const path = 'evidence/microsoft-365';
+    const CLIENT = '11111111-2222-4333-8444-555555555555', DIRECTORY = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const ENV = { NOFRIES_M365_CLIENT_ID: CLIENT, NOFRIES_M365_CLIENT_SECRET: 'synthetic-client-secret-value', NOFRIES_PUBLIC_URL: 'https://nofries.example' };
+    const jwt = claims => ['e30', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'sig'].join('.');
+    const stored = async () => (await getOwnerPool().query('SELECT revision, status, directory_id FROM nofries.dashboard_m365_connections ORDER BY revision')).rows;
+    const audits = async () => (await getOwnerPool().query("SELECT payload FROM nofries.dashboard_runtime_audit WHERE payload->>'action'='evidence.link'")).rows;
+    let saved, fetchSpy, signInTenant;
+
+    beforeEach(() => {
+        saved = Object.fromEntries(Object.keys(ENV).map(key => [key, process.env[key]]));
+        Object.assign(process.env, ENV);
+        signInTenant = DIRECTORY;
+        const original = globalThis.fetch;
+        fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+            if (!String(url).startsWith('https://login.microsoftonline.com/')) return original(url, init);
+            const form = new URLSearchParams(init.body);
+            const body = form.get('grant_type') === 'authorization_code'
+                ? { id_token: jwt({ aud: CLIENT, tid: signInTenant, nonce: pending.nonce, iss: `https://login.microsoftonline.com/${signInTenant}/v2.0` }) }
+                : { access_token: jwt({ tid: DIRECTORY, appid: CLIENT, roles: ['AuditLog.Read.All'] }) };
+            return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        });
+    });
+    afterEach(() => {
+        fetchSpy.mockRestore();
+        for (const [key, value] of Object.entries(saved)) {
+            if (value === undefined) delete process.env[key]; else process.env[key] = value;
+        }
+    });
+    const pending = {};
+
+    async function setup({ role = 'editor' } = {}) {
+        const h = await httpSetup({ customerProvider: true, customerAccountType: 'company', paidFrameworksEnabled: true,
+            prepareCanonical(initial) {
+                initial.membershipState = { ...initial.membershipState,
+                    invitations: initial.membershipState.invitations.map(row => ({ ...row, roles: [role] })),
+                    memberships: initial.membershipState.memberships.map(row => ({ ...row, roles: [role] })) };
+                initial.entitlementState.grants[0].modules = ['cyber_security', 'evidence', 'overview'];
+                initial.entitlementState.grants[0].frameworks = tuples;
+                initial.flags = { ...initial.flags, enabled: { ...initial.flags.enabled, cyber_security: true, evidence: true }, frameworks: tuples };
+            } });
+        await h.initialize();
+        h.generation = (await h.get('session')).body.generation;
+        h.m365 = body => h.post(path, { operationId: nextId(), ...body }).set(generationHeader, h.generation);
+        return h;
+    }
+    async function signIn(h) {
+        const start = await h.m365({ action: 'start' }); httpJson(start, 200);
+        const consentState = new URL(start.body.url).searchParams.get('state');
+        const verify = await h.m365({ action: 'verify', state: consentState, directoryId: DIRECTORY }); httpJson(verify, 200);
+        const url = new URL(verify.body.url);
+        pending.nonce = url.searchParams.get('nonce');
+        return url.searchParams.get('state');
+    }
+
+    describe('HTTP Microsoft 365 connection', () => {
+        test('without app settings the connection is not available and nothing is called', async () => {
+            const h = await setup();
+            delete process.env.NOFRIES_M365_CLIENT_SECRET;
+            const status = await h.m365({ action: 'status' }); httpJson(status, 200);
+            expect(status.body).toEqual({ state: 'not_available' });
+            httpJson(await h.m365({ action: 'start' }), 503, 'evidence_unavailable');
+            expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes('microsoftonline'))).toEqual([]);
+        });
+
+        test('consent and sign-in connect the proven directory; disconnect ends it', async () => {
+            const h = await setup();
+            expect((await h.m365({ action: 'status' })).body).toEqual({ state: 'not_connected' });
+            const state = await signIn(h);
+            const connected = await h.m365({ action: 'connect', state, code: 'c'.repeat(40) }); httpJson(connected, 200);
+            expect(connected.body).toEqual({ state: 'connected' });
+            expect(await stored()).toEqual([{ revision: 1, status: 'connected', directory_id: DIRECTORY }]);
+            expect(await audits()).toHaveLength(1);
+            expect(JSON.stringify(await audits())).not.toContain(DIRECTORY);
+            expect((await h.m365({ action: 'status' })).body).toEqual({ state: 'connected' });
+            httpJson(await h.m365({ action: 'disconnect' }), 200);
+            expect(await stored()).toEqual([{ revision: 1, status: 'connected', directory_id: DIRECTORY }, { revision: 2, status: 'disconnected', directory_id: null }]);
+        });
+
+        test('a sign-in from another directory or a tampered state saves nothing', async () => {
+            const h = await setup();
+            const state = await signIn(h);
+            signInTenant = 'ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+            httpJson(await h.m365({ action: 'connect', state, code: 'c'.repeat(40) }), 409, 'evidence_import_conflict');
+            signInTenant = DIRECTORY;
+            httpJson(await h.m365({ action: 'connect', state: state.slice(0, -2) + 'AA', code: 'c'.repeat(40) }), 409, 'evidence_import_conflict');
+            expect(await stored()).toEqual([]);
+            expect(await audits()).toEqual([]);
+        });
+
+        test('a viewer cannot start or connect', async () => {
+            const h = await setup({ role: 'viewer' });
+            for (const action of ['status', 'start']) expect((await h.m365({ action })).status).toBe(403);
+            expect(await stored()).toEqual([]);
+        });
+    });
+};
