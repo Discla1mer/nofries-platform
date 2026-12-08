@@ -40,11 +40,6 @@ test('latest submission across list pages wins over the draft and reuses the val
     expect(grid.textContent).toContain('Latest submitted assessment');
     expect(grid.textContent).not.toContain('Browser preview');
     expect(grid.querySelectorAll('button').every(button => button.disabled)).toBe(true);
-    // #1237: the read-only Health Level 2 panel sits, collapsed, under the submitted results.
-    const health = root.querySelectorAll('.picture-health');
-    expect(health).toHaveLength(1);
-    expect(health[0].open).toBeFalsy();
-    expect(health[0].textContent).toContain('Health Level 2 readiness');
 });
 
 test('first answer gives a browser preview, with empty categories and a bound Update hook', async () => {

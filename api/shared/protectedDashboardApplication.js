@@ -13,8 +13,6 @@ function protectedDashboardApplication() {
         'protectedAssets/liveCategoryEdits.js', 'protectedAssets/liveCategoryPanel.js', 'protectedAssets/ncscChanges.js',
         // #1008: the Not applicable review, used only while naReviewAvailable is true.
         'protectedAssets/naReviewPanel.js',
-        // #1237: read-only Health Level 2 evidence prompts on Overview.
-        'protectedAssets/healthLevel2Readiness.js',
         'protectedAssets/organisationPicture.js', 'protectedAssets/improvementActionPlanView.js',
         'protectedAssets/improvementActionPlanClient.js',
         // #1084: the Evidence and Board Reports pages, used only while those modules are ready.
