@@ -24,7 +24,7 @@
             if (cells.length !== 5 || !Object.hasOwn(sources, source) || (reportSource && reportSource !== source) ||
                 !Object.hasOwn(labels, key) || seen.has(key) || !/^(0|[1-9]\d{0,7})$/.test(covered) ||
                 !/^(0|[1-9]\d{0,7})$/.test(total) || Number(covered) > Number(total) ||
-                !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(observed)) throw invalid();
+                !/^(?!0000)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(observed)) throw invalid();
             const time = Date.parse(observed);
             if (!Number.isFinite(time) || new Date(time).toISOString() !== observed || time > now) throw invalid();
             seen.add(key);
@@ -126,5 +126,5 @@
         root.append(panel);
         return { destroy() { reset(); if (downloadUrl) URL.revokeObjectURL(downloadUrl); panel.remove(); } };
     }
-    return { parse, sample, mount };
+    return { parse, sample, mount, freshFor };
 }));
