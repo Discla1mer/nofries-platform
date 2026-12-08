@@ -26,6 +26,34 @@
     }
     const breachNote = 'If you suspect an eligible breach, contain it and assess promptly. Take all reasonable steps to finish the assessment within 30 calendar days of becoming aware of grounds for suspicion. If you have reasonable grounds to believe there was unauthorised access or disclosure (or loss likely to lead to it) likely to cause serious harm, and remedial action has not prevented that risk, notify the OAIC and people at risk as soon as practicable, unless an exception applies. Do not wait 30 days to notify.';
     const automatedNote = 'From 10 December 2026, extra APP 1 privacy policy disclosures apply where you arrange for a program to use personal information to make, or directly and substantially help make, decisions reasonably expected to significantly affect a person’s rights or interests. Identify the kinds of decisions and personal information involved.';
+    // Pin the legal edition separately from the fictional facts of the drill.
+    const ndbAssessment = {
+        id: 'au.privacy.ndb.assessment', version: '1', publication: 'published', sourceType: 'law',
+        title: 'Assess a suspected eligible data breach',
+        citation: { label: 'Privacy Act 1988, s 26WH', url: 'https://www.legislation.gov.au/C2004A03712/latest/text' },
+        effectiveOn: '2018-02-22', reviewOn: '2027-01-09',
+        // Human-reviewed preconditions for this scenario; never infer these from turnover or sector.
+        preconditions: ['Covered by the NDB scheme', 'Reasonable grounds to suspect an eligible breach', 'No reasonable grounds yet to believe it occurred'],
+        requiredProof: ['When suspicion arose, the steps taken to assess the breach and the decision reached.']
+    };
+    const drill = {
+        scenario: 'A fictional Australian business covered by the NDB scheme discovers on 9 December that a file containing customer contact details and invoice references may have gone to the wrong recipient. It restricts access and starts an assessment.',
+        findings: {
+            suspected: { label: 'Access is still being investigated', title: 'Continue the assessment',
+                next: 'Investigate promptly. Take all reasonable steps to finish by 8 January, 30 calendar days after the day suspicion arose. Establish who could access the file and whether serious harm is likely.' },
+            remedied: { label: 'Remedy prevented serious harm', title: 'Document the remedy',
+                next: 'Record what stopped the risk and why a reasonable person would now consider serious harm unlikely for everyone affected. Reassess if new evidence changes that conclusion.' },
+            eligible: { label: 'Serious harm remains likely', title: 'Prepare the statement and notify as soon as practicable',
+                next: 'The team now has reasonable grounds to believe an eligible breach occurred and has checked that no exception applies. Prepare the statement for the Commissioner and notify the relevant individuals as soon as practicable.' }
+        }
+    };
+    const draftNotice = [
+        ['Organisation and contact', '[Insert the organisation name and an approved contact channel.]'],
+        ['What happened', 'A file was disclosed to an unintended recipient. The business restricted access and investigated the disclosure.'],
+        ['Kinds of information', 'Customer contact details and invoice references.'],
+        ['Steps people can take', 'Check unexpected payment requests through a contact channel you already trust. Contact the organisation if you receive a suspicious request.']
+    ];
+    Object.assign(resources, { ndbAssessment, drill, draftNotice });
     const rows = [
         ['Privacy responsibilities', 'Could a customer find your current privacy policy and get a complaint to someone who can act?', 'Give someone responsibility for the policy. Test the complaints contact and update the policy to match what you actually do.'],
         ['Anonymous enquiries', 'Can someone ask a general question without giving their identity where it is lawful and practicable?', 'Try the enquiry form without a name. Remove compulsory identification unless a named interaction is necessary.'],

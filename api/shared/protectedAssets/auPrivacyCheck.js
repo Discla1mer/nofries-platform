@@ -4,7 +4,8 @@
     else root.NoFriesAuPrivacyCheck = factory(root.NoFriesAuPrivacyCheckContent);
 }(globalThis, function (content) {
     'use strict';
-    function mount(root, { answers = {}, canWrite, save } = {}) {
+    function mount(root, options = {}) {
+        const { answers = {}, canWrite, save } = options;
         const writable = canWrite === true && typeof save === 'function';
         const initial = content.isValidAnswers(answers?.answers) ? answers.answers : {};
         const doc = root.ownerDocument;
@@ -168,9 +169,97 @@
             });
             section.append(button);
         }
+        if (writable && typeof options.confirmAuBreach === 'function') mountDrill(section, options.confirmAuBreach);
         section.append(feedback);
         results(initial);
         root.replaceChildren(section);
     }
-    return { mount };
+    function mountDrill(root, confirmAccess) {
+        const doc = root.ownerDocument;
+        function el(tag, text) {
+            const element = doc.createElement(tag);
+            if (text !== undefined) element.textContent = text;
+            return element;
+        }
+        const panel = el('section');
+        panel.className = 'dashboard-panel';
+        const title = el('h3', 'Notifiable data breach drill');
+        const region = el('div');
+        const status = el('p');
+        status.setAttribute('role', 'status');
+        const start = el('button', 'Start fictional breach drill');
+        start.type = 'button';
+        start.className = 'dashboard-button';
+        const action = (button, render) => async () => {
+            if (button.disabled || !root.contains(button)) return;
+            button.disabled = true;
+            status.textContent = 'Checking access…';
+            try {
+                if (await confirmAccess() !== true) throw new Error();
+                if (root.contains(button)) {
+                    status.textContent = '';
+                    render();
+                }
+            } catch {
+                if (root.contains(button)) {
+                    region.replaceChildren();
+                    status.textContent = 'The drill is unavailable. Reopen the page to check access.';
+                }
+            } finally { button.disabled = false; }
+        };
+        start.addEventListener('click', action(start, () => {
+            const form = el('div');
+            form.className = 'dashboard-profile-form';
+            const label = el('label', 'What did the response team find?');
+            label.className = 'dashboard-field';
+            const choice = el('select');
+            const blank = el('option', 'Choose a finding');
+            blank.value = '';
+            choice.append(blank);
+            for (const [value, finding] of Object.entries(content.drill.findings)) {
+                const option = el('option', finding.label);
+                option.value = value;
+                choice.append(option);
+            }
+            label.append(choice);
+            const review = el('button', 'Review next step');
+            review.type = 'button';
+            review.className = 'dashboard-button';
+            review.disabled = true;
+            const result = el('div');
+            choice.addEventListener('change', () => {
+                result.replaceChildren();
+                review.disabled = !choice.value;
+            });
+            review.addEventListener('click', action(review, () => {
+                const finding = content.drill.findings[choice.value];
+                if (!finding) return;
+                const heading = el('h4', finding.title);
+                heading.tabIndex = -1;
+                result.replaceChildren(heading, el('p', finding.next));
+                if (choice.value === 'eligible') {
+                    result.append(el('h4', 'Draft notice for human review'),
+                        el('p', 'Exercise only. A person must check the facts, contact channel and recipients before sending a real notice.'));
+                    const list = el('dl');
+                    for (const [term, value] of content.draftNotice) list.append(el('dt', term), el('dd', value));
+                    result.append(list);
+                }
+                const law = el('a', 'Privacy Act 1988, Part IIIC');
+                law.href = content.ndbAssessment.citation.url;
+                const guide = el('a', 'OAIC breach response guidance');
+                guide.href = content.sources.ndb;
+                const guides = el('p');
+                guides.append(guide);
+                result.append(law, guides);
+                heading.focus();
+            }));
+            form.append(label, review);
+            region.replaceChildren(el('p', content.drill.scenario), form, result);
+            choice.focus();
+        }));
+        region.append(start);
+        panel.append(title, region, status);
+        root.append(panel);
+    }
+    return { mount, mountDrill };
 }));
