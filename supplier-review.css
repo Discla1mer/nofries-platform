@@ -1,0 +1,27 @@
+[data-page="supplier-review"] .review-scope,
+[data-page="supplier-review"] .review-decision {
+    margin-block: 1.5rem;
+    padding: clamp(1rem, 3vw, 2rem);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--paper);
+}
+[data-page="supplier-review"] h2 { margin-block: 0 .5rem; }
+[data-page="supplier-review"] label { display: grid; gap: .4rem; font-weight: 700; }
+[data-page="supplier-review"] select {
+    width: fit-content;
+    max-width: 100%;
+    min-height: 44px;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--line-strong);
+    border-radius: .4rem;
+    font: inherit;
+    padding: .45rem;
+}
+[data-page="supplier-review"] summary { cursor: pointer; padding-block: .7rem; font-weight: 700; }
+[data-page="supplier-review"] dl { margin: 0; }
+[data-page="supplier-review"] dt { margin-top: .7rem; font-weight: 700; }
+[data-page="supplier-review"] dd { margin: .2rem 0 0; }
+[data-page="supplier-review"] .review-score { color: var(--green-dark); font-size: 1.25rem; font-weight: 700; }
+[data-page="supplier-review"] .review-method { margin: 1rem 0; max-width: 70ch; }
