@@ -159,13 +159,39 @@ function createDattoRmmClient(options = {}) {
         }
     }
 
+    // #1286: read-only device health for one linked site. Keeps only the fields the
+    // aggregate needs, in memory; requires every page so a partial site is never counted.
+    async function readSiteDeviceHealth(siteUid) {
+        assertConfigured();
+        const safeSiteUid = requireUid(siteUid, 'datto_rmm_site_uid_invalid');
+        let next = `/api/v2/site/${encodeURIComponent(safeSiteUid)}/devices?max=250`;
+        const seen = new Set(), devices = [];
+        let pages = 0, total = null;
+        while (next) {
+            if (pages >= maxPages) throw new DattoRmmError(502, 'Datto RMM returned more devices than one read accepts', 'datto_rmm_site_too_large');
+            const requestUrl = buildApiUrl(config.apiBase, next);
+            if (seen.has(requestUrl)) throw new DattoRmmError(502, 'Datto RMM returned a repeated pagination URL', 'datto_rmm_pagination_invalid');
+            seen.add(requestUrl);
+            const payload = await requestApi(requestUrl);
+            const count = payload && payload.pageDetails && payload.pageDetails.totalCount;
+            if (!Number.isSafeInteger(count) || count < 0 || total !== null && count !== total) {
+                throw new DattoRmmError(502, 'Datto RMM returned an inconsistent device count', 'datto_rmm_response_invalid');
+            }
+            total = count;
+            for (const item of extractCollection(payload, ['devices'])) devices.push(normaliseDeviceHealth(item));
+            pages += 1;
+            next = extractNextPage(payload);
+        }
+        return { siteUid: safeSiteUid, totalCount: total === null ? 0 : total, devices, readAt: now().toISOString() };
+    }
+
     function previewDeviceEvidence(input) {
         return require('./dattoDeviceEvidence').previewDeviceEvidence(input);
     }
     function createDeviceEvidencePreview(ports) {
         return require('./dattoDeviceEvidence').createDeviceEvidencePreview(ports);
     }
-    return { createDeviceEvidencePreview, getSiteSnapshot, health, listSites, previewDeviceEvidence, status };
+    return { createDeviceEvidencePreview, getSiteSnapshot, health, listSites, previewDeviceEvidence, readSiteDeviceHealth, status };
 }
 
 function buildApiUrl(apiBase, pathOrUrl) {
@@ -221,6 +247,17 @@ function normaliseDevice(value) {
         operatingSystem: cleanText(source.operatingSystem || source.operatingSystemName || source.os, 300),
         lastSeen: normaliseIso(source.lastSeen || source.lastSeenDate || source.lastAuditDate),
         online: source.online === true || String(source.status || '').toLowerCase() === 'online'
+    };
+}
+
+function normaliseDeviceHealth(value) {
+    const source = value && typeof value === 'object' ? value : {};
+    return {
+        deviceUid: cleanText(source.uid || source.deviceUid, 180),
+        siteUid: cleanText(source.siteUid, 180),
+        lastAuditDate: typeof source.lastAuditDate === 'string' ? source.lastAuditDate : null,
+        patchStatus: cleanText(source.patchManagement && source.patchManagement.patchStatus, 60),
+        antivirusStatus: cleanText(source.antivirus && source.antivirus.antivirusStatus, 60)
     };
 }
 
