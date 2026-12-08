@@ -13,6 +13,24 @@
     };
     const scopeNote = 'Most Australian businesses with annual turnover of A$3 million or less are exempt from the federal Privacy Act 1988, but turnover alone does not decide coverage. Check exceptions such as providing health services and holding patient information, trading in personal information without consent or legal authority, some Commonwealth contracts, links to a covered company, or opting in. Some duties apply only to particular activities. State, territory or contract duties can still apply.';
     const breachNote = 'If you suspect an eligible breach, contain it and assess promptly. Take all reasonable steps to finish the assessment within 30 calendar days of becoming aware of grounds for suspicion. If you have reasonable grounds to believe there was unauthorised access or disclosure (or loss likely to lead to it) likely to cause serious harm, and remedial action has not prevented that risk, notify the OAIC and people at risk as soon as practicable, unless an exception applies. Do not wait 30 days to notify.';
+    const decisionDisclosure = {
+        id: 'au.privacy.app1.automated-decisions', version: '2026-12-10.1', effectiveOn: '2026-12-10',
+        source: 'https://www.legislation.gov.au/C2024A00128/asmade/text',
+        fields: [
+            ['covered', 'Is the organisation an APP entity for this activity?'],
+            ['arranged', 'Did the organisation arrange for the program to make or directly and substantially assist this decision?'],
+            ['personal', 'Does the program use personal information about the individual to do that?'],
+            ['effect', 'Could the decision reasonably be expected to significantly affect that person’s rights or interests?']
+        ]
+    };
+    function decisionOutcome(facts, day) {
+        if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+            !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day) return 'unknown';
+        if (day < decisionDisclosure.effectiveOn) return 'future';
+        const values = decisionDisclosure.fields.map(([key]) => facts?.[key]);
+        if (values.includes('no')) return 'outside';
+        return values.every(v => v === 'yes') ? 'inScope' : 'unknown';
+    }
     const automatedNote = 'From 10 December 2026, extra APP 1 privacy policy disclosures apply where you arrange for a program to use personal information to make, or directly and substantially help make, decisions reasonably expected to significantly affect a person’s rights or interests. Identify the kinds of decisions and personal information involved.';
     const rows = [
         ['Privacy responsibilities', 'Could a customer find your current privacy policy and get a complaint to someone who can act?', 'Give someone responsibility for the policy. Test the complaints contact and update the policy to match what you actually do.'],
@@ -48,5 +66,5 @@
         }
         return actions.slice(0, 3);
     }
-    return { sources, scopeNote, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
+    return { sources, scopeNote, breachNote, automatedNote, scope, choices, questions, decisionDisclosure, decisionOutcome, isValidAnswers, nextActions };
 }));
