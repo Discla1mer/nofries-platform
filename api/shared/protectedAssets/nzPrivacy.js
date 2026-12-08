@@ -113,12 +113,16 @@
             try {
                 if (await checkAccess() !== true) throw new Error();
                 status.textContent = '';
-                next();
             } catch {
                 body.replaceChildren();
                 start.hidden = false;
                 status.textContent = 'Access could not be confirmed. Reopen NZ Privacy to try again.';
-            } finally { panel.inert = false; }
+                panel.inert = false;
+                start.focus();
+                return;
+            }
+            panel.inert = false;
+            next();
         }
         start.addEventListener('click', () => permitted(() => {
             start.hidden = true;
