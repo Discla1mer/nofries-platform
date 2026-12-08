@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Client } = require('pg');
+const { recordSelfReportedReview } = require('../../api/shared/obligations/recordReview');
 const { readMonthlyQueue, FEATURE } = require('../../api/shared/obligations/monthlyReviewQueue');
 const { tuples } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
 const { createPostgresDashboardRepository } = require('../../api/shared/appLifecycle/postgresDashboardRepository');
@@ -43,10 +44,11 @@ async function main() {
         }
         // Only the fixture owner can set a historical review date.
         await db.query('RESET ROLE');
+        const historical = randomUUID();
         await db.query(`INSERT INTO nofries.dashboard_obligation_reviews
             (tenant_id,organisation_id,requirement_id,obligation_id,edition,review_id,proof_kind,observed_at,reviewed_at)
             VALUES ($1,$2,$3,'example.contract.restore','1',$4,'self_reported','2028-01-01Z','2028-01-31Z')`,
-        [tenantId,organisationId,ids[0],randomUUID()]);
+        [tenantId,organisationId,ids[0],historical]);
         await db.query('SET LOCAL ROLE nofries_runtime');
         const { audit, events } = createNcscAdapters(clock);
         const deps = { database, clock: clock.now, audit, decide: (ref, profile, asOf) => {
@@ -60,9 +62,21 @@ async function main() {
         assert.equal(after.items.length, 2);
         const due = after.items.find(row => row.requirementId === ids[0]);
         assert.equal(due.dueOn, '2028-02-29');
-        assert.deepEqual(due.proof, { kind: 'self_reported', observedOn: '2028-01-01', ageDays: 59,
+        assert.deepEqual(due.proof, { reviewId: historical, kind: 'self_reported', observedOn: '2028-01-01', ageDays: 59,
             reviewedOn: '2028-01-31', reviewedBy: 'you' });
         assert.equal(events.length, 2);
+        const op = { requirementId: ids[1], id: 'example.contract.restore', version: '1', expectedReviewId: null,
+            reviewId: randomUUID(), observedOn: '2026-01-01' };
+        await assert.rejects(recordSelfReportedReview(deps,context,op), { code: 'obligation_scope_unconfirmed' });
+        const writer = { ...deps, decide: (ref, profile, asOf) => ({ ...ref, asOf, status: 'applies' }) };
+        assert.deepEqual(await recordSelfReportedReview(writer,context,op), { reviewId: op.reviewId });
+        assert.deepEqual(await recordSelfReportedReview(writer,context,op), { reviewId: op.reviewId });
+        assert.equal(events.length, 3);
+        await assert.rejects(recordSelfReportedReview(writer,context,{ ...op,observedOn: '2026-01-02' }), { statusCode: 409 });
+        await assert.rejects(recordSelfReportedReview(writer,context,{ ...op,reviewId: randomUUID() }), { statusCode: 409 });
+        await assert.rejects(recordSelfReportedReview(writer,context,{ ...op,proofKind: 'system_observed' }), { statusCode: 400 });
+        assert.equal(events.length, 3);
+        console.log('Passed restricted proof write, retry, conflict and provenance checks.');
         console.log('Passed restricted queue reads before and on the leap-day calendar anniversary.');
     } finally { try { await db.query('ROLLBACK'); } finally { await db.end(); } }
 }

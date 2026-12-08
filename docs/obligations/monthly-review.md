@@ -22,3 +22,7 @@ Return the v1 decision from #1258. Unknown scope or a missing pinned edition sta
 The service requires 0049 for data reads. It has no HTTP route or dashboard registration on its own. The release owner applies storage before a host calls it. Roll back the host binding to withdraw the queue. Account wipe remains owned by 0049.
 
 With both this service and migration 0049 available locally, run `node scripts/tests/obligation-queue-postgres.cjs` with NOFRIES_TEST_DATABASE_URL set to the synthetic nofries_ci database on 127.0.0.1. The check calls the same service as a restricted runtime reader on either side of a leap-day due date and rolls back its fixtures.
+
+## Record a self-report
+
+Call `recordSelfReportedReview(dependencies, context, command)` from a generation-bound mutation with the usual CSRF protection. Send the pinned id, version and requirementId shown in the queue, a new reviewId UUID, expectedReviewId (the current proof.reviewId, or null for an unreviewed link), and observedOn (a YYYY-MM-DD date). The authorising transaction checks assessment.write and the same feature entitlement. It verifies the current catalogue decision still applies, commits only a self-report, and derives attribution from the authenticated context. A stale head returns a conflict. Retry the same reviewId and claim after a lost response.
