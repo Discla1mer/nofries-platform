@@ -26,6 +26,19 @@
             section.append(node('p', 'The saved answers could not be read. Reload the dashboard before editing.'));
             return;
         }
+        const guide = node('details', null, 'dashboard-panel');
+        guide.append(node('summary', 'Privacy officer guide: map a system'),
+            node('p', 'Section 201 of the Privacy Act requires an organisation to appoint one or more privacy officers. Their work includes handling privacy requests and working with the Commissioner on investigations.'),
+            node('p', 'Suggested exercise: choose a system with its owner. Trace one kind of information from collection to deletion. Use categories only. These two fictional maps show the level of detail to use.'));
+        for (const example of content.systemExamples) {
+            const list = node('dl');
+            guide.append(node('h3', example.system), list);
+            for (const [label, value] of Object.entries(example.metadata)) {
+                list.append(node('dt', label), node('dd', value));
+            }
+        }
+        guide.append(node('p', 'Ask the system owner to confirm unknowns against the supplier agreement and configuration before relying on the map.'));
+        section.append(guide);
         const grid = node('div', null, 'ncsc-result-metrics');
         const fields = new Map();
         for (const q of content.questions) {
