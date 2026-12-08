@@ -2001,7 +2001,12 @@
                 if (id === initialAssessmentId && acknowledged.status !== 'submitted' && Number.isInteger(options.initialQuestionIndex) &&
                     options.initialQuestionIndex >= 0 && options.initialQuestionIndex < questions.length) activeQuestion = options.initialQuestionIndex;
             } catch (error) { if (live(expected)) fixedFailure(error); }
-            finally { if (live(expected)) { loading = false; render(); } }
+            finally {
+                if (live(expected)) {
+                    loading = false; render();
+                    if (questionRegion && canEdit() && win.matchMedia?.('(max-width: 480px)').matches) focusQuestionStart();
+                }
+            }
         }
         function focusScopeStart() {
             const first = content.querySelector('[id="ncsc-scope-headcount"]');
@@ -2431,7 +2436,7 @@
             const unsaved = rows.filter(function (row) { return row.unsaved; }).length;
             const panel = node('section', 'ncsc-review'); panel.setAttribute('aria-labelledby', 'ncsc-review-title');
             const title = node('h3', '', 'Review your answers before submitting'); title.id = 'ncsc-review-title'; title.tabIndex = -1;
-            panel.append(title, node('p', 'dashboard-muted', 'Check these answers before you submit. Nothing is submitted until you choose Save and submit assessment.'));
+            panel.append(title, node('p', 'dashboard-muted', 'Nothing is submitted until you choose Save and submit assessment.'));
             const counts = node('ul', 'ncsc-review-counts'); counts.id = 'ncsc-review-counts';
             [(questions.length - unanswered) + ' of ' + questions.length + ' answered', unanswered + ' unanswered',
                 unexplained + ' N/A ' + (unexplained === 1 ? 'answer needs' : 'answers need') + ' an explanation',
@@ -2457,22 +2462,29 @@
                         function () { editFromReview(row.index); }, 'dashboard-text-button'));
                     jumps.append(item);
                 });
-                panel.append(jumps);
+                const missing = node('details', 'ncsc-guidance');
+                missing.append(node('summary', '', 'Questions to finish (' + incomplete.length + ')'), jumps);
+                panel.append(missing);
             }
-            panel.append(counts, glossary());
+            const reviewDetails = node('details', 'ncsc-guidance ncsc-review-details');
+            reviewDetails.append(node('summary', '', 'Completion details'), counts, glossary());
+            panel.append(node('p', '', (questions.length - unanswered) + ' of ' + questions.length + ' answered'), reviewDetails);
             renderReviewRange(panel, rows, unanswered);
             const scope = node('section', 'ncsc-review-scope'); scope.append(node('h4', '', 'Assessment scope'), scopeText(acknowledged.scopePopulation.description));
-            panel.append(scope);
+            reviewDetails.append(scope);
             const list = node('ol', 'ncsc-review-list');
             rows.forEach(function (row) {
                 const item = node('li', 'ncsc-review-item' + (row.unsaved ? ' ncsc-review-unsaved' : '') + (!row.option || row.missingRationale ? ' ncsc-review-incomplete' : ''));
                 item.id = 'ncsc-review-item-' + row.question.id;
                 const control = metadata.controls.find(function (entry) { return entry.id === row.question.controlId; });
-                item.append(node('p', 'dashboard-eyebrow', 'Question ' + (row.index + 1) + (control ? ' · ' + plainControlTitle(control.title) : '')), node('h4', '', plainQuestion(row.question)));
-                // The same plain question that was answered; the framework wording stays one click away.
+                const question = node('details', 'ncsc-review-question');
+                const topic = control ? plainControlTitle(questionTitle(metadata, row.question, control.title)) : 'Question';
+                question.append(node('summary', '', (row.index + 1) + '. ' + topic), node('h4', '', plainQuestion(row.question)));
+                item.append(question);
+                // Keep the exact question and the optional framework wording with its answer.
                 if (row.question.smallBusiness) {
                     const wording = node('details', 'ncsc-review-framework'); wording.append(node('summary', '', 'Full framework question'), node('p', '', row.question.prompt));
-                    item.append(wording);
+                    question.append(wording);
                 }
                 const answerText = row.option ? (row.option.applicable ? row.option.label : 'N/A (pending claim)') : row.cleared ? 'Unanswered (answer cleared)' : 'Unanswered';
                 item.append(node('p', 'ncsc-review-answer', 'Answer: ' + answerText));
@@ -2481,7 +2493,8 @@
                         : node('p', 'ncsc-preserve-text', 'N/A explanation: ' + row.value.rationale.text));
                 }
                 if (row.unsaved) item.append(node('p', 'ncsc-review-badge', 'Not saved yet'));
-                const edit = button('Edit question ' + (row.index + 1), function () { editFromReview(row.index); }, 'dashboard-text-button');
+                const edit = button('Edit', function () { editFromReview(row.index); }, 'dashboard-text-button');
+                edit.append(node('span', 'ncsc-edit-number', ' question ' + (row.index + 1)));
                 edit.id = 'ncsc-review-edit-' + row.question.id; item.append(edit);
                 list.append(item);
             });
@@ -2501,6 +2514,8 @@
             const section = node('section', 'ncsc-review-range'); section.id = 'ncsc-review-range';
             section.setAttribute('aria-labelledby', 'ncsc-review-range-title');
             const heading = node('h4', '', 'Projected implementation range'); heading.id = 'ncsc-review-range-title'; section.append(heading);
+            const method = node('details', 'ncsc-guidance ncsc-review-method');
+            method.append(node('summary', '', 'How this is scored'));
             const count = pendingRows.length;
             // Mention not applicable answers only when there are some (#297).
             if (count) section.append(node('p', '', count + (count === 1 ? ' answer' : ' answers') + ' marked not applicable' + (isV2(metadata) ? '.' : ', to confirm.')));
@@ -2512,29 +2527,30 @@
                 const shown = range.lower === null ? 'not scored' : range.lower === range.upper ? percentDisplay(range.lower) : percentDisplay(range.lower) + '–' + percentDisplay(range.upper);
                 const value = node('p', '', 'With your current answers, reported implementation would be ' + shown + '.'); value.id = 'ncsc-review-range-value';
                 section.append(value);
-                if (range.lower !== null && range.lower !== range.upper) section.append(node('p', '', implementationExplanation(isV2(metadata))));
+                if (range.lower !== null && range.lower !== range.upper) method.append(node('p', '', implementationExplanation(isV2(metadata))));
                 if (count && isV2(metadata)) {
                     const weight = notApplicableWeight(rows.map(function (row) { return row.value; }));
-                    if (weight.leftOutQuestions) section.append(node('p', '', notApplicableLeftOut(weight.leftOutQuestions)));
-                    section.append(node('p', '', notApplicableWeightNote(weight)));
+                    if (weight.leftOutQuestions) method.append(node('p', '', notApplicableLeftOut(weight.leftOutQuestions)));
+                    method.append(node('p', '', notApplicableWeightNote(weight)));
                 }
                 else if (count) {
                     const widened = percentTenths(count * creditUnits('unknown', 1).upper, rows.length * 2);
-                    section.append(node('p', '', 'Answers marked not applicable, to confirm, are not counted as in place: they add nothing to the lower figure and full credit to the upper figure. Yours widen the range by ' +
+                    method.append(node('p', '', 'Answers marked not applicable, to confirm, are not counted as in place: they add nothing to the lower figure and full credit to the upper figure. Yours widen the range by ' +
                         (widened / 10).toFixed(1) + ' percentage points.'));
                 }
             }
             if (count) {
-                section.append(node('p', '', notApplicableRule(isV2(metadata)) + ' If you can say what is in place, change the answer to Yes, Partial or No.'));
+                method.append(node('p', '', notApplicableRule(isV2(metadata)) + ' If you can say what is in place, change the answer to Yes, Partial or No.'));
                 const list = node('ul', 'ncsc-review-pending-list');
                 pendingRows.forEach(function (row) {
                     const change = button('Change question ' + (row.index + 1), function () { editFromReview(row.index); }, 'dashboard-text-button');
                     change.id = 'ncsc-review-pending-edit-' + row.question.id;
                     const item = node('li'); item.append(change); list.append(item);
                 });
-                section.append(list);
+                method.append(list);
             }
-            section.append(node('p', 'dashboard-muted', 'This is a preview of your draft. The results page shows the figures calculated from the submitted answers.'));
+            method.append(node('p', 'dashboard-muted', 'This is a preview of your draft. The results page shows the figures calculated from the submitted answers.'));
+            section.append(method);
             panel.append(section);
         }
         function focusTarget(target) {
@@ -3084,7 +3100,14 @@
             }
             const side = node('aside', 'ncsc-focus-help'); side.setAttribute('aria-label', 'Question guidance');
             const points = isV2(metadata) && TALKING_POINTS[question.id];
-            if (points) side.append(talkingPoints(question, points));
+            if (points) {
+                const examples = node('details', 'ncsc-guidance');
+                examples.append(node('summary', '', 'See examples'), talkingPoints(question, points));
+                const key = 'example-' + question.id;
+                examples.open = questionHelpOpen.get(key) === true;
+                examples.addEventListener('toggle', function () { if (live(renderedEpoch)) questionHelpOpen.set(key, examples.open); });
+                side.append(examples);
+            }
             side.append(help); layout.append(side);
             const guidance = node('details', 'ncsc-guidance'); guidance.append(node('summary', '', 'Guidance and evidence examples'));
             if (inputGuidance) guidance.append(node('p', 'ncsc-input-example', 'Example: ' + inputGuidance.example));

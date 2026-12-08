@@ -3379,7 +3379,7 @@ describe('final submission review step', () => {
             questions.forEach((question, index) => {
                 // The heading repeats the plain question that was answered; the framework wording is optional and collapsed.
                 expect(reviewItem(ui, index).querySelector('h4').textContent).toBe(question.smallBusiness.question);
-                const framework = reviewItem(ui, index).querySelector('details');
+                const framework = reviewItem(ui, index).querySelector('.ncsc-review-framework');
                 expect(framework.open).toBeFalsy();
                 expect(framework.querySelector('summary').textContent).toBe('Full framework question');
                 expect(framework.textContent).toContain(question.prompt);

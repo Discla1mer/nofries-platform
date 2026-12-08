@@ -84,6 +84,16 @@ async function layout(page, name, width) {
             page.on('pageerror', error => errors.push(error.message));
             await page.addInitScript(() => {
                 window.reviewTransport = [];
+                // Exercise the explicit save + submit path with unsaved edits in this fixture.
+                let questionnaire;
+                Object.defineProperty(window, 'NoFriesNcscQuestionnaire', {
+                    configurable: true, get: () => questionnaire,
+                    set(value) {
+                        questionnaire = { ...value, mount(root, options) {
+                            return value.mount(root, { ...options, autosaveIdleMs: 0 });
+                        } };
+                    }
+                });
                 let factory;
                 Object.defineProperty(window, 'NoFriesNcscAssessmentClient', {
                     configurable: true, get: () => factory,
@@ -121,8 +131,10 @@ async function layout(page, name, width) {
             assert.match(await page.locator('#ncsc-review-readiness').textContent(), /^Before you can submit, answer 10 questions/);
             const sparse = await layout(page, 'review-sparse', width);
 
-            // Keyboard: Tab moves between edit actions; edit, change, return to the same row.
+            // The next row's question disclosure and its Edit control are both keyboard stops.
             const edit4 = button(page, 'Edit question 4'); await edit4.focus(); await page.keyboard.press('Tab');
+            assert.equal(await page.locator('.ncsc-review-question > summary').nth(4).evaluate(el => el === document.activeElement), true);
+            await page.keyboard.press('Tab');
             assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Edit question 5');
             await press(page, edit4);
             assert.equal(await page.evaluate(() => document.activeElement.tagName), 'LEGEND', 'Edit focuses the question');
@@ -158,7 +170,9 @@ async function layout(page, name, width) {
             await button(page, 'Submit').evaluate(element => { element.click(); element.click(); });
             await page.locator('.ncsc-sealed').waitFor();
             await page.getByRole('heading', { name: 'Assessment results', exact: true }).waitFor();
-            assert.equal(await page.locator('.ncsc-results .ncsc-result-metric').count(), 3, 'Calculated results render after confirmation');
+            const metrics = page.locator('.ncsc-results .ncsc-result-metric');
+            assert.deepEqual(await metrics.locator('h3').allTextContents(), ['Reported implementation', 'Questions submitted']);
+            assert.match(await metrics.first().innerText(), /%/);
             assert.doesNotMatch(await page.locator('.ncsc-results').textContent(), /Results are unavailable/);
             assert.deepEqual(await writes(page), ['save', 'submit'], 'Repeated activation sends one save and one submit');
             assert.equal(await page.locator('.ncsc-review').count(), 0);
