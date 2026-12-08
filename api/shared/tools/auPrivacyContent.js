@@ -38,6 +38,30 @@
         return Object.entries(answers).every(([id, value]) => typeof value === 'string' && (id === 'scope'
             ? Object.hasOwn(scope, value) : questions.some(q => q.id === id) && Object.hasOwn(choices, value)));
     }
+    const paymentCheck = {
+        id: 'au.cyber-security.payment-report', version: '2026-12-09',
+        sources: [
+            ['Cyber Security Act 2024, sections 26–27', 'https://www.legislation.gov.au/C2024A00098/latest/text'],
+            ['Ransomware Payment Reporting Rules 2025, rule 6', 'https://www.legislation.gov.au/F2025L00278/latest/text'],
+            ['ASD reporting guidance and form', 'https://www.cyber.gov.au/srp/ransomware-payment']
+        ],
+        entity: { business: 'Australian private business without critical infrastructure responsibility',
+            critical: 'Responsible entity for a Part 2B critical infrastructure asset', other: 'Other or unsure' },
+        turnover: { above: 'Above the applicable threshold', below: 'At or below it', unknown: 'Unsure' },
+        event: { demand: 'A demand only', own: 'The entity made the payment',
+            behalf: 'The entity learned another party paid on its behalf', unknown: 'Unsure whether anyone paid' }
+    };
+    function paymentNextStep(entity, turnover, event) {
+        if (!event) return 'Choose a payment event to check the reporting clock.';
+        if (event === 'demand') return 'A demand alone does not start the payment-reporting clock. Review other incident reporting duties separately.';
+        if (event === 'unknown') return 'Establish whether a payment or benefit was provided, by whom, and when the entity became aware.';
+        if (entity === 'business' && turnover === 'below') return 'The ordinary business turnover test is not met. Review any other incident reporting duties.';
+        if (entity !== 'critical' && !(entity === 'business' && turnover === 'above')) {
+            return 'Confirm the entity’s status at the time of payment. Commonwealth and State bodies and responsible entities for critical infrastructure cannot use the ordinary turnover test. Check whether Part 2B applies to the asset.';
+        }
+        const trigger = event === 'own' ? 'when the entity made the payment' : 'when the entity became aware of the payment made on its behalf';
+        return 'An authorised person must report within 72 hours of ' + trigger + '. Use the ASD reporting form to provide the known or reasonably ascertainable details.';
+    }
     function nextActions(answers) {
         if (!isValidAnswers(answers)) return [];
         const actions = [];
@@ -48,5 +72,5 @@
         }
         return actions.slice(0, 3);
     }
-    return { sources, scopeNote, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
+    return { sources, scopeNote, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions, paymentCheck, paymentNextStep };
 }));
