@@ -67,7 +67,9 @@ test('a v2 plan renders its action cards in gap order and says so; a v1 plan kee
     const v2Model = JSON.parse(JSON.stringify(model));
     v2Model.actions.forEach((action, index) => { action.itemId = QUESTIONS[index % QUESTIONS.length].id; });
     expect(new Set(v2Model.actions.map(action => action.rationale.kind)).size).toBeGreaterThan(1);
-    const expected = view.gapOrder(v2Model.actions).map(action => action.actionId);
+    const ranked = view.gapOrder(v2Model.actions);
+    const expected = [['implementation'], ['assessment', 'applicability'], ['evidence']].flatMap(kinds =>
+        ranked.filter(a => kinds.includes(a.rationale.kind)).map(a => a.actionId));
     expect(expected).not.toEqual(v2Model.actions.map(action => action.actionId));
     const dom = createDom(); view.mount(dom.root, v2Model, { controlTitles: {}, itemFollowUps: {} });
     const shown = dom.root.querySelectorAll('article').map(card => [...card.querySelectorAll('dd')].map(dd => dd.textContent))
