@@ -1,6 +1,7 @@
 'use strict';
 
 const { tuples, sameTuple, withHealth } = require('../appLifecycle/paidFrameworkDecisions');
+const adminReports = require('../adminReports/confirmedImport');
 const serverTiming = require('../serverTiming');
 const TIMING_STAGES = Object.freeze({ captureRequest: 'session', readExternalRuntimeEpoch: 'epoch' });
 
@@ -12,7 +13,7 @@ const { DashboardPersistenceError, dataStorage } = require('../appLifecycle/post
 const { createDashboardAudit } = require('../appLifecycle/dashboardAudit');
 const { requireTenantRequestContext } = require('../appLifecycle/tenantRequestContext');
 const { MembershipDomainError, resolveActiveMembership, normaliseMembershipState } = require('../appLifecycle/membershipDomain');
-const { resolveEntitlements, normaliseEntitlementState, currentProductGrant } = require('../appLifecycle/entitlementDomain');
+const { AU_PRIVACY_FEATURES, resolveEntitlements, normaliseEntitlementState, currentProductGrant } = require('../appLifecycle/entitlementDomain');
 const { resolveOrganisation } = require('../appLifecycle/tenantDomain');
 const { resolvePortalPermission, normaliseAdvisorAssignment, PortalPermissionError } = require('../appLifecycle/portalPermissions');
 const { createPostgresDashboardRepository } = require('../appLifecycle/postgresDashboardRepository');
@@ -134,7 +135,7 @@ function mapped(error, operation = 'admission.read', denial = null) {
         if (error instanceof ContactRequestError || error instanceof RepresentativeDetailsError) return error;
         return new ContactRequestError();
     }
-    if (operation === 'evidence.read' || operation === EVIDENCE_UPLOAD) {
+    if (operation === 'evidence.read' || operation === EVIDENCE_UPLOAD || operation === adminReports.operation) {
         if (isDenied) return new EvidenceMetadataError('evidence_access_denied', 403);
         if (error instanceof EvidenceMetadataError) return error;
         return new EvidenceMetadataError('evidence_unavailable', 503);
@@ -464,6 +465,14 @@ function currentTools(inv, operation, authority, at) {
             permission: operation.name.endsWith('.write') ? 'assessment.write' : 'assessment.read', module: readiness ? 'cyber_security' : moduleKey }, null, at);
     } catch (_) { inv.deny(); }
 }
+function currentReport(inv, operation, authority, gate, at) {
+    if (operation.name !== adminReports.operation) return;
+    let digest;
+    try { digest = adminReports.reviewScope(authority, operation.context, operation.account, gate, at); }
+    catch { inv.deny(); }
+    if (operation.reviewScope && digest !== operation.reviewScope) inv.deny();
+    operation.reviewScope = digest;
+}
 async function locator(inv) {
     let client, started = false, discard = false;
     inv.now();
@@ -503,11 +512,11 @@ async function businessContext(inv, tx, routing) {
 }
 async function loadAuthority(inv, operation, context, shared = false) {
     try {
-        const snapshot = await (!shared && ['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
+        const snapshot = await (!shared && ['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, adminReports.operation, 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
-        if (inv.options.paidFrameworksEnabled === true && ['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD].includes(operation.name)) {
+        if (inv.options.paidFrameworksEnabled === true && ['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD, adminReports.operation].includes(operation.name)) {
             const tx = { query: (sql, params) => inv.query(context.tx, sql, params) };
-            return await require('../appLifecycle/paidFrameworkDecisions').paidSnapshot(tx, context.scope, snapshot, inv.now());
+            return await require('../appLifecycle/paidFrameworkDecisions').paidSnapshot(tx, context.scope, snapshot, inv.now(), operation.name === adminReports.operation);
         }
         return snapshot;
     } catch (error) {
@@ -547,6 +556,7 @@ function currentAuthorityAt(inv, operation, evidence, at) {
     currentTools(inv, operation, authority, at);
     currentPaidAccess(inv, operation, authority, at);
     currentPaidStatus(inv, operation, authority, at);
+    currentReport(inv, operation, authority, gate, at);
     if (operation.name === 'evidence.read' || operation.name === EVIDENCE_UPLOAD) {
         try { resolveEvidenceAccess(authority, { scope: target,
             identity: { authenticated: true, subjectKey: subjectOf(inv.capture.identityPayload) }, resolvedAt }, at,
@@ -686,14 +696,14 @@ async function writeAudit(inv, operation, event) {
     const c = active.context, value = inv.inspect(() => fields(copy(event, MAX_SMALL), EVENT_FIELDS));
     if (value.requestId !== inv.capture.requestId || value.actorSubjectKey !== subjectOf(inv.capture.identityPayload) ||
         value.tenantId !== c.scope.tenantId || value.organisationId !== c.scope.organisationId) inv.deny();
-    const evidenceRead = operation.name === 'evidence.read', evidenceUpload = operation.name === EVIDENCE_UPLOAD;
+    const evidenceRead = operation.name === 'evidence.read', evidenceUpload = operation.name === EVIDENCE_UPLOAD || operation.name === adminReports.operation;
     const improvement = IMPROVEMENT_OPERATIONS.includes(operation.name), contact = operation.name === CONTACT_OPERATION, details = operation.name === 'representative.record';
     const profile = WRITE_MANAGE_OPERATIONS.includes(operation.name);
     const toolWrite = TOOL_OPERATIONS.includes(operation.name) && operation.name.endsWith('.write');
     // #948 extras: an NCSC Still true confirmation has no receipt, so it audits here as a write.
     const action = toolWrite || ['framework.write', 'ncsc.execute'].includes(operation.name) ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
         : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : evidenceUpload ? 'evidence.link' : 'assessment.read';
-    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) && !toolWrite ||
+    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, adminReports.operation, ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) && !toolWrite ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||
         value.module !== (toolWrite ? toolModuleOf(operation.name) : improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead || evidenceUpload ? 'evidence' : 'cyber_security') ||
         value.result !== 'succeeded') inv.unavailable();
@@ -706,7 +716,8 @@ async function writeAudit(inv, operation, event) {
     current();
     const projected = inv.inspect(() => auditProjection(inv, c, value));
     inv.inspect(() => copy(projected.envelope, MAX_SMALL));
-    const found = rows(inv, await inv.query(c.tx, `SELECT ${AUDIT_COLUMNS.join(', ')} FROM nofries.dashboard_runtime_audit WHERE event_id = $1`, [value.eventId]));
+    const report = operation.name === adminReports.operation;
+    const found = !report && rows(inv, await inv.query(c.tx, `SELECT ${AUDIT_COLUMNS.join(', ')} FROM nofries.dashboard_runtime_audit WHERE event_id = $1`, [value.eventId]));
     current();
     if (found) {
         if (!equal(readAuditRow(inv, found), projected.row)) inv.unavailable();
@@ -719,20 +730,27 @@ async function writeAudit(inv, operation, event) {
     });
     current();
     const parameters = AUDIT_COLUMNS.map(key => ['payload', 'scope_json'].includes(key) ? JSON.stringify(projected.row[key]) : projected.row[key]);
-    await inv.query(c.tx, `INSERT INTO nofries.dashboard_runtime_audit (${AUDIT_COLUMNS.join(', ')}) VALUES (${AUDIT_COLUMNS.map((_, i) => '$' + (i + 1)).join(', ')})`, parameters);
+    const sql = `INSERT INTO nofries.dashboard_runtime_audit (${AUDIT_COLUMNS.join(', ')}) VALUES (${AUDIT_COLUMNS.map((_, i) => '$' + (i + 1)).join(', ')})`;
+    const saved = await inv.query(c.tx, report ? sql + ' ON CONFLICT (event_id) DO NOTHING' : sql, parameters);
+    if (report && saved.rowCount !== 1) {
+        // A reset retains the scoped acceptance event, including when RLS hides its original editor.
+        active.failure = new EvidenceMetadataError('evidence_import_conflict', 409);
+        throw active.failure;
+    }
     current();
 }
 
-function operationPair(inv, database, routing, resolvedAt, name, context, profileRef) {
+function operationPair(inv, database, routing, resolvedAt, name, context, target) {
     const paid = PAID_OPERATIONS.includes(name);
-    let paidDisclosureEvidence = null;
+    const report = name === adminReports.operation;
+    let disclosureEvidence = null;
     const contact = name === CONTACT_OPERATION;
     const details = DETAILS_OPERATIONS.includes(name);
     const share = SHARE_OPERATIONS.includes(name), consultant = CONSULTANT_OPERATIONS.includes(name), activity = ACTIVITY_OPERATIONS.includes(name);
     const profile = PROFILE_OPERATIONS.includes(name) || share || consultant || activity;
     const tool = TOOL_OPERATIONS.includes(name);
-    const known = OPERATIONS.includes(name) || name === EVIDENCE_UPLOAD || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool;
-    if (!known || paid && inv.options.paidFrameworksEnabled !== true || IMPROVEMENT_OPERATIONS.includes(name) && inv.options.improvementEnabled !== true ||
+    const known = report || OPERATIONS.includes(name) || name === EVIDENCE_UPLOAD || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool;
+    if (!known || (paid || report) && inv.options.paidFrameworksEnabled !== true || IMPROVEMENT_OPERATIONS.includes(name) && inv.options.improvementEnabled !== true ||
         contact && inv.options.contactRequestsEnabled !== true || details && inv.options.representativeDetailsEnabled !== true || profile && !share && !consultant && !activity && inv.options.organisationProfileEnabled !== true || share && inv.options.shareLinksEnabled !== true ||
         consultant && inv.options.consultantAssignmentsEnabled !== true || tool && !toolEnabled(toolModuleOf(name), inv.options) || activity && inv.options.activityLogEnabled !== true ||
         name === EVIDENCE_UPLOAD && inv.options.evidenceUploadsEnabled !== true || inv.owner ||
@@ -740,14 +758,15 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
         throw mapped(privateError(false), known ? name : 'admission.read');
     }
     try { inv.now(); } catch (error) { throw mapped(error, name); }
-    if (IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool) {
+    if (IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool || report) {
         try {
             requireTenantRequestContext(context);
             if (context.requestId !== inv.capture.requestId || !equal(context.scope, routing.scope) ||
                 context.identity.subjectKey !== subjectOf(inv.capture.identityPayload) || context.resolvedAt !== resolvedAt) throw privateError(true);
         } catch (_) { throw mapped(privateError(true), name); }
     }
-    const operation = { name, context, profileRef, active: null, finished: false, denial: null, quota: null, events: new WeakSet(), resolvedAt };
+    const operation = { name, context, profileRef: paid ? target : null, active: null, finished: false, denial: null, quota: null, events: new WeakSet(), resolvedAt };
+    if (report) operation.account = target.account;
     inv.owner = operation;
     const available = () => {
         if (inv.owner !== operation || operation.finished) throw privateError(false);
@@ -756,7 +775,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
         try { available(); return inv.now(); } catch (error) { throw mapped(error, name, operation.denial); }
     };
     const auditFactory = createDashboardAudit({ clock,
-        createEventId: () => inv.inspect(() => uuid(inv.options.newId())),
+        createEventId: () => inv.inspect(() => report ? adminReports.auditEventId(context.scope, target.operationId) : uuid(inv.options.newId())),
         writeEvent: event => writeAudit(inv, operation, event)
     });
     const audit = Object.freeze({
@@ -775,7 +794,11 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
             const active = operation.active;
             if (!active || active.phase !== 'work' || !operation.events.has(event)) return Promise.reject(mapped(privateError(false), name));
             const pending = auditFactory.writeEvent(event)
-                .catch(error => { if (!active.failure) active.failure = error; throw error; })
+                .catch(error => {
+                    if (report && active.failure instanceof EvidenceMetadataError) throw active.failure;
+                    if (!active.failure) active.failure = error;
+                    throw error;
+                })
                 .finally(() => active.pending.delete(pending));
             active.pending.add(pending);
             // A premature callback return cannot create an unobserved rejection
@@ -814,6 +837,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
                     currentContact(inv, operation, authority, at);
                     currentProfile(inv, operation, authority, at);
                     currentTools(inv, operation, authority, at);
+                    currentReport(inv, operation, authority, active.context.gate, at);
                     currentPaidAccess(inv, operation, authority, at);
                     // #1103: refuse before the callback can store a file; finalCheck repeats it.
                     if (operation.name === EVIDENCE_UPLOAD && !paidEvidenceUploads(inv, authority, routing.scope, resolvedAt, at)) inv.deny();
@@ -837,7 +861,10 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
                         }
                     });
                     let value, failure;
-                    try { value = paid ? await work(client, authority) : await work(client); } catch (error) { failure = error; }
+                    try {
+                        if (report) value = await work(client, operation.reviewScope);
+                        else value = paid ? await work(client, authority) : await work(client);
+                    } catch (error) { failure = error; }
                     // A callback cannot return a client while its continuation is still pending.
                     active.phase = 'finalizing';
                     if (active.pending.size) {
@@ -853,7 +880,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
                     inv.now(); return value;
                 });
                 inv.now();
-                if (paid) paidDisclosureEvidence = active.finalAuthority;
+                if (paid || report) disclosureEvidence = active.finalAuthority;
                 if (routing.portfolio) routing.readContext = context;
                 return result;
             } catch (error) {
@@ -929,14 +956,14 @@ function operationPair(inv, database, routing, resolvedAt, name, context, profil
         if (inv.owner !== operation || operation.finished || operation.active) throw mapped(privateError(false), name);
         operation.finished = true; operation.quota = null; inv.owner = null;
     }
-    function assertPaidDisclosure() {
+    function assertDisclosure() {
         try {
-            if (!paidDisclosureEvidence) throw privateError(false);
-            currentAuthorityAt(inv, operation, paidDisclosureEvidence, inv.now());
+            if (!disclosureEvidence) throw privateError(false);
+            currentAuthorityAt(inv, operation, disclosureEvidence, inv.now());
         } catch (error) { throw mapped(error, name, operation.denial); }
     }
     return Object.freeze({ database: guardedDatabase, audit, clock, resolveSubmissionQuota, finish,
-        ...(paid ? { assertPaidDisclosure } : {}) });
+        ...(paid ? { assertPaidDisclosure: assertDisclosure } : {}), ...(report ? { assertReportDisclosure: assertDisclosure } : {}) });
 }
 
 function hostBaseFacts(inv, context, input) {
@@ -1120,12 +1147,26 @@ function baseHostProjectionAt(frame, at, configured = true) {
         ? product.code === 'dashboard_govern' ? 'Govern' : 'Score' : null,
         jobTitle: !assets && selected === null ? frame.jobTitle : null, modules: included, services, presentationMode, paidFrameworks } };
 }
+// Project privacy workflow opt-outs after staff framework decisions have been folded into the current plan.
+function workflowHostProjectionAt(frame, at, configured = true) {
+    const result = hostProjectionAt(frame, at, configured);
+    const vector = result.vector;
+    if (!configured || frame.capture.kind !== 'customer' || !frame.ncscNormalWrite ||
+        vector?.presentationMode !== 'editable' || !Array.isArray(vector.paidFrameworks) ||
+        !tuples.every(pin => vector.paidFrameworks.some(row => sameTuple(pin, row)))) return result;
+    const features = AU_PRIVACY_FEATURES.filter(key => frame.flags.enabled[key] !== false);
+    const nzDrill = frame.flags.enabled.nz_privacy_breach_drill !== false;
+    if (!features.length && !nzDrill) return result;
+    return { ...result, vector: { ...vector, ...(features.length ? { auPrivacyWorkflows: features } : {}),
+        ...(nzDrill ? { nzPrivacyBreachDrill: true } : {}) } };
+}
 function sameHostVector(left, right) {
     if (left === null || right === null) return left === right;
-    return left.subscription === right.subscription && left.jobTitle === right.jobTitle &&
+    return left.nzPrivacyBreachDrill === right.nzPrivacyBreachDrill && left.subscription === right.subscription && left.jobTitle === right.jobTitle &&
         (left.paidFrameworks === right.paidFrameworks || left.paidFrameworks !== null && right.paidFrameworks !== null &&
             left.paidFrameworks.length === right.paidFrameworks.length &&
             left.paidFrameworks.every((ref, i) => registry.sameFramework(ref, right.paidFrameworks[i]))) &&
+        (left.auPrivacyWorkflows || []).join(',') === (right.auPrivacyWorkflows || []).join(',') &&
         left.presentationMode === right.presentationMode && left.modules.length === right.modules.length &&
         left.modules.every((item, i) => item.key === right.modules[i].key && item.state === right.modules[i].state) &&
         left.services.length === right.services.length && left.services.every((item, i) =>
@@ -1136,6 +1177,7 @@ function bufferedHostVector(resource, buffered) {
     if (!resource.requiresGeneration) return { subscription: null, jobTitle: null, modules: [], services: [], presentationMode: null, paidFrameworks: null };
     const body = buffered.response.body;
     return { paidFrameworks: body.paidFrameworks ?? null, subscription: resource.moduleKey === null ? body.subscription : null,
+        nzPrivacyBreachDrill: body.nzPrivacyBreachDrill, auPrivacyWorkflows: body.auPrivacyWorkflows,
         jobTitle: resource.moduleKey === null ? body.currentUser?.jobTitle ?? null : null, presentationMode: body.presentationMode ?? null,
         modules: (resource.moduleKey === null ? body.modules : [body.module]).map(item => ({ key: item.key, state: item.state })),
         services: body.services.map(item => ({ key: item.key, state: item.state, operational: item.operational })) };
@@ -1150,7 +1192,7 @@ function hostAuthorityAt(inv, operation, frame, at) {
     // Every identity/shape/hash agreement was proved before sealing. Later
     // samples use only these bounded facts: no codec, policy call, I/O or hash.
     hostBaseAt(inv, frame, at);
-    const current = hostProjectionAt(frame, at);
+    const current = workflowHostProjectionAt(frame, at);
     if (current.outcome !== frame.originalOutcome) {
         if (frame.recovery && frame.originalOutcome === 'succeeded' && current.outcome === 'denied') inv.deny();
         throw privateError(false);
@@ -1252,7 +1294,7 @@ async function bufferedHost(inv, operation, facts) {
     // First prove the unchanged typed admission projection against independent facts.
     const original = bufferedHostVector(operation.resource, buffered), baseline = hostProjectionAt(facts, evaluatedAt, false);
     if (baseline.outcome !== buffered.outcome || !sameHostVector(baseline.vector, original)) throw privateError(false);
-    const projected = hostProjectionAt(facts, evaluatedAt);
+    const projected = workflowHostProjectionAt(facts, evaluatedAt);
     if (buffered.outcome === 'succeeded' && operation.resource.requiresGeneration && (facts.capture.kind === 'customer' || facts.ncscEnabled || facts.improvementEnabled || facts.aiGovernanceEnabled || facts.itOptimisationEnabled)) {
         const body = copy(buffered.response.body, MAX_ENVELOPE);
         const modules = operation.resource.moduleKey === null ? body.modules : [body.module];
@@ -1264,7 +1306,9 @@ async function bufferedHost(inv, operation, facts) {
             body.modules.push(...projected.vector.modules.filter(item => READINESS_MODULES.includes(item.key)));
         }
         if (projected.vector.presentationMode !== null) {
+            if (projected.vector.nzPrivacyBreachDrill) body.nzPrivacyBreachDrill = true;
             if (projected.vector.paidFrameworks !== null) body.paidFrameworks = projected.vector.paidFrameworks;
+            if (projected.vector.auPrivacyWorkflows) body.auPrivacyWorkflows = projected.vector.auPrivacyWorkflows;
             body.metadata = createNcscQuestionnaireMetadata();
             body.presentationMode = projected.vector.presentationMode;
             // Scoring v2 (#399): display metadata for retained 2026-11-28.1
@@ -1740,7 +1784,7 @@ function createDashboardRequestDatabase(input) {
                 const database = checkedDatabase(inv);
                 const identity = freeze({ authenticated: true, subjectKey: subjectOf(inv.capture.identityPayload) });
                 return Object.freeze({ requestId: inv.capture.requestId, identity, scope: routing.scope, resolvedAt,
-                    createOperation: (name, context, profileRef) => operationPair(inv, database, routing, resolvedAt, name, context, profileRef) });
+                    createOperation: (name, context, target) => operationPair(inv, database, routing, resolvedAt, name, context, target) });
             } catch (error) { throw mapped(error); }
         }).then(resolveBinding, rejectBinding);
         return entry.promise;

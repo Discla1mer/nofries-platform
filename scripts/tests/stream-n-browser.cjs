@@ -7,7 +7,7 @@ const { ncscFixture, allResponses, createCommand, saveCommand, submitCommand, SU
 const { makeVersion } = require('../../api/shared/assessmentLifecycle/postgresNcscAssessmentStore');
 const { projectNcscDetail } = require('../../api/shared/ncscAssessmentService');
 const root = path.resolve(__dirname, '../..'), fixtures = buildFixtures(), seed = fixtures.tenants[0];
-const files = ['style.css', 'home.css', 'app/dashboard.css', 'api/shared/protectedAssets/dashboardShell.js', 'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/reporting/questionnaireAnswerPack.js', 'api/shared/protectedAssets/ncscQuestionnaire.js'];
+const files = ['style.css', 'home.css', 'app/dashboard.css', 'api/shared/protectedAssets/dashboardShell.js', 'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/reporting/questionnaireAnswerPack.js', 'api/shared/protectedAssets/checkHeadlines.js', 'api/shared/protectedAssets/ncscQuestionnaire.js'];
 const assets = ['assets/fonts/fraunces-latin-opsz-normal.woff2', 'assets/fonts/fraunces-latin-opsz-italic.woff2', 'images/paper-texture.webp'];
 const artifacts = process.env.NOFRIES_STREAM_N_ARTIFACTS || '/tmp/nofries-stream-n';
 function assessment(option, submitted) {

@@ -15,7 +15,7 @@ const { buildGatewayDocument } = require(path.join(root, 'lib/gatewayDocument'))
 const { buildFixtures } = require(path.join(root, 'scripts/build-ncsc-questionnaire-preview'));
 const read = file => fs.readFileSync(path.join(root, file));
 const baseline = process.env.NOFRIES_FOOTER_BASELINE === '1';
-const bundle = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
+const bundle = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
 const sources = ['app/dashboard.html', 'index.html', 'js/dashboard-loader.js', 'app/dashboard.css', 'lib/dashboardDocument.js', 'lib/gatewayDocument.js', 'js/home.js', 'js/organisation-setup.js',
     ...bundle.map(file => 'api/shared/protectedAssets/' + file)];
 const hashes = () => Object.fromEntries(sources.map(file => [file, createHash('sha256').update(read(file)).digest('hex')]));

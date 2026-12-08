@@ -15,7 +15,7 @@ const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const fixtures = buildFixtures(), seed = fixtures.tenants[0];
 const detail = seed.assessments.find(record => record.status === 'submitted');
-const app = ['ncscQuestionnaire.js', 'organisationPicture.js']
+const app = ['checkHeadlines.js', 'ncscQuestionnaire.js', 'organisationPicture.js']
     .map(file => read('api/shared/protectedAssets/' + file)).join('\n');
 const css = read('app/dashboard.css');
 const document = buildDashboardDocument({ template: read('app/dashboard.html'),

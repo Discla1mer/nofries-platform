@@ -25,7 +25,7 @@ assert.ok(path.relative(root, artifacts).startsWith('..' + path.sep), 'Keep evid
 fs.mkdirSync(artifacts, { recursive: true, mode: 0o700 });
 const read = file => fs.readFileSync(path.join(root, file));
 const sha256 = value => createHash('sha256').update(value).digest('hex');
-const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
+const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
 const sourceFiles = ['app/dashboard.css', 'app/dashboard.html', 'index.html', 'style.css', 'home.css',
     'js/dashboard-loader.js', 'lib/dashboardDocument.js', 'lib/gatewayDocument.js',
     'js/home.js', 'js/organisation-setup.js', 'scripts/tests/dashboard-workspace-menu-browser.cjs', 'scripts/build-ncsc-questionnaire-preview.js',

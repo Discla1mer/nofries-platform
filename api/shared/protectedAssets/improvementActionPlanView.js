@@ -252,13 +252,16 @@
         if (!match) return '';
         return ': ' + (own(SECOND_QUESTION_FOCUS, itemId) ? SECOND_QUESTION_FOCUS[itemId] : 'question ' + match[1]);
     }
-    function actionTitle(action, titles) {
+    function controlName(action, titles) {
         const retainedTitle = titles && typeof titles === 'object' && own(titles, action.controlId) && typeof titles[action.controlId] === 'string' &&
             titles[action.controlId].trim() && titles[action.controlId].length <= 200 ? titles[action.controlId].trim() : '';
         const title = retainedTitle.replace(/^No Fries Critical Control extension\s*[—–·:-]\s*/i, '').trim() || 'Control to review';
         const itemTitle = titles && own(titles, action.itemId) && typeof titles[action.itemId] === 'string' &&
             titles[action.itemId].length <= 200 && titles[action.itemId].trim();
-        return (itemTitle || title + secondQuestionFocus(action.itemId)) + ' · ' + (own(plainKinds, action.rationale.kind) ? plainKinds[action.rationale.kind] : action.labels.kind);
+        return itemTitle || title + secondQuestionFocus(action.itemId);
+    }
+    function actionTitle(action, titles) {
+        return controlName(action, titles) + ' · ' + (own(plainKinds, action.rationale.kind) ? plainKinds[action.rationale.kind] : action.labels.kind);
     }
     // A gap's concrete follow-up for its topic, as the results show it (F1-R10).
     // The retained rationale stays the record; this is display wording only.
@@ -276,14 +279,20 @@
         if (typeof currentOwner !== 'string') return 'Assigned to someone in your organisation';
         return action.ownerSubjectKey === currentOwner ? 'You' : 'Someone else in your organisation';
     }
-    function planSummary(actions) {
+    function planWorkList(actions, proofLabels) {
         const gaps = actions.filter(action => action.rationale.kind === 'implementation').length;
         const checks = actions.filter(action => ['assessment', 'applicability'].includes(action.rationale.kind)).length;
         const evidence = actions.filter(action => action.rationale.kind === 'evidence').length;
         const parts = [[gaps, 'gap to fix', 'gaps to fix'], [checks, 'answer to check', 'answers to check'],
-            [evidence, 'answer that needs supporting evidence', 'answers that need supporting evidence']]
+            [evidence, ...proofLabels]]
             .filter(part => part[0] > 0).map(part => part[0] + ' ' + (part[0] === 1 ? part[1] : part[2]));
-        const list = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts.join('');
+        return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts.join('');
+    }
+    function gapHandoffSummary(actions) {
+        return 'Your plan includes ' + planWorkList(actions, ['proof job', 'proof jobs']) + '. Start with this one.';
+    }
+    function planSummary(actions) {
+        const list = planWorkList(actions, ['answer that needs supporting evidence', 'answers that need supporting evidence']);
         return 'This plan has ' + actions.length + (actions.length === 1 ? ' action' : ' actions') + (list ? ': ' + list + '.' : '.');
     }
 
@@ -294,19 +303,29 @@
         const followUps = options && options.itemFollowUps;
         if (!root || !root.ownerDocument || typeof root.replaceChildren !== 'function') throw new Error('improvement_view_root_required');
         if (mounted.has(root)) mounted.get(root).destroy();
-        const doc = root.ownerDocument, actionCards = new Map(), assignButtons = new Map();
+        const doc = root.ownerDocument, actionCards = new Map(), updateButtons = new Map();
         const controller = Object.freeze({ destroy() {
-            actionCards.clear(); assignButtons.clear();
+            actionCards.clear(); updateButtons.clear();
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
-        }, updateAssignments(ids) {
+        }, updateActions(ids, locked, selected) {
             if (mounted.get(root) !== controller) return;
             const permitted = new Set(ids);
-            for (const [id, button] of assignButtons) button.hidden = button.disabled = !permitted.has(id);
-        }, focusAction(actionId) {
+            for (const [id, button] of updateButtons) {
+                button.hidden = !permitted.has(id); button.disabled = locked || button.hidden;
+                button.setAttribute('aria-expanded', String(id === selected));
+            }
+        }, showEditor(actionId, editor) {
+            const row = actionCards.get(actionId);
+            if (mounted.get(root) !== controller || !row) return false;
+            if (editor.parentElement !== row) { editor.remove(); row.append(editor); row.parentElement.open = true; }
+            return true;
+        }, focusAction(actionId, buttonFirst) {
             if (mounted.get(root) !== controller || typeof actionId !== 'string') return false;
             const card = actionCards.get(actionId);
             if (!card) return false;
-            card.focus(); return true;
+            card.parentElement.open = true;
+            const button = updateButtons.get(actionId);
+            (buttonFirst && button && !button.hidden && !button.disabled ? button : card).focus(); return true;
         } });
         mounted.set(root, controller);
         function node(tag, className, value) {
@@ -356,9 +375,8 @@
                 'Visible overdue: ' + model.counts.visible.overdue + ' · Unassigned: ' + model.counts.visible.unassigned + '.'));
             panel.append(node('p', 'dashboard-muted',
                 'Self-reported progress: completing actions does not verify controls or change your score.'));
-            const guidance = options && options.actionEditorBelow === true ?
-                'Plan details are read-only. Review each action’s next step, owner and due date. ' +
-                    'Open Action history for earlier updates. Where available, use Update an improvement action below the plan to make changes.' :
+            const guidance = options && options.updateButton ?
+                'Open a group to see its actions. Choose Update to make changes, or Details and history to review the record.' :
                 'Read-only plan. Review each action’s next step, owner and due date. ' +
                     'Open Action history for earlier updates. Changes cannot be made in this view.';
             // Only the whole, unfiltered plan is reordered: a filtered view of an accepted (v1) plan
@@ -392,82 +410,90 @@
             countDetails.append(filters); about.append(countDetails);
             // Use only this already validated selection, never a second plan read.
             // Global revisions provide save order even when timestamps are equal.
-            if (model.actions.length) {
+            if (model.actions.some(action => action.history.length)) {
                 const updates = model.actions.flatMap(action => action.history.map(event => ({ action, event })))
                     .sort((left, right) => right.event.revision - left.event.revision);
                 const recent = node('section', 'dashboard-panel');
                 recent.setAttribute('aria-label', 'Latest saved action updates');
                 recent.append(node('h3', '', 'Latest saved action updates'));
                 recent.append(node('p', 'dashboard-muted', 'Updates for the actions shown. Open Action history below for the full record.'));
-                if (!updates.length) recent.append(node('p', '', 'No saved updates for the actions shown.'));
-                else {
-                    recent.append(node('p', 'dashboard-muted', 'Latest ' + Math.min(5, updates.length) + ' of ' + updates.length +
-                        ' saved updates for the actions shown. Newest first.'));
-                    const list = node('ol');
-                    updates.slice(0, 5).forEach(({ action, event }) => {
-                        const entry = node('li');
-                        const work = Array.from(actionWork(action, followUps));
-                        entry.append(node('strong', 'ncsc-preserve-text', (reviewedEvent(event) ? 'Review recorded' : event.type === 'complete' ? 'Workflow completed' : event.label) +
-                            ' · ' + work.slice(0, 100).join('') + (work.length > 100 ? '…' : '')));
-                        entry.append(node('div', 'dashboard-muted', actionTitle(action, titles) +
-                            ' · ' + nzDateTime(event.at)));
-                        if (event.type === 'assign') entry.append(node('div', '', 'Assignment updated · Due date: ' + calendarDay(event.details.dueDate)));
-                        const note = event.type === 'complete' ? event.details.note :
-                            event.type === 'block' || event.type === 'reopen' ? event.details.reason : null;
-                        if (note !== null) {
-                            const characters = Array.from(note), preview = characters.slice(0, 160).join('') + (characters.length > 160 ? '…' : '');
-                            entry.append(node('div', 'ncsc-preserve-text', (reviewedEvent(event) ? 'Review note' : event.type === 'complete' ? 'Completion note' : 'Reason') +
-                                (characters.length > 160 ? ' (preview)' : '') + ': ' + preview));
-                        }
-                        list.append(entry);
-                    });
-                    recent.append(list);
-                }
+                recent.append(node('p', 'dashboard-muted', 'Latest ' + Math.min(5, updates.length) + ' of ' + updates.length +
+                    ' saved updates for the actions shown. Newest first.'));
+                const list = node('ol');
+                updates.slice(0, 5).forEach(({ action, event }) => {
+                    const entry = node('li');
+                    const work = Array.from(actionWork(action, followUps));
+                    entry.append(node('strong', 'ncsc-preserve-text', (reviewedEvent(event) ? 'Review recorded' : event.type === 'complete' ? 'Workflow completed' : event.label) +
+                        ' · ' + work.slice(0, 100).join('') + (work.length > 100 ? '…' : '')));
+                    entry.append(node('div', 'dashboard-muted', actionTitle(action, titles) +
+                        ' · ' + nzDateTime(event.at)));
+                    if (event.type === 'assign') entry.append(node('div', '', 'Assignment updated · Due date: ' + calendarDay(event.details.dueDate)));
+                    const note = event.type === 'complete' ? event.details.note :
+                        event.type === 'block' || event.type === 'reopen' ? event.details.reason : null;
+                    if (note !== null) {
+                        const characters = Array.from(note), preview = characters.slice(0, 160).join('') + (characters.length > 160 ? '…' : '');
+                        entry.append(node('div', 'ncsc-preserve-text', (reviewedEvent(event) ? 'Review note' : event.type === 'complete' ? 'Completion note' : 'Reason') +
+                            (characters.length > 160 ? ' (preview)' : '') + ': ' + preview));
+                    }
+                    list.append(entry);
+                });
+                recent.append(list);
                 panel.append(recent);
             }
             if (!model.actions.length) panel.append(node('p', 'dashboard-muted', model.counts.all.total ?
                 'No actions match these filters. Review the selection under About this plan, in Counts and filters, to see what is included.' :
                 'No retained improvement actions. Check that this is the assessment version you intended to review.'));
+            const groupTitles = { implementation: 'Gaps to fix', assessment: 'Answers to check', applicability: 'Answers to check', evidence: 'Proof to add' };
+            const selectedGap = model.actions.find(action => action.actionId === options?.selectedGapId);
+            const titlesInOrder = ['Gaps to fix', 'Answers to check', 'Proof to add', 'Done'];
+            if (selectedGap) titlesInOrder.unshift('Selected action');
+            const groups = new Map(titlesInOrder.map(title => {
+                const group = disclosure(title); group.className = 'improvement-action-group';
+                group.open = title === (selectedGap ? 'Selected action' : 'Gaps to fix'); return [title, group];
+            }));
             (ordered || model.actions).forEach(action => {
-                const card = node('article', 'dashboard-panel improvement-action-card improvement-status-' + action.status);
+                const kind = action.rationale.kind;
+                const group = groups.get(action === selectedGap ? 'Selected action' : action.status === 'completed' ? 'Done' : groupTitles[kind]);
+                const card = node('article', 'improvement-action-row improvement-status-' + action.status);
                 card.setAttribute('tabindex', '-1'); actionCards.set(action.actionId, card);
                 const work = actionWork(action, followUps);
-                card.append(node('h3', '', actionTitle(action, titles)), node('span', 'dashboard-badge', action.labels.status),
-                    node('p', 'ncsc-preserve-text improvement-action-work', work));
+                const heading = kind === 'evidence' ? 'Add proof for ' + controlName(action, titles) : actionTitle(action, titles);
+                card.append(node('h3', '', heading), node('span', 'dashboard-badge', action.labels.status));
+                const extra = disclosure('Details and history (' + action.history.length + (action.history.length === 1 ? ' update)' : ' updates)'));
+                extra.className = 'improvement-action-more';
+                const detailFacts = node('dl');
                 // Owner and due date lead, so they can be scanned down the plan;
                 // assessment metadata sits in a closed disclosure below.
                 const facts = node('dl', 'improvement-action-key');
                 [['Owner', ownerText(action, currentOwner)],
                     ['Due date', calendarDay(action.dueDate)]].forEach(pair => fact(facts, pair[0], pair[1]));
                 if (action.isOverdue) fact(facts, 'Overdue', 'Yes');
-                fact(facts, 'Next step', nextStep(action));
-                if (action.blockedReason !== null) fact(facts, 'Block reason', action.blockedReason);
+                fact(detailFacts, 'Next step', nextStep(action));
+                if (action.blockedReason !== null) fact(detailFacts, 'Block reason', action.blockedReason);
                 if (action.completion !== null) {
-                    fact(facts, 'Completed', nzDateTime(action.completion.at)); fact(facts, 'Completion note', action.completion.note);
-                    fact(facts, 'Next review date', calendarDay(action.completion.nextReviewDate));
+                    fact(detailFacts, 'Completed', nzDateTime(action.completion.at)); fact(detailFacts, 'Completion note', action.completion.note);
+                    fact(detailFacts, 'Next review date', calendarDay(action.completion.nextReviewDate));
                     // The completed work's owner looks after its proof and reviews.
                     // Shown only where recurring reviews are offered (options.reviews).
                     const reviewDue = options?.reviews === true && own(action.completion, 'nextReviewDate') &&
                         action.completion.nextReviewDate <= model.asOf.slice(0, 10);
-                    if (reviewDue) fact(facts, 'Review', action.completion.nextReviewDate < model.asOf.slice(0, 10) ? 'Overdue' : 'Due today');
+                    if (reviewDue) fact(detailFacts, 'Review', action.completion.nextReviewDate < model.asOf.slice(0, 10) ? 'Overdue' : 'Due today');
                     if (own(action.completion, 'lastReviewedAt')) {
-                        fact(facts, 'Last reviewed', nzDateTime(action.completion.lastReviewedAt)); fact(facts, 'Review note', action.completion.lastReviewNote);
+                        fact(detailFacts, 'Last reviewed', nzDateTime(action.completion.lastReviewedAt)); fact(detailFacts, 'Review note', action.completion.lastReviewNote);
                     }
-                    fact(facts, 'Completion meaning', 'Workflow completed; control implementation has not been verified.');
+                    fact(detailFacts, 'Completion meaning', 'Workflow completed; control implementation has not been verified.');
                 }
                 card.append(facts);
-                if (typeof options?.assignmentButton === 'function') {
-                    const assign = options.assignmentButton(action.actionId, actionTitle(action, titles), () => mounted.get(root) === controller);
-                    assignButtons.set(action.actionId, assign); card.append(assign);
+                if (typeof options?.updateButton === 'function') {
+                    const update = options.updateButton(action.actionId, heading, () => mounted.get(root) === controller);
+                    updateButtons.set(action.actionId, update); card.append(update);
                 }
-                const extra = disclosure('Details and history (' + action.history.length + (action.history.length === 1 ? ' update)' : ' updates)'));
-                extra.classList.add('improvement-action-more');
                 const more = part('Assessment details'), moreFacts = node('dl');
                 [['Assessment response', action.labels.response],
                     ['Response origin', action.labels.responseOrigin], ['Assessment evidence', action.labels.evidenceState]]
                     .forEach(pair => fact(moreFacts, pair[0], pair[1]));
                 if (work !== action.rationale.suggestedAction) fact(moreFacts, 'Plan record wording', action.rationale.suggestedAction);
-                more.append(moreFacts);
+                more.append(node('p', 'ncsc-preserve-text improvement-action-work', work), detailFacts, moreFacts);
                 const evidence = part('Supporting evidence'), evidenceFacts = node('dl');
                 evidence.append(node('p', 'dashboard-muted', 'The assessment claim and completion reference are self-reported. No supporting document version is linked to this action; its date and version are unknown.'));
                 fact(evidenceFacts, 'Assessment evidence claim', action.labels.evidenceState);
@@ -510,7 +536,13 @@
                 });
                 // History first: it is what people open this for. Identifiers are for support, so they go last.
                 history.append(timeline);
-                extra.append(history, evidence, more, identifiers); card.append(extra); panel.append(card);
+                extra.append(history, evidence, more, identifiers); card.append(extra); group.append(card);
+            });
+            groups.forEach(group => {
+                const size = group.children.length - 1;
+                if (!size) return;
+                if (group !== groups.get('Selected action')) group.children[0].textContent += ' (' + size + ')';
+                panel.append(group);
             });
             root.replaceChildren(panel);
         } catch (_) {
@@ -523,5 +555,5 @@
     // The trusted host decides when a read is pending and when to replace this
     // status with mount(). This component starts no request or automatic retry.
     function mountLoading(root) { return mount(root, loadingState); }
-    return Object.freeze({ mount, mountLoading, validate, normaliseOwnerLabel, actionTitle, actionWork, nzDateTime, calendarDay, gapOrder });
+    return Object.freeze({ mount, mountLoading, validate, normaliseOwnerLabel, gapHandoffSummary, actionTitle, actionWork, nzDateTime, calendarDay, gapOrder });
 }));

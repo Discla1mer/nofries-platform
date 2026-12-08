@@ -1,8 +1,8 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('../tools/itReviewContent'));
-    else root.NoFriesItReview = factory(root.NoFriesItReviewContent);
-}(typeof globalThis === 'undefined' ? this : globalThis, function (content) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('../tools/itReviewContent'), require('./checkHeadlines'));
+    else root.NoFriesItReview = factory(root.NoFriesItReviewContent, root.NoFriesCheckHeadlines);
+}(typeof globalThis === 'undefined' ? this : globalThis, function (content, headlines) {
     'use strict';
 
     const {inputs, findings} = content;
@@ -148,6 +148,7 @@
             const form = node('form');
             const lists = {saving: node('div', null, 'ncsc-result-metrics'), risk: node('div', null, 'ncsc-result-metrics')};
             const list = findings(state);
+            if (hasInputs()) page.append(headlines.card(doc, headlines.itReview(list)));
             for (const finding of list) {
                 const card = node('article', null, 'ncsc-scorecard');
                 card.append(node('h4', finding.title));
@@ -190,6 +191,10 @@
             }
             if (layout === 'findings-first') page.append(form, nav, status);
             else page.append(nav, form, status);
+        }
+        function hasInputs() {
+            return groups.some(([kind]) => state[kind].some(row => Object.entries(row).some(([key, value]) =>
+                key !== 'id' && value != null && value !== ''))) || Object.values(state.support).some(value => value != null && value !== '');
         }
         if (groups.some(([kind]) => state[kind].length) || Object.keys(state.support).length) results(false);
         else entry(false);

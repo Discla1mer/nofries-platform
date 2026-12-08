@@ -47,7 +47,7 @@ async function startFixture(root, persona, enabled, entitled) {
         'dashboardRegistry.js',
         'dashboardShell.js',
         'ncscAssessmentClient.js',
-        'ncscQuestionnaire.js',
+        'checkHeadlines.js', 'ncscQuestionnaire.js',
         'assessmentExplanation.js',
         'organisationPicture.js',
         'improvementActionPlanView.js',

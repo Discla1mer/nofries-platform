@@ -23,7 +23,7 @@ fs.mkdirSync(artifacts, { recursive: true });
 const sources = ['style.css', 'home.css', 'app/dashboard.css', 'login.html', 'lib/signupDocument.js',
     'js/organisation-setup.js', 'api/shared/customerSignup/signupClient.js', 'api/shared/customerSignup/signupJourney.js',
     'api/shared/protectedAssets/dashboardRegistry.js', 'api/shared/protectedAssets/dashboardShell.js',
-    'api/shared/protectedAssets/ncscQuestionnaire.js', 'api/shared/protectedAssets/organisationPicture.js',
+    'api/shared/protectedAssets/checkHeadlines.js', 'api/shared/protectedAssets/ncscQuestionnaire.js', 'api/shared/protectedAssets/organisationPicture.js',
     'api/shared/ncscQuestionnaireMetadata.js', 'scripts/build-ncsc-questionnaire-preview.js',
     'scripts/tests/ui-styling-browser.cjs'];
 const hashes = () => Object.fromEntries(sources.map(file => [file, hash(read(file))]));
@@ -32,7 +32,7 @@ const signup = buildSignupDocument({ clientSource: read(sources[6]).toString(), 
     customerLogin: true, customerTransport: 'external' });
 const fixtures = buildFixtures();
 const seed = fixtures.tenants[0];
-const bundle = sources.slice(8, 12).map(file => read(file)).join('\n');
+const bundle = sources.slice(8, 13).map(file => read(file)).join('\n');
 const glue = `const seed = ${JSON.stringify(seed)}, metadata = ${JSON.stringify(fixtures.metadata)};
     const client = { list: async () => ({ assessments: seed.assessments, nextAfterAssessmentId: null }),
         read: async id => ({ assessment: seed.assessments.find(row => row.assessmentId === id) }),

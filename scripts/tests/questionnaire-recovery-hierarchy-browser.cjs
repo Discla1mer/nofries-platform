@@ -23,7 +23,7 @@ const { buildFixtures, createSyntheticTransport } = require(path.join(root, 'scr
 const read = file => fs.readFileSync(path.join(root, file));
 const pinned = file => execFileSync('git', ['show', shellRef + ':' + file], { cwd: root, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
 const sha256 = value => createHash('sha256').update(value).digest('hex');
-const bundle = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
+const bundle = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
 const sources = ['app/dashboard.css', 'home.css', 'js/dashboard-loader.js', 'app/dashboard.html', 'index.html',
     'lib/dashboardDocument.js', 'lib/gatewayDocument.js', 'scripts/build-ncsc-questionnaire-preview.js',
     'api/shared/ncscQuestionnaireMetadata.js', 'scripts/tests/questionnaire-recovery-hierarchy-browser.cjs',

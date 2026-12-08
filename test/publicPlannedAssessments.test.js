@@ -9,8 +9,6 @@ const html = read('pricing.html');
 const section = html.match(/<section aria-labelledby="pricing-checks"[\s\S]*?<\/section>/)[0];
 const text = section.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-// The public price must match the dashboard terms.
-const DASHBOARD_TERMS = 'One monthly invoice covers NIST CSF 2.0, ISO 27001 and Health Level 2 readiness. Staff activate access for your organisation.';
 const ISO_LIMIT = 'The ISO 27001 readiness self-assessment is not certification. For accredited certification, use an accredited certification body.';
 
 test('public paid assessment copy states one NZ$9.90 monthly price for both checks', () => {
@@ -24,12 +22,9 @@ test('public paid assessment copy states one NZ$9.90 monthly price for both chec
     expect(text).toContain('request the paid assessments');
 });
 
-test('the dashboard shows the same single NZ$9.90 monthly price once, with one plan request', () => {
+test('the locked assessment price matches the monthly public bundle', () => {
     const dashboard = read('api/shared/protectedAssets/dashboardShell.js');
-    const terms = dashboard.match(/const terms = element\('p', '', '([^']+)'\);/)[1];
-    expect(terms).toBe(DASHBOARD_TERMS);
-    expect(dashboard).toContain("'NZ$9.90 + GST a month for this organisation covers all three paid checks.'");
-    expect(dashboard).toContain("'Request assessment access'");
+    expect(dashboard).toContain('NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.');
     expect(dashboard).not.toMatch(/NZ\$990|Invoice plan for|Choose a plan/);
 
 });

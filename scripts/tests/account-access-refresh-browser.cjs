@@ -15,7 +15,7 @@ const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const sourceFiles = ['js/dashboard-loader.js', 'app/dashboard.html', 'app/dashboard.css',
-    ...['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js',
+    ...['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js',
         'organisationPicture.js'].map(file => 'api/shared/protectedAssets/' + file)];
 const sources = sourceFiles.map(file => ({ file, content: read(file) }));
 const app = sources.slice(3).map(source => source.content).join('\n'), css = sources[2].content;

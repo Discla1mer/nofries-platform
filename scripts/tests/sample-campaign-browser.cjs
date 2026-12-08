@@ -49,7 +49,7 @@ function mountResults(fixtures, createTransport) {
 const dashboard = '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/app/dashboard.css">' +
     '<body class="nofries-dashboard"><main class="dashboard-main"><div id="results"></div></main>' +
-    ['ncscAssessmentClient', 'ncscQuestionnaire'].map(file => '<script src="/api/shared/protectedAssets/' + file + '.js"></script>').join('') +
+    ['ncscAssessmentClient', 'checkHeadlines', 'ncscQuestionnaire'].map(file => '<script src="/api/shared/protectedAssets/' + file + '.js"></script>').join('') +
     '<script>(' + mountResults + ')(' + JSON.stringify(buildFixtures()) + ',' + createSyntheticTransport + ');</script></body></html>';
 
 // Restrict the intercepted responses to the assets used by the three real page flows.
@@ -61,7 +61,7 @@ for (const [root, files] of [
         'assets/fonts/fraunces-latin-opsz-italic.woff2']],
     [signup, ['contact.html', 'js/organisation-setup.js', 'js/contact.js']],
     [results, ['app/dashboard.css', 'api/shared/protectedAssets/ncscAssessmentClient.js',
-        'api/shared/protectedAssets/ncscQuestionnaire.js']]
+        'api/shared/protectedAssets/checkHeadlines.js', 'api/shared/protectedAssets/ncscQuestionnaire.js']]
 ]) {
     for (const file of files) roots.set(file, root);
 }
@@ -122,7 +122,7 @@ async function journey(browser, name, landing, destination) {
         let heading;
         if (destination === 'signup') {
             await actions.getByRole('link', { name: 'Start your free assessment' }).click();
-            const first = page.locator('.ncsc-results > section > h3').first();
+            const first = page.locator('.ncsc-result-detail > section > h3').first();
             await first.waitFor();
             heading = await first.textContent();
             assert.equal(heading, sections[campaign]);

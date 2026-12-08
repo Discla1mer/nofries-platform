@@ -57,9 +57,14 @@ function field(h, label) {
 function emit(node, event) { for (const callback of node.events[event] || []) callback({ currentTarget: node, target: node, preventDefault() {} }); }
 function fill(h, label, value) { const control = field(h, label); expect(control).toBeDefined(); control.value = value; emit(control, 'input'); emit(control, 'change'); return control; }
 function disabled(node) { for (let at = node; at; at = at.parentElement) if (at.disabled) return true; return false; }
+function rowFor(h, id) {
+    return h.root.querySelectorAll('article').find(row => row.querySelectorAll('dd').some(dd => dd.textContent === id));
+}
 function chooseAction(h, actionId = presentation(h.state.plans.get('plan-a')).actions[0].actionId) {
-    const picker = h.root.querySelectorAll('select').find(node => node.getAttribute('aria-label') === 'Improvement action');
-    expect(picker).toBeDefined(); picker.value = actionId; emit(picker, 'change'); return actionId;
+    const update = rowFor(h, actionId).querySelector('button');
+    expect(update.hidden).toBe(false);
+    if (update.getAttribute('aria-expanded') !== 'true') update.click();
+    return actionId;
 }
 async function submitForm(h) {
     const editor = form(h); expect(editor).toBeDefined();
@@ -112,7 +117,7 @@ test('mount uses actual retained IDs and unchanged renderer through canonical re
     expect(h.request.mock.calls.map(args => args[0])).toEqual(['/api/dashboard/improvement/plans?limit=20', '/api/dashboard/improvement/view?planId=plan-a',
         '/api/dashboard/improvement/editor?planId=plan-a']);
     expect(h.root.textContent).toContain('Improvement action plan');
-    expect(h.root.textContent).toContain('Where available, use Update an improvement action below the plan to make changes.');
+    expect(h.root.textContent).toContain('Choose Update to make changes, or Details and history to review the record.');
     expect(h.root.textContent).not.toContain('Changes cannot be made in this view.');
     expect(h.root.textContent).toContain('Risk priority has not been calculated.');
     expect(h.root.querySelector('select').getAttribute('aria-label')).toBe('Saved improvement plans');
@@ -135,7 +140,7 @@ test('queue handoff reads and focuses the exact action outside the loaded plan p
         ['/api/dashboard/improvement/editor?planId=plan-z']
     ]);
     expect(h.root.querySelector('select').value).toBe('plan-z');
-    expect(h.root.querySelectorAll('select').find(node => node.getAttribute('aria-label') === 'Improvement action').value).toBe(actionId);
+    expect(rowFor(h, actionId).querySelector('button').getAttribute('aria-expanded')).toBe('true');
     expect(h.document.activeElement.tagName).toBe('ARTICLE'); expect(h.document.activeElement.textContent).toContain(actionId);
     expect(h.root.textContent).toContain('Selected action and current options loaded.');
     expect(h.options.newId).not.toHaveBeenCalled();
@@ -237,7 +242,7 @@ test('a selected saved assessment is snapshotted but never automatically generat
     expect(h.request).toHaveBeenCalledTimes(1); expect(h.options.newId).not.toHaveBeenCalled();
     expect(button(h, 'Create improvement plan for this assessment')).toBeDefined();
     // The assessment is named in plain words; its internal ID is not shown.
-    expect(h.root.textContent).toContain('Plan for your selected assessment.');
+    expect(h.root.textContent).toContain('This plan covers all gaps, answers to check and proof jobs from your selected assessment.');
     expect(h.root.textContent).not.toContain(expected.assessmentId); expect(h.root.textContent).not.toContain('changed');
     expect(h.root.querySelectorAll('article')).toEqual([]);
     expect(await h.controller.select('guessed-plan')).toBe(false); expect(h.request).toHaveBeenCalledTimes(1);
@@ -509,11 +514,11 @@ test('hostile response accessors and command payload getters are rejected withou
 });
 
 test('toolbar controls keep their DOM identity and keyboard focus through a retained refresh', async () => {
-    const h = harness(); await h.controller.ready;
+    const h = harness(); await h.controller.ready; h.state.plans.set('plan-b', seed('plan-b')); await h.controller.refresh();
     const control = button(h, 'Refresh improvement plan'), picker = h.root.querySelector('select'); control.focus();
     const pending = deferred(); h.request.mockImplementationOnce(() => pending.promise);
     const done = h.controller.refresh(); expect(control.disabled).toBe(true);
-    pending.resolve({ status: 200, value: page() }); expect(await done).toBe(true);
+    pending.resolve({ status: 200, value: page(['plan-a', 'plan-b'].map(planId => ({ planId, planRevision: 0 }))) }); expect(await done).toBe(true);
     expect(button(h, 'Refresh improvement plan')).toBe(control); expect(h.root.querySelector('select')).toBe(picker);
     expect(h.document.activeElement).toBe(control); expect(control.disabled).toBe(false);
     expect(picker.parentElement.classList.contains('picture-toolbar')).toBe(true);
@@ -580,6 +585,29 @@ describe('board summary reads the selected assessment plan', () => {
         expect(writes).toHaveLength(1);
         expect(writes[0][1]).toMatchObject({ type: 'assign', planId, actionId: row.actionId, expectedRevision: 0 });
         h.controller.destroy();
+    });
+    test('Plan this shows the scope of the saved plan and keeps the selected action open through assignment and start', async () => {
+        const plan = seed(planId), actionId = plan.proposals[2].actionId;
+        const h = harness({ options: { sourceAssessment: selected, initialTarget: { planId, actionId, planRevision: 0 }, openOwnerForm: true } });
+        h.state.plans.set(planId, plan);
+        expect(await h.controller.ready).toBe(true);
+        expect(form(h).textContent).toContain('Your plan includes 9 gaps to fix, 2 answers to check and 3 proof jobs. Start with this one.');
+        expect(h.root.querySelectorAll('p').filter(visible).map(p => p.textContent).join(' ')).not.toMatch(/plan already exists|plan has been created/i);
+        const groups = h.root.querySelectorAll('.improvement-action-group');
+        expect(groups.filter(group => group.open)).toEqual([rowFor(h, actionId).parentElement]);
+        expect(groups[0].children[0].textContent).toBe('Selected action');
+        expect(groups[0].querySelectorAll('article')).toHaveLength(1);
+        expect(h.root.querySelectorAll('article')).toHaveLength(14);
+        expect(h.document.activeElement).toBe(field(h, 'Owner name'));
+        field(h, 'Owner name').value = 'Workshop lead';
+        field(h, 'Due date').value = '2026-11-27';
+        await submitForm(h);
+        button(h, 'Start action').click();
+        expect(button(h, 'Save and start')).toBe(h.document.activeElement);
+        await submitForm(h);
+        expect(rowFor(h, actionId).textContent).toContain('In progress');
+        expect(h.request.mock.calls.filter(([, body]) => body).map(([, body]) => [body.type, body.actionId]))
+            .toEqual([['assign', actionId], ['start', actionId]]);
     });
     test.each([true, false])('the handoff rechecks assignment before opening a draft (write %s)', async canWrite => {
         const actionId = seed().proposals[2].actionId;
@@ -651,9 +679,8 @@ test.each(OPERATIONS)('actual $type form sends the retained command and refreshe
     const h = harness({ plan: operation.state() }); expect(await h.controller.ready).toBe(true);
     const before = h.state.plans.get('plan-a'), actionId = chooseAction(h);
     const action = presentation(before).actions.find(row => row.actionId === actionId);
-    const picker = h.root.querySelectorAll('select').find(node => node.getAttribute('aria-label') === 'Improvement action');
-    expect(picker.children.find(option => option.value === actionId).textContent).toContain('Control to review');
-    expect(picker.children.find(option => option.value === actionId).textContent).not.toContain(actionId);
+    const updateName = rowFor(h, actionId).querySelector('button').getAttribute('aria-label');
+    expect(updateName).toContain('Control to review'); expect(updateName).not.toContain(actionId);
     const trigger = button(h, operation.label); expect(trigger).toBeDefined(); trigger.focus(); trigger.click();
     expect(form(h)).toBeDefined(); expect(button(h, 'Cancel changes')).toBeDefined();
     expect(h.document.activeElement.closest('form')).toBe(form(h));
@@ -670,14 +697,14 @@ test.each(OPERATIONS)('actual $type form sends the retained command and refreshe
     expect(h.request.mock.calls.slice(-2).map(([path]) => path)).toEqual(['/api/dashboard/improvement/view?planId=plan-a',
         '/api/dashboard/improvement/editor?planId=plan-a']);
     expect(form(h)).toBeUndefined(); expect(h.root.textContent).toContain('scores are unchanged');
-    expect(h.document.activeElement.getAttribute('aria-label')).toBe('Improvement action');
+    expect(h.document.activeElement).toBe(rowFor(h, actionId).querySelector('button'));
     if (operation.type === 'complete') expect(h.root.textContent).toContain('unverified');
 });
 
 test('read-only editor context retains the read-only view without forms or action commands', async () => {
     const h = harness({ canWrite: false }); expect(await h.controller.ready).toBe(true);
     expect(h.root.textContent).toContain('Improvement action plan');
-    expect(h.root.textContent).toContain('Where available, use Update an improvement action below the plan to make changes.');
+    expect(h.root.textContent).toContain('Choose Update to make changes, or Details and history to review the record.');
     expect(h.root.textContent).toContain('This plan is read-only for the current access.');
     for (const operation of OPERATIONS) expect(button(h, operation.label)).toBeUndefined();
     expect(form(h)).toBeUndefined(); expect(h.options.newId).not.toHaveBeenCalled();
@@ -780,7 +807,7 @@ test('cancel clears a local action draft without allocating an operation or send
     expect(await h.controller.refresh()).toBe(false); expect(await h.controller.select('plan-a')).toBe(false);
     expect(h.request).toHaveBeenCalledTimes(before); expect(h.options.newId).not.toHaveBeenCalled();
     button(h, 'Cancel changes').click(); expect(form(h)).toBeUndefined();
-    expect(h.document.activeElement.getAttribute('aria-label')).toBe('Improvement action');
+    expect(h.document.activeElement.textContent).toBe('Update');
     expect(h.request).toHaveBeenCalledTimes(before); expect(h.options.newId).not.toHaveBeenCalled();
     expect(await h.controller.requestLeave(leave)).toBe(true); expect(leave).toHaveBeenCalledTimes(1);
 });
@@ -988,7 +1015,7 @@ test.each(['destroy', 'scope'])('late editor context after %s cannot enable a fo
 });
 
 test.each(['2026-10-01', '2026-12-01', ''])('completion form persists optional review date %p and reloads it', async nextReviewDate => {
-    const h = harness({ plan: started() }); await h.controller.ready;
+    const h = harness({ plan: started() }); await h.controller.ready; chooseAction(h);
     button(h, 'Complete action').click();
     expect(field(h, 'Next review date').required).toBe(false);
     expect(form(h).noValidate).toBe(true);
@@ -1006,7 +1033,7 @@ test.each(['2026-10-01', '2026-12-01', ''])('completion form persists optional r
 });
 
 test('past review date is focused without a write; cancel discards it', async () => {
-    const h = harness({ plan: started() }); await h.controller.ready; button(h, 'Complete action').click();
+    const h = harness({ plan: started() }); await h.controller.ready; chooseAction(h); button(h, 'Complete action').click();
     fill(h, 'Completion note', 'Completed.'); fill(h, 'Where the proof is kept (required)', 'evidence:review');
     const date = fill(h, 'Next review date', '2026-09-30'); await submitForm(h);
     expect(date.getAttribute('aria-invalid')).toBe('true'); expect(h.document.activeElement).toBe(date);
@@ -1016,7 +1043,7 @@ test('past review date is focused without a write; cancel discards it', async ()
 });
 
 test('uncertain completion retry keeps its exact review date and operation identity', async () => {
-    const h = harness({ plan: started() }); await h.controller.ready;
+    const h = harness({ plan: started() }); await h.controller.ready; chooseAction(h);
     const respond = h.request.getMockImplementation(); let attempts = 0;
     h.request.mockImplementation(async (path, body) => {
         const result = await respond(path, body);
@@ -1038,7 +1065,7 @@ test('uncertain completion retry keeps its exact review date and operation ident
 test('named-owner completion retains its owner and optional review date through reload', async () => {
     let plan = append(seed(), 'assign', { ownerLabel: 'Synthetic action owner', dueDate: '2026-10-03' });
     plan = append(plan, 'start', {});
-    const h = harness({ plan }); await h.controller.ready;
+    const h = harness({ plan }); await h.controller.ready; chooseAction(h);
     button(h, 'Complete action').click();
     fill(h, 'Completion note', 'Completed work to review.');
     fill(h, 'Where the proof is kept (required)', 'evidence:named-review');
@@ -1058,17 +1085,18 @@ describe('plain action names and "You" as owner in the editor', () => {
     test('action choices and cards use topic titles from the host', async () => {
         const actions = presentation(seed()).actions, titles = Object.fromEntries(actions.map(action => [action.controlId, 'Title ' + action.controlId.slice(-5)]));
         const h = harness({ options: { controlTitles: titles } }); await h.controller.ready;
-        const picker = h.root.querySelectorAll('select').find(node => node.getAttribute('aria-label') === 'Improvement action');
-        expect(picker.children.map(option => option.textContent)).toEqual(actions.map(action => view.actionTitle(action, titles)));
-        expect(picker.children.map(option => option.textContent).join(' ')).not.toMatch(/NF-NCSC/);
-        expect(h.root.querySelectorAll('article')[0].querySelector('h3').textContent).toBe(view.actionTitle(actions[0], titles));
+        for (const action of actions) {
+            const row = rowFor(h, action.actionId), title = row.querySelector('h3').textContent;
+            expect(title).toContain(titles[action.controlId]); expect(title).not.toMatch(/NF-NCSC/);
+            expect(row.querySelector('button').getAttribute('aria-label')).toBe('Update: ' + title);
+        }
     });
 
     test('topic follow-ups from the host reach the cards and the editor summary (F1-R10)', async () => {
         const actions = presentation(seed()).actions, followUps = Object.fromEntries(actions.map(action => [action.itemId, 'Follow-up for ' + action.itemId]));
         const h = harness({ options: { itemFollowUps: followUps } }); await h.controller.ready;
         const gap = actions.findIndex(action => action.rationale.kind === 'implementation');
-        expect(h.root.querySelectorAll('article')[gap].querySelector('.improvement-action-work').textContent).toBe(followUps[actions[gap].itemId]);
+        expect(rowFor(h, actions[gap].actionId).querySelector('.improvement-action-work').textContent).toBe(followUps[actions[gap].itemId]);
         expect(view.actionWork(actions[gap], followUps)).toBe(followUps[actions[gap].itemId]);
     });
 
@@ -1076,7 +1104,7 @@ describe('plain action names and "You" as owner in the editor', () => {
         const h = harness({ options: { itemFollowUps: { 'bad key with spaces': 'x' } } });
         expect(await h.controller.ready).toBe(true);
         const actions = presentation(seed()).actions;
-        expect(h.root.querySelectorAll('article')[0].querySelector('.improvement-action-work').textContent).toBe(actions[0].rationale.suggestedAction);
+        expect(rowFor(h, actions[0].actionId).querySelector('.improvement-action-work').textContent).toBe(actions[0].rationale.suggestedAction);
     });
 
     test('malformed titles use a plain fallback without breaking the plan', async () => {
@@ -1131,7 +1159,7 @@ describe('empty Improvement Plan tab', () => {
         expect(button(h, 'Refresh improvement plan')).toBeUndefined();
         expect(visible(h.root.querySelector('select'))).toBe(false);
         emit(create, 'click'); await settle(); await settle();
-        expect(button(h, 'Refresh improvement plan')).toBeDefined();
+        expect(button(h, 'Refresh improvement plan')).toBeUndefined();
         expect(h.writes).toEqual([expect.objectContaining({ type: 'generate', planId: 'overview-plan-' + 'b'.repeat(64),
             payload: { assessmentId: input.assessmentId, assessmentRevision: 10, assessmentRevisionSha256: 'b'.repeat(64) } })]);
         expect(h.root.textContent).toContain('Improvement action plan');
@@ -1167,12 +1195,14 @@ describe('empty Improvement Plan tab', () => {
     });
 });
 
-test('#1096: the plan comes before jobs and the action editor, and Refresh is a secondary button', async () => {
+test('one ready plan hides its picker and refresh, and jobs start collapsed', async () => {
     const h = harness(); await h.controller.ready;
     const text = h.root.textContent;
     expect(text.indexOf('Improvement action plan')).toBeLessThan(text.indexOf('Jobs by owner'));
-    expect(text.indexOf('Jobs by owner')).toBeLessThan(text.indexOf('Update an improvement action', text.indexOf('Jobs by owner')));
-    expect(button(h, 'Refresh improvement plan').className).toBe('dashboard-button dashboard-button-secondary');
+    expect(text).not.toContain('Update an improvement action');
+    expect(h.root.querySelector('select').hidden).toBe(true);
+    expect(h.root.querySelector('.improvement-jobs').open).toBeFalsy();
+    expect(button(h, 'Refresh improvement plan')).toBeUndefined();
 });
 
 test('Refresh says the plan is up to date, or that it was updated', async () => {
@@ -1224,11 +1254,11 @@ describe('plain words in the plan controls', () => {
         const pending = deferred();
         const h = harness({ editorRespond: () => pending.promise });
         await settle(); await settle();
-        expect(h.root.textContent).toContain('Checking what you can change…');
+        expect(h.root.textContent).toContain('Checking current action options…');
         expect(h.root.textContent).not.toContain('Action updates are unavailable');
         pending.resolve({ status: 200, value: editorContext(h.state) });
         expect(await h.controller.ready).toBe(true);
-        expect(h.root.textContent).not.toContain('Checking what you can change…');
+        expect(h.root.textContent).not.toContain('Checking current action options…');
     });
 });
 
@@ -1336,10 +1366,10 @@ describe('scoring v2 (#399): plan wording from the plan\'s own profile', () => {
         const planWording = jest.fn(async () => ({ controlTitles: own, itemFollowUps: followUps }));
         const h = harness({ options: { controlTitles: general, planWording } }); expect(await h.controller.ready).toBe(true);
         expect(planWording.mock.calls).toEqual([[source]]);
-        expect(h.root.querySelectorAll('article')[0].querySelector('h3').textContent).toBe(view.actionTitle(actions[0], own));
+        expect(rowFor(h, actions.find(a => a.rationale.kind === 'implementation').actionId).querySelector('h3').textContent).toBe(view.actionTitle(actions.find(a => a.rationale.kind === 'implementation'), own));
         expect(h.root.textContent).not.toContain('General ');
         const gap = actions.findIndex(action => action.rationale.kind === 'implementation');
-        expect(h.root.querySelectorAll('article')[gap].querySelector('.improvement-action-work').textContent).toBe(followUps[actions[gap].itemId]);
+        expect(rowFor(h, actions[gap].actionId).querySelector('.improvement-action-work').textContent).toBe(followUps[actions[gap].itemId]);
     });
 
     test.each([['rejects', () => Promise.reject(new Error('synthetic'))], ['gives none', async () => null], ['throws', () => { throw new Error('synthetic'); }]])
@@ -1347,7 +1377,7 @@ describe('scoring v2 (#399): plan wording from the plan\'s own profile', () => {
         const actions = presentation(seed()).actions;
         const general = Object.fromEntries(actions.map(action => [action.controlId, 'General ' + action.controlId.slice(-5)]));
         const h = harness({ options: { controlTitles: general, planWording } }); expect(await h.controller.ready).toBe(true);
-        expect(h.root.querySelectorAll('article')[0].querySelector('h3').textContent).toBe(view.actionTitle(actions[0], general));
+        expect(rowFor(h, actions.find(a => a.rationale.kind === 'implementation').actionId).querySelector('h3').textContent).toBe(view.actionTitle(actions.find(a => a.rationale.kind === 'implementation'), general));
     });
 
     test('malformed per-plan wording falls back to plain names, never the general titles', async () => {
@@ -1359,20 +1389,18 @@ describe('scoring v2 (#399): plan wording from the plan\'s own profile', () => {
     });
 });
 
-test('#691: an action row opens its own assignment and the default is an open implementation gap', async () => {
+test('Update opens the existing editor inside its row and assigns only that action', async () => {
     const h = harness(); await h.controller.ready;
-    const rows = presentation(h.state.plans.get('plan-a')).actions;
-    const picker = h.root.querySelectorAll('select').find(n => n.getAttribute('aria-label') === 'Improvement action');
-    expect(rows.find(a => a.actionId === picker.value).rationale.kind).toBe('implementation');
-    const before = picker.children.map(option => option.value);
-    const index = rows.findIndex(a => a.actionId !== picker.value);
-    const row = h.root.querySelectorAll('article')[index], assign = row.querySelector('button');
-    expect(assign.disabled).toBe(false); assign.click();
-    expect(form(h)).toBeDefined(); expect(h.request.mock.calls.some(([, body]) => body)).toBe(false);
+    const id = presentation(seed()).actions.find(a => a.rationale.kind === 'evidence').actionId;
+    const row = rowFor(h, id);
+    expect(row.parentElement.open).toBe(false);
+    chooseAction(h, id);
+    expect(row.parentElement.open).toBe(true);
+    expect(row.contains(h.document.activeElement)).toBe(true);
+    button(h, 'Set owner and due date').click();
+    expect(row.contains(form(h))).toBe(true); expect(h.request.mock.calls.some(([, body]) => body)).toBe(false);
     fill(h, 'Owner name', 'Test owner'); fill(h, 'Due date', '2026-10-06'); await submitForm(h);
-    expect(h.request.mock.calls.find(([path, body]) => path.endsWith('/execute') && body)?.[1].actionId).toBe(rows[index].actionId);
-    expect(picker.value).toBe(rows[index].actionId);
-    expect(picker.children.map(option => option.value)).toEqual(before);
+    expect(h.request.mock.calls.find(([path, body]) => path.endsWith('/execute') && body)?.[1].actionId).toBe(id);
 });
 
 describe('#878 a newer submitted assessment', () => {

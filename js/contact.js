@@ -145,7 +145,10 @@ window.mountEnquiryForm = async function (root, prefill) {
                 }
                 form.reset();
                 if (!prefill && typeof window.clearEnquiryCampaign === 'function') window.clearEnquiryCampaign();
-                status.textContent = 'Thanks — your enquiry has been sent. We will reply by email.';
+                const paidAccess = prefill?.framework || window.enquiryServiceKey?.() === 'framework_readiness';
+                status.textContent = paidAccess
+                    ? "Thanks. We'll confirm your request by email. If you go ahead, we'll send an invoice and switch access on after payment is confirmed."
+                    : 'Thanks — your enquiry has been sent. We will reply by email.';
                 if (!prefill && window.plausible) {
                     window.plausible('Enquiry Sent');
                 }
