@@ -516,6 +516,7 @@
         const revoked = error && (error.expired || [401, 403].includes(error.status));
         cycle = begin(revoked ? null : clientDraft(cycle));
         cycle.busy = false;
+        if (revoked) renderAccountIdentity(cycle);
         if (error && (error.status === 401 || error.expired)) {
             unresolved = null;
             // A later sign-in may be a different person; do not reopen this one's organisation.
@@ -523,9 +524,13 @@
             show(cycle, hadSession ? 'expired' : 'unauthenticated');
         } else if (unresolved && unresolved.kind === 'logout') show(cycle, 'signout');
         else {
-            const denied = error && error.status === 403;
+            const denied = error && error.status === 403 && !error.interruptedOverview;
             show(cycle, denied ? 'denied' : 'unavailable');
-            if (!denied && unresolved?.kind === 'selection') {
+            if (error?.interruptedOverview && !unresolved) {
+                cycle.reloadOverview = true;
+                elements.message.textContent = 'Overview was interrupted. Choose Retry to reopen the dashboard and check access to your organisation.';
+                elements.status.textContent = 'Your organisation information is hidden until access is confirmed.';
+            } else if (!denied && unresolved?.kind === 'selection') {
                 elements.message.textContent = 'We could not confirm your organisation selection. Choose Retry to try the same selection again.';
             } else if (!denied && loadingSelection && !unresolved) {
                 // Retry reads the current session again. Keep only the stage for the error message.
@@ -1142,7 +1147,15 @@
             const component = tool.key === 'au_privacy' && typeof original?.mount === 'function' && toolWrite && value.purpose === 'customer'
                 ? auPrivacyComponent(original, cycle, snapshot, model.context.organisationId, prepared[1], toolReady('ai_governance')) : original;
             if (toolReady(tool.key) && typeof component?.mount === 'function') {
-                readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite);
+                // The NZ drill shares the existing paid plan. All reads use the selected generation.
+                const drillAvailable = tool.key === 'nz_privacy' && toolWrite &&
+                    cyber && prepared[1]?.nzPrivacyBreachDrill === true;
+                const checkDrillAccess = drillAvailable ? async function () {
+                    const fresh = requireSuccess(await request(cycle, '/api/dashboard/modules/cyber_security', undefined, snapshot.generation));
+                    return readinessSelectionCurrent(cycle, snapshot) && fresh.context?.organisationId === model.context.organisationId &&
+                        fresh.nzPrivacyBreachDrill === true && cyberContract(fresh) === cycle.cyberContract;
+                } : null;
+                readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite, checkDrillAccess);
             }
         }
         const witnessed = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
@@ -2090,7 +2103,13 @@
             funnelMarked(result);
             if (!current(cycle)) throw invalid();
             if (result && [401, 403].includes(result.status)) {
-                const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+                const error = invalid();
+                error.status = result.status;
+                // An HTML service page cannot confirm an application denial. Clear the view in either case.
+                error.interruptedOverview = result.status === 403 && options.method === 'GET' &&
+                    cycle.session?.accountType === 'company' && currentRoute() === '#overview' && !result.redirected &&
+                    result.type === 'basic' && /^text\/html(?:\s*;|\s*$)/i.test(result.headers.get('content-type') || '');
+                failure(cycle, error); throw error;
             }
             return result;
         }, onAccepted: function () {
@@ -3085,7 +3104,7 @@
         return current(cycle) && !cycle.authorityPending && cycle.session?.generation === snapshot.generation &&
             cycle.session.selectedBindingId === snapshot.selectedBindingId && Date.parse(cycle.session.expiresAt) > Date.now();
     }
-    function readinessCheck(cycle, snapshot, tool, component, canWrite) {
+    function readinessCheck(cycle, snapshot, tool, component, canWrite, checkDrillAccess) {
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, tool.route, tool.key);
             return toolPage(cycle, port, 'Loading saved answers…', 'Saved answers could not load. Reopen this page to try again.',
@@ -3107,6 +3126,7 @@
                     showHeadline(tools.answers?.payload);
                     const options = { answers: tools.answers === null ? { answers: {} } : tools.answers.payload, canWrite,
                         requestHelp() { if (selected()) nav.navigate('services'); } };
+                    if (checkDrillAccess) options.checkDrillAccess = async () => selected() && await checkDrillAccess() && selected();
                     if (canWrite) options.save = async function (payload) {
                         if (!selected()) throw invalid();
                         const result = await port.answers(payload);
@@ -3267,14 +3287,22 @@
                     !registry.paidFrameworks.some(ref => registry.sameFramework(ref, row)) ||
                     rows.slice(0, i).some(other => registry.sameFramework(other, row)))) throw invalid();
         }
+        const drill = value && Object.hasOwn(value, 'nzPrivacyBreachDrill');
         const au = value?.auPrivacyWorkflows;
-        if (au !== undefined) {
-            const known = ['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review'];
+        if (drill || au !== undefined) {
             const registry = window.NoFriesDashboardRegistry;
             const plan = registry.paidFrameworks.filter(ref => ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].includes(ref.profileId));
             if (!paid || plan.length !== 2 || !plan.every(ref => value.paidFrameworks.some(row => registry.sameFramework(ref, row))) ||
-                value.presentationMode !== 'editable' || !Array.isArray(au) || !au.length ||
-                au.length > known.length || au.some((key, i) => !known.includes(key) || i > 0 && au[i - 1] >= key)) throw invalid();
+                value.presentationMode !== 'editable') throw invalid();
+        }
+        if (drill) {
+            if (value.nzPrivacyBreachDrill !== true) throw invalid();
+            keys.push('nzPrivacyBreachDrill');
+        }
+        if (au !== undefined) {
+            const known = ['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review'];
+            if (!Array.isArray(au) || !au.length || au.length > known.length ||
+                au.some((key, i) => !known.includes(key) || i > 0 && au[i - 1] >= key)) throw invalid();
             keys.push('auPrivacyWorkflows');
         }
         if (!fields(value, keys) ||
@@ -3282,6 +3310,7 @@
             value.admissionGranted !== false || value.providerAccessGranted !== false ||
             !['editable', 'read-only'].includes(value.presentationMode)) throw invalid();
         const contract = [value.metadata, value.presentationMode, value.context, value.module];
+        if (drill) contract.push({ nzPrivacyBreachDrill: true });
         if (au) contract.push({ auPrivacyWorkflows: au });
         if (extra) contract.push(value.profileMetadata);
         if (paid) contract.push({ paidFrameworks: value.paidFrameworks });
@@ -3562,7 +3591,9 @@
     }
     elements.retry.addEventListener('click', function () {
         if (!active || active.busy) return;
-        if (active.quietRefreshFailed) revalidate(active);
+        // Reload the entry as well as the reads: a new build may now serve different protected assets.
+        if (active.reloadOverview && !unresolved) window.location.reload();
+        else if (active.quietRefreshFailed) revalidate(active);
         else if (active.authorityPending) revalidate(active);
         else start(active.retrySelectionLoad);
     });
@@ -3665,6 +3696,7 @@
     }
     window.addEventListener('focus', function () {
         const cycle = active;
+        if (cycle?.reloadOverview) return; // Keep explicit Retry available when the user refocuses the window.
         if (cycle && current(cycle) && cycle.session && Date.parse(cycle.session.expiresAt) > Date.now() &&
             !unresolved && (controller || document.body.dataset.dashboardState === 'selection' && !currentRoute()) &&
             !cycle.clientMutationPending) { revalidate(cycle); return; }

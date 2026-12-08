@@ -22,7 +22,7 @@ function protectedDashboardApplication() {
         'tools/itReviewContent.js', 'protectedAssets/itReview.js',
         'tools/essentialEightMl1Content.js', 'protectedAssets/essentialEightCheck.js',
         'tools/nzPrivacyContent.js', 'protectedAssets/nzPrivacy.js',
-        'tools/auPrivacyContent.js', 'protectedAssets/auPrivacyCheck.js'];
+        'tools/auPrivacyContent.js', 'protectedAssets/auPrivacyCheck.js', 'protectedAssets/readinessAnswerForms.js'];
     return sources.map(file => fs.readFileSync(path.join(__dirname, file), 'utf8')).join('\n');
 }
 module.exports = { protectedDashboardApplication };

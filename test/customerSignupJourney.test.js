@@ -872,21 +872,44 @@ describe('named progress while setup and acceptance run (F1 / D-013)', () => {
         } finally { f.view.dispose(); }
     });
 
-    test('accepting terms names the acceptance and dashboard preparation', async () => {
+    test('pending acceptance offers help while only the original submission can finish', async () => {
         const f = setup(TERMS); await f.view.ready;
         let finish; f.client.acceptTerms.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-        const box = f.root.querySelector('input'), submit = f.root.querySelector('button');
+        const box = f.root.querySelector('input'), submit = f.root.querySelectorAll('button').find(node => node.textContent === 'Accept and continue');
         box.checked = true; for (const fn of box.events.change) fn();
-        submit.click(); await flush();
+        submit.click(); submit.click(); await flush();
         const progress = f.root.querySelector('.signup-progress');
         expect(progress.getAttribute('role')).toBe('status');
-        expect(progress.textContent).toBe('Saving your acceptance and preparing your dashboard. This can take up to 20 seconds. Please keep this page open.');
+        expect(progress.textContent).toContain('checks whether your acceptance was recorded');
+        expect(f.root.querySelector('progress').getAttribute('value')).toBeNull();
+        expect(f.document.activeElement.textContent).toBe('Waiting for confirmation');
+        expect(f.root.querySelector('a')).toMatchObject({ href: '/account-help.html#setup-wait', target: '_blank', rel: 'noopener noreferrer' });
+        expect(f.root.querySelector('button')).toBeNull();
+        expect(f.client.acceptTerms).toHaveBeenCalledTimes(1);
         finish({ status: 'continue_to_dashboard', accountType: 'company' }); await flush();
         const opening = f.root.querySelector('.signup-progress');
         expect(opening.getAttribute('role')).toBe('status');
         expect(opening.textContent).toBe('Preparing your dashboard. Please keep this page open.');
         expect(f.root.querySelector('a').getAttribute('href') || f.root.querySelector('a').href).toBe('/dashboard');
         f.view.dispose();
+    });
+
+    test('a lost acceptance response asks for help without offering another submission', async () => {
+        const f = setup(TERMS, { customerTransport: 'external' });
+        try {
+            await f.view.ready;
+            f.client.acceptTerms.mockRejectedValueOnce(new Error('response lost'));
+            f.root.querySelector('input').checked = true;
+            const submit = f.root.querySelectorAll('button').find(node => node.textContent === 'Accept and continue');
+            submit.click(); await flush();
+            expect(f.root.textContent).toContain('We could not confirm your account setup.');
+            expect(f.root.textContent).not.toContain('Account setup complete');
+            expect(f.root.querySelector('progress')).toBeNull();
+            expect(f.root.querySelector('button')).toBeNull();
+            submit.click(); await flush();
+            expect(f.client.acceptTerms).toHaveBeenCalledTimes(1);
+            expect(f.client.resumeAcceptance).not.toHaveBeenCalled();
+        } finally { f.view.dispose(); }
     });
 
     test('other waits keep the general progress message', async () => {

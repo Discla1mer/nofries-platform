@@ -1436,6 +1436,27 @@ describe('configured NCSC host presentation remains authority-bound', () => {
             product.frameworks.push(...grants); f.snapshot.flags.frameworks.push(...flags);
             return f;
         }
+        test.each([
+            ['bundle', [nist, iso], undefined, true], ['explicitly enabled', [nist, iso], true, true],
+            ['disabled', [nist, iso], false, false], ['legacy', [nist], true, false],
+            ['free', [], true, false]
+        ])('NZ drill capability follows the current organisation bundle: %s', async (_, grants, enabled, expected) => {
+            const f = account(grants, [nist, iso]);
+            if (enabled !== undefined) f.snapshot.flags.enabled.nz_privacy_breach_drill = enabled;
+            const result = await hostRead(f, 'modules/cyber_security');
+            expect(result.status).toBe(200);
+            expect(result.body.nzPrivacyBreachDrill === true).toBe(expected);
+        });
+        test.each([true, false])('NZ drill opt-out is independent of AU workflow opt-outs: %s', async nzEnabled => {
+            const f = account([nist, iso], [nist, iso], true, { role: 'editor', kind: 'customer' });
+            const auFeatures = ['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review'];
+            f.snapshot.flags.enabled.nz_privacy_breach_drill = nzEnabled;
+            for (const feature of auFeatures) f.snapshot.flags.enabled[feature] = !nzEnabled;
+            const result = await hostRead(f, 'modules/cyber_security');
+            expect(result.status).toBe(200);
+            expect(result.body.nzPrivacyBreachDrill).toBe(nzEnabled ? true : undefined);
+            expect(result.body.auPrivacyWorkflows).toEqual(nzEnabled ? undefined : auFeatures);
+        });
         test('disabled discovery omits the picker even with both grants', async () => {
             const result = await hostRead(account([nist, iso], [nist, iso], false), 'modules/cyber_security');
             expect(result.status).toBe(200);

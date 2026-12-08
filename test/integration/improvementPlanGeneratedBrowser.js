@@ -19,7 +19,7 @@ const GENERATION = 'X-NoFries-Dashboard-Generation';
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const ASSETS = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js',
     'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
-        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js'];
+        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js'];
 const OPEN = { assign: 'Assign to me', start: 'Start action', block: 'Block action', complete: 'Complete action', reopen: 'Reopen action' };
 const SAVE = { assign: 'Save assignment', start: 'Start action', block: 'Record block', complete: 'Record completion', reopen: 'Reopen action' };
 
@@ -220,8 +220,11 @@ module.exports = function registerGeneratedBrowser({ ncscHttpSetup, httpJson, te
                 assessmentRevisionSha256: submitted.body.assessment.revisionSha256 });
             const editor = page.locator('section[aria-label="Update an improvement action"]');
             const form = () => page.getByRole('form', { name: 'Improvement action update', exact: true });
-            const picker = editor.getByRole('combobox', { name: 'Improvement action', exact: true });
-            await picker.waitFor(); actionId = await picker.inputValue(); assert.ok(actionId);
+            const group = page.locator('.improvement-action-group').first();
+            if (!await group.evaluate(node => node.open)) await group.locator(':scope > summary').click();
+            const first = group.locator('article').first();
+            actionId = await first.getByText('Action ID', { exact: true }).evaluate(term => term.nextElementSibling.textContent);
+            await first.getByRole('button', { name: /^Update:/ }).click();
             async function open(type) { await editor.getByRole('button', { name: OPEN[type], exact: true }).click(); await form().waitFor(); }
             async function save(type) {
                 const count = executions.length;
@@ -258,8 +261,9 @@ module.exports = function registerGeneratedBrowser({ ncscHttpSetup, httpJson, te
             await page.waitForFunction(() => document.body.dataset.dashboardState === 'ready');
             await page.getByRole('heading', { name: 'Improvement action plan', exact: true }).waitFor();
             await settleResponses();
-            assert.equal(await page.getByRole('combobox', { name: 'Saved improvement plans', exact: true }).inputValue(), planId);
+            assert.equal(await page.getByLabel('Saved improvement plans', { exact: true }).inputValue(), planId);
             const card = page.locator('[aria-label="Improvement action plan"] article').filter({ hasText: actionId });
+            if (!await card.locator('..').evaluate(node => node.open)) await card.locator('..').locator(':scope > summary').click();
             await card.locator('summary').filter({ hasText: /^Details and history/ }).click();
             for (const label of ['Assigned', 'Started', 'Blocked', 'Completed', 'Reopened']) assert.ok((await card.innerText()).includes(label));
             assert.equal(executions.length, revision + 1, 'Reload performs no write');
@@ -279,6 +283,7 @@ module.exports = function registerGeneratedBrowser({ ncscHttpSetup, httpJson, te
             const replayBefore = await retained();
             const replay = await h.post('improvement/execute', generated.raw).set('Content-Type', 'application/json').set(GENERATION, h.generation);
             httpJson(replay, 200); assert.deepEqual(replay.body, generated.result); assert.deepEqual(await retained(), replayBefore);
+            await card.getByRole('button', { name: /^Update:/ }).click();
             await open('assign'); await form().getByLabel('Due date', { exact: true }).fill('2026-09-09');
             const oldGeneration = h.generation; h.generation = await h.select(h.binding, oldGeneration);
             assert.notEqual(h.generation, oldGeneration); const denialBefore = await retained();

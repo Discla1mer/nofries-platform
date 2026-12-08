@@ -4,7 +4,7 @@
 // running so a long wait reads as progress, not as a page that stopped.
 const WORKING = 'Working on it. This can take up to 20 seconds. Please keep this page open.';
 const SAVING_DETAILS = 'Saving your details. This can take up to 20 seconds. Please keep this page open.';
-const SAVING_ACCEPTANCE = 'Saving your acceptance and preparing your dashboard. This can take up to 20 seconds. Please keep this page open.';
+const SAVING_ACCEPTANCE = 'Keep this tab open while No Fries checks whether your acceptance was recorded.';
 
 // Unmounted view. The client is supplied by the reviewed same-origin signup
 // transport; this component neither stores credentials nor grants access.
@@ -584,7 +584,20 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         // so a disabled button is not mistaken for a page that has stopped.
         const progress = element('p', label);
         progress.className = 'signup-progress'; progress.setAttribute('role', 'status');
-        root.append(progress);
+        if (label === SAVING_ACCEPTANCE) {
+            const heading = element('h1', 'Waiting for confirmation');
+            heading.tabIndex = -1;
+            const indicator = element('progress');
+            indicator.setAttribute('aria-label', 'Waiting for acceptance confirmation');
+            const help = element('a', 'Setup help (opens in a new tab)');
+            help.href = '/account-help.html#setup-wait'; help.target = '_blank'; help.rel = 'noopener noreferrer';
+            help.className = 'text-link';
+            const links = element('p'); links.append(help);
+            root.replaceChildren(heading, progress, indicator, links);
+            heading.focus();
+        } else {
+            root.append(progress);
+        }
         controller.signal.addEventListener('releasewait', () => {
             clearTimeout(timer);
             timer = setTimeout(cancelOperation, 180000);

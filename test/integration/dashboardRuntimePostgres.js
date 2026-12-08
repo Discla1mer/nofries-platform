@@ -721,7 +721,7 @@ function registerRealPostgresTests() {
                 'dashboard_contact_requests', 'dashboard_representative_details', 'dashboard_deferred_agreements',
                 'dashboard_framework_revisions', 'dashboard_iso_report_artifacts', 'dashboard_iso_report_decisions',
                 'dashboard_paid_framework_access', 'dashboard_organisation_profiles', 'dashboard_share_links', 'dashboard_consultant_assignments', 'dashboard_answer_events', 'dashboard_applicability_reviews', 'dashboard_assessment_successions', 'dashboard_own_requirements', 'dashboard_tool_records',
-                'dashboard_obligation_profiles', 'dashboard_obligation_links', 'dashboard_obligation_reviews'];
+                'dashboard_admin_report_imports', 'dashboard_obligation_profiles', 'dashboard_obligation_links', 'dashboard_obligation_reviews'];
             await ownerPool.query('TRUNCATE ' + tables.map(table => 'nofries.' + table).join(', '));
             fixture = harness();
         });
@@ -2662,7 +2662,7 @@ function registerRealPostgresTests() {
                     const call = host(f, route), before = await exportAll(), response = await call.invoke();
                     expect(response.status).toBe(200); expect(response.isRaw).toBe(true);
                     const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
-        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js']
+        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
                     expect(response.body).toBe(expectedBytes);
@@ -5048,7 +5048,7 @@ function registerRealPostgresTests() {
                     expect(response.headers['cache-control']).toMatch(/private.*no-store/);
                     expect(response.headers['content-type']).toMatch(route === 'app.js' ? /javascript/ : /^text\/css/);
                     const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
-        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js']
+        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
                     expect(response.text).toBe(expected);
@@ -5411,6 +5411,8 @@ function registerRealPostgresTests() {
                 require('./consultantWorkQueuePostgres')({ improvementHttpSetup, ncscHttpSetup, httpJson,
                     getOwnerPool: () => ownerPool, loginClean, subject, nextId, exportAll,
                     createCommand, saveCommand, submitCommand, evidenceSeedDatabase });
+                require('./confirmedAdminReportHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool,
+                    nextId, generationHeader, evidenceSeedDatabase, subject });
                 require('./paidFrameworkStatusPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, loginClean,
                     subject, nextId, exportAll, evidenceSeedDatabase, generationHeader });
                 require('./accountWipeHttpPostgres')({ improvementHttpSetup, httpJson, getOwnerPool: () => ownerPool,

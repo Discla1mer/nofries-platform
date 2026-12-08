@@ -52,7 +52,7 @@
         refresh();
         guide.append(result, link('OPC guidance on privacy impact assessments', 'https://www.privacy.org.nz/responsibilities/privacy-impact-assessments/'));
     }
-    function mount(root, { answers = { answers: {} }, canWrite, save, requestHelp }) {
+    function mount(root, { answers = { answers: {} }, canWrite, save, requestHelp, checkDrillAccess }) {
         const writable = canWrite === true && typeof save === 'function';
         const valid = content.isValidPayload(answers);
         function node(tag, text, className) {
@@ -119,6 +119,9 @@
             }
             grid.append(card);
         }
+        if (canWrite && typeof checkDrillAccess === 'function') {
+            section.append(breachDrill(node, link, checkDrillAccess));
+        }
         const results = node('div');
         function showActions(current) {
             results.replaceChildren(node('h3', 'Suggested next steps'));
@@ -165,6 +168,76 @@
             section.append(help);
         }
         section.append(status, link('Privacy Act 2020, sections 22, 25A, 112–116 and 201', content.act));
+    }
+    function breachDrill(node, link, checkAccess) {
+        const panel = node('section', null, 'dashboard-panel');
+        const title = node('h3', 'Privacy breach drill');
+        const start = node('button', 'Start fictional breach drill', 'dashboard-button');
+        start.type = 'button';
+        const body = node('div');
+        const status = node('p');
+        status.setAttribute('role', 'status');
+        panel.append(title, start, status, body);
+
+        async function permitted(next) {
+            if (panel.inert) return;
+            panel.inert = true;
+            status.textContent = 'Checking access…';
+            try {
+                if (await checkAccess() !== true) throw new Error();
+                status.textContent = '';
+            } catch {
+                body.replaceChildren();
+                start.hidden = false;
+                status.textContent = 'Access could not be confirmed. Reopen NZ Privacy to try again.';
+                panel.inert = false;
+                start.focus();
+                return;
+            }
+            panel.inert = false;
+            next();
+        }
+        start.addEventListener('click', () => permitted(() => {
+            start.hidden = true;
+            const scenario = node('h4', 'Fictional exercise: exposed payroll file');
+            scenario.tabIndex = -1;
+            const decision = node('select');
+            const label = node('label', 'What should the privacy officer do next?', 'dashboard-field');
+            label.append(decision);
+            for (const [value, text] of [['', 'Choose a response'], ['notify', 'Notify the Commissioner and affected people'],
+                ['wait', 'Wait for confirmation of fraud'], ['close', 'Close the incident after removing access']]) {
+                const option = node('option', text);
+                option.value = value;
+                decision.append(option);
+            }
+            const review = node('button', 'Review decision', 'dashboard-button');
+            review.type = 'button';
+            review.disabled = true;
+            const result = node('div');
+            decision.addEventListener('change', () => {
+                review.disabled = !decision.value;
+                result.replaceChildren();
+            });
+            review.addEventListener('click', () => permitted(() => {
+                result.replaceChildren();
+                if (decision.value !== 'notify') {
+                    result.append(node('p', 'Reconsider the remaining harm. Removing the link cannot recall the download. Identity fraud is likely on these facts. A confirmed loss is unnecessary to trigger notification.'));
+                } else {
+                    result.append(node('h4', 'Draft notice to an affected person'),
+                        node('p', 'Exercise only. A person must confirm the facts, notification status and contact details before sending a real notice.'),
+                        node('blockquote', 'A payroll file containing your identity details was exposed through a shared link. A copy was downloaded. We have not identified who holds it. We removed the link and are reviewing access. Watch for unexpected identity checks and contact your bank through its usual channel if you see unfamiliar activity. [Confirm after notification: We have notified the Privacy Commissioner.] You may complain to the Commissioner. For help, contact our privacy officer at [verified contact details].'));
+                }
+                result.append(node('p', 'Sections 114–116: notify as soon as practicable once aware of a notifiable breach. Check any exception or permitted delay for notifying individuals. OPC expects notice to its office within 72 hours.'),
+                    link('Privacy Commissioner guidance on notifiable breaches', 'https://www.privacy.org.nz/resources-and-learning/knowledge-base/view/536/'),
+                    link('Privacy Act 2020, sections 112–117', content.act));
+                result.tabIndex = -1;
+                result.focus();
+            }));
+            body.replaceChildren(scenario, node('p', 'An unprotected payroll export included identity document details. An unknown recipient downloaded it before access was removed. The copy can still be used for identity fraud.'),
+                node('p', 'Weigh the sensitivity, who holds the copy, protections, the likely harm and what containment achieved. Assume direct contact is practicable and no exception applies.'), label, review, result);
+            scenario.focus();
+        }));
+        return panel;
     }
     return { mount };
 }));
