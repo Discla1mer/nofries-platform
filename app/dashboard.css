@@ -569,7 +569,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .site-header .brand-logo { width: 30px; height: 30px; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .site-header .brand-copy > span { display: none; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-rail :is(.dashboard-brand, .dashboard-context) { display: none; }
-body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-layout { grid-template-columns: 14.5rem minmax(0, 1fr); min-height: calc(100vh - 9rem); }
+body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-layout { grid-template-columns: var(--dashboard-menu-width, 14.5rem) minmax(0, 1fr); min-height: calc(100vh - 9rem); }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-topbar strong { font-size: var(--dashboard-font-body); overflow-wrap: anywhere; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] #dashboardEntry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 1rem; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] #dashboardStatusPanel { grid-column: 2; grid-row: 1; margin: 0; padding: .5rem 0; border: 0; background: transparent; align-self: start; }
@@ -676,6 +676,35 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 
 /* Visual polish for the signed-in workspace (layout and styling only; no text or behaviour changes). */
 .nofries-dashboard .dashboard-icon { display: none; }
+.dashboard-rail-toggle { display: none; }
+@media screen and (min-width: 48.01rem) {
+    body[data-dashboard-state="ready"] .nofries-dashboard .dashboard-rail-toggle {
+        display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+        min-height: 44px; min-width: 44px; margin-bottom: .75rem; padding: .25rem .65rem;
+        color: var(--dashboard-ink); background: var(--dashboard-surface);
+        border: 1px solid var(--dashboard-control-border); border-radius: .5rem;
+    }
+    .dashboard-rail-arrow { font-size: 1.5rem; line-height: 1; }
+    .nofries-dashboard .dashboard-layout[data-compact-menu="true"] { --dashboard-menu-width: 4.5rem; }
+    .nofries-dashboard [data-compact-menu="true"] > .dashboard-rail { padding-inline: .75rem; }
+    .nofries-dashboard [data-compact-menu="true"] .dashboard-rail :is(.dashboard-toggle-label, .dashboard-eyebrow, .dashboard-subscription) { display: none; }
+    .nofries-dashboard [data-compact-menu="true"] .dashboard-rail-arrow { transform: rotate(180deg); }
+    .nofries-dashboard [data-compact-menu="true"] .dashboard-rail .dashboard-module-link { justify-content: center; padding-inline: .25rem; }
+    .nofries-dashboard [data-compact-menu="true"] .dashboard-rail .dashboard-icon { display: inline; }
+    .dashboard-rail .dashboard-icon svg {
+        display: block; width: 1.4rem; height: 1.4rem; margin: auto;
+        fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round;
+    }
+    .nofries-dashboard [data-compact-menu="true"] .dashboard-rail .dashboard-route-label {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
+    .nofries-dashboard [data-compact-menu="true"] .dashboard-rail a:is(:focus-visible, :hover) .dashboard-route-label {
+        width: max-content; max-width: 16rem; height: auto; clip-path: none; left: 100%; z-index: 3;
+        padding: .5rem .75rem; color: var(--dashboard-ink); background: var(--dashboard-surface);
+        border: 1px solid var(--dashboard-control-border); border-radius: .4rem;
+    }
+}
+
 .nofries-dashboard .dashboard-rail .dashboard-module-link { position: relative; padding-inline: .85rem; }
 .nofries-dashboard .dashboard-rail .dashboard-module-link[aria-current="page"] { box-shadow: inset 3px 0 0 var(--dashboard-yellow); }
 .nofries-dashboard .dashboard-subscription { padding: 1rem .75rem; border: 1px solid var(--dashboard-line); border-radius: .75rem; background: var(--dashboard-paper); }
