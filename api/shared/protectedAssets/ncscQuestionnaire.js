@@ -2583,17 +2583,22 @@
         function renderResults(results) {
             const token = epoch, assessment = acknowledged.assessmentId;
             options.reportDetails?.begin(() => live(token) && view === 'assessment' && selected === assessment);
-            const panel = node('section', 'ncsc-results'); panel.setAttribute('aria-label', 'Assessment results');
-            panel.append(node('h2', '', 'Assessment results'));
+            const section = node('section', 'ncsc-results'); section.setAttribute('aria-label', 'Assessment results');
+            section.append(node('h2', '', 'Assessment results'));
             const countOf = function (ids) { return questions.filter(function (question) { return ids.includes(answerGroup(savedAnswer(question.id).optionId)); }).length; };
             const toFix = countOf(['no', 'partial']), toCheck = countOf(['unknown', 'not_applicable']);
             const plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
             // One plain verdict before any percentages. The list follows answer groups, not risk.
-            if (toFix || toCheck) panel.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
-            content.append(panel);
+            if (toFix || toCheck) section.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
+            content.append(section);
             const campaign = resultsCampaign(win);
             // The score leads: one card with the figure, a bar and each NCSC function, before any lists.
-            if (results) panel.append(renderScorecard(results));
+            const panel = results ? node('div', 'ncsc-result-detail') : section;
+            if (results) {
+                const columns = node('div', 'ncsc-result-columns');
+                columns.append(renderScorecard(results), panel);
+                section.append(columns);
+            }
             const reportJumps = node('div', 'dashboard-group-links');
             reportJumps.setAttribute('role', 'group');
             reportJumps.setAttribute('aria-label', 'Result reports');
