@@ -68,7 +68,7 @@ async function checkWidth(browser, fixture, width, revoke) {
         assert.ok(await page.getByText('Reviewer decision: Needs review').isVisible());
         await page.getByText('Vendor evidence · 0% coverage · Score withheld', { exact: true }).click();
         assert.ok(await page.getByText(/Identity \(25%\) · Stale/).isVisible());
-        assert.ok(await page.getByText(/Recovery \(15%\) · Unknown/).isVisible());
+        assert.ok(await page.locator('details[open]').getByText(/Recovery \(15%\) · Unknown/).isVisible());
         if (process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS) {
             await page.screenshot({ path: path.join(process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS, 'paid-review-' + width + '.png') });
         }
