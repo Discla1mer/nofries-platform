@@ -9,7 +9,8 @@ test('the FAQ sends advisers to No Fries for a consultant account, not to a sign
     const faq = fs.readFileSync(path.join(__dirname, '..', 'faq.html'), 'utf8');
     const answer = faq.slice(faq.indexOf('I advise several businesses'), faq.indexOf('<h2>How do I talk to someone?</h2>'));
     expect(answer).not.toMatch(/consultant option|when you sign up/i);
-    expect(answer).toContain('No Fries sets them up for you');
+    expect(answer).toContain('Public sign-up creates an account for one business');
+    expect(answer).toContain('staff-managed consultant account');
     expect(answer).toContain('Once client setup is available');
     expect(answer).toContain('Add your first client');
     expect(answer).toContain('their organisation’s schedule and dashboard terms');

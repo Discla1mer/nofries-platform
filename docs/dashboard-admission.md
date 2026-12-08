@@ -146,7 +146,7 @@ creates no new route by itself.
 
 ## Company and consultant signup (29 September2026)
 
-The public signup now begins with Company or Consultant. Any syntactically valid email may be verified; neither provider type nor name/domain resemblance is an admission requirement. The cookie-bound proof stores accountType, which must agree with the separately approved invitation and authority. Missing historical fields mean company without rewriting old records. The public choice is not a staff role or proof of client membership.
+Public signup creates company accounts. Staff can provision consultant accounts separately. Any syntactically valid email may be verified; neither provider type nor name/domain resemblance is an admission requirement. The cookie-bound proof stores accountType, which must agree with the separately approved invitation and authority. Missing historical fields mean company without rewriting old records. Staff access and client membership require separate authorisation.
 
 After genuine sign-in, applicable consent and current activation, the server projects only company or consultant as a destination discriminator. Company completion opens /dashboard; consultant completion opens /dashboard#organisations. The consultant portfolio uses the existing immutable-subject SQL binding directory. Each client selection still validates its current binding, membership, authority, generation and tenant scope. Company accounts retain the approved single-binding restriction. Operator and fractional-advisor privileges remain separate.
 

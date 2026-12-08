@@ -315,8 +315,10 @@ test('rollback stops new offers while the legacy selector still serves already-c
     assert.equal(t.f.account.planId, THREE_MONTH_PLAN_ID); assert.equal(approvedStarterPlan().planId, LEGACY_PLAN_ID);
 });
 
-test('managed sign-up is business-only by default: a new consultant setup is refused before anything is saved', async () => {
-    const h = customerProductionHarness({ starter: true, external: true, consultantSignup: false });
+test('managed sign-up refuses a new consultant setup before saving even with the retired opt-in', async () => {
+    const h = customerProductionHarness({ starter: true, external: true, configureExternal({ env }) {
+        env.NOFRIES_SIGNUP_CONSULTANT_ENABLED = 'true';
+    } });
     const login = await h.loginExternal(); assert.equal(login.response.status, 303);
     const state = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', login.cookie);
     assert.equal(state.body.state.status, 'setup_details');

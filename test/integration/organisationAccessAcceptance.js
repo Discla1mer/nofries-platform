@@ -87,6 +87,7 @@ module.exports = function registerOrganisationAccessAcceptance() {
             const provisional = await h.loginExternal(); expect(provisional.response.status).toBe(303);
             const state = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', provisional.cookie);
             expect(state.body.state).toEqual({ status: 'setup_details', email: h.state.externalEmail });
+            if (accountType === 'consultant') await h.reserveSavedConsultant(displayName);
             const submitted = await post(h, '/api/external-customer-signup/setup', provisional.cookie,
                 { accountType, organisationName: displayName, details }, state.body.csrfToken);
             expect(submitted.status).toBe(200); expect(submitted.body.state.status).toBe('continue_authentication');

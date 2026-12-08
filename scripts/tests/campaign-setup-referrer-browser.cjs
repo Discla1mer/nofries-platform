@@ -182,7 +182,7 @@ async function journey(browser, engine, provider, tls, output) {
             step = 'setup-email'; await page.locator('#organisation-email').fill('synthetic@example.test'); await page.locator('#organisation-send').click();
             await page.getByRole('heading', { name: 'Check your inbox', exact: true }).waitFor();
             step = 'setup-code'; await page.locator('#organisation-code').fill('12345678'); await page.locator('#organisation-verify').click();
-            step = 'setup-account'; await page.locator('#organisation-company').click(); await page.locator('#organisation-name').fill('Synthetic Renewal Workshop');
+            step = 'setup-account'; await page.locator('#organisation-name').fill('Synthetic Renewal Workshop');
             await page.locator('#organisation-profile-form button[type=submit]').click();
             step = 'setup-details';
             for (const [id, value] of Object.entries({ name: 'Synthetic Owner', role: 'Owner', address: '1 Synthetic Test Street' })) await page.locator('#representative-' + id).fill(value);

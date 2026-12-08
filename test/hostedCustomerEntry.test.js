@@ -541,14 +541,15 @@ test('external hosted entry rejects a legacy invitation fragment without bootstr
 test.each(['company', 'consultant'])('hosted managed %s setup retains its CSRF-bound external transport', async accountType => {
     const fetch = jest.fn(async (_url, options) => options.method === 'POST'
         ? response({ status: 'continue_authentication' })
-        : response({ status: 'setup_details', email: 'synthetic@example.test' }, csrf));
+        : response({ status: 'setup_details', email: `owner-${require('node:crypto').randomUUID()}@example.invalid`,
+            ...(accountType === 'consultant' ? { reservation: { accountType, organisationName: 'Synthetic organisation' } } : {}) }, csrf));
     const h = execute({ search: '?provider=external', fetch }); await settle();
     const values = { organisationName: 'Synthetic organisation', name: 'Synthetic Person', role: 'Owner', address: 'Synthetic address', registrationId: '' };
     for (const field of h.root.querySelectorAll('input')) {
         if (field.name === 'authorityConfirmed') field.checked = true;
         else field.value = values[field.name];
     }
-    h.root.querySelector('select').value = accountType;
+    expect(h.root.querySelector('select')).toBeNull();
     for (const handler of h.root.querySelector('form').events.submit) handler({ preventDefault() {} });
     await settle();
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/external-customer-signup/state', '/api/external-customer-signup/setup']);
@@ -573,6 +574,7 @@ test.each(['company', 'consultant'].flatMap(accountType =>
             if (key.includes('/starter-setups/')) blob.uploadData = async () => { throw new Error('Synthetic details outage'); };
             return blob;
         };
+        if (accountType === 'consultant') await server.reserveSavedConsultant('Synthetic organisation');
         let setupResponse;
         const fetch = jest.fn(async (url, options) => {
             const post = options.method === 'POST';
@@ -600,7 +602,7 @@ test.each(['company', 'consultant'].flatMap(accountType =>
                 if (field.name === 'authorityConfirmed') field.checked = true;
                 else field.value = values[field.name];
             }
-            form.querySelector('select').value = accountType;
+            expect(form.querySelector('select')).toBeNull();
             const submit = () => { for (const handler of form.events.submit) handler({ preventDefault() {} }); };
             submit(); await settled();
             expect(setupResponse.status).toBe(outcome === 'failed submission' ? 503 : 200);
@@ -628,8 +630,7 @@ test.each(['company', 'consultant'].flatMap(accountType =>
             if (outcome === 'failed submission') {
                 expect(page.root.textContent).toContain('Set up your organisation');
                 expect(page.root.querySelector('form')).not.toBe(form);
-                expect(page.root.querySelector('select').value).toBe(accountType);
-                expect(page.root.querySelector('select').disabled).toBe(true);
+                expect(page.root.querySelector('select')).toBeNull();
                 for (const field of page.root.querySelectorAll('input')) {
                     if (field.type === 'checkbox') expect(field.checked).not.toBe(true);
                     else if (field.name === 'organisationName') {

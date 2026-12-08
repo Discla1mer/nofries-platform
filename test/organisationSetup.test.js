@@ -253,9 +253,13 @@ test.each([
     ['company', 'Example Organisation', 'tester@gmail.com'],
     ['consultant', 'Independent advisor', 'tester@outlook.com'],
     ['consultant', 'Consulting workspace', 'tester@unrelated.example']
-])('accepts %s signup with unrelated name and personal/work email', async (accountType, organisationName, email) => {
+])('applies public signup policy to %s regardless of organisation name or mailbox', async (accountType, organisationName, email) => {
     const h = fixture();
     const started = await h.call('request', { accountType, organisationName, email });
+    if (accountType === 'consultant') {
+        expect(started).toEqual({ status: 403, body: { code: 'account_type_unavailable' } });
+        expect(h.sent).toHaveLength(0); return;
+    }
     expect(started.status).toBe(202); expect(started.body.accountType).toBe(accountType);
     const cookie = started.headers['Set-Cookie'].split(';')[0];
     const verified = await h.call('verify', { code: h.sent[0].code }, cookie);
@@ -458,7 +462,9 @@ test.each(['company', 'consultant'])('email-first %s signup requires verificatio
     const selection = { accountType: type, organisationName: 'Example Organisation' };
     expect((await h.call('choose', selection, cookie)).status).toBe(403);
     expect((await h.call('verify', { code: h.sent[0].code }, cookie)).body).toMatchObject({ nextStep: 'choose_account', accessGranted: false });
-    expect((await h.call('choose', selection, cookie)).body).toMatchObject({ nextStep: 'details_required', ...selection });
+    const chosen = await h.call('choose', selection, cookie);
+    if (type === 'consultant') { expect(chosen.status).toBe(403); return; }
+    expect(chosen.body).toMatchObject({ nextStep: 'details_required', ...selection });
     expect(starterSetup.save).not.toHaveBeenCalled();
     h.restart(); expect((await h.call('state', undefined, cookie)).body).toMatchObject({ nextStep: 'details_required', ...selection });
 });
@@ -473,6 +479,7 @@ test.each(['company', 'consultant'])('email-first %s selection also completes wi
     expect((await h.call('verify', { code: h.sent[0].code }, cookie)).body.nextStep).toBe('choose_account');
     expect(readContinuation).not.toHaveBeenCalled();
     const chosen = await h.call('choose', selected, cookie);
+    if (type === 'consultant') { expect(chosen.status).toBe(403); return; }
     expect(chosen).toMatchObject({ status: 200, body: { state: 'verified', ...selected, nextStep: 'pending_activation', accessGranted: false } });
     expect(readContinuation).toHaveBeenCalledWith(expect.objectContaining({ ...selected, requestId: start.body.requestId, email: 'person@gmail.com', status: 'verified' }));
     h.restart(); expect((await h.call('state', undefined, cookie)).body).toEqual(chosen.body);
@@ -482,7 +489,7 @@ test.each(['company', 'consultant'])('email-first %s selection also completes wi
 
 test('business-only sign-up refuses a new consultant choice and still accepts a company', async () => {
     const starterSetup = { read: jest.fn(async () => 'details_required'), save: jest.fn(), findAccount: jest.fn(async () => null) };
-    const h = fixture(undefined, { starterSetup, consultantSignup: false });
+    const h = fixture(undefined, { starterSetup });
     const start = await h.call('request', { email: 'person@gmail.com' });
     const cookie = start.headers['Set-Cookie'].split(';')[0];
     expect((await h.call('verify', { code: h.sent[0].code }, cookie)).body.nextStep).toBe('choose_account');
@@ -496,7 +503,7 @@ test('business-only sign-up refuses a new consultant choice and still accepts a 
 
 test('business-only sign-up also refuses a new request that preselects Consultant, before anything is saved or sent', async () => {
     const starterSetup = { read: jest.fn(async () => 'details_required'), save: jest.fn(), findAccount: jest.fn(async () => null) };
-    const h = fixture(undefined, { starterSetup, consultantSignup: false });
+    const h = fixture(undefined, { starterSetup });
     const response = await h.call('request', { email: 'person@gmail.com', organisationName: 'New consultancy', accountType: 'consultant' });
     expect(response).toEqual({ status: 403, body: { code: 'account_type_unavailable' } });
     expect(h.records.size).toBe(0); expect(h.sent).toHaveLength(0);
@@ -510,12 +517,10 @@ test('a consultant choice saved before business-only sign-up can still be confir
     const cookie = start.headers['Set-Cookie'].split(';')[0];
     await h.call('verify', { code: h.sent[0].code }, cookie);
     const saved = { accountType: 'consultant', organisationName: 'Saved consultancy' };
-    expect((await h.call('choose', saved, cookie)).status).toBe(200);
-    const closed = createOrganisationSetup({ store: h.store, sendEmail: h.sendEmail, origin: 'https://nofries.nz', starterSetup,
-        consultantSignup: false, now: () => h.clock.at });
-    const requestId = start.body.requestId;
-    const response = await closed.handle({ method: 'POST', path: '/api/organisation-setup/choose', body: saved, clientKey: 'test-network',
-        headers: { origin: 'https://nofries.nz', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', cookie, 'x-nofries-setup-request': requestId } });
+    const existing = [...h.records.values()].find(row => row.record.requestId === start.body.requestId && row.record.status === 'verified');
+    Object.assign(existing.record, saved);
+    h.restart();
+    const response = await h.call('choose', saved, cookie);
     expect(response).toMatchObject({ status: 200, body: saved });
 });
 

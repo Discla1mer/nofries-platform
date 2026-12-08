@@ -401,7 +401,7 @@ test.each([undefined, { ...savedAccount }])('setup identifies only supported inp
         }
         expect(inputs.registrationId.getAttribute('autocomplete')).toBeNull();
         expect(inputs.authorityConfirmed.getAttribute('autocomplete')).toBeNull();
-        expect(form.querySelector('select').getAttribute('autocomplete')).toBeNull();
+        expect(form.querySelector('select')).toBeNull();
         expect(inputs.authorityConfirmed.checked).toBe(false);
         expect(inputs.email).toBeUndefined();
         expect(f.client.completeSetup).not.toHaveBeenCalled();
@@ -435,13 +435,13 @@ test('reserved account fields stay locked and submission uses their captured can
     try {
         const form = f.root.querySelector('form'), select = form.querySelector('select');
         const inputs = Object.fromEntries(form.querySelectorAll('input').map(input => [input.name, input]));
-        expect(select.value).toBe('consultant'); expect(select.disabled).toBe(true);
+        expect(select).toBeNull(); expect(form.textContent).toContain('Account type: Consultant');
         expect(inputs.organisationName.value).toBe(savedAccount.organisationName); expect(inputs.organisationName.disabled).toBe(true);
         for (const name of ['name', 'role', 'address', 'registrationId', 'authorityConfirmed']) expect(inputs[name].disabled).toBeFalsy();
         expect(f.client.completeSetup).not.toHaveBeenCalled();
         // Disabled controls are presentation only; even altered DOM/client
         // records cannot replace the canonical account captured by this view.
-        select.value = 'company'; inputs.organisationName.value = 'Altered DOM organisation';
+        inputs.organisationName.value = 'Altered DOM organisation';
         state.reservation.organisationName = 'Altered client record';
         Object.assign(inputs.name, { value: 'Synthetic name' }); Object.assign(inputs.role, { value: 'Owner' });
         Object.assign(inputs.address, { value: 'Synthetic address' }); Object.assign(inputs.registrationId, { value: '9429000000000' });
@@ -780,7 +780,6 @@ test('read-only setup clears a cached details draft and stale form before an exp
     const f = setup(editable, externalOptions); await f.view.ready;
     try {
         const form = f.root.querySelector('form'), inputs = Object.fromEntries(form.querySelectorAll('input').map(node => [node.name, node]));
-        f.root.querySelector('select').value = 'consultant';
         for (const name of ['organisationName', 'name', 'role', 'address']) inputs[name].value = 'Synthetic private ' + name;
         inputs.registrationId.value = ''; inputs.authorityConfirmed.checked = true; form.reportValidity = () => true;
         const submitOld = () => { for (const fn of form.events.submit) fn({ preventDefault() {} }); };

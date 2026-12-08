@@ -22,7 +22,10 @@ async function run() {
                 requests.push({ action, method: request.method, body });
                 if (action === 'request') state = { ...base, state: 'awaiting_code', emailHint: 'o***@example.test' };
                 if (action === 'verify') { assert.equal(body.code, '12345678'); state = { ...base, state: 'verified', accessGranted: false, nextStep: 'choose_account' }; }
-                if (action === 'choose') state = { ...state, accountType: body.accountType, organisationName: body.organisationName, nextStep: 'details_required' };
+                if (action === 'choose') {
+                    assert.equal(body.accountType, 'company');
+                    state = { ...state, accountType: body.accountType, organisationName: body.organisationName, nextStep: 'details_required' };
+                }
                 if (action === 'details') state = { ...state, nextStep: 'secure_sign_in' };
                 response.writeHead(200, { 'content-type': 'application/json', 'x-nofries-customer-entry': 'legacy', 'x-nofries-customer-sign-in': 'available' });
                 return response.end(JSON.stringify(state));
@@ -65,10 +68,10 @@ async function run() {
             assert.match(await text('organisation-email-hint'), /owner@example.test/);
             await layout('code');
             await browser.fill('#organisation-code', ' 1234-5678 ', '12345678'); await browser.click('#organisation-verify');
-            await browser.wait('document.getElementById("organisation-title").textContent === "How will you use No Fries?"');
+            await browser.wait('document.getElementById("organisation-title").textContent === "Name your organisation"');
             assert.equal(await focused(), 'organisation-title');
-            await layout('account-choice');
-            await browser.click('#organisation-company'); await browser.fill('#organisation-name', 'Synthetic café');
+            assert.equal(await browser.evaluate('!document.getElementById("organisation-choice")'), true);
+            await browser.fill('#organisation-name', 'Synthetic café');
             await layout('organisation-name');
             await browser.click('#organisation-profile-form button[type=submit]');
             await browser.wait('document.getElementById("organisation-title").textContent === "Your account details"');

@@ -288,8 +288,9 @@ test.each([false, true].flatMap(starter => [null, 'company', 'consultant'].map(s
         otherMails: [], proxyAddresses: [], userType: 'Member', accountEnabled: true }];
     const before = [...h.getContainer('customer-authority').records].map(([key, value]) => [key, value.toString('base64')]);
     const organisations = [...h.pool.organisations];
-    const start = await h.sameOrigin(request(h.app).post('/api/organisation-setup/request')).send({ email: user.authority.email,
-        ...(savedChoice ? { accountType: savedChoice, organisationName: 'Saved organisation choice' } : {}) });
+    const start = savedChoice ? await h.startSavedSetup({ email: user.authority.email,
+        accountType: savedChoice, organisationName: 'Saved organisation choice' })
+        : await h.sameOrigin(request(h.app).post('/api/organisation-setup/request')).send({ email: user.authority.email });
     expect(start.status).toBe(202);
     const setupCookie = start.headers['set-cookie'][0].split(';')[0];
     const post = action => h.sameOrigin(request(h.app).post('/api/organisation-setup/' + action))
@@ -300,7 +301,7 @@ test.each([false, true].flatMap(starter => [null, 'company', 'consultant'].map(s
     expect((await request(h.app).get('/api/organisation-setup/state').set('Cookie', setupCookie)).body).toEqual(verified.body);
     expect((await post('verify').send({ code: '00000000' })).body).toEqual(verified.body);
     if (!savedChoice) {
-        const choose = await post('choose').send({ accountType: 'consultant', organisationName: 'Duplicate organisation' });
+        const choose = await post('choose').send({ accountType: 'company', organisationName: 'Duplicate organisation' });
         expect(choose.status).toBe(409); expect(choose.body.code).toBe('starter_account_exists');
     }
     const login = await h.login(user, { bootstrap: false, setupCookie });

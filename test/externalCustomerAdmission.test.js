@@ -83,6 +83,7 @@ test.each(['company', 'consultant'])('provider signup precedes %s details and bi
     const login = await begin(h), records = h.getContainer('external-starter-authority').records;
     expect(records.has(subjectPath(h.state.externalOid))).toBe(false);
     expect((await request(h.app).get('/api/dashboard/session').set('Cookie', login.cookie)).status).toBeGreaterThanOrEqual(400);
+    if (accountType === 'consultant') await h.reserveSavedConsultant(input(accountType).organisationName);
     expect((await save(h, login, input(accountType))).body.state).toEqual({ status: 'continue_authentication' });
     const authority = JSON.parse(records.get(subjectPath(h.state.externalOid)));
     expect(authority.accountType).toBe(accountType);
