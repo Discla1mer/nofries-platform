@@ -1089,7 +1089,7 @@
                     return;
                 }
                 const line = element('p', '', empty ? 'No checks started yet. ' : 'Not started yet: ' + absent.join(', ') + '. ');
-                if (pictureAvailable) line.append(route('Cyber Security', 'cyber-security'));
+                if (pictureAvailable) line.append(route('Start one from Cyber checks', 'cyber-security'));
                 missing.append(line);
             }
             function check(label, destination) {
