@@ -22,6 +22,10 @@
         root.replaceChildren(section);
         section.append(node('h2', 'NZ Privacy Act self-check'), node('p',
             'Review how your organisation handles personal information. Choose the answer that best reflects current practice. Leave a question unanswered to return to it later.'));
+        const brief = link('Download the one-page NZ privacy officer brief (.html)',
+            'data:text/html;charset=utf-8,' + encodeURIComponent(content.officerBrief()));
+        brief.download = 'nz-privacy-officer-brief.html';
+        section.append(brief);
         if (!valid) {
             section.append(node('p', 'The saved answers could not be read. Reload the dashboard before editing.'));
             return;
