@@ -1,6 +1,8 @@
 'use strict';
 
 const { createGraphReportPreview, permission } = require('../api/shared/integrations/graphMfaReport');
+const { randomBytes } = require('node:crypto');
+const { seal, open } = require('../api/shared/integrations/connectorTokenEnvelope');
 const { fixture, NOW, SUBJECT } = require('../test/fixtures/dashboardFixture');
 const { tuples } = require('../api/shared/appLifecycle/paidFrameworkDecisions');
 
@@ -21,11 +23,18 @@ function example() {
     return { context, snapshot, connection, reply, ports };
 }
 async function main() {
-    const f = example(), client = createGraphReportPreview(f.ports);
-    console.log(JSON.stringify(await client.read(f.context)));
-    f.snapshot.connection = f.connection;
-    console.log(JSON.stringify(await client.read(f.context)));
-    client.disconnect();
+    const f = example(), key = randomBytes(32), syntheticToken = Buffer.from('fictional fixture token');
+    const encrypted = seal(key, f.connection, syntheticToken);
+    syntheticToken.fill(0);
+    const client = createGraphReportPreview({ ...f.ports, readFixture: async scope => {
+        const token = open(key, scope, encrypted);
+        try { return await f.ports.readFixture(scope); } finally { token.fill(0); }
+    } });
+    try {
+        console.log(JSON.stringify(await client.read(f.context)));
+        f.snapshot.connection = f.connection;
+        console.log(JSON.stringify(await client.read(f.context)));
+    } finally { client.disconnect(); key.fill(0); encrypted.fill(0); }
     console.log(JSON.stringify(await client.read(f.context)));
 }
 if (require.main === module) main().catch(() => { console.error('Preview unavailable'); process.exitCode = 1; });
