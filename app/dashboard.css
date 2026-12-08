@@ -1239,6 +1239,23 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .board-plain-text { margin: 0 0 .75rem; }
 .board-plain-text > summary { padding: .6rem 0; cursor: pointer; }
 
+.dashboard-pages-bar { display: contents; }
+.nofries-dashboard .dashboard-all-pages { display: none; }
+.dashboard-pages-sheet { box-sizing: border-box; width: min(28rem, calc(100% - 1.5rem)); max-height: 80dvh;
+    margin: auto auto .75rem; padding: 1rem; border: 1px solid var(--dashboard-control-border); border-radius: .75rem;
+    background: var(--dashboard-surface); color: #261f17; overflow: auto; }
+.dashboard-pages-sheet::backdrop { background: rgb(38 31 23 / 35%); }
+.dashboard-pages-sheet-heading { display: flex; justify-content: space-between; align-items: center; }
+.dashboard-pages-sheet-heading h2 { margin: 0; }
+.dashboard-pages-sheet :is(.dashboard-menu-primary, .dashboard-menu-other) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; }
+.dashboard-pages-sheet .dashboard-eyebrow { grid-column: 1 / -1; margin: .65rem 0 .25rem; color: #4b3a24; }
+.dashboard-pages-sheet .dashboard-module-link { display: flex; align-items: center; min-height: 44px; padding: .35rem .5rem;
+    border-radius: .35rem; color: #261f17; font-size: var(--dashboard-font-body); line-height: 1.25; }
+.dashboard-pages-sheet .dashboard-icon { display: none; }
+.dashboard-pages-sheet .dashboard-menu-state { color: #4b3a24; font-size: var(--dashboard-font-small); }
+.dashboard-pages-sheet a[aria-current="page"] { background: var(--dashboard-paper); font-weight: var(--dashboard-weight-emphasis); }
+.dashboard-pages-sheet :is(a, button):focus-visible, .dashboard-all-pages:focus-visible { outline: 2px solid #261f17; outline-offset: 2px; }
+
 /* Phones (Joel, 7 Dec 2026): the signed-in header, account buttons and a wrapping page grid
    filled the first screen. One slim header row holds the brand and Account; "Signed in as"
    moves into the Account menu; consultant views share one row; the organisation sits on
@@ -1295,10 +1312,17 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     }
     body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .nofries-dashboard .dashboard-topbar strong { color: var(--dashboard-ink); font-weight: var(--dashboard-weight-emphasis) !important; }
     body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .nofries-dashboard .dashboard-topbar > span::before { content: "·"; margin-inline-end: .5rem; }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .nofries-dashboard .dashboard-pages-bar {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; border-bottom: 1px solid var(--dashboard-line);
+    }
+    body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .nofries-dashboard .dashboard-all-pages {
+        display: block; min-height: 44px; margin: .1rem .4rem 0 0; padding: .4rem .55rem; border: 1px solid var(--dashboard-control-border);
+        border-radius: .5rem; background: var(--dashboard-surface); color: #261f17; font: inherit; font-weight: var(--dashboard-weight-emphasis);
+    }
     /* Every page in one row of tabs that scrolls sideways; the group headings stay for screen readers. */
     body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .nofries-dashboard .dashboard-mobile-nav {
         flex-wrap: nowrap; align-items: center; gap: .4rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
-        padding: .1rem 2rem .75rem 1rem; scroll-padding-inline: 1rem; border-top: 0; border-bottom: 1px solid var(--dashboard-line); background: transparent;
+        padding: .1rem 1.5rem .55rem .4rem; scroll-padding-inline: 1rem; border: 0; background: transparent;
         -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent);
     }
     body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .nofries-dashboard .dashboard-mobile-nav::-webkit-scrollbar { display: none; }
@@ -1311,7 +1335,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     }
     body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .nofries-dashboard .dashboard-mobile-nav .dashboard-task {
         flex: none; flex-direction: row; align-items: center; justify-content: center; gap: .35rem; min-width: 0; min-height: 44px; box-sizing: border-box;
-        padding: .45rem .9rem; border: 1px solid var(--dashboard-line); border-radius: 999px; background: var(--dashboard-surface);
+        padding: .45rem .65rem; border: 1px solid var(--dashboard-line); border-radius: 999px; background: var(--dashboard-surface);
         color: var(--dashboard-ink); white-space: nowrap; text-align: start; line-height: 1.2; scroll-margin-inline: 1rem;
     }
     body[data-page="operator-dashboard"][data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])) .nofries-dashboard .dashboard-mobile-nav .dashboard-task[aria-current="page"] {
