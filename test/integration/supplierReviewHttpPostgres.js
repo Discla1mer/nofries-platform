@@ -11,7 +11,7 @@ module.exports = function supplierReviewCases({ httpSetup, httpJson, getOwnerPoo
     const payload = { vendor: 'Harbour Example', product: 'Canvas', plan: 'Starter', instance: 'Training',
         intendedUse: 'Fictional exercises', decision: 'needs_review', layers: { vendor: category, settings: category, outside: category } };
     const add = { action: 'add', kind: 'supplier_review', payload };
-    async function setup({ role = 'editor', profiles = tuples, enabled, accountType, advisorWrites } = {}) {
+    async function setup({ role = 'editor', profiles = tuples, enabled, accountType, advisorWrites, advisorPermissions, assignmentEnd, productEnd } = {}) {
         const h = await httpSetup({ customerProvider: true, customerAccountType: accountType,
             prepareCanonical(s) {
                 s.membershipState = { ...s.membershipState,
@@ -19,6 +19,11 @@ module.exports = function supplierReviewCases({ httpSetup, httpJson, getOwnerPoo
                     memberships: s.membershipState.memberships.map(row => ({ ...row, roles: [role] })) };
                 s.entitlementState = { ...s.entitlementState, grants: s.entitlementState.grants.map((grant, i) =>
                     i === 0 ? { ...grant, modules: ['cyber_security', 'overview'], frameworks: profiles } : grant) };
+                if (productEnd) {
+                    const [old, ...other] = s.entitlementState.grants;
+                    s.entitlementState.grants = [{ ...old, validUntil: productEnd }, { ...old,
+                        grantId: 'synthetic-successor', agreementRef: 'synthetic-successor-term', validFrom: productEnd }, ...other];
+                }
                 s.flags = { ...s.flags, frameworks: profiles, enabled: { ...s.flags.enabled, cyber_security: true,
                     ...(enabled === undefined ? {} : { supplier_review: enabled }) } };
                 if (role === 'fractional_advisor') {
@@ -31,8 +36,8 @@ module.exports = function supplierReviewCases({ httpSetup, httpJson, getOwnerPoo
                         coverage: ['synthetic-target'], actions: ['view'] }];
                     s.flags.enabled['service:fractional_advisory'] = true;
                     s.advisorAssignments = [{ schemaVersion: 1, ...scope, assignmentId: 'synthetic-assignment',
-                        membershipId: member.membershipId, subjectKey: member.subjectKey, status: 'active', validFrom, validUntil,
-                        modules: ['cyber_security'], permissions: advisorWrites ? ['assessment.read', 'assessment.write'] : ['assessment.read'],
+                        membershipId: member.membershipId, subjectKey: member.subjectKey, status: 'active', validFrom, validUntil: assignmentEnd || validUntil,
+                        modules: ['cyber_security'], permissions: advisorPermissions || (advisorWrites ? ['assessment.read', 'assessment.write'] : ['assessment.read']),
                         grantEvidenceId: 'synthetic-assignment-evidence', revision: 0, updatedAt: validFrom }];
                 }
             } });
@@ -85,6 +90,26 @@ module.exports = function supplierReviewCases({ httpSetup, httpJson, getOwnerPoo
             expect(view.body.canWrite).toBe(advisorWrites);
             const result = await h.post(route, add).set(generationHeader, generation);
             expect(result.status).toBe(advisorWrites ? 200 : 403);
+        });
+        test('an adviser with write alone cannot save or receive register data', async () => {
+            const { h, generation } = await setup({ role: 'fractional_advisor', advisorPermissions: ['assessment.write'] });
+            httpJson(await h.get(route, generation), 403, 'tool_records_access_denied');
+            httpJson(await h.post(route, add).set(generationHeader, generation), 403, 'tool_records_access_denied');
+        });
+        test.each(['assignmentEnd', 'productEnd'])('%s after conflict preparation withholds buffered register data', async boundary => {
+            const expires = '2026-09-07T01:00:01.000Z';
+            const { h, generation } = await setup({ role: 'fractional_advisor', advisorWrites: true, [boundary]: expires });
+            const save = () => h.post(route, add).set(generationHeader, generation);
+            httpJson(await save(), 200);
+            // The host records the prepared conflict after the transaction and before final disclosure.
+            const log = jest.spyOn(console, 'warn').mockImplementation(message => {
+                if (message.includes('tool_records_conflict')) h.state.now = expires;
+            });
+            try {
+                const denied = await save();
+                httpJson(denied, 403, 'tool_records_access_denied');
+                expect(JSON.stringify(denied.body)).not.toContain(payload.vendor);
+            } finally { log.mockRestore(); }
         });
         test('switching selected organisation rejects retained generation reads and writes', async () => {
             const { h, generation } = await setup({ accountType: 'consultant' });

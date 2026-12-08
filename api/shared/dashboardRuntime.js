@@ -223,15 +223,19 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ConsultantAssignmentError ? error : new ConsultantAssignmentError(); }
                 finally { if (pair) pair.finish(); }
             }
-            async function tools(moduleKey, input) {
+            async function tools(moduleKey, input, onDisclosure) {
                 let pair;
                 try {
                     if (!toolModules.includes(moduleKey)) throw new ToolRecordsError();
                     pair = binding.createOperation(`tool.${moduleKey}.${input === undefined ? 'read' : 'write'}`, context);
                     const result = await toolRecords({ database: pair.database, clock: pair.clock, audit: pair.audit, context }, moduleKey, input);
                     pair.clock();
-                    return moduleKey === 'supplier_review' && input === undefined
-                        ? Object.freeze({ ...result, canWrite: pair.reviewWritable() }) : result;
+                    if (moduleKey === 'supplier_review') {
+                        pair.assertReviewDisclosure();
+                        onDisclosure(pair.assertReviewDisclosure);
+                        if (input === undefined) return Object.freeze({ ...result, canWrite: pair.reviewWritable() });
+                    }
+                    return result;
                 } catch (error) { throw error instanceof ToolRecordsError ? error : new ToolRecordsError(); }
                 finally { if (pair) pair.finish(); }
             }
