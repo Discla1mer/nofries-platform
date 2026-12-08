@@ -126,5 +126,5 @@
         root.append(panel);
         return { destroy() { reset(); if (downloadUrl) URL.revokeObjectURL(downloadUrl); panel.remove(); } };
     }
-    return { parse, sample, mount };
+    return { parse, sample, mount, freshFor };
 }));
