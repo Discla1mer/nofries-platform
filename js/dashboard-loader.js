@@ -1142,7 +1142,15 @@
             const component = tool.key === 'au_privacy' && typeof original?.mount === 'function' && toolWrite && value.purpose === 'customer'
                 ? auPrivacyComponent(original, cycle, snapshot, model.context.organisationId, prepared[1], toolReady('ai_governance')) : original;
             if (toolReady(tool.key) && typeof component?.mount === 'function') {
-                readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite);
+                // The NZ drill shares the existing paid plan. All reads use the selected generation.
+                const drillAvailable = tool.key === 'nz_privacy' && toolWrite &&
+                    cyber && prepared[1]?.nzPrivacyBreachDrill === true;
+                const checkDrillAccess = drillAvailable ? async function () {
+                    const fresh = requireSuccess(await request(cycle, '/api/dashboard/modules/cyber_security', undefined, snapshot.generation));
+                    return readinessSelectionCurrent(cycle, snapshot) && fresh.context?.organisationId === model.context.organisationId &&
+                        fresh.nzPrivacyBreachDrill === true && cyberContract(fresh) === cycle.cyberContract;
+                } : null;
+                readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite, checkDrillAccess);
             }
         }
         const witnessed = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
@@ -3085,7 +3093,7 @@
         return current(cycle) && !cycle.authorityPending && cycle.session?.generation === snapshot.generation &&
             cycle.session.selectedBindingId === snapshot.selectedBindingId && Date.parse(cycle.session.expiresAt) > Date.now();
     }
-    function readinessCheck(cycle, snapshot, tool, component, canWrite) {
+    function readinessCheck(cycle, snapshot, tool, component, canWrite, checkDrillAccess) {
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, tool.route, tool.key);
             return toolPage(cycle, port, 'Loading saved answers…', 'Saved answers could not load. Reopen this page to try again.',
@@ -3096,6 +3104,7 @@
                     const selected = () => holder.isConnected && readinessSelectionCurrent(cycle, snapshot);
                     const options = { answers: tools.answers === null ? { answers: {} } : tools.answers.payload, canWrite,
                         requestHelp() { if (selected()) nav.navigate('services'); } };
+                    if (checkDrillAccess) options.checkDrillAccess = async () => selected() && await checkDrillAccess() && selected();
                     if (canWrite) options.save = async function (payload) {
                         if (!selected()) throw invalid();
                         const result = await port.answers(payload);
@@ -3255,14 +3264,22 @@
                     !registry.paidFrameworks.some(ref => registry.sameFramework(ref, row)) ||
                     rows.slice(0, i).some(other => registry.sameFramework(other, row)))) throw invalid();
         }
+        const drill = value && Object.hasOwn(value, 'nzPrivacyBreachDrill');
         const au = value?.auPrivacyWorkflows;
-        if (au !== undefined) {
-            const known = ['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review'];
+        if (drill || au !== undefined) {
             const registry = window.NoFriesDashboardRegistry;
             const plan = registry.paidFrameworks.filter(ref => ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].includes(ref.profileId));
             if (!paid || plan.length !== 2 || !plan.every(ref => value.paidFrameworks.some(row => registry.sameFramework(ref, row))) ||
-                value.presentationMode !== 'editable' || !Array.isArray(au) || !au.length ||
-                au.length > known.length || au.some((key, i) => !known.includes(key) || i > 0 && au[i - 1] >= key)) throw invalid();
+                value.presentationMode !== 'editable') throw invalid();
+        }
+        if (drill) {
+            if (value.nzPrivacyBreachDrill !== true) throw invalid();
+            keys.push('nzPrivacyBreachDrill');
+        }
+        if (au !== undefined) {
+            const known = ['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review'];
+            if (!Array.isArray(au) || !au.length || au.length > known.length ||
+                au.some((key, i) => !known.includes(key) || i > 0 && au[i - 1] >= key)) throw invalid();
             keys.push('auPrivacyWorkflows');
         }
         if (!fields(value, keys) ||
@@ -3270,6 +3287,7 @@
             value.admissionGranted !== false || value.providerAccessGranted !== false ||
             !['editable', 'read-only'].includes(value.presentationMode)) throw invalid();
         const contract = [value.metadata, value.presentationMode, value.context, value.module];
+        if (drill) contract.push({ nzPrivacyBreachDrill: true });
         if (au) contract.push({ auPrivacyWorkflows: au });
         if (extra) contract.push(value.profileMetadata);
         if (paid) contract.push({ paidFrameworks: value.paidFrameworks });
