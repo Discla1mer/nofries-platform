@@ -4,7 +4,7 @@
     if (!panel || !form || document.body.dataset.page !== 'operator') return;
     const apply = document.getElementById('frameworkAccessApply'), target = document.getElementById('frameworkAccessTarget');
     const status = document.getElementById('frameworkAccessStatus');
-    const profiles = { nist: ['nf-nist-csf-2-0-core', '2026-09-08.1'], iso: ['nf-iso-27001-2022-readiness', '2026-11-19.1'] };
+    const profiles = { plan: ['nf-paid-assessment-plan', '1'], nist: ['nf-nist-csf-2-0-core', '2026-09-08.1'], iso: ['nf-iso-27001-2022-readiness', '2026-11-19.1'] };
     let selection, approval, controller, expiry, generation = 0;
     function clear() { approval = null; apply.disabled = true; clearTimeout(expiry); }
     function select() {
