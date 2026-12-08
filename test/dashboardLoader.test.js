@@ -216,6 +216,45 @@ function harness(options = {}) {
 beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(new Date(NOW)); });
 afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); });
 
+describe('selected-organisation readiness pages', () => {
+    test.each(registry.readinessChecks)('$label reads and saves its own generation-bound answers', async tool => {
+        const h = harness({ hash: '#' + tool.route });
+        const session = state(A, GA, { purpose: 'customer' });
+        const model = JSON.parse(JSON.stringify(projection()));
+        model.modules.push({ key: tool.key, state: 'ready' });
+        const mount = jest.fn(holder => {
+            Object.defineProperty(holder, 'isConnected', { get: () => h.elements.dashboardApp.contains(holder) });
+        });
+        h.window.NoFriesDashboardRegistry = registry;
+        h.window[tool.component] = { mount };
+        await flush();
+        await h.reply(0, 200, session); await h.reply(1, 200, listing());
+        await h.reply(2, 200, model); h.load(0); h.load(1); await flush();
+        await h.reply(3, 200, session);
+        const path = '/api/dashboard/tools/' + tool.route;
+        expect(h.requests[4].url).toBe(path);
+        const envelope = { schemaVersion: 1, module: tool.key, records: [], answers: null };
+        await h.reply(4, 200, envelope);
+        expect(mount).toHaveBeenCalledTimes(1);
+        const options = mount.mock.calls[0][1];
+        expect(options.answers).toEqual({ answers: {} });
+        expect(options.canWrite).toBe(true);
+        const payload = { answers: { example: 'yes' } };
+        const first = options.save(payload); await flush();
+        expect(h.requests[5].url).toBe(path);
+        expect(JSON.parse(h.requests[5].init.body)).toEqual({ action: 'answers', expectedUpdatedAt: null, payload });
+        const answers = { payload, updatedAt: NOW };
+        await h.reply(5, 200, { ...envelope, answers }); await expect(first).resolves.toBe(true);
+        const next = options.save(payload); await flush();
+        expect(JSON.parse(h.requests[6].init.body).expectedUpdatedAt).toBe(NOW);
+        const conflict = expect(next).rejects.toThrow('tool_records_conflict');
+        await h.reply(6, 409, { code: 'tool_records_conflict', tools: { ...envelope, answers } });
+        await conflict;
+        await expect(options.save(payload)).rejects.toThrow();
+        h.window.dispatch('pagehide');
+    });
+});
+
 describe('mounted retained Improvement Plan', () => {
     async function ready(h) {
         await flush(); await h.reply(0, 200, state()); await h.reply(1, 200, listing());

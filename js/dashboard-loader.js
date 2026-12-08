@@ -47,7 +47,8 @@
     const SIGNIN_RETURN = 'nofries-return-route';
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
     const DIGEST = /^[0-9a-f]{64}$/;
-    const ROUTES = ['overview', 'ai-governance', 'cyber-security', 'it-optimisation', 'improvement-plan', 'evidence', 'board-reports', 'services', 'settings'];
+    const ROUTES = ['overview', 'ai-governance', 'cyber-security', 'it-optimisation', 'improvement-plan', 'evidence', 'board-reports', 'services', 'settings',
+        'essential-eight-ml1', 'nz-privacy', 'au-privacy'];
     const ids = { entry: 'dashboardEntry', panel: 'dashboardStatusPanel', heading: 'dashboardHeading', message: 'dashboardMessage',
         status: 'dashboardStatus', retry: 'dashboardRetry', signIn: 'dashboardSignIn', signOut: 'dashboardSignOut',
         chooser: 'dashboardChooser', choices: 'dashboardChoices', more: 'dashboardMore', app: 'dashboardApp' };
@@ -1132,6 +1133,13 @@
         const toolWrite = model.audience === 'IT manager';
         const aiPage = toolReady('ai_governance') ? aiGovernancePageOptions(cycle, snapshot, toolWrite) : null;
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
+        const readinessMounts = {};
+        for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
+            const component = window[tool.component];
+            if (toolReady(tool.key) && typeof component?.mount === 'function') {
+                readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite);
+            }
+        }
         const witnessed = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
         const fresh = session(requireSuccess(witnessed));
         if (!current(cycle)) return;
@@ -1164,6 +1172,7 @@
             ...(improvement ? { mountImprovement: improvement } : {}),
             ...(evidencePage ? { mountEvidence: evidencePage } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
+            readinessMounts,
             ...(aiPage ? { mountAiGovernance: aiPage } : {}),
             ...(itPage ? { mountItOptimisation: itPage } : {}),
             ...(fresh.representativeDetailsAvailable === true ? { representativeDetails: detailsPort(cycle, snapshot) } : {}),
@@ -2930,12 +2939,16 @@
     // rows through /api/dashboard/tools/<module>. Every write names the version it
     // replaces, taken only from what this page showed (its base), never from data
     // another editor saved meanwhile; a stale write (409) shows the latest version.
-    function toolPort(cycle, snapshot, slug) {
+    function toolPort(cycle, snapshot, slug, readinessKey) {
         const PATH = '/api/dashboard/tools/' + slug;
         const live = function () { return current(cycle) && !cycle.authorityPending; };
         const valid = function (value) {
-            return value && value.schemaVersion === 1 && Array.isArray(value.records) &&
-                (value.answers === null || !!value.answers && typeof value.answers === 'object') ? value : null;
+            if (!value || value.schemaVersion !== 1 || !Array.isArray(value.records)) return false;
+            const row = value.answers;
+            if (!readinessKey) return row === null || !!row && typeof row === 'object';
+            return value.module === readinessKey && !value.records.length && (row === null ||
+                canonicalDate(row?.updatedAt) && fields(row.payload, ['answers']) &&
+                !!row.payload.answers && typeof row.payload.answers === 'object' && !Array.isArray(row.payload.answers));
         };
         // base: the answers row and records as this page last showed or wrote them.
         let base = null;
@@ -2944,7 +2957,7 @@
             if (!live()) throw invalid();
             const result = await request(cycle, PATH, body, snapshot.generation);
             if (!live()) throw invalid();
-            if (result.status === 401 || result.status === 403 && result.value?.code === 'dashboard_access_denied') {
+            if (result.status === 401 || result.status === 403 && (readinessKey || result.value?.code === 'dashboard_access_denied')) {
                 const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
             }
             if (result.status === 200 && valid(result.value)) return { status: 'saved', tools: result.value };
@@ -3025,9 +3038,42 @@
             };
             (async function () {
                 try { const tools = await port.read(); show(tools); informationRead(cycle); }
-                catch (_) { if (alive && current(cycle)) loading.textContent = failedText; }
+                catch (_) { if (alive && current(cycle)) { loading.textContent = failedText; root.replaceChildren(loading); } }
             })();
             return { destroy: function () { alive = false; clear(); } };
+        };
+    }
+    function readinessSelectionCurrent(cycle, snapshot) {
+        return current(cycle) && !cycle.authorityPending && cycle.session?.generation === snapshot.generation &&
+            cycle.session.selectedBindingId === snapshot.selectedBindingId && Date.parse(cycle.session.expiresAt) > Date.now();
+    }
+    function readinessCheck(cycle, snapshot, tool, component, canWrite) {
+        return function (root, presentation) {
+            const port = toolPort(cycle, snapshot, tool.route, tool.key);
+            return toolPage(cycle, port, 'Loading saved answers…', 'Saved answers could not load. Reopen this page to try again.',
+                function (host, nav, tools, reload) {
+                    if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                    const holder = document.createElement('div');
+                    host.append(holder);
+                    const selected = () => holder.isConnected && readinessSelectionCurrent(cycle, snapshot);
+                    const options = { answers: tools.answers === null ? { answers: {} } : tools.answers.payload, canWrite,
+                        requestHelp() { if (selected()) nav.navigate('services'); } };
+                    if (canWrite) options.save = async function (payload) {
+                        if (!selected()) throw invalid();
+                        const result = await port.answers(payload);
+                        if (!selected()) throw invalid();
+                        if (result.status === 'conflict') {
+                            holder.remove();
+                            reload();
+                            throw new Error('tool_records_conflict');
+                        }
+                        return true;
+                    };
+                    try {
+                        const handle = component.mount(holder, options);
+                        return [{ destroy() { holder.remove(); handle?.destroy?.(); } }];
+                    } catch (error) { holder.remove(); throw error; }
+                })(root, presentation);
         };
     }
     function aiGovernancePageOptions(cycle, snapshot, canWrite) {

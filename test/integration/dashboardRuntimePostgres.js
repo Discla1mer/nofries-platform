@@ -2660,7 +2660,8 @@ function registerRealPostgresTests() {
                 for (const route of ['app.js', 'dashboard.css']) {
                     const call = host(f, route), before = await exportAll(), response = await call.invoke();
                     expect(response.status).toBe(200); expect(response.isRaw).toBe(true);
-                    const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'healthLevel2Readiness.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js']
+                    const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'healthLevel2Readiness.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
+        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
                     expect(response.body).toBe(expectedBytes);
@@ -2782,11 +2783,16 @@ function registerRealPostgresTests() {
                 let response;
                 try { response = await call.invoke(); } finally { f.state.hook = null; f.state.beforeBorrow = null; mockAfterHostDecision = null; }
                 expect(response.status).toBe(200); expect(changed).toBe(true); expect(observed.markers).toBe(1); expect(observed.commits).toBe(1);
-                expect(response.body.modules).not.toEqual(firstProjection.modules);
+                expect(firstProjection.modules.find(item => item.key === 'cyber_security').state).not.toBe('disabled');
+                expect(response.body.modules.find(item => item.key === 'cyber_security').state).toBe('disabled');
                 const snapshot = await f.canonicalRepository.readAdmissionSnapshot(f.scope, { authenticated: true, subjectKey: NCSC_SUBJECT });
                 const expected = await require('../../api/shared/dashboardService').createDashboardBufferedService({ authenticate: async () => ({ authenticated: true, subjectKey: NCSC_SUBJECT }),
                     resolveScope: async () => f.scope, loadSnapshot: async () => snapshot, clock: () => f.state.now }).handleResource({ method: 'GET' }, 'bootstrap');
-                expect(response).toEqual(expected.response);
+                // The buffered service has no session purpose. The customer host adds
+                // the three Overview-backed pages after independently proving its projection.
+                const readiness = ['essential_eight_ml1', 'nz_privacy', 'au_privacy'].map(key => ({ key, state: 'ready' }));
+                expect(response).toEqual({ ...expected.response, body: { ...expected.response.body,
+                    modules: [...expected.response.body.modules, ...readiness] } });
                 const stored = await exportAll(), event = stored.dashboard_runtime_audit.filter(row => row.request_id === call.capture.requestId);
                 expect(event).toHaveLength(1); expect(event[0].payload.outcome).toBe('succeeded');
                 expect(stored).toEqual(afterFixtureMutation);
@@ -4604,6 +4610,25 @@ function registerRealPostgresTests() {
                 await h.login();
                 return h;
             }
+            test.each(['admin', 'editor', 'viewer'])('Score readiness links follow existing assessment permission for %s', async role => {
+                const h = await httpSetup({ customerProvider: true, prepareCanonical(initial) {
+                    initial.membershipState = { ...initial.membershipState,
+                        invitations: initial.membershipState.invitations.map(row => ({ ...row, roles: [role] })),
+                        memberships: initial.membershipState.memberships.map(row => ({ ...row, roles: [role] })) };
+                    initial.entitlementState = { ...initial.entitlementState,
+                        grants: initial.entitlementState.grants.map((grant, i) => i === 0 ? { ...grant,
+                            code: 'dashboard_score', modules: ['overview'], frameworks: [] } : grant) };
+                } });
+                await h.initialize();
+                const session = await h.get('session');
+                httpJson(session, 200);
+                const bootstrap = await h.get('bootstrap', session.body.generation);
+                httpJson(bootstrap, 200);
+                expect(bootstrap.body.subscription).toBe('Score');
+                const keys = ['essential_eight_ml1', 'nz_privacy', 'au_privacy'];
+                expect(bootstrap.body.modules.filter(row => keys.includes(row.key)))
+                    .toEqual(role === 'viewer' ? [] : keys.map(key => ({ key, state: 'ready' })));
+            });
             test.each([
                 ['essential-eight-ml1', 'ml1-os-find'], ['nz-privacy', 'ipp3a'], ['au-privacy', 'scope']
             ])('free readiness HTTP %s follows client selection and record versions', async (slug, key) => {
@@ -5021,7 +5046,8 @@ function registerRealPostgresTests() {
                     const response = await h.get(route); expect(response.status).toBe(200);
                     expect(response.headers['cache-control']).toMatch(/private.*no-store/);
                     expect(response.headers['content-type']).toMatch(route === 'app.js' ? /javascript/ : /^text\/css/);
-                    const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'healthLevel2Readiness.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js']
+                    const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'healthLevel2Readiness.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
+        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
                     expect(response.text).toBe(expected);
