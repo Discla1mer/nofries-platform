@@ -10,7 +10,7 @@ function example() {
     const authority = JSON.parse(JSON.stringify(fixture()));
     authority.entitlementState.grants[0].frameworks.push(...tuples);
     authority.flags.frameworks.push(...tuples);
-    const context = { scope: authority.scope, identity: { subjectKey: SUBJECT }, resolvedAt: NOW };
+    const context = { scope: authority.scope, purpose: 'customer', accountType: 'company', identity: { subjectKey: SUBJECT }, resolvedAt: NOW };
     const snapshot = { authority, connection: null };
     const connection = { ...context.scope, mode: 'synthetic', state: 'confirmed', revision: 1,
         directoryId: '00000000-0000-4000-8000-000000000001', applicationId: '00000000-0000-4000-8000-000000000002',

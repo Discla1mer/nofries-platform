@@ -23,6 +23,8 @@ test('one fixed delegated report produces counts without user records', async ()
         method: 'GET', permission, directoryId: f.connection.directoryId, organisationId: f.context.scope.organisationId }));
 });
 test.each([
+    ['consultant account', f => { f.context.accountType = 'consultant'; }],
+    ['operator session', f => { f.context.purpose = 'operator'; }],
     ['free', f => { f.snapshot.authority.flags.frameworks = []; }],
     ['old single profile', f => { f.snapshot.authority.flags.frameworks.pop(); }],
     ['other organisation', f => { f.connection.organisationId = 'other'; }],

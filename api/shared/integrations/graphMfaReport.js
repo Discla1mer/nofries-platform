@@ -16,6 +16,7 @@ function time(value) {
 }
 function witness(snapshot, context, at) {
     const { authority, connection } = snapshot;
+    if (context.purpose !== 'customer' || context.accountType !== 'company') fail();
     resolveAssessmentAccess(authority, context, 'assessment.write', at, refs => tuples.every(t => refs.some(r => sameTuple(t, r))));
     resolveEvidenceAccess(authority, context, at, 'evidence.link');
     resolvePortalPermission(authority.membershipState, authority.tenantAggregate,
