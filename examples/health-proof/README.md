@@ -1,6 +1,6 @@
 # Health proof pack review
 
-Run `node scripts/preview-health-proof.js` and open the printed loopback address in Chromium. Select a topic and preview the reader’s view, then revoke the pack. Prepare another and test it at the expiry boundary. Reload to clear the fixture. This example reads no account data, has no recipient and generates no share link.
+Run `node scripts/preview-health-proof.js` and open the printed loopback address in Chromium. Choose a fictional service, select a topic and preview the reader’s view, then revoke the pack. Prepare another and test it at the expiry boundary. Switch services to clear the selection and previous preview. Reload to clear the fixture. This example reads no account data, has no recipient and generates no share link.
 
 The candidate module projects approved topic and status labels from a single service snapshot. Reference and note fields stay out of the projection. It checks the selected service, tenant, organisation, validity interval and revocation timestamp each time it renders. The browser fixture is for product review only.
 

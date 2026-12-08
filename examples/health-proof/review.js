@@ -1,13 +1,19 @@
 'use strict';
 const model = globalThis.NoFriesHealthProofPack;
-const scope = { tenantId: 'fixture-tenant', organisationId: 'fixture-org', serviceId: 'fixture-service' };
-const evidence = { scope, statuses: { mfa: 'reviewed', access: 'gap', logging: 'unknown',
-    backup: 'reviewed', restore: 'gap', offshore: 'unknown', breach: 'reviewed' } };
+const fixtures = {
+    hosting: {scope: { tenantId: 'fixture-tenant', organisationId: 'fixture-org', serviceId: 'fixture-hosting' },
+        statuses: { mfa: 'reviewed', access: 'gap', logging: 'unknown', backup: 'reviewed',
+            restore: 'gap', offshore: 'unknown', breach: 'reviewed' }},
+    support: {scope: { tenantId: 'fixture-tenant', organisationId: 'fixture-org', serviceId: 'fixture-support' },
+        statuses: { mfa: 'reviewed', access: 'reviewed', logging: 'gap', backup: 'unknown',
+            restore: 'unknown', offshore: 'gap', breach: 'reviewed' }}
+};
+let evidence;
 const get = id => document.getElementById(id);
 let pack = null;
 let now = Date.UTC(2026, 11, 9);
 function render(message) {
-    const projection = model.reviewPack(scope, pack, now);
+    const projection = model.reviewPack(evidence?.scope, pack, now);
     get('items').replaceChildren();
     for (const item of projection?.items || []) {
         const row = document.createElement('li');
@@ -28,14 +34,21 @@ for (const [key, title] of Object.entries(model.topics)) {
     input.addEventListener('change', clearPreview);
     label.append(input, ' ' + title); line.append(label); get('topics').append(line);
 }
+get('service').onchange = () => {
+    evidence = fixtures[get('service').value];
+    pack = null;
+    for (const input of get('topics').querySelectorAll('input')) input.checked = false;
+    get('topics').disabled = get('prepare').disabled = !evidence;
+    render(evidence ? 'Select topics for this service.' : 'Choose a service to start.');
+};
 get('duration').onchange = clearPreview;
 get('prepare').onclick = () => {
     const selected = [...get('topics').querySelectorAll(':checked')].map(el => el.value);
-    pack = selected.length ? model.createPack(scope, evidence, selected, Number(get('duration').value), now) : null;
+    pack = selected.length ? model.createPack(evidence.scope, evidence, selected, Number(get('duration').value), now) : null;
     render('Select at least one topic to preview.');
 };
 get('revoke').onclick = () => {
-    pack = model.revokePack(scope, pack, now);
+    pack = model.revokePack(evidence.scope, pack, now);
     render('Revoked. The pack is unavailable.');
 };
 get('advance').onclick = () => {

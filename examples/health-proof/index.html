@@ -11,9 +11,13 @@
 <body><main class="shell ad-landing">
     <h1>Review a health proof pack</h1>
     <p>This local example uses fictional service evidence. Choose the topics you want a reader to see.</p>
-    <fieldset id="topics"><legend>Include in the pack</legend></fieldset>
+    <p><label>Service in scope <select id="service">
+        <option value="">Choose a service</option><option value="hosting">Hosted application</option>
+        <option value="support">Remote support</option>
+    </select></label></p>
+    <fieldset disabled id="topics"><legend>Include in the pack</legend></fieldset>
     <p><label>Pack expires after <select id="duration"><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option></select></label></p>
-    <button type="button" id="prepare">Preview selected topics</button>
+    <button type="button" id="prepare" disabled>Preview selected topics</button>
     <section aria-live="polite">
         <h2>Reader’s view</h2><p id="notice">Nothing selected.</p><ul id="items"></ul>
     </section>
