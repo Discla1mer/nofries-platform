@@ -36,7 +36,6 @@ async function fixture(state = initial, wrap = client => client) {
     };
     const fill = () => {
         const inputs = fields();
-        dom.root.querySelector('select').value = 'consultant';
         for (const [name, value] of Object.entries(text)) if (!inputs[name].disabled) inputs[name].value = value;
         inputs.authorityConfirmed.checked = true;
     };
@@ -66,9 +65,9 @@ test.each([initial, reserved])('fresh navigation discards private text and requi
         const fields = f.fields();
         for (const name of Object.keys(text)) expect(fields[name].value || '').toBe(
             name === 'organisationName' && state.reservation ? state.reservation.organisationName : '');
-        if (state.reservation) expect(f.root.querySelector('select').value).toBe('consultant');
+        if (state.reservation) expect(f.root.textContent).toContain('Account type: Consultant');
         expect(!!fields.organisationName.disabled).toBe(!!state.reservation);
-        expect(!!f.root.querySelector('select').disabled).toBe(!!state.reservation);
+        expect(f.root.querySelector('select')).toBeNull();
         expect(!!fields.authorityConfirmed.checked).toBe(false);
         expect(f.document.activeElement.tagName).toBe('H1');
         expect(f.root.getAttribute('aria-busy')).toBe('false');
@@ -84,7 +83,7 @@ test.each([initial, reserved])('fresh navigation discards private text and requi
         const [, first] = f.fetch.mock.calls[1], [, second] = f.fetch.mock.calls[3];
         expect(first.headers['X-CSRF-Token']).toBe('a'.repeat(43));
         expect(second.headers['X-CSRF-Token']).toBe('b'.repeat(43));
-        expect(JSON.parse(second.body)).toEqual({ accountType: 'consultant',
+        expect(JSON.parse(second.body)).toEqual({ accountType: state.reservation?.accountType || 'company',
             organisationName: state.reservation?.organisationName || text.organisationName.trim(),
             details: { name: 'Freshly entered owner', role: text.role, address: text.address, registrationId: text.registrationId, authorityConfirmed: true } });
     } finally { f.close(); }

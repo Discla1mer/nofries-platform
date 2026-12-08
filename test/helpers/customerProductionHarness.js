@@ -89,7 +89,7 @@ function signupSql() {
         } };
     } };
 }
-function customerProductionHarness({ pool = signupSql(), identity, instanceId = uid(4), restoreEpoch = uid(5), now = Date.parse('2026-09-19T00:00:00.000Z'), adminSubject = null, starter = false, organisationSetup = starter, customerSignup = true, customerClientId = null, external = false, configureExternal = null, applicationFactory = createProductionApplication, consultantSignup = true } = {}) {
+function customerProductionHarness({ pool = signupSql(), identity, instanceId = uid(4), restoreEpoch = uid(5), now = Date.parse('2026-09-19T00:00:00.000Z'), adminSubject = null, starter = false, organisationSetup = starter, customerSignup = true, customerClientId = null, external = false, configureExternal = null, applicationFactory = createProductionApplication } = {}) {
     identity ||= { identityTenantId: uid(1), oid: uid(3), audience: uid(2), policyId: 'customer-policy', policyRevision: 0 };
     const state = { now, oid: identity.oid, acrs: ['c1'], delivered: [], authRequests: [], policyEnabled: true, containers: new Map(), blobServiceUrls: [], blobContainerClients: [] };
     const getContainer = (name, account) => {
@@ -98,10 +98,7 @@ function customerProductionHarness({ pool = signupSql(), identity, instanceId = 
         if (!state.containers.has(key)) state.containers.set(key, container(`https://${account}.blob.core.windows.net/${name}`));
         return state.containers.get(key);
     };
-    // Many journeys here set up synthetic consultant accounts, so the harness
-    // reopens public consultant sign-up unless a test asks for the default.
     const env = { NODE_ENV: 'production', NOFRIES_REQUIRE_AUTH: 'true', NOFRIES_BROWSER_AUTH_MODE: 'entra_bff',
-        ...(consultantSignup ? { NOFRIES_SIGNUP_CONSULTANT_ENABLED: 'true' } : {}),
         NOFRIES_TRUSTED_AUTH_PROXY: 'false', NOFRIES_BROWSER_SESSION_STORE: 'azure',
         NOFRIES_BROWSER_AUTH_STORAGE_ACCOUNT: 'syntheticauth123', AZURE_STORAGE_ACCOUNT_NAME: 'syntheticdata123',
         NOFRIES_PUBLIC_URL: 'https://nofries.example.test', NOFRIES_ENTRA_CLIENT_SECRET: 'synthetic-secret',
@@ -251,6 +248,35 @@ function customerProductionHarness({ pool = signupSql(), identity, instanceId = 
     // never replace signup, session, admission or logout handlers.
     if (configureExternal) configureExternal({ env, dependencies, state });
     if (typeof applicationFactory !== 'function') throw new Error('Synthetic application factory is required');
+    // Historical reservation only. Provider sign-in, CSRF, consent and client access use the real routes.
+    async function reserveSavedConsultant(organisationName) {
+        const { createStarterAccountAllocator } = require('../../api/shared/customerSignup/starterAccountAllocation');
+        const { AzureStarterAccountStore } = require('../../api/shared/customerSignup/azureStarterAccountStore');
+        const { customerProviderKey } = require('../../api/shared/customerSignup/customerIdentityProviderProfile');
+        const profile = dependencies.externalCustomer.identityProvider;
+        const email = state.externalEmail, subjectKey = profile.tenantId + ':' + state.externalOid;
+        const providerKey = customerProviderKey(profile), at = Date.parse(dependencies.clock());
+        const container = getContainer('external-starter-authority');
+        const unavailable = () => { throw new Error('reservation fixture cannot authorise a session'); };
+        const accounts = createStarterAccountAllocator({ store: new AzureStarterAccountStore(container),
+            readActivation: unavailable, captureOwner: unavailable, now: () => at });
+        await accounts.reserveInitial({ schemaVersion: 1, source: 'external-id-signup', requestId: crypto.randomUUID(),
+            subjectKey, providerKey, authenticationSha256: sha('historical synthetic setup'), email,
+            accountType: 'consultant', organisationName, createdAt: at, verifiedAt: at, expiresAt: at + 60000 });
+        const key = 'customer-starter/external-subject-reservations/' + subjectHash(subjectKey) + '.json';
+        container.records.set(key, Buffer.from(JSON.stringify({ schemaVersion: 1, subjectKey, providerKey, email })));
+    }
+    // Model a legacy selection saved before business-only signup. The OTP is still required.
+    async function startSavedSetup({ email, accountType, organisationName }) {
+        const started = await sameOrigin(request(app).post('/api/organisation-setup/request')).send({ email });
+        if (started.status !== 202) throw new Error('synthetic setup request failed');
+        const records = getContainer('nofries-browser-auth').records;
+        const entry = [...records].find(([key, bytes]) => key.startsWith('browser-auth/organisation-setup/requests/') &&
+            JSON.parse(bytes).requestId === started.body.requestId);
+        const record = JSON.parse(entry[1]);
+        records.set(entry[0], Buffer.from(JSON.stringify({ ...record, accountType, organisationName })));
+        return started;
+    }
     let app = applicationFactory(env, dependencies);
     function recomposeWithApplication(replacementFactory, { pool: replacementPool = pool } = {}) {
         if (typeof replacementFactory !== 'function' || !replacementPool || typeof replacementPool.connect !== 'function') {
@@ -314,7 +340,7 @@ function customerProductionHarness({ pool = signupSql(), identity, instanceId = 
                 scheduleId: offered?.scheduleId, scheduleDigest: offered?.scheduleDigest });
         return { before, response };
     }
-    return { get app() { return app; }, get pool() { return pool; }, recomposeWithPool, recomposeWithApplication,
+    return { reserveSavedConsultant, startSavedSetup, get app() { return app; }, get pool() { return pool; }, recomposeWithPool, recomposeWithApplication,
         env, dependencies, state, getContainer, addUser, prepareUser, login, consent, loginExternal, consentExternal,
         sameOrigin, termsText, termsVersion, termsDigest };
 }

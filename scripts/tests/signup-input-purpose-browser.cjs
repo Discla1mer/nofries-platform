@@ -74,12 +74,12 @@ async function attributes(page, isReserved) {
         assert.equal(field.maximum, { organisationName: 120, name: 160, role: 120, address: 500 }[name]);
         assert.equal(field.disabled, name === 'organisationName' && isReserved);
     }
-    for (const name of ['registrationId', 'accountType', 'authorityConfirmed']) {
+    for (const name of ['registrationId', 'authorityConfirmed']) {
         assert.equal(state.fields.find(node => node.name === name).purpose, null, name + ' has no invented purpose');
     }
     assert.equal(state.emailInputs, 0, 'signed-in email remains text');
     assert.equal(await input(page, 'authorityConfirmed').isChecked(), false);
-    assert.equal(await input(page, 'accountType').isDisabled(), isReserved);
+    assert.equal(await input(page, 'accountType').count(), 0);
 }
 async function tabTo(page, name) {
     for (let i = 0; i < 25; i++) {
@@ -89,10 +89,6 @@ async function tabTo(page, name) {
     assert.fail('native Tab did not reach ' + name);
 }
 async function keyboardEntry(page, isReserved) {
-    if (!isReserved) {
-        await tabTo(page, 'accountType'); await page.keyboard.press('ArrowDown');
-        assert.equal(await input(page, 'accountType').inputValue(), 'consultant');
-    }
     for (const [name, value] of Object.entries(typed)) {
         if (isReserved && name === 'organisationName') continue;
         await tabTo(page, name); await page.keyboard.type(value);
@@ -135,7 +131,7 @@ async function autofill(page, context, isReserved) {
         assert.equal(await input(page, 'organisationName').inputValue(),
             isReserved ? reserved.organisationName : 'Synthetic autofill organisation');
         assert.equal(await input(page, 'address').inputValue(), '456 Synthetic Avenue');
-        assert.equal(await input(page, 'accountType').inputValue(), isReserved ? 'consultant' : 'company');
+        assert.equal(await input(page, 'accountType').count(), 0);
         assert.equal(await input(page, 'authorityConfirmed').isChecked(), false);
         assert.equal(await input(page, 'registrationId').inputValue(), '');
         // Chromium has no address-profile job-title value. Keep the correctly

@@ -135,8 +135,7 @@ test('future SQL layout leaves accepted but unbound generic organisation read-on
 test.each(['company', 'consultant'])(
     'future SQL layout blocks verified legacy %s setup before account/details/context or invitation attempts', async accountType => {
         const h = customerProductionHarness({ starter: true, now: Date.now() });
-        const start = await h.sameOrigin(request(h.app).post('/api/organisation-setup/request'))
-            .send({ email: `${accountType}-setup@example.invalid`, accountType,
+        const start = await h.startSavedSetup({ email: `${accountType}-setup@example.invalid`, accountType,
                 organisationName: 'Synthetic retained setup' });
         expect(start.status).toBe(202);
         const cookie = start.headers['set-cookie'][0].split(';')[0];

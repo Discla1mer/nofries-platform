@@ -384,7 +384,8 @@ test.each(['company', 'consultant'])('delivered managed signup document posts %s
     dom.document.createElement = tag => Object.assign(create(tag), { style: {}, reportValidity: () => true });
     dom.document.getElementById = id => id === 'signup' ? dom.root : null;
     const fetch = jest.fn(async (_url, options) => new Response(JSON.stringify({
-        state: options.method === 'POST' ? { status: 'continue_authentication' } : { status: 'setup_details', email: 'synthetic@example.test' },
+        state: options.method === 'POST' ? { status: 'continue_authentication' } : { status: 'setup_details', email: `owner-${require('node:crypto').randomUUID()}@example.invalid`,
+            ...(accountType === 'consultant' ? { reservation: { accountType, organisationName: 'Synthetic company' } } : {}) },
         ...(options.method === 'POST' ? {} : { csrfToken: token })
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
     const replace = jest.fn(), listeners = {};
@@ -398,7 +399,7 @@ test.each(['company', 'consultant'])('delivered managed signup document posts %s
         if (field.name === 'authorityConfirmed') field.checked = true;
         else field.value = values[field.name];
     }
-    dom.root.querySelector('select').value = accountType;
+    expect(dom.root.querySelector('select')).toBeNull();
     const form = dom.root.querySelector('form');
     for (const fn of form.events.submit) fn({ preventDefault() {} });
     await settle();

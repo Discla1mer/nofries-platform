@@ -27,8 +27,7 @@ async function fixture() {
     const email = 'saved-consultant@example.invalid';
     h.state.directoryUsers = [{ id: h.state.oid, mail: email, userPrincipalName: email,
         otherMails: [], proxyAddresses: [], userType: 'Member', accountEnabled: true }];
-    const start = await h.sameOrigin(request(h.app).post('/api/organisation-setup/request'))
-        .send({ email, accountType: 'consultant', organisationName: 'Saved consultant workspace' });
+    const start = await h.startSavedSetup({ email, accountType: 'consultant', organisationName: 'Saved consultant workspace' });
     expect(start.status).toBe(202);
     const setupCookie = start.headers['set-cookie'][0].split(';')[0];
     const post = action => h.sameOrigin(request(h.app).post('/api/organisation-setup/' + action))

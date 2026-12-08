@@ -89,8 +89,7 @@ test('an unactivated legacy starter reservation cannot substitute for an immutab
     const h = customerProductionHarness({ starter: true, now: Date.now() }), email = 'legacy-profile@example.invalid';
     h.state.directoryUsers = [{ id: h.state.oid, mail: email, userPrincipalName: email,
         otherMails: [], proxyAddresses: [], userType: 'Member', accountEnabled: true }];
-    const begun = await h.sameOrigin(request(h.app).post('/api/organisation-setup/request'))
-        .send({ email, accountType: 'consultant', organisationName: 'Synthetic legacy profile' });
+    const begun = await h.startSavedSetup({ email, accountType: 'consultant', organisationName: 'Synthetic legacy profile' });
     expect(begun.status).toBe(202);
     const setupCookie = begun.headers['set-cookie'][0].split(';')[0];
     const setup = action => h.sameOrigin(request(h.app).post('/api/organisation-setup/' + action))

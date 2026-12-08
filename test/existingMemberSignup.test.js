@@ -149,7 +149,7 @@ test('production setup can leave an uncertain invitation and verify another emai
         if (setupRequestId) pending.set('X-NoFries-Setup-Request', setupRequestId);
         return pending.send(body);
     };
-    const start = await post('request', '', { organisationName: 'Synthetic Consultancy', email, accountType: 'consultant' });
+    const start = await post('request', '', { organisationName: 'Synthetic Consultancy', email, accountType: 'company' });
     expect(start.status).toBe(202);
     const cookie = start.headers['set-cookie'][0].split(';')[0], code = h.state.delivered[0].text.match(/\b\d{8}\b/)[0];
     const verified = await post('verify', cookie, { code }, start.body.requestId);
@@ -178,7 +178,7 @@ test('production setup can leave an uncertain invitation and verify another emai
     expect(detached).toHaveLength(1);
     expect(Object.keys(JSON.parse(detached[0][1].toString())).sort()).toEqual(['expiresAt', 'schemaVersion']);
 
-    const next = await post('request', '', { organisationName: 'Different Consultancy', email: 'different@example.test', accountType: 'consultant' });
+    const next = await post('request', '', { organisationName: 'Different Consultancy', email: `other-${require('node:crypto').randomUUID()}@example.invalid`, accountType: 'company' });
     expect(next.status).toBe(202); expect(next.body.state).toBe('awaiting_code');
     const nextCookie = next.headers['set-cookie'][0].split(';')[0];
     expect(nextCookie).not.toBe(cookie);
@@ -194,7 +194,7 @@ test('production setup can leave an uncertain invitation and verify another emai
     // the second mailbox has no matching immutable directory object yet.
     h.state.directoryUsers = [];
     expect((await post('verify', nextCookie, { code: nextCode }, next.body.requestId)).body).toMatchObject({
-        state: 'verified', organisationName: 'Different Consultancy', accountType: 'consultant', nextStep: 'details_required', accessGranted: false
+        state: 'verified', organisationName: 'Different Consultancy', accountType: 'company', nextStep: 'details_required', accessGranted: false
     });
     const beforeStaleDetails = snapshot();
     expect((await post('details', nextCookie, details, verified.body.requestId)).body.code).toBe('setup_changed');
