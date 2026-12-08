@@ -1135,7 +1135,9 @@
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
-            const component = window[tool.component];
+            const original = window[tool.component];
+            const component = tool.key === 'au_privacy' && typeof original?.mount === 'function' && toolWrite && value.purpose === 'customer'
+                ? auPrivacyComponent(original, cycle, snapshot, model.context.organisationId, prepared[1], toolReady('ai_governance')) : original;
             if (toolReady(tool.key) && typeof component?.mount === 'function') {
                 readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite);
             }
@@ -3043,6 +3045,32 @@
             return { destroy: function () { alive = false; clear(); } };
         };
     }
+    function auPrivacyComponent(component, cycle, snapshot, organisationId, initial, aiReady) {
+        const features = initial?.auPrivacyWorkflows;
+        if (!Array.isArray(features) || initial.presentationMode !== 'editable') return component;
+        return { mount(holder, options) {
+            const selected = () => holder.isConnected && readinessSelectionCurrent(cycle, snapshot);
+            async function confirm(feature) {
+                if (!selected()) return false;
+                const fresh = requireSuccess(await request(cycle, '/api/dashboard/modules/cyber_security', undefined, snapshot.generation));
+                return selected() && fresh.context?.organisationId === organisationId && fresh.presentationMode === 'editable' &&
+                    fresh.auPrivacyWorkflows?.includes(feature) === true && cyberContract(fresh) === cycle.cyberContract;
+            }
+            const access = {};
+            if (features.includes('au_privacy_breach_drill')) access.confirmAuBreach = () => confirm('au_privacy_breach_drill');
+            if (features.includes('au_privacy_proof_review')) access.confirmAuProof = () => confirm('au_privacy_proof_review');
+            if (aiReady && features.includes('au_privacy_decision_review')) access.readDecisionTools = async () => {
+                if (!await confirm('au_privacy_decision_review')) throw invalid();
+                const tools = await toolPort(cycle, snapshot, 'ai-governance').read();
+                if (!await confirm('au_privacy_decision_review') || tools.module !== 'ai_governance') throw invalid();
+                return tools.records.filter(row => row.kind === 'ai_tool' && row.archived === false).map(row => {
+                    if (typeof row.recordId !== 'string' || typeof row.payload?.name !== 'string' || !canonicalDate(row.updatedAt)) throw invalid();
+                    return { id: row.recordId, name: row.payload.name, revision: row.updatedAt };
+                });
+            };
+            return component.mount(holder, { ...options, ...access });
+        } };
+    }
     function readinessSelectionCurrent(cycle, snapshot) {
         return current(cycle) && !cycle.authorityPending && cycle.session?.generation === snapshot.generation &&
             cycle.session.selectedBindingId === snapshot.selectedBindingId && Date.parse(cycle.session.expiresAt) > Date.now();
@@ -3217,11 +3245,22 @@
                     !registry.paidFrameworks.some(ref => registry.sameFramework(ref, row)) ||
                     rows.slice(0, i).some(other => registry.sameFramework(other, row)))) throw invalid();
         }
+        const au = value?.auPrivacyWorkflows;
+        if (au !== undefined) {
+            const known = ['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review'];
+            const registry = window.NoFriesDashboardRegistry;
+            const plan = registry.paidFrameworks.filter(ref => ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].includes(ref.profileId));
+            if (!paid || plan.length !== 2 || !plan.every(ref => value.paidFrameworks.some(row => registry.sameFramework(ref, row))) ||
+                value.presentationMode !== 'editable' || !Array.isArray(au) || !au.length ||
+                au.length > known.length || au.some((key, i) => !known.includes(key) || i > 0 && au[i - 1] >= key)) throw invalid();
+            keys.push('auPrivacyWorkflows');
+        }
         if (!fields(value, keys) ||
             value.schemaVersion !== 1 || value.module?.key !== 'cyber_security' || value.module?.state !== 'ready' ||
             value.admissionGranted !== false || value.providerAccessGranted !== false ||
             !['editable', 'read-only'].includes(value.presentationMode)) throw invalid();
         const contract = [value.metadata, value.presentationMode, value.context, value.module];
+        if (au) contract.push({ auPrivacyWorkflows: au });
         if (extra) contract.push(value.profileMetadata);
         if (paid) contract.push({ paidFrameworks: value.paidFrameworks });
         return JSON.stringify(contract);
