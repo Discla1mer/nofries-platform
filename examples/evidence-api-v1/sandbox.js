@@ -5,7 +5,7 @@ const { createHash, randomBytes, randomUUID, timingSafeEqual } = require('node:c
 const { checkRateLimits, checkRateLimit, rateLimitHeaders } = require('../../api/shared/abuseProtection');
 const { resolveAssessmentAccess, resolveEvidenceAccess } = require('../../api/shared/appLifecycle/dashboardResourceAuthority');
 const { tuples, sameTuple } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
-const { fixture, SUBJECT } = require('../../test/fixtures/dashboardFixture');
+const { evidenceFixture, SUBJECT } = require('../../test/fixtures/evidenceMetadataFixture');
 
 const limits = Object.freeze({ NOFRIES_RATE_SANDBOX_KEY_MAX: 10, NOFRIES_RATE_SANDBOX_ORG_MAX: 20,
     NOFRIES_RATE_SANDBOX_ALL_MAX: 120, NOFRIES_RATE_SANDBOX_KEY_WINDOW_MS: 60000,
@@ -14,7 +14,8 @@ const hash = value => createHash('sha256').update(value).digest();
 const keyFormat = /^Bearer nfsb_([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/;
 
 function sandboxOrganisation(organisationId, paid, at) {
-    const authority = JSON.parse(JSON.stringify(fixture({ organisationId, now: at })));
+    const tenantId = organisationId === 'sandbox-studio' ? 'synthetic-studio-tenant' : 'synthetic-workshop-tenant';
+    const authority = evidenceFixture({ organisationId, now: at, tenantId, modules: ['overview', 'cyber_security', 'evidence'] });
     if (paid) {
         authority.flags.frameworks.push(...tuples);
         authority.entitlementState.grants[0].frameworks.push(...tuples);

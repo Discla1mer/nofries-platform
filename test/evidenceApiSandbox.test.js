@@ -18,7 +18,9 @@ test('HTTP sandbox returns only scoped aggregates with explicit synthetic proven
     await read(s, key, 'sandbox-studio').expect(403);
     await read(s, key, 'sandbox-free').expect(403);
     await read(s, key, 'unknown').expect(404);
-    expect((await read(s, s.issue('sandbox-studio'), 'sandbox-studio')).body.mfaCapable).toBe(5);
+    const studio = s.issue('sandbox-studio');
+    await read(s, studio, org).expect(403);
+    expect((await read(s, studio, 'sandbox-studio')).body.mfaCapable).toBe(5);
 });
 test('revocation is organisation scoped, immediate and invisible to other keys', async () => {
     const s = createSandbox(), a = s.issue(org), b = s.issue(org);
