@@ -47,7 +47,7 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
     }
 
     async function link(h, revision, siteUid = 'synthetic-site-0001', status = 'linked') {
-        const db = await getOwnerPool().connect(), staff = 'synthetic-staff:' + nextId();
+        const db = await getOwnerPool().connect(), staff = crypto.randomUUID() + ':' + crypto.randomUUID();
         try {
             await db.query('BEGIN');
             await db.query("SELECT set_config('nofries.tenant_id',$1,true),set_config('nofries.organisation_id',$2,true),set_config('nofries.subject_key',$3,true)",
