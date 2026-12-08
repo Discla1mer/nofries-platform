@@ -3020,6 +3020,34 @@
             }
         };
     }
+    async function readToolCheckStatus(cycle, snapshot, key, onPicker, editable) {
+        const live = () => onPicker() && readinessSelectionCurrent(cycle, snapshot);
+        if (!live()) throw invalid();
+        const tool = window.NoFriesDashboardRegistry.pages.find(item => item.key === key);
+        const readiness = window.NoFriesDashboardRegistry.readinessChecks.includes(tool);
+        const tools = await toolPort(cycle, snapshot, tool.route, readiness ? key : undefined).read();
+        if (!live()) throw invalid();
+        if (tools.module !== key) throw invalid();
+        const row = tools.answers, headlines = window.NoFriesCheckHeadlines;
+        if (!row) {
+            if (key === 'it_optimisation' && tools.records.some(record => !record.archived)) return { state: 'draft' };
+            return { state: 'empty', editable };
+        }
+        if (!canonicalDate(row.updatedAt)) throw invalid();
+        if (key === 'it_optimisation') {
+            const findings = window.NoFriesItReviewContent.findings(itReviewInputs(tools));
+            return { state: 'done', date: row.updatedAt, result: headlines?.itReview(findings) };
+        }
+        const content = { essential_eight_ml1: window.NoFriesEssentialEightMl1Content, nz_privacy: window.NoFriesNzPrivacyContent,
+            au_privacy: window.NoFriesAuPrivacyCheckContent, ai_governance: window.NoFriesAiUseCheckContent }[key];
+        const questions = content.questions || content.groups.flatMap(group => group.questions);
+        const answers = row.payload.answers;
+        if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw invalid();
+        const answered = key === 'ai_governance' ? content.score(answers).answered :
+            questions.filter(q => Object.hasOwn(answers, q.id) && Object.hasOwn(content.choices, answers[q.id])).length;
+        if (answered < questions.length) return { state: 'draft', answered, total: questions.length };
+        return { state: 'done', date: row.updatedAt, result: headlines?.practices(key, questions, answers) };
+    }
     // Same order-free comparison the server applies (it sorts keys and trims text).
     function toolSame(a, b) {
         const norm = function (value) {
@@ -3068,34 +3096,6 @@
     function readinessSelectionCurrent(cycle, snapshot) {
         return current(cycle) && !cycle.authorityPending && cycle.session?.generation === snapshot.generation &&
             cycle.session.selectedBindingId === snapshot.selectedBindingId && Date.parse(cycle.session.expiresAt) > Date.now();
-    }
-    async function readToolCheckStatus(cycle, snapshot, key, onPicker, editable) {
-        const live = () => onPicker() && readinessSelectionCurrent(cycle, snapshot);
-        if (!live()) throw invalid();
-        const tool = window.NoFriesDashboardRegistry.pages.find(item => item.key === key);
-        const readiness = window.NoFriesDashboardRegistry.readinessChecks.includes(tool);
-        const tools = await toolPort(cycle, snapshot, tool.route, readiness ? key : undefined).read();
-        if (!live()) throw invalid();
-        if (tools.module !== key) throw invalid();
-        const row = tools.answers, headlines = window.NoFriesCheckHeadlines;
-        if (!row) {
-            if (key === 'it_optimisation' && tools.records.some(record => !record.archived)) return { state: 'draft' };
-            return { state: 'empty', editable };
-        }
-        if (!canonicalDate(row.updatedAt)) throw invalid();
-        if (key === 'it_optimisation') {
-            const findings = window.NoFriesItReviewContent.findings(itReviewInputs(tools));
-            return { state: 'done', date: row.updatedAt, result: headlines?.itReview(findings) };
-        }
-        const content = { essential_eight_ml1: window.NoFriesEssentialEightMl1Content, nz_privacy: window.NoFriesNzPrivacyContent,
-            au_privacy: window.NoFriesAuPrivacyCheckContent, ai_governance: window.NoFriesAiUseCheckContent }[key];
-        const questions = content.questions || content.groups.flatMap(group => group.questions);
-        const answers = row.payload.answers;
-        if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw invalid();
-        const answered = key === 'ai_governance' ? content.score(answers).answered :
-            questions.filter(q => Object.hasOwn(answers, q.id) && Object.hasOwn(content.choices, answers[q.id])).length;
-        if (answered < questions.length) return { state: 'draft', answered, total: questions.length };
-        return { state: 'done', date: row.updatedAt, result: headlines?.practices(key, questions, answers) };
     }
     function readinessCheck(cycle, snapshot, tool, component, canWrite) {
         return function (root, presentation) {
