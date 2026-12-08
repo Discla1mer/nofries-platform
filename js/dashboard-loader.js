@@ -1173,7 +1173,10 @@
             ...(cyber && cyber.mountPicture ? { mountPicture: cyber.mountPicture } : {}),
             ...(cyber && typeof cyber.readBaseline === 'function' ? { readBaseline: function () { return cyber.readBaseline(); } } : {}),
             ...(improvement ? { mountImprovement: improvement } : {}),
-            ...(evidencePage ? { mountEvidence: evidencePage } : {}),
+            ...(evidencePage ? { mountEvidence: evidencePage,
+                showEvidenceConnections: fresh.purpose === 'customer' && fresh.accountType === 'company' &&
+                    model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' &&
+                ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id)) } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
             readinessMounts,
             ...(aiPage ? { mountAiGovernance: aiPage } : {}),
