@@ -317,7 +317,7 @@
             link.href = '#' + item.route;
             link.dataset.module = item.key;
             const icon = element('span', 'dashboard-icon', item.icon); icon.setAttribute('aria-hidden', 'true');
-            const label = element('span', '', item.label);
+            const label = element('span', 'dashboard-route-label', item.label);
             if (availability) label.append(element('span', 'dashboard-menu-state dashboard-muted', availability));
             link.append(icon, label);
             if (item.key === current.key) link.setAttribute('aria-current', 'page');
@@ -384,7 +384,20 @@
             const managedNote = element('p', '', 'Managed IT and advisory services are arranged separately. ');
             managedNote.append(managed);
             subscription.append(element('span', 'dashboard-eyebrow', 'Your plan'), element('strong', '', planNames[model.subscription]), managedNote);
-            rail.append(brand, context, nav, subscription);
+            nav.id = 'dashboard-workspace-nav';
+            const toggle = button('', function () {
+                const compact = toggle.getAttribute('aria-expanded') === 'true';
+                layout.dataset.compactMenu = String(compact);
+                toggle.setAttribute('aria-expanded', String(!compact));
+                toggle.setAttribute('aria-label', compact ? 'Expand workspace menu' : 'Collapse workspace menu');
+            }, 'dashboard-rail-toggle');
+            toggle.setAttribute('aria-expanded', 'true');
+            toggle.setAttribute('aria-controls', nav.id);
+            toggle.setAttribute('aria-label', 'Collapse workspace menu');
+            const arrow = element('span', 'dashboard-rail-arrow', '‹');
+            arrow.setAttribute('aria-hidden', 'true');
+            toggle.append(arrow, element('span', 'dashboard-toggle-label', 'Collapse menu'));
+            rail.append(brand, context, toggle, nav, subscription);
             const workspace = element('div', 'dashboard-workspace');
             const top = element('header', 'dashboard-topbar');
             top.append(element('strong', '', model.context.displayName));

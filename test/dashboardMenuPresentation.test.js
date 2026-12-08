@@ -155,3 +155,21 @@ test('secondary links retain the existing leave guard through Stay, repeated cli
     assert.equal(dom.document.activeElement.textContent, 'Evidence');
     assert.deepEqual(currentKeys(menu), ['evidence']);
 });
+
+test('compact menu retains the same permitted links, names, states and navigation', async () => {
+    const dom = mount();
+    const toggle = dom.root.querySelector('.dashboard-rail-toggle');
+    const menu = menus(dom)[0];
+    const before = links(menu).map(link => [link.href, link.textContent]);
+    assert.equal(toggle.getAttribute('aria-controls'), menu.id);
+    toggle.click();
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(toggle.getAttribute('aria-label'), 'Expand workspace menu');
+    assert.deepEqual(links(menu).map(link => [link.href, link.textContent]), before);
+    linkFor(menu, 'services').click();
+    await tick();
+    assert.deepEqual(currentKeys(menu), ['services']);
+    toggle.click();
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(toggle.getAttribute('aria-label'), 'Collapse workspace menu');
+});
