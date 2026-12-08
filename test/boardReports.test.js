@@ -106,10 +106,10 @@ test('exports only the summary on click and restores the print target', async ()
     expect(body).not.toMatch(/Past reports|Download report|Review guest Wi-Fi/);
     expect(downloadReport).not.toHaveBeenCalled();
     expect(openShare).not.toHaveBeenCalled();
-    const downloads = buttons().filter(b => b.textContent === 'Download report');
-    expect(downloads).toHaveLength(3);
-    downloads.forEach(b => b.click());
-    expect(downloadReport.mock.calls.map(([assessmentId]) => assessmentId)).toEqual(['sample-dec', 'sample-dec', 'sample-sep']);
+    const downloads = buttons().filter(b => b.textContent.startsWith('Download'));
+    expect(downloads).toHaveLength(1);
+    downloads[0].click();
+    expect(downloadReport.mock.calls.map(([assessmentId]) => assessmentId)).toEqual(['sample-dec']);
     const share = button('Share a read-only link');
     share.click();
     expect(openShare.mock.calls).toEqual([['sample-dec']]);
@@ -123,36 +123,62 @@ test('history alone supplies the latest check and ignores scores from a differen
     const { root } = setup({ latest: null, previous: null,
         submitted: [{ ...sample.previous, framework: 'A different check' }, sample.latest] });
     expect(root.textContent).toContain('no comparable score');
-    expect(Array.from(root.querySelector('section').querySelectorAll('h3'), el => el.textContent)).toEqual([
+    expect(Array.from(root.querySelector('section').querySelectorAll('span'), el => el.textContent)).toEqual([
         '5 December 2026 · NCSC cyber check · Current report', '4 September 2026 · A different check'
     ]);
 });
 
+function chooseReport(radio) {
+    radio.checked = true;
+    if (radio.dispatchEvent) radio.dispatchEvent(new radio.ownerDocument.defaultView.Event('change'));
+    else for (const listener of radio.events.change) listener();
+}
+
 test('same-day reports have distinct visible names and download the chosen assessment', () => {
     const previous = { ...sample.previous, submittedAt: '2026-12-04T22:15:01Z' };
     const latest = { ...sample.latest, submittedAt: '2026-12-04T22:15:59Z' };
-    const { root, downloadReport } = setup({ latest, previous });
+    const { root, downloadReport, button } = setup({ latest, previous });
     const rows = Array.from(root.querySelector('section').querySelectorAll('li'));
     expect(rows).toHaveLength(2);
     rows.forEach((row, i) => {
-        const label = row.querySelector('h3').textContent;
+        const label = row.querySelector('span').textContent;
         expect(label).toMatch(/5 December 2026.*11:15.*NZ time/);
         expect(label).toContain('Report ' + (2 - i) + ' of 2');
         expect(label.includes('Current report')).toBe(i === 0);
-        const button = row.querySelector('button');
-        expect(button.getAttribute('aria-label')).toBe('Download report for ' + label);
-        button.click();
+        chooseReport(row.querySelector('input'));
+        button('Download detailed assessment report').click();
     });
     expect(downloadReport.mock.calls.map(([assessmentId]) => assessmentId)).toEqual([latest.assessmentId, previous.assessmentId]);
 });
 
 test('downloads issued at the same instant have distinct file labels', () => {
-    const { root, buttons, downloadReport } = setup({ latest: { ...sample.latest, assessmentId: 'z-current' },
+    const { root, button, downloadReport } = setup({ latest: { ...sample.latest, assessmentId: 'z-current' },
         previous: { ...sample.previous, submittedAt: sample.latest.submittedAt } });
     expect(root.querySelector('article').textContent).toContain('rose by 8 percentage points');
-    buttons().filter(b => b.textContent === 'Download report').forEach(b => b.click());
-    const [current, first, second] = downloadReport.mock.calls;
-    expect(current).toEqual(first);
+    const download = button('Download detailed assessment report');
+    download.click();
+    chooseReport(root.querySelectorAll('input')[1]);
+    download.click();
+    const [first, second] = downloadReport.mock.calls;
     expect(first[1]).toBe('2026-12-04T22-15-00.000Z');
     expect(second[1]).toBe('2026-12-04T22-15-00.000Z-2');
+});
+
+test.each([true, false])('includes the same dated saved line on paper, clipboard and print with NCSC present: %s', async hasNcsc => {
+    const savedChecks = [{ label: 'Essential Eight ML1', headline: '18 of 29 practices in place', updatedAt: '2026-12-08T20:00:00.000Z' }];
+    const { root, window, copied, button } = setup({ savedChecks, checksUnavailable: true,
+        latest: hasNcsc ? { ...sample.latest, headline: { headline: '62% in place', note: 'Up to 75% once 2 answers are confirmed' } } : null,
+        previous: null });
+    const paper = root.querySelector('article');
+    const dated = 'Essential Eight ML1: 18 of 29 practices in place · 9 Dec 2026';
+    expect(paper.textContent).toContain(dated);
+    expect(paper.textContent).toContain('Some saved checks could not load.');
+    if (hasNcsc) expect(paper.textContent).toContain('Up to 75% once 2 answers are confirmed');
+    else expect(button('Download detailed assessment report')).toBeUndefined();
+    window.print.mockImplementation(() => expect(root.querySelector('.picture-print-only').textContent).toContain(dated));
+    button('Print board summary').click();
+    expect(window.print).toHaveBeenCalledTimes(1);
+    button('Copy board summary').click();
+    await Promise.resolve();
+    expect(copied.mock.calls[0][0].split('\n')).toContain(dated);
 });
