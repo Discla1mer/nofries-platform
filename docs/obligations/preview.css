@@ -1,0 +1,9 @@
+:root { font: 100%/1.55 system-ui, sans-serif; color: #152d3e; background: #f9fbfc; }
+main { max-width: 52rem; margin: auto; padding: 1rem clamp(.25rem, 3vw, 2rem) 3rem; }
+h1, h2, h3 { line-height: 1.2; }
+#choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
+select { width: 100%; padding: .65rem; margin-top: .25rem; font: inherit; color: inherit; }
+article { border-top: 1px solid #b4c3ca; padding-block: .5rem 1rem; }
+summary { cursor: pointer; }
+a { color: #054f80; }
+:focus-visible { outline: 3px solid #116a92; outline-offset: 2px; }
