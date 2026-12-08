@@ -101,6 +101,9 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity }) => {
         await request(h.app).get('/api/dashboard/frameworks/' + ref.profileId + '/' + ref.version + '/assessments')
             .set('Cookie', cookie).set('X-NoFries-Dashboard-Generation', generation).expect(404);
     });
+    if (process.env.NOFRIES_TEST_CSV_BROWSER === 'true') {
+        require('./confirmedAdminReportBrowser')({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, identity });
+    }
     if (process.env.NOFRIES_TEST_ENQUIRY_BROWSER === 'true') {
         require('./lockedFrameworkEnquiry')({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, identity });
     }
