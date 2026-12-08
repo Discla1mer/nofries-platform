@@ -45,6 +45,8 @@ const RESET_TABLES = Object.freeze([
 const DELETE_TENANT_TABLES = Object.freeze([...RESET_TABLES,
     // Enrollment belongs to the retained agreement, not the cleared working data.
     'dashboard_deferred_agreements', 'dashboard_paid_framework_access', 'email_outbox',
+    // The staff Datto site link (0054) is the organisation's service set-up, kept on reset.
+    'dashboard_provider_site_bindings',
     // The organisation's own profile (0035) is kept on reset, like its name.
     'dashboard_organisation_profiles',
     // A consultant assignment (0038) is the organisation's access, so reset keeps it.
