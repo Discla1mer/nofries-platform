@@ -2483,6 +2483,33 @@ describe('ready Cyber composition', () => {
         expect(h.elements.dashboardApp.textContent).not.toContain('Draft assessment snapshot');
         h.window.dispatch('pagehide');
     });
+    test.each([
+        ['text/html; charset=utf-8', 'unavailable'],
+        ['application/json', 'denied']
+    ])('a company Overview record read returning a 403 %s clears the shell and offers the appropriate retry', async (type, expected) => {
+        const h = harness({ cyber: true, picture: true, hash: '#overview' });
+        h.window.location.reload = jest.fn();
+        const owner = state(A, GA, { purpose: 'customer', accountType: 'company' });
+        await ready(h, 'editable', {}, owner);
+        await h.reply(5, 403, { code: 'ncsc_access_denied' }, { headers: { get: () => type } });
+        expect(h.status).toBe(expected);
+        expect(h.elements.dashboardApp.children).toHaveLength(0);
+        expect(h.elements.dashboardChoices.children).toHaveLength(0);
+        const count = h.requests.length;
+        if (expected === 'unavailable') {
+            h.window.dispatch('focus'); await flush();
+            expect(h.status).toBe('unavailable');
+            expect(h.window.location.reload).not.toHaveBeenCalled();
+        }
+        h.click('dashboardRetry'); await flush();
+        if (expected === 'unavailable') {
+            expect(h.window.location.reload).toHaveBeenCalledTimes(1);
+            expect(h.requests).toHaveLength(count);
+        } else {
+            expect(h.window.location.reload).not.toHaveBeenCalled();
+            expect(h.requests[count].url).toBe('/api/dashboard/session');
+        }
+    });
     test('denied overview record access clears the full selected organisation view', async () => {
         const h = harness({ cyber: true, picture: true, hash: '#overview' }); await ready(h);
         await h.reply(5, 403, { code: 'ncsc_access_denied' });

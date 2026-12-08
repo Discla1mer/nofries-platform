@@ -516,6 +516,7 @@
         const revoked = error && (error.expired || [401, 403].includes(error.status));
         cycle = begin(revoked ? null : clientDraft(cycle));
         cycle.busy = false;
+        if (revoked) renderAccountIdentity(cycle);
         if (error && (error.status === 401 || error.expired)) {
             unresolved = null;
             // A later sign-in may be a different person; do not reopen this one's organisation.
@@ -523,9 +524,13 @@
             show(cycle, hadSession ? 'expired' : 'unauthenticated');
         } else if (unresolved && unresolved.kind === 'logout') show(cycle, 'signout');
         else {
-            const denied = error && error.status === 403;
+            const denied = error && error.status === 403 && !error.interruptedOverview;
             show(cycle, denied ? 'denied' : 'unavailable');
-            if (!denied && unresolved?.kind === 'selection') {
+            if (error?.interruptedOverview && !unresolved) {
+                cycle.reloadOverview = true;
+                elements.message.textContent = 'Overview was interrupted. Choose Retry to reopen the dashboard and check access to your organisation.';
+                elements.status.textContent = 'Your organisation information is hidden until access is confirmed.';
+            } else if (!denied && unresolved?.kind === 'selection') {
                 elements.message.textContent = 'We could not confirm your organisation selection. Choose Retry to try the same selection again.';
             } else if (!denied && loadingSelection && !unresolved) {
                 // Retry reads the current session again. Keep only the stage for the error message.
@@ -2090,7 +2095,13 @@
             funnelMarked(result);
             if (!current(cycle)) throw invalid();
             if (result && [401, 403].includes(result.status)) {
-                const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+                const error = invalid();
+                error.status = result.status;
+                // An HTML service page cannot confirm an application denial. Clear the view in either case.
+                error.interruptedOverview = result.status === 403 && options.method === 'GET' &&
+                    cycle.session?.accountType === 'company' && currentRoute() === '#overview' && !result.redirected &&
+                    result.type === 'basic' && /^text\/html(?:\s*;|\s*$)/i.test(result.headers.get('content-type') || '');
+                failure(cycle, error); throw error;
             }
             return result;
         }, onAccepted: function () {
@@ -3550,7 +3561,9 @@
     }
     elements.retry.addEventListener('click', function () {
         if (!active || active.busy) return;
-        if (active.quietRefreshFailed) revalidate(active);
+        // Reload the entry as well as the reads: a new build may now serve different protected assets.
+        if (active.reloadOverview && !unresolved) window.location.reload();
+        else if (active.quietRefreshFailed) revalidate(active);
         else if (active.authorityPending) revalidate(active);
         else start(active.retrySelectionLoad);
     });
@@ -3653,6 +3666,7 @@
     }
     window.addEventListener('focus', function () {
         const cycle = active;
+        if (cycle?.reloadOverview) return; // Keep explicit Retry available when the user refocuses the window.
         if (cycle && current(cycle) && cycle.session && Date.parse(cycle.session.expiresAt) > Date.now() &&
             !unresolved && (controller || document.body.dataset.dashboardState === 'selection' && !currentRoute()) &&
             !cycle.clientMutationPending) { revalidate(cycle); return; }
