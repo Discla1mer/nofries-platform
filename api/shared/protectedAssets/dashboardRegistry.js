@@ -20,6 +20,14 @@
         return Object.freeze({ key: row[0], label: row[1], route: row[2], group: row[3],
             permission: row[4], icon: row[5], order: order });
     }));
+    // These pages share #1236's existing assessment permission and have no independent grant.
+    const readinessChecks = Object.freeze([
+        ['essential_eight_ml1', 'Essential Eight ML1', 'E8', 'NoFriesEssentialEight'],
+        ['nz_privacy', 'NZ Privacy Act self-check', 'NZ', 'NoFriesNzPrivacy'],
+        ['au_privacy', 'Australian Privacy Act self-check', 'AU', 'NoFriesAuPrivacyCheck']
+    ].map(([key, label, icon, component], index) => Object.freeze({ key, label, icon, component,
+        route: key.replaceAll('_', '-'), group: 'Assess', order: modules.length + index })));
+    const pages = Object.freeze([...modules, ...readinessChecks]);
     const services = Object.freeze([
         ['fractional_advisory', 'Fractional CIO, CTO and CISO', 'Direction and decisions within an agreed assignment.'],
         ['managed_endpoint', 'Patching and monitoring (RMM)', 'Updates and monitoring for explicitly covered devices and sites.'],
@@ -71,9 +79,9 @@
 
     function resolveRoute(route, permitted) {
         const key = typeof route === 'string' ? route.replace(/^#/, '') : '';
-        const matched = modules.find(function (item) { return item.route === (key === 'plan' ? 'improvement-plan' : key); });
+        const matched = pages.find(function (item) { return item.route === (key === 'plan' ? 'improvement-plan' : key); });
         return matched && Array.isArray(permitted) && permitted.includes(matched.key) ? matched : null;
     }
-    return Object.freeze({ schemaVersion: 1, modules: modules, services: services, paidFrameworks: paidFrameworks, sameFramework: sameFramework,
+    return Object.freeze({ schemaVersion: 1, modules: modules, pages, readinessChecks, services: services, paidFrameworks: paidFrameworks, sameFramework: sameFramework,
         rendererIntegrity: rendererIntegrity, rendererAsset: rendererAsset, rendererSelection: rendererSelection, groups: Object.freeze(['Home', 'Assess', 'Plan', 'Proof', 'More']), resolveRoute: resolveRoute });
 }));

@@ -219,7 +219,7 @@
             if (options.settingsAccount && (route === 'settings' || route === '#settings')) return settingsRoute;
             return registry.resolveRoute(route, permitted);
         }
-        const available = registry.modules.filter(function (item) { return permitted.includes(item.key); });
+        const available = registry.pages.filter(function (item) { return permitted.includes(item.key); });
         // Presentation priority only: destinations still come from the current
         // server-filtered registry, and readiness comes from its display state.
         const primary = available.filter(function (item) {
@@ -343,7 +343,8 @@
                 const unmounted = item.key === 'evidence' && typeof options.mountEvidence !== 'function' ||
                     item.key === 'board_reports' && typeof options.mountBoardReports !== 'function' ||
                     item.key === 'ai_governance' && typeof options.mountAiGovernance !== 'function' ||
-                    item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function';
+                    item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function' ||
+                    registry.readinessChecks.includes(item) && typeof options.readinessMounts?.[item.key] !== 'function';
                 const state = stateFor(item.key) === 'ready' && unmounted ? 'planned' : stateFor(item.key);
                 const plannedLabel = options.demoGuide === true ? 'With an account' : 'Included · coming next';
                 // Every page is listed now, so only pages that are not open yet carry a note.
@@ -582,6 +583,8 @@
             // #1082, #1083: the free AI use check and IT review, supplied by the host.
             else if (current.key === 'ai_governance' && stateFor(current.key) === 'ready' && typeof options.mountAiGovernance === 'function') renderTool(options.mountAiGovernance, 'The AI use check');
             else if (current.key === 'it_optimisation' && stateFor(current.key) === 'ready' && typeof options.mountItOptimisation === 'function') renderTool(options.mountItOptimisation, 'The IT review');
+            else if (registry.readinessChecks.includes(current) && stateFor(current.key) === 'ready' &&
+                typeof options.readinessMounts?.[current.key] === 'function') renderTool(options.readinessMounts[current.key], current.label);
             else renderModule(planBaselineToken);
             const footer = element('footer', 'dashboard-provenance');
             const stamp = element('time');
@@ -1029,7 +1032,7 @@
                 values.forEach(function (metric) {
                     const card = element('article', 'dashboard-metric');
                     card.append(element('h3', '', metricLabels[kind]), element('strong', 'dashboard-metric-value', metric.value),
-                        element('p', '', registry.modules.find(function (item) { return item.key === metric.module; }).label + ' · ' + metric.period),
+                        element('p', '', registry.pages.find(function (item) { return item.key === metric.module; }).label + ' · ' + metric.period),
                         element('p', 'dashboard-muted', metric.version + ' · ' + metric.revision),
                         element('p', 'dashboard-muted', metric.evidence), element('p', 'dashboard-muted', 'As at ' + metric.asAt.replace('T', ' ').replace('.000Z', ' UTC')));
                     metrics.append(card);
@@ -1589,7 +1592,7 @@
             Object.keys(model.currentUser).length !== 1 || !Object.prototype.hasOwnProperty.call(model.currentUser, 'jobTitle') ||
             model.currentUser.jobTitle !== null && !safeJobTitle(model.currentUser.jobTitle)) throw new Error('invalid');
         const keys = model.modules.map(function (item) {
-            if (!registry.modules.some(function (entry) { return entry.key === item.key; }) ||
+            if (!registry.pages.some(function (entry) { return entry.key === item.key; }) ||
                 !Object.prototype.hasOwnProperty.call(moduleStates, item.state)) throw new Error('invalid');
             return item.key;
         });
