@@ -22,8 +22,10 @@ function sandboxOrganisation(organisationId, paid, at) {
     return { authority, context: { scope: authority.scope, identity: { subjectKey: SUBJECT }, resolvedAt: at } };
 }
 
-function createSandbox(clock = Date.now) {
+function createSandbox(clock = Date.now, observedAtMs = clock()) {
     const start = clock(), startedAt = new Date(start).toISOString(), instance = randomUUID();
+    if (!Number.isSafeInteger(observedAtMs) || observedAtMs > start || observedAtMs < 0) throw Error('invalid_fixture_observation');
+    const observedAt = new Date(observedAtMs).toISOString();
     const accounts = new Map(['sandbox-workshop', 'sandbox-studio', 'sandbox-free'].map(id =>
         [id, sandboxOrganisation(id, id !== 'sandbox-free', startedAt)]));
     const keys = new Map();
@@ -69,10 +71,11 @@ function createSandbox(clock = Date.now) {
         if (key.scope !== 'evidence.read' || key.organisationId !== route[1] || key.tenantId !== accounts.get(route[1]).context.scope.tenantId || !eligible(route[1])) return send(403, { error: 'access_denied' });
         const budget = checkRateLimits([['sandboxKey', instance + ':' + match[1]], ['sandboxOrg', instance + ':' + route[1]]], limits);
         if (!budget.allowed) return throttle(budget);
-        const fresh = clock() >= start && clock() - start < 7 * 86400000;
+        const age = clock() - observedAtMs;
+        const fresh = age >= 0 && age < 7 * 86400000;
         return send(200, { version: 1, organisationId: route[1], mode: 'synthetic', source: 'Sandbox fixture',
-            lastReadAt: startedAt, mfaCapable: fresh ? (route[1] === 'sandbox-workshop' ? 18 : 5) : null,
-            total: fresh ? (route[1] === 'sandbox-workshop' ? 20 : 8) : null }, rateLimitHeaders(budget));
+            lastReadAt: observedAt, mfaCapable: fresh ? (route[1] === 'sandbox-workshop' ? 18 : 5) : null,
+            total: fresh ? (route[1] === 'sandbox-workshop' ? 20 : 8) : null });
     }
     return { handler, issue, revoke };
 }

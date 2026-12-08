@@ -11,6 +11,7 @@ test('HTTP sandbox returns only scoped aggregates with explicit synthetic proven
     expect(res.body).toEqual({ version: 1, organisationId: org, mode: 'synthetic', source: 'Sandbox fixture',
         lastReadAt: expect.any(String), mfaCapable: 18, total: 20 });
     expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['x-ratelimit-remaining']).toBeUndefined();
     expect(res.text).not.toContain(key.bearer);
     expect(() => s.issue('sandbox-free')).toThrow('sandbox_key_unavailable');
     expect(() => s.issue('real-account')).toThrow('sandbox_key_unavailable');
@@ -42,9 +43,17 @@ test('rejects missing, altered, expired or query keys and write methods', async 
 test('enforces key and shared organisation budgets through the HTTP entry point', async () => {
     const s = createSandbox(), a = s.issue(org), b = s.issue(org), c = s.issue(org);
     for (let i = 0; i < 10; i++) await read(s, a).expect(200);
+    // A successful shared budget cannot advertise more capacity than remains on the key.
     const refused = await read(s, a).expect(429);
     expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
     for (let i = 0; i < 10; i++) await read(s, b).expect(200);
     await read(s, c).expect(429);
     await read(s, s.issue('sandbox-studio'), 'sandbox-studio').expect(200);
+});
+
+test('a current organisation key reads an older sample as unknown at seven days', async () => {
+    const now = Date.now(), observed = now - 7 * 86400000;
+    const s = createSandbox(() => now, observed);
+    const result = await read(s, s.issue(org)).expect(200);
+    expect(result.body).toMatchObject({ lastReadAt: new Date(observed).toISOString(), mfaCapable: null, total: null });
 });
