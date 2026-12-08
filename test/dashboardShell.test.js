@@ -265,7 +265,7 @@ test('consultants see the mounted client in the breadcrumb and tab, and no clien
             ['improvement-plan', 'Improvement Plan']]) {
             dom.controller.navigate(route);
             assert.equal(dom.root.querySelector('.dashboard-page-heading').querySelector('.dashboard-eyebrow').textContent,
-                name + ' / ' + label);
+                name + ' / ' + (route === 'cyber-security' ? 'Checks' : label));
             assert.equal(dom.document.title, name + ' · ' + label + ' · No Fries');
         }
         dom.controller.destroy();
@@ -977,14 +977,14 @@ test('first baseline skips planned AI and opens the ready authorized Cyber modul
     let opened = 0;
     const dom = mount(model, { mountCyber: () => { opened++; return { destroy() {}, requestLeave(commit) { commit(); return Promise.resolve(true); } }; } });
     const baseline = buttons(dom).find(item => item.textContent === 'View Cyber checks');
-    assert.ok(baseline); assert.ok(!buttons(dom).some(item => item.textContent === 'View AI use'));
+    assert.ok(baseline); assert.ok(!buttons(dom).some(item => item.textContent === 'View AI use check'));
     baseline.click(); assert.equal(opened, 1);
     assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
 });
 
 test('first baseline has no action into planned or disabled assessment modules', () => {
     const dom = mount(view({ empty: true }));
-    assert.ok(!buttons(dom).some(item => /^View (AI use|Cyber checks|IT review)$/.test(item.textContent)));
+    assert.ok(!buttons(dom).some(item => /^View (AI use check|Cyber checks|IT review)$/.test(item.textContent)));
     assert.match(dom.root.textContent, /administrator can confirm your assessment scope/);
 });
 
@@ -1102,7 +1102,7 @@ test('#1084: ready Evidence, Board Reports, AI and IT pages open the host page, 
     for (const [key, option, route, title] of [['evidence', 'mountEvidence', 'evidence', 'Evidence'],
         ['board_reports', 'mountBoardReports', 'board-reports', 'Board Reports'],
         // #1082, #1083: the free AI use check and IT review use the same host hook.
-        ['ai_governance', 'mountAiGovernance', 'ai-governance', 'AI use'],
+        ['ai_governance', 'mountAiGovernance', 'ai-governance', 'AI use check'],
         ['it_optimisation', 'mountItOptimisation', 'it-optimisation', 'IT review']]) {
         const model = clone(view());
         const row = model.modules.find(item => item.key === key);

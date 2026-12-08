@@ -3236,7 +3236,7 @@
                         resultSlot.replaceChildren(...(result ? [headlines.card(document, result)] : []));
                     }
                     showHeadline(tools.answers?.payload);
-                    const options = { answers: tools.answers === null ? { answers: {} } : tools.answers.payload, canWrite,
+                    const options = { answers: tools.answers === null ? { answers: {} } : tools.answers.payload, canWrite, pageHeading: nav.pageHeading,
                         requestHelp() { if (selected()) nav.navigate('services'); } };
                     if (checkDrillAccess) options.checkDrillAccess = async () => selected() && await checkDrillAccess() && selected();
                     if (canWrite) options.save = async function (payload) {
@@ -3272,7 +3272,7 @@
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                     return Object.assign({}, result.record.payload, { id: result.record.recordId });
                 };
-                return [check.mount(checkRoot, { layout: 'action-first', ...(tools.answers ? { answers: tools.answers.payload } : {}), canWrite: canWrite,
+                return [check.mount(checkRoot, { layout: 'action-first', pageHeading: nav.pageHeading, ...(tools.answers ? { answers: tools.answers.payload } : {}), canWrite: canWrite,
                     save: async function (record) {
                         const result = await port.answers(record);
                         if (result.status === 'conflict') { stale(); return false; }
@@ -3317,7 +3317,7 @@
                 const step = function (result) {
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                 };
-                return [review.mount(holder, { layout: 'findings-first', inputs: inputs, canWrite: canWrite,
+                return [review.mount(holder, { layout: 'findings-first', pageHeading: nav.pageHeading, inputs: inputs, canWrite: canWrite,
                     save: async function (state) {
                         const shown = new Map(port.shownRecords().filter(function (row) { return IT_KINDS.includes(row.kind) && !row.archived; })
                             .map(function (row) { return [rowKey(row), row]; }));

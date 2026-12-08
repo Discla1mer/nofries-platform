@@ -2545,7 +2545,7 @@ describe('ready Cyber composition', () => {
             const device = { kind: 'device_group', recordId: 'sample', updatedAt: NOW, payload: { warranty: 'Expired' } };
             await h.reply(h.requests.indexOf(toolReads[1]), 200, { schemaVersion: 1, module: 'it_optimisation', answers: null,
                 records: [{ ...device, archived: false }, { ...device, recordId: 'past', archived: true }] });
-            expect(h.elements.dashboardApp.textContent).toContain('NZ Privacy: 1 of 16 practices in place · 9 Sept 2026');
+            expect(h.elements.dashboardApp.textContent).toContain('NZ Privacy check: 1 of 16 practices in place · 9 Sept 2026');
             expect(h.elements.dashboardApp.textContent).toContain('IT review: 1 thing to review · 9 Sept 2026');
         } else expect(h.elements.dashboardApp.textContent).toContain('Submit a cyber check');
         h.window.dispatch('pagehide');

@@ -240,6 +240,7 @@
         let main;
         let status;
         let groups;
+        let pagesSheet;
         let rail;
         let child = null;
         let navigation = null;
@@ -342,13 +343,13 @@
             link.querySelector('.dashboard-icon').replaceChildren(svg);
             return link;
         }
-        function appendMenu(nav, mobile) {
+        function appendMenu(nav, mobile, idSuffix = mobile ? '-tabs' : '-rail') {
             function appendGroup(keys, heading, className) {
                 const pages = keys.map(key => available.find(item => item.key === key)).filter(Boolean);
                 if (!pages.length) return;
                 const group = element('div', className);
                 const label = element('p', 'dashboard-eyebrow', heading);
-                label.id = className + (mobile ? '-tabs' : '-rail');
+                label.id = className + idSuffix;
                 group.setAttribute('role', 'group');
                 group.setAttribute('aria-labelledby', label.id);
                 group.append(label);
@@ -366,6 +367,41 @@
             appendGroup(mobile ? checkKeys.slice(1) : checkKeys, 'Checks', 'dashboard-menu-other');
             const services = available.find(item => item.key === 'services');
             if (services) nav.append(menuLink(services, mobile, menuState(services)));
+        }
+        function mobilePagesBar() {
+            const bar = element('div', 'dashboard-pages-bar');
+            const open = button('All pages', openSheet, 'dashboard-all-pages');
+            open.setAttribute('aria-haspopup', 'dialog');
+            pagesSheet = element('dialog', 'dashboard-pages-sheet');
+            pagesSheet.setAttribute('aria-labelledby', 'dashboard-pages-title');
+            const heading = element('h2', '', 'All pages');
+            heading.id = 'dashboard-pages-title';
+            const close = button('Close', () => pagesSheet.close(), 'dashboard-text-button');
+            const header = element('div', 'dashboard-pages-sheet-heading');
+            header.append(heading, close);
+            const links = element('nav');
+            links.setAttribute('aria-label', 'All pages');
+            pagesSheet.append(header, links);
+            // Close before the ordinary route handler runs, including its unsaved-change prompt.
+            links.addEventListener('click', event => {
+                if (event.target.closest('a')) pagesSheet.close();
+            }, true);
+            const phone = win?.matchMedia?.('(max-width: 48rem)');
+            const closeOnDesktop = () => { if (!phone.matches && pagesSheet.open) pagesSheet.close(); };
+            pagesSheet.addEventListener('close', () => {
+                if (pagesSheet.open) return;
+                phone?.removeEventListener('change', closeOnDesktop);
+                pagesSheet.remove();
+            });
+            function openSheet() {
+                links.replaceChildren();
+                appendMenu(links, false, '-sheet');
+                bar.append(pagesSheet);
+                pagesSheet.showModal();
+                phone?.addEventListener('change', closeOnDesktop);
+            }
+            bar.append(groups, open);
+            return bar;
         }
         function menuState(item) {
             const unmounted = item.key === 'improvement_plan' && typeof options.mountImprovement !== 'function' ||
@@ -433,12 +469,13 @@
             main = element('main', 'dashboard-main'); main.id = 'dashboard-content'; main.tabIndex = -1;
             groups = element('nav', 'dashboard-mobile-nav'); groups.setAttribute('aria-label', 'Dashboard tasks');
             appendMenu(groups, true);
-            workspace.append(top, status, groups, main); layout.append(rail, workspace);
+            workspace.append(top, status, mobilePagesBar(), main); layout.append(rail, workspace);
             if (skip) root.append(skip);
             root.append(layout);
             navigate(options.initialRoute == null ? (win && win.location.hash || '') : options.initialRoute, false);
         }
         function updateNavigation() {
+            if (pagesSheet?.open) pagesSheet.close();
             [rail, groups].forEach(function (nav) {
                 nav.querySelectorAll('[data-module]').forEach(function (link) {
                     if (link.dataset.module === current.key) link.setAttribute('aria-current', 'page');
@@ -591,7 +628,8 @@
             const head = element('header', 'dashboard-page-heading');
             if (current.key === 'overview') head.classList.add('dashboard-overview-heading');
             const title = element('h1', '', current.label); title.tabIndex = -1;
-            head.append(element('p', 'dashboard-eyebrow', (clientName || 'Your organisation') + ' / ' + current.label), title);
+            const parent = checkKeys.includes(current.key) ? 'Checks' : current.label;
+            head.append(element('p', 'dashboard-eyebrow', (clientName || 'Your organisation') + ' / ' + parent), title);
             if (current === settingsRoute) {
                 head.classList.add('dashboard-settings-heading');
                 const illustration = element('img', 'dashboard-settings-illustration');
@@ -1491,6 +1529,7 @@
             try {
                 const result = mountTool(childRoot, {
                     generation: generation,
+                    pageHeading: main.querySelector('h1'),
                     navigate: function (key) {
                         const target = available.find(function (item) { return item.key === key && stateFor(item.key) === 'ready'; });
                         if (target) navigate(target.route, true);
@@ -1767,6 +1806,7 @@
             if (navigation) { navigation.resolve(false); navigation = null; }
             if (travelling) { travelling.resolve(false); travelling = null; }
             historyEntries.clear();
+            if (pagesSheet?.open) pagesSheet.close();
             if (win) { win.removeEventListener('hashchange', locationChanged); win.removeEventListener('popstate', locationChanged); }
             if (doc) doc.title = previousTitle || '';
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
