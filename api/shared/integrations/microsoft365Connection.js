@@ -14,7 +14,9 @@ const { EvidenceMetadataError } = require('../evidenceMetadataService');
 
 const operation = 'microsoft_365.import';
 const table = 'nofries.dashboard_m365_connections';
-const ACTIONS = ['status', 'start', 'verify', 'connect', 'disconnect'];
+const ACTIONS = ['status', 'start', 'verify', 'connect', 'disconnect', 'review', 'confirm'];
+const READS = 'nofries.dashboard_mfa_registration_reads';
+const READ_COLUMNS = 'operation_id, accepted_at, observed_at, users_total, mfa_registered, mfa_capable';
 const STATE_MS = 15 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const STATE = /^[A-Za-z0-9_-]{16,1024}\.[A-Za-z0-9_-]{43}$/;
@@ -25,14 +27,16 @@ const unavailable = () => new EvidenceMetadataError('evidence_unavailable', 503)
 
 function command(input) {
     const action = input && input.action;
-    const extra = action === 'verify' ? ['state', 'directoryId'] : action === 'connect' ? ['state', 'code'] : [];
+    const extra = action === 'verify' ? ['state', 'directoryId'] : action === 'connect' ? ['state', 'code'] :
+        action === 'confirm' ? ['confirmed', 'reviewDigest'] : [];
     fields(input, ['action', 'operationId', ...extra]);
     uuid(input.operationId);
     if (!ACTIONS.includes(action) || extra.includes('state') && (typeof input.state !== 'string' || !STATE.test(input.state)) ||
         action === 'verify' && (typeof input.directoryId !== 'string' || !UUID.test(input.directoryId)) ||
-        action === 'connect' && (typeof input.code !== 'string' || !/^[A-Za-z0-9._-]{16,4096}$/.test(input.code))) throw new Error('invalid_microsoft_365');
+        action === 'connect' && (typeof input.code !== 'string' || !/^[A-Za-z0-9._-]{16,4096}$/.test(input.code)) ||
+        action === 'confirm' && (input.confirmed !== true || typeof input.reviewDigest !== 'string' || !/^[a-f0-9]{64}$/.test(input.reviewDigest))) throw new Error('invalid_microsoft_365');
     const result = freeze({ action, operationId: input.operationId, state: input.state || null,
-        directoryId: input.directoryId || null, code: input.code || null });
+        directoryId: input.directoryId || null, code: input.code || null, reviewDigest: input.reviewDigest || null });
     validated.add(result);
     return result;
 }
@@ -74,6 +78,23 @@ async function latest(tx, scope) {
     return row ? { revision: row.revision, status: row.status, directoryId: row.directory_id } : { revision: 0, status: 'disconnected', directoryId: null };
 }
 
+function reading(row) {
+    return row ? { observedAt: row.observed_at.toISOString(), acceptedAt: row.accepted_at.toISOString(), usersTotal: row.users_total,
+        mfaRegistered: row.mfa_registered, mfaCapable: row.mfa_capable } : null;
+}
+async function latestReading(tx, scope) {
+    return reading((await tx.query(`SELECT ${READ_COLUMNS} FROM ${READS} WHERE tenant_id=$1 AND organisation_id=$2
+        ORDER BY accepted_at DESC, operation_id LIMIT 1`, [scope.tenantId, scope.organisationId])).rows[0]);
+}
+function counts(read, directoryId, at) {
+    const whole = n => Number.isSafeInteger(n) && n >= 0;
+    if (!read || read.directoryId !== directoryId || typeof read.readAt !== 'string' || Date.parse(read.readAt) > at ||
+        new Date(Date.parse(read.readAt)).toISOString() !== read.readAt || !whole(read.usersTotal) || read.usersTotal > 10000 ||
+        !whole(read.mfaRegistered) || !whole(read.mfaCapable) || read.mfaRegistered > read.usersTotal || read.mfaCapable > read.usersTotal) throw unavailable();
+    return { observedAt: read.readAt, usersTotal: read.usersTotal, mfaRegistered: read.mfaRegistered, mfaCapable: read.mfaCapable };
+}
+const vector = c => [c.usersTotal, c.mfaRegistered, c.mfaCapable];
+
 async function record(pair, tx, context, input, current, status, directoryId) {
     const { scope } = context;
     const saved = await tx.query(`INSERT INTO ${table} (tenant_id, organisation_id, revision, status, directory_id, operation_id)
@@ -94,9 +115,14 @@ async function connection(pair, context, input, { createClient, secret }) {
     const bound = { tenantId: scope.tenantId, organisationId: scope.organisationId, subject: hash({ subject: context.identity.subjectKey }) };
     const now = () => Date.parse(pair.clock());
 
-    const current = await pair.database.withTenantTransaction(scope.tenantId, tx => latest(tx, scope));
+    const first = await pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) =>
+        ({ scopeDigest, current: await latest(tx, scope), saved: await latestReading(tx, scope) }));
+    const current = first.current;
     const view = state => ({ state });
-    if (input.action === 'status') return view(!configured ? 'not_available' : current.status === 'connected' ? 'connected' : 'not_connected');
+    if (input.action === 'status') {
+        if (!configured) return view('not_available');
+        return current.status === 'connected' ? { state: 'connected', latest: first.saved } : view('not_connected');
+    }
     if (!configured) throw new EvidenceMetadataError('evidence_unavailable', 503);
 
     if (input.action === 'start') {
@@ -126,6 +152,37 @@ async function connection(pair, context, input, { createClient, secret }) {
             if (now2.status === 'connected' && now2.directoryId === proven.directoryId) return view('connected');
             await record(pair, tx, context, input, now2, 'connected', proven.directoryId);
             return view('connected');
+        });
+    }
+    if (input.action === 'review' || input.action === 'confirm') {
+        if (current.status !== 'connected') return view('not_connected');
+        let health;
+        try { health = counts(await client.readMfaRegistration(current.directoryId), current.directoryId, now()); }
+        catch (error) {
+            if (error && error.code === 'graph_licence_required') return { state: 'licence_required' };
+            if (error && error.code === 'graph_not_consented') return { state: 'consent_removed' };
+            throw unavailable();
+        }
+        const digestFor = scopeDigest => hash({ scopeDigest, operationId: input.operationId, revision: current.revision, counts: vector(health) });
+        if (input.action === 'review') {
+            return { state: 'review', operationId: input.operationId, reviewDigest: digestFor(first.scopeDigest), reading: health, latest: first.saved };
+        }
+        return pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) => {
+            const now2 = await latest(tx, scope);
+            if (now2.revision !== current.revision || digestFor(scopeDigest) !== input.reviewDigest) throw conflict();
+            const key = [scope.tenantId, scope.organisationId, input.operationId];
+            const sha = hash({ purpose: 'microsoft-365-read-v1', ...scope, revision: current.revision, observedAt: health.observedAt, counts: vector(health) });
+            const saved = await tx.query(`INSERT INTO ${READS} (tenant_id, organisation_id, operation_id, read_sha256, source, observed_at,
+                users_total, mfa_registered, mfa_capable) VALUES ($1,$2,$3,$4,'microsoft_graph',$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING operation_id`,
+            [...key, sha, health.observedAt, ...vector(health)]);
+            if (saved.rowCount === 1) {
+                await pair.audit.writeEvent(pair.audit.createEvent(context, { action: 'evidence.link', module: 'evidence', result: 'succeeded' }));
+            }
+            // A retried confirmation returns this actor's own receipt; anyone else's stays private.
+            const receipt = (await tx.query(`SELECT ${READ_COLUMNS} FROM ${READS}
+                WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4`, [...key, context.identity.subjectKey])).rows[0];
+            if (!receipt) throw conflict();
+            return { state: 'confirmed', operationId: input.operationId, latest: reading(receipt) };
         });
     }
     // disconnect: removing the app in the customer's tenant also stops reads at once.

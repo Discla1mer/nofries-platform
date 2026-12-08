@@ -10,14 +10,21 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
     const jwt = claims => ['e30', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'sig'].join('.');
     const stored = async () => (await getOwnerPool().query('SELECT revision, status, directory_id FROM nofries.dashboard_m365_connections ORDER BY revision')).rows;
     const audits = async () => (await getOwnerPool().query("SELECT payload FROM nofries.dashboard_runtime_audit WHERE payload->>'action'='evidence.link'")).rows;
-    let saved, fetchSpy, signInTenant;
+    let saved, fetchSpy, signInTenant, graphUsers;
+    const reads = async () => (await getOwnerPool().query('SELECT users_total, mfa_registered, mfa_capable, source FROM nofries.dashboard_mfa_registration_reads')).rows;
 
     beforeEach(() => {
         saved = Object.fromEntries(Object.keys(ENV).map(key => [key, process.env[key]]));
         Object.assign(process.env, ENV);
         signInTenant = DIRECTORY;
         const original = globalThis.fetch;
+        graphUsers = [{ id: 'u1', userType: 'member', isMfaRegistered: true, isMfaCapable: true },
+            { id: 'u2', userType: 'member', isMfaRegistered: false, isMfaCapable: false },
+            { id: 'g1', userType: 'guest', isMfaRegistered: false, isMfaCapable: false }];
         fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+            if (String(url).startsWith('https://graph.microsoft.com/')) {
+                return new Response(JSON.stringify({ value: graphUsers }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            }
             if (!String(url).startsWith('https://login.microsoftonline.com/')) return original(url, init);
             const form = new URLSearchParams(init.body);
             const body = form.get('grant_type') === 'authorization_code'
@@ -77,7 +84,19 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             expect(await stored()).toEqual([{ revision: 1, status: 'connected', directory_id: DIRECTORY }]);
             expect(await audits()).toHaveLength(1);
             expect(JSON.stringify(await audits())).not.toContain(DIRECTORY);
-            expect((await h.m365({ action: 'status' })).body).toEqual({ state: 'connected' });
+            expect((await h.m365({ action: 'status' })).body).toEqual({ state: 'connected', latest: null });
+
+            const review = await h.m365({ action: 'review' }); httpJson(review, 200);
+            expect(review.body).toMatchObject({ state: 'review', reading: { usersTotal: 2, mfaRegistered: 1, mfaCapable: 1 }, latest: null });
+            const confirm = body => h.post(path, { action: 'confirm', confirmed: true, operationId: review.body.operationId, ...body }).set(generationHeader, h.generation);
+            graphUsers = [...graphUsers, { id: 'u3', userType: 'member', isMfaRegistered: true, isMfaCapable: true }];
+            httpJson(await confirm({ reviewDigest: review.body.reviewDigest }), 409, 'evidence_import_conflict');
+            graphUsers = graphUsers.slice(0, 3);
+            const done = await confirm({ reviewDigest: review.body.reviewDigest }); httpJson(done, 200);
+            expect(done.body).toMatchObject({ state: 'confirmed', latest: { usersTotal: 2, mfaRegistered: 1, mfaCapable: 1 } });
+            expect(await reads()).toEqual([{ users_total: 2, mfa_registered: 1, mfa_capable: 1, source: 'microsoft_graph' }]);
+            expect(await audits()).toHaveLength(2);
+            expect((await h.m365({ action: 'status' })).body).toEqual({ state: 'connected', latest: done.body.latest });
             httpJson(await h.m365({ action: 'disconnect' }), 200);
             expect(await stored()).toEqual([{ revision: 1, status: 'connected', directory_id: DIRECTORY }, { revision: 2, status: 'disconnected', directory_id: null }]);
         });
@@ -95,7 +114,7 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
 
         test('a viewer cannot start or connect', async () => {
             const h = await setup({ role: 'viewer' });
-            for (const action of ['status', 'start']) expect((await h.m365({ action })).status).toBe(403);
+            for (const action of ['status', 'start', 'review']) expect((await h.m365({ action })).status).toBe(403);
             expect(await stored()).toEqual([]);
         });
     });

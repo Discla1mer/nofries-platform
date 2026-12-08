@@ -9,9 +9,19 @@ const NOW = '2026-12-09T01:00:00.000Z';
 const id = n => `78000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const context = { scope: { tenantId: 't-1', organisationId: 'o-1' }, identity: { subjectKey: id(1) + ':' + id(2) } };
 
-function harness({ rows = [], configured = true, redeem, consent } = {}) {
-    const inserts = [], events = [];
+function harness({ rows = [], configured = true, redeem, consent, read } = {}) {
+    const inserts = [], events = [], reads = [];
     const tx = { async query(sql, params) {
+        if (sql.includes('dashboard_mfa_registration_reads')) {
+            if (sql.startsWith('INSERT')) {
+                if (reads.some(r => r.operation_id === params[2] || r.read_sha256 === params[3])) return { rowCount: 0, rows: [] };
+                reads.push({ operation_id: params[2], read_sha256: params[3], observed_at: new Date(params[4]), accepted_at: new Date(NOW),
+                    accepted_by: context.identity.subjectKey, users_total: params[5], mfa_registered: params[6], mfa_capable: params[7] });
+                return { rowCount: 1, rows: [{ operation_id: params[2] }] };
+            }
+            const mine = params.length > 2 ? reads.filter(r => r.operation_id === params[2] && r.accepted_by === params[3]) : reads;
+            return { rows: mine.slice(-1) };
+        }
         if (sql.startsWith('SELECT')) return { rows: rows.slice(-1).map(r => ({ revision: r.revision, status: r.status, directory_id: r.directoryId })) };
         inserts.push(params); rows.push({ revision: params[2], status: params[3], directoryId: params[4] });
         return { rowCount: 1, rows: [{ revision: params[2] }] };
@@ -21,9 +31,10 @@ function harness({ rows = [], configured = true, redeem, consent } = {}) {
     const client = { status: () => ({ configured }),
         consentUrl: state => 'https://login.microsoftonline.com/organizations/v2.0/adminconsent?state=' + state,
         signInUrl: (dir, state, nonce) => `https://login.microsoftonline.com/${dir}/oauth2/v2.0/authorize?state=${state}&nonce=${nonce}`,
-        redeemSignIn: jest.fn(redeem || (async dir => ({ directoryId: dir }))), checkConsent: jest.fn(consent || (async () => true)) };
+        redeemSignIn: jest.fn(redeem || (async dir => ({ directoryId: dir }))), checkConsent: jest.fn(consent || (async () => true)),
+        readMfaRegistration: jest.fn(read || (async dir => ({ directoryId: dir, readAt: '2026-12-09T00:59:00.000Z', usersTotal: 12, mfaRegistered: 10, mfaCapable: 11 }))) };
     const run = (input, ctx = context) => connection(pair, ctx, command({ operationId: id(9), ...input }), { createClient: () => client, secret: SECRET });
-    return { run, client, inserts, events, rows };
+    return { run, client, inserts, events, rows, reads };
 }
 const param = (url, key) => new URL(url).searchParams.get(key);
 
@@ -46,7 +57,7 @@ describe('Microsoft 365 connection', () => {
         expect(h.client.checkConsent).toHaveBeenCalledWith(DIRECTORY);
         expect(h.inserts).toEqual([['t-1', 'o-1', 1, 'connected', DIRECTORY, id(9)]]);
         expect(h.events).toHaveLength(1);
-        await expect(h.run({ action: 'status' })).resolves.toEqual({ state: 'connected' });
+        await expect(h.run({ action: 'status' })).resolves.toEqual({ state: 'connected', latest: null });
         await expect(h.run({ action: 'disconnect' })).resolves.toEqual({ state: 'not_connected' });
         expect(h.inserts[1]).toEqual(['t-1', 'o-1', 2, 'disconnected', null, id(9)]);
     });
@@ -78,9 +89,58 @@ describe('Microsoft 365 connection', () => {
         }
     });
 
+    const connected = (options = {}) => harness({ rows: [{ revision: 1, status: 'connected', directoryId: DIRECTORY }], ...options });
+
+    test('review reads the saved directory, and confirm saves the same counts once with one audit event', async () => {
+        const h = connected();
+        const review = await h.run({ action: 'review' });
+        expect(review).toEqual({ state: 'review', operationId: id(9), reviewDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+            reading: { observedAt: '2026-12-09T00:59:00.000Z', usersTotal: 12, mfaRegistered: 10, mfaCapable: 11 }, latest: null });
+        expect(h.client.readMfaRegistration).toHaveBeenCalledWith(DIRECTORY);
+        const confirmed = await h.run({ action: 'confirm', confirmed: true, reviewDigest: review.reviewDigest });
+        expect(confirmed).toEqual({ state: 'confirmed', operationId: id(9), latest: { observedAt: '2026-12-09T00:59:00.000Z',
+            acceptedAt: NOW, usersTotal: 12, mfaRegistered: 10, mfaCapable: 11 } });
+        expect(h.reads).toHaveLength(1);
+        expect(h.events).toHaveLength(1);
+        // A retry returns the same receipt without a second row or audit event.
+        await expect(h.run({ action: 'confirm', confirmed: true, reviewDigest: review.reviewDigest })).resolves.toEqual(confirmed);
+        expect(h.reads).toHaveLength(1);
+        expect(h.events).toHaveLength(1);
+        await expect(h.run({ action: 'status' })).resolves.toEqual({ state: 'connected', latest: confirmed.latest });
+    });
+
+    test('confirm refuses counts that changed since review, or a directory that changed', async () => {
+        let users = 12;
+        const h = connected({ read: async dir => ({ directoryId: dir, readAt: '2026-12-09T00:59:00.000Z', usersTotal: users, mfaRegistered: 10, mfaCapable: 11 }) });
+        const review = await h.run({ action: 'review' });
+        users = 13;
+        await expect(h.run({ action: 'confirm', confirmed: true, reviewDigest: review.reviewDigest })).rejects.toMatchObject({ statusCode: 409 });
+        users = 12;
+        h.rows.push({ revision: 2, status: 'connected', directoryId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' });
+        await expect(h.run({ action: 'confirm', confirmed: true, reviewDigest: review.reviewDigest })).rejects.toMatchObject({ statusCode: 409 });
+        expect(h.reads).toEqual([]);
+        expect(h.events).toEqual([]);
+    });
+
+    test('licence and consent problems are told apart, and bad counts are never shown', async () => {
+        const fail = code => async () => { throw Object.assign(new Error(), { code }); };
+        await expect(connected({ read: fail('graph_licence_required') }).run({ action: 'review' })).resolves.toEqual({ state: 'licence_required' });
+        await expect(connected({ read: fail('graph_not_consented') }).run({ action: 'review' })).resolves.toEqual({ state: 'consent_removed' });
+        await expect(connected({ read: fail('graph_unavailable') }).run({ action: 'review' })).rejects.toMatchObject({ statusCode: 503 });
+        for (const bad of [{ directoryId: 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee' }, { mfaRegistered: 13 }, { usersTotal: 10001, mfaRegistered: 0, mfaCapable: 0 },
+            { readAt: '2026-12-09T02:00:00.000Z' }, { usersTotal: -1 }]) {
+            const h = connected({ read: async dir => ({ directoryId: dir, readAt: '2026-12-09T00:59:00.000Z', usersTotal: 12, mfaRegistered: 10, mfaCapable: 11, ...bad }) });
+            await expect(h.run({ action: 'review' })).rejects.toMatchObject({ statusCode: 503 });
+        }
+        const h = harness();
+        await expect(h.run({ action: 'review' })).resolves.toEqual({ state: 'not_connected' });
+        expect(h.client.readMfaRegistration).not.toHaveBeenCalled();
+    });
+
     test.each([{ action: 'verify', state: 'short', directoryId: DIRECTORY }, { action: 'verify', state: 'a'.repeat(20) + '.' + 'b'.repeat(43), directoryId: 'x' },
         { action: 'connect', state: 'a'.repeat(20) + '.' + 'b'.repeat(43), code: 'bad code' }, { action: 'status', directoryId: DIRECTORY },
-        { action: 'review' }])('refuses malformed input %j', input => {
+        { action: 'review', confirmed: true }, { action: 'confirm', confirmed: false, reviewDigest: 'a'.repeat(64) },
+        { action: 'confirm', confirmed: true, reviewDigest: 'A'.repeat(64) }, { action: 'confirm', confirmed: true }])('refuses malformed input %j', input => {
         expect(() => command({ operationId: id(9), ...input })).toThrow();
     });
 });
