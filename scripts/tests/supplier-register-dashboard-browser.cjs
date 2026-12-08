@@ -1,0 +1,115 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { once } = require('node:events');
+const fs = require('node:fs');
+const https = require('node:https');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const origin = 'https://nofries.invalid';
+
+function fixtureTls() {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'supplier-review-test-'));
+    const key = path.join(directory, 'key.pem');
+    const cert = path.join(directory, 'cert.pem');
+    try {
+        execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=nofries.invalid',
+            '-keyout', key, '-out', cert, '-days', '1', '-addext', 'subjectAltName=DNS:nofries.invalid'], { stdio: 'ignore' });
+        return { key: fs.readFileSync(key), cert: fs.readFileSync(cert) };
+    } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+}
+
+async function checkWidth(browser, fixture, width, revoke) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true });
+    try {
+        const split = fixture.cookie.indexOf('=');
+        await context.addCookies([{ name: fixture.cookie.slice(0, split), value: fixture.cookie.slice(split + 1),
+            url: origin, secure: true, httpOnly: true, sameSite: 'Lax' }]);
+        await context.route('**/*', route => {
+            const request = route.request();
+            const url = new URL(request.url());
+            const read = request.method() === 'GET';
+            const save = request.method() === 'POST' && url.pathname === '/api/dashboard/tools/supplier-review';
+            return url.origin === origin && (read || save) ? route.continue() : route.abort();
+        });
+        const page = await context.newPage();
+        await page.clock.install({ time: new Date(fixture.state.now) });
+        await page.goto(origin + '/dashboard#overview');
+        await page.waitForFunction(() => document.body.dataset.dashboardState === 'ready');
+        const link = page.locator('a[href="#supplier-review"]:visible').first();
+        if (width === 390 && !await link.count()) await page.locator('summary').filter({ hasText: /pages|menu/i }).first().click();
+        await link.click();
+        await page.getByRole('button', { name: 'Add review' }).click();
+        const scope = { Vendor: 'Harbour Example', Product: 'Canvas', Plan: 'Team', Instance: 'Lab ' + width,
+            'Intended use': 'Fictional workshop equipment' };
+        for (const [name, value] of Object.entries(scope)) await page.getByRole('textbox', { name, exact: true }).fill(value);
+        await page.getByLabel('Reviewer decision').selectOption('needs_review');
+        await page.getByRole('button', { name: 'Save review' }).click();
+        await page.getByText('Review saved.', { exact: true }).waitFor();
+        await page.reload();
+        await page.getByRole('button', { name: 'Lab ' + width }).click();
+        assert.ok(await page.getByText('Reviewer decision: Needs review').isVisible());
+        if (process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS) {
+            await page.screenshot({ path: path.join(process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS, 'paid-review-' + width + '.png') });
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.getByRole('button', { name: 'Edit review' }).click();
+        assert.equal(await page.getByRole('textbox', { name: 'Plan', exact: true }).evaluate(el => el.readOnly), true);
+        await page.getByLabel('Reviewer decision').selectOption('approved_with_restrictions');
+        await page.getByRole('button', { name: 'Save review' }).click();
+        await page.getByText('Reviewer decision: Approved with restrictions').waitFor();
+        await page.getByRole('button', { name: 'Archive review' }).click();
+        if (width === 390) {
+            const gate = Promise.withResolvers();
+            await page.route(origin + '/api/dashboard/tools/supplier-review', async route => {
+                await gate.promise; await route.continue();
+            }, { times: 1 });
+            try {
+                await page.getByRole('button', { name: 'Confirm archive' }).click();
+                assert.equal(await page.getByRole('button', { name: 'Cancel', exact: true }).isDisabled(), true);
+                assert.equal(await page.getByRole('button', { name: 'Confirm archive' }).isDisabled(), true);
+            } finally { gate.resolve(); }
+        } else await page.getByRole('button', { name: 'Confirm archive' }).click();
+        await page.getByText('Review archived.').waitFor();
+        await page.reload();
+        await page.getByText('No recorded reviews for this organisation.').waitFor();
+        const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download register' }).click()]);
+        const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+        assert.equal(exported.organisationId, fixture.binding.scope.organisationId);
+        assert.ok(exported.records.some(item => item.archived && item.review.instance === scope.Instance));
+        if (width === 1440) {
+            let unexpectedDownload = false;
+            page.on('download', () => { unexpectedDownload = true; });
+            const endpoint = origin + '/api/dashboard/tools/supplier-review';
+            await page.route(endpoint, async route => {
+                await revoke();
+                await route.continue();
+            }, { times: 1 });
+            const [denied] = await Promise.all([page.waitForResponse(endpoint),
+                page.getByRole('button', { name: 'Download register' }).click()]);
+            assert.equal(denied.status(), 403);
+            await page.getByRole('button', { name: 'Download register' }).waitFor({ state: 'detached' });
+            assert.equal(unexpectedDownload, false);
+        }
+        console.log(width + 'px paid dashboard menu, save, reload, edit, archive and scoped export passed');
+    } finally {
+        await context.close();
+    }
+}
+
+module.exports = async function checkDashboard(fixture, revoke) {
+    const server = https.createServer(fixtureTls(), fixture.app).listen(443, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,
+            args: ['--no-proxy-server', '--host-resolver-rules=MAP nofries.invalid 127.0.0.1'] });
+        try {
+            for (const width of [390, 1280, 1440]) await checkWidth(browser, fixture, width, revoke);
+        } finally { await browser.close(); }
+    } finally { await new Promise(resolve => server.close(resolve)); }
+};

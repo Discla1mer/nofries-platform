@@ -19,6 +19,7 @@ function protectedDashboardApplication() {
         'protectedAssets/evidenceRegister.js', 'protectedAssets/adminReportPreview.js', 'protectedAssets/boardReports.js',
         // #1082, #1083: the free AI use check and IT review, used only while those modules are ready.
         'tools/aiUseCheckContent.js', 'protectedAssets/aiUseCheck.js', 'protectedAssets/aiToolRegister.js',
+        'supplierReview/record.js', 'protectedAssets/supplierReviewRegister.js',
         'tools/itReviewContent.js', 'protectedAssets/itReview.js',
         'tools/essentialEightMl1Content.js', 'protectedAssets/essentialEightCheck.js',
         'tools/nzPrivacyContent.js', 'protectedAssets/nzPrivacy.js',

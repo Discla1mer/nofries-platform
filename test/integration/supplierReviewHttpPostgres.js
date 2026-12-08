@@ -60,10 +60,19 @@ module.exports = function supplierReviewCases({ httpSetup, httpJson, getOwnerPoo
                 enabled: { ...flags.enabled, supplier_review: false } } });
     }
     describe('supplier review register through the bound customer HTTP path', () => {
+        if (process.env.NOFRIES_TEST_SUPPLIER_REVIEW_BROWSER === '1') {
+            test('local browser dashboard entry', async () => {
+                const { h } = await setup();
+                await require('../../scripts/tests/supplier-register-dashboard-browser.cjs')(h, () => revoke(h));
+            }, 120000);
+        }
         test('paid editor can record one scoped review, with an audit and conflict protection', async () => {
             const { h, generation } = await setup();
             const get = () => h.get(route, generation);
             const post = command => h.post(route, command).set(generationHeader, generation);
+            const menu = await h.get('bootstrap', generation);
+            httpJson(menu, 200);
+            expect(menu.body.modules).toContainEqual({ key: 'supplier_review', state: 'ready' });
             expect((await get()).body.canWrite).toBe(true);
             const created = await post(add);
             httpJson(created, 200);
@@ -140,12 +149,18 @@ module.exports = function supplierReviewCases({ httpSetup, httpJson, getOwnerPoo
             expect(denied.status).toBe(403);
             expect(JSON.stringify(denied.body)).not.toContain(payload.vendor);
             expect((await save()).status).toBe(403);
+            const menu = await h.get('bootstrap', generation);
+            httpJson(menu, 200);
+            expect(menu.body.modules.map(item => item.key)).not.toContain('supplier_review');
         });
         test.each([
             ['free plan', { profiles: [{ moduleId: 'cyber_security', profileId: ACCEPTED_PROFILE_REF.profileId, version: ACCEPTED_PROFILE_REF.profileVersion }] }], ['revoked feature', { enabled: false }],
             ['viewer permission', { role: 'viewer' }]
         ])('denies both operations for %s', async (_, options) => {
             const { h, generation } = await setup(options);
+            const menu = await h.get('bootstrap', generation);
+            httpJson(menu, 200);
+            expect(menu.body.modules.map(item => item.key)).not.toContain('supplier_review');
             expect((await h.get(route, generation)).status).toBe(403);
             expect((await h.post(route, add).set(generationHeader, generation)).status).toBe(403);
         });

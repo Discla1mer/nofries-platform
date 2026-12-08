@@ -47,7 +47,7 @@
     const SIGNIN_RETURN = 'nofries-return-route';
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
     const DIGEST = /^[0-9a-f]{64}$/;
-    const ROUTES = ['overview', 'ai-governance', 'cyber-security', 'it-optimisation', 'improvement-plan', 'evidence', 'board-reports', 'services', 'settings',
+    const ROUTES = ['overview', 'supplier-review', 'ai-governance', 'cyber-security', 'it-optimisation', 'improvement-plan', 'evidence', 'board-reports', 'services', 'settings',
         'essential-eight-ml1', 'nz-privacy', 'au-privacy'];
     const ids = { entry: 'dashboardEntry', panel: 'dashboardStatusPanel', heading: 'dashboardHeading', message: 'dashboardMessage',
         status: 'dashboardStatus', retry: 'dashboardRetry', signIn: 'dashboardSignIn', signOut: 'dashboardSignOut',
@@ -1143,6 +1143,7 @@
         const toolWrite = model.audience === 'IT manager';
         const aiPage = toolReady('ai_governance') ? aiGovernancePageOptions(cycle, snapshot, toolWrite) : null;
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
+        const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
             const original = window[tool.component];
@@ -1199,6 +1200,7 @@
                     model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' &&
                 ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id)) } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
+            ...(reviewPage ? { mountSupplierReview: reviewPage } : {}),
             readinessMounts, readOverviewCheck: item => readOverviewCheck(cycle, snapshot, item),
             readToolCheckStatus: (key, onPicker) => {
                 if (!(aiPage && key === 'ai_governance' || itPage && key === 'it_optimisation' ||
@@ -3059,7 +3061,7 @@
             if (!live()) throw invalid();
             const result = await request(cycle, PATH, body, snapshot.generation);
             if (!live()) throw invalid();
-            if (result.status === 401 || result.status === 403 && (readinessKey || result.value?.code === 'dashboard_access_denied')) {
+            if (result.status === 401 || result.status === 403 && (slug === 'supplier-review' || readinessKey || result.value?.code === 'dashboard_access_denied')) {
                 const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
             }
             if (result.status === 200 && valid(result.value)) return { status: 'saved', tools: result.value };
@@ -3264,6 +3266,40 @@
                     } catch (error) { holder.remove(); throw error; }
                 })(root, presentation);
         };
+    }
+    function supplierReviewPage(cycle, snapshot, organisationId) {
+        const port = toolPort(cycle, snapshot, 'supplier-review');
+        return toolPage(cycle, port, 'Loading supplier reviews…', 'The supplier register could not load. Refresh to check access.',
+            function (host, nav, tools, stale) {
+                if (tools.module !== 'supplier_review' || tools.answers !== null || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                const panel = document.createElement('div');
+                host.append(panel);
+                const canWrite = tools.canWrite === true;
+                window.NoFriesSupplierReviewRegister.mount(panel, {
+                    records: tools.records, canWrite, asOf: new Date().toISOString().slice(0, 10),
+                    async download() {
+                        if (!panel.isConnected || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                        // A fresh read rechecks access without changing the edit form's concurrency tokens.
+                        const fresh = await toolPort(cycle, snapshot, 'supplier-review').read();
+                        if (!panel.isConnected || !readinessSelectionCurrent(cycle, snapshot) || fresh.module !== 'supplier_review') throw invalid();
+                        const records = fresh.records.map(row => ({ recordId: row.recordId, archived: row.archived,
+                            updatedAt: row.updatedAt, review: window.NoFriesSupplierReviewRecord.normaliseRecord(row.payload) }));
+                        const url = URL.createObjectURL(new Blob([JSON.stringify({ schemaVersion: 1, organisationId, records }, null, 2)],
+                            { type: 'application/json' }));
+                        const link = document.createElement('a'); link.href = url; link.download = 'supplier-reviews.json';
+                        panel.append(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+                    },
+                    async save(id, payload, archived = false) {
+                        if (!canWrite || !panel.isConnected || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                        const result = id ? await port.update(id, payload, archived) :
+                            await port.add('supplier_review', payload, item => toolSame(item.payload, payload));
+                        if (!panel.isConnected || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                        if (result.status === 'conflict') { stale(); throw invalid(); }
+                        return result.record;
+                    }
+                });
+                return [{ destroy() { panel.remove(); } }];
+            });
     }
     function aiGovernancePageOptions(cycle, snapshot, canWrite) {
         const check = window.NoFriesAiUseCheck, register = window.NoFriesAiToolRegister;

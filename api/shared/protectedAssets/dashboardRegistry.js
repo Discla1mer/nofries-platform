@@ -27,7 +27,9 @@
         ['au_privacy', 'AU Privacy check', 'AU', 'NoFriesAuPrivacyForm']
     ].map(([key, label, icon, component], index) => Object.freeze({ key, label, icon, component,
         route: key.replaceAll('_', '-'), group: 'Assess', order: modules.length + index })));
-    const pages = Object.freeze([...modules, ...readinessChecks]);
+    const supplierReview = Object.freeze({ key: 'supplier_review', label: 'App and supplier reviews', icon: 'SR',
+        route: 'supplier-review', group: 'Assess', order: modules.length + readinessChecks.length });
+    const pages = Object.freeze([...modules, ...readinessChecks, supplierReview]);
     const services = Object.freeze([
         ['fractional_advisory', 'Fractional CIO, CTO and CISO', 'Direction and decisions within an agreed assignment.'],
         ['managed_endpoint', 'Patching and monitoring (RMM)', 'Updates and monitoring for explicitly covered devices and sites.'],
