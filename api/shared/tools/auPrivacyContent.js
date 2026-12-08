@@ -70,6 +70,41 @@
         ['Corrections', 'Can someone correct a mistake and learn what happened if you refuse?', 'Trace one correction across your records. Check when earlier recipients should be told and how the person can attach a statement if you refuse.']
     ];
     const questions = rows.map(([title, prompt, action], i) => ({ id: 'app' + (i + 1), title, prompt, action }));
+    const privacyAct = 'https://www.legislation.gov.au/C2004A03712/latest/text';
+    const proofReviews = [
+        { app: 1, clause: '1.3–1.5', trigger: null, title: 'Review the privacy policy',
+            prompt: 'Does the current policy explain actual handling, access, corrections and complaints, and likely overseas disclosures?',
+            proof: 'A dated policy review and a working link to the policy.', followUp: 'Compare the policy with one collection point and record which parts need updating.' },
+        { app: 5, clause: '5.1–5.2', trigger: 'collectsPersonal', title: 'Review a collection notice',
+            prompt: 'Were reasonable steps taken, if needed, to notify the person or make them aware of the applicable matters at or before collection, or as soon as practicable afterwards?',
+            proof: 'A blank collection form or referral notice, its version, audience and when it was provided.',
+            followUp: 'Trace one direct collection and one referral. Check the purpose, usual disclosures, consequences of non-provision and the policy contact.' },
+        { app: 8, clause: '8.1–8.2', trigger: 'overseasDisclosure', title: 'Review an overseas disclosure',
+            prompt: 'Is this a disclosure to an overseas recipient? Check effective control and any APP 8.2 exception before assessing reasonable steps.',
+            proof: 'A reviewed recipient, destination, contractual safeguards and the basis for any exception.',
+            followUp: 'Check reasonable steps before disclosure. A hosting location alone does not establish that disclosure occurred.' },
+        { app: 11, clause: '11.1–11.3', trigger: 'holdsPersonal', title: 'Review protection and disposal',
+            prompt: 'Do technical and organisational measures match how the information is held? If it is no longer needed for a permitted purpose, do destruction or de-identification duties apply?',
+            proof: 'A dated access review and disposal decision showing any legal retention requirement.',
+            followUp: 'Check whether the record is a Commonwealth record, or a law or court/tribunal order requires retention, before approving disposal.' },
+        { app: 12, clause: '12.1–12.10', trigger: 'accessRequestForHeldInformation', title: 'Review an access request',
+            prompt: 'Can the organisation provide access in the manner requested? Check identity and any applicable refusal grounds.',
+            proof: 'A dated request-handling checklist showing the decision and response approach, without the person’s details.',
+            followUp: 'Respond within a reasonable period. If refusing, consider alternative access and give the required written reasons and complaint options.' },
+        { app: 13, clause: '13.1–13.5', trigger: 'correctionRequiredOrRequested', title: 'Review a correction',
+            prompt: 'Having regard to its purpose, does the information need correcting, or has the individual requested a correction?',
+            proof: 'A dated correction decision, downstream notification decision and response checklist.',
+            followUp: 'If refusing a requested correction, explain the refusal and complaint options. If asked, take reasonable steps to associate the person’s statement with the record.' }
+    ];
+    for (const review of proofReviews) {
+        const appliesWhen = [{ field: 'appEntity', value: 'yes' }];
+        if (review.trigger) appliesWhen.push({ field: review.trigger, value: 'yes' });
+        const edition = { id: 'au.privacy.app' + review.app, version: '2026-12-09.1',
+            title: review.title, sourceType: 'law', citation: { label: 'Privacy Act 1988, Schedule 1, APP ' + review.clause, url: privacyAct },
+            publication: 'published', effectiveOn: review.app === 11 ? '2024-12-11' : '2014-03-12', reviewOn: '2027-01-09',
+            appliesWhen, exceptions: review.app === 8 ? [{ field: 'app8Exception', value: 'yes' }] : [], requiredProof: [review.proof] };
+        questions[review.app - 1].review = { edition, prompt: review.prompt, followUp: review.followUp };
+    }
     questions.push({ id: 'ndb', title: 'Notifiable Data Breaches', prompt: 'Could staff contain a breach, assess likely serious harm and notify the right people without waiting for a deadline?', action: 'Run a lost-device scenario. Name who contains it, assesses serious harm, documents remedial action and notifies the OAIC and people at risk.' });
     const scope = { covered: 'The federal Act applies', potentially_exempt: 'We may be exempt', unsure: 'We need to check' };
     const reformWatch = Object.freeze({
