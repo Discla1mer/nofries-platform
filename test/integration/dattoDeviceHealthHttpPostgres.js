@@ -131,7 +131,7 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             expect(rows).toHaveLength(1);
             expect(rows[0]).toMatchObject({ tenant_id: h.binding.scope.tenantId, organisation_id: h.binding.scope.organisationId,
                 source: 'datto_rmm', devices_total: 3, patch_current: 1, antivirus_attention: 1 });
-            expect(JSON.stringify(rows)).not.toMatch(/SYNTHETIC-|d1|synthetic-site/);
+            expect(JSON.stringify(rows)).not.toMatch(/SYNTHETIC-|"d[123]"|synthetic-site/);
             const audit = await audits();
             expect(audit).toHaveLength(1);
             const { auditEventId } = require('../../api/shared/integrations/dattoDeviceHealthImport');
