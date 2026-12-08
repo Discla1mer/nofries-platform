@@ -3,7 +3,7 @@
 const { createHmac, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const { resolveAssessmentAccess, resolveEvidenceAccess } = require('../../api/shared/appLifecycle/dashboardResourceAuthority');
 const { tuples, sameTuple } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
-const { fixture, SUBJECT } = require('../../test/fixtures/dashboardFixture');
+const { evidenceFixture, SUBJECT } = require('../../test/fixtures/evidenceMetadataFixture');
 
 const endpoint = 'https://receiver.invalid/nofries/events';
 const types = Object.freeze(['action.overdue', 'evidence.expired', 'setting.changed']);
@@ -17,7 +17,8 @@ function sign(key, id, timestamp, body) {
 function createSandbox({ organisationId = 'sandbox-workshop', clock = Date.now } = {}) {
     if (!['sandbox-workshop', 'sandbox-studio', 'sandbox-free'].includes(organisationId)) reject();
     const startedAt = new Date(clock()).toISOString();
-    const authority = JSON.parse(JSON.stringify(fixture({ organisationId, now: startedAt })));
+    const tenantId = organisationId === 'sandbox-studio' ? 'synthetic-studio-tenant' : 'synthetic-workshop-tenant';
+    const authority = evidenceFixture({ organisationId, now: startedAt, tenantId, modules: ['overview', 'cyber_security', 'evidence'] });
     if (organisationId !== 'sandbox-free') {
         authority.flags.frameworks.push(...tuples);
         authority.entitlementState.grants[0].frameworks.push(...tuples);

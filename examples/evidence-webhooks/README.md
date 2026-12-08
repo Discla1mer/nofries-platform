@@ -1,5 +1,7 @@
 # Evidence webhook sandbox
 
+The workshop and studio fixtures belong to distinct synthetic tenants.
+
 Run `node examples/evidence-webhooks/sandbox.js` to see the synthetic receiver accept each event and acknowledge its repeat as a duplicate. It runs in memory. The only endpoint it accepts is the literal `https://receiver.invalid/nofries/events`. It never resolves the name or opens a connection.
 
 Events are `action.overdue`, `evidence.expired` and `setting.changed`. Each envelope carries the synthetic tenant, organisation, event ID, opaque resource ID and occurrence time. It excludes action text, setting values, messages and evidence contents. The example requires explicit confirmation and the organisation's existing paid plan.

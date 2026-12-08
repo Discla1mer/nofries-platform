@@ -37,6 +37,7 @@ test('authenticates the exact body, timestamp and event id before accepting', ()
 test('scope, destination and stop/reconnect isolate synthetic subscriptions', () => {
     const a = fixture(), b = fixture('sandbox-studio'); a.confirm(); b.confirm();
     const value = a.port.event(types[2]), delivery = a.port.prepare(value);
+    expect(b.port.event(types[2]).tenantId).not.toBe(value.tenantId);
     expect(() => b.port.prepare(value)).toThrow();
     expect(() => b.port.receive(delivery)).toThrow();
     expect(() => a.port.receive({ ...delivery, destination: endpoint + '?other' })).toThrow();
