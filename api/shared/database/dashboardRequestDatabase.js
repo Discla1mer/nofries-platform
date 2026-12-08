@@ -984,10 +984,11 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
         if (inv.owner !== operation || operation.finished || operation.active) throw mapped(privateError(false), name);
         operation.finished = true; operation.quota = null; inv.owner = null;
     }
-    function assertDisclosure() {
+    function assertDisclosure(advertisesReviewWrite = false) {
         try {
             if (!disclosureEvidence) throw privateError(false);
             currentAuthorityAt(inv, operation, disclosureEvidence, inv.now());
+            if (supplierReview && advertisesReviewWrite && !operation.supplierReviewCanWrite) inv.deny();
         } catch (error) { throw mapped(error, name, operation.denial); }
     }
     return Object.freeze({ database: guardedDatabase, audit, clock, resolveSubmissionQuota, finish,

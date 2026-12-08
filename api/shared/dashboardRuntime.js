@@ -232,8 +232,9 @@ function createDashboardResourceRuntime(options) {
                     pair.clock();
                     if (moduleKey === 'supplier_review') {
                         pair.assertReviewDisclosure();
-                        onDisclosure(pair.assertReviewDisclosure);
-                        if (input === undefined) return Object.freeze({ ...result, canWrite: pair.reviewWritable() });
+                        const canWrite = input === undefined && pair.reviewWritable();
+                        onDisclosure(() => pair.assertReviewDisclosure(canWrite));
+                        if (input === undefined) return Object.freeze({ ...result, canWrite });
                     }
                     return result;
                 } catch (error) { throw error instanceof ToolRecordsError ? error : new ToolRecordsError(); }

@@ -1416,6 +1416,27 @@ describe('evidence upload needs current paid framework access', () => {
     });
 });
 
+test('a supplier read response can only advertise a still-current adviser write assignment', async () => {
+    const f = harness({ role: 'fractional_advisor', service: true, kind: 'customer' });
+    const pins = require('../api/shared/appLifecycle/paidFrameworkDecisions').tuples;
+    f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product').frameworks.push(...pins);
+    f.snapshot.flags.frameworks.push(...pins);
+    const writeUntil = '2026-09-07T09:00:00.500Z';
+    const original = f.snapshot.advisorAssignments[0];
+    f.snapshot.advisorAssignments = [
+        { ...original, permissions: ['assessment.read'] },
+        { ...original, assignmentId: 'synthetic-write', permissions: ['assessment.write'], validUntil: writeUntil }
+    ];
+    const binding = await f.bind();
+    const pair = binding.createOperation('tool.supplier_review.read', await f.context(binding));
+    await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => []);
+    const canWrite = pair.reviewWritable();
+    expect(canWrite).toBe(true);
+    pair.finish();
+    f.state.at = writeUntil;
+    expect(() => pair.assertReviewDisclosure(canWrite)).toThrow(expect.objectContaining({ code: 'tool_records_access_denied' }));
+});
+
 describe('configured NCSC host presentation remains authority-bound', () => {
     function configured(options = {}) { const f = harness(options); f.options.ncscEnabled = true; return f; }
     test.each(['admin', 'editor'])('current %s authority receives accepted metadata and editable module', async role => {
