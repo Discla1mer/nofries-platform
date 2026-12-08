@@ -14,6 +14,41 @@
     const scopeNote = 'Most Australian businesses with annual turnover of A$3 million or less are exempt from the federal Privacy Act 1988, but turnover alone does not decide coverage. Check exceptions such as providing health services and holding patient information, trading in personal information without consent or legal authority, some Commonwealth contracts, links to a covered company, or opting in. Some duties apply only to particular activities. State, territory or contract duties can still apply.';
     const breachNote = 'If you suspect an eligible breach, contain it and assess promptly. Take all reasonable steps to finish the assessment within 30 calendar days of becoming aware of grounds for suspicion. If you have reasonable grounds to believe there was unauthorised access or disclosure (or loss likely to lead to it) likely to cause serious harm, and remedial action has not prevented that risk, notify the OAIC and people at risk as soon as practicable, unless an exception applies. Do not wait 30 days to notify.';
     const automatedNote = 'From 10 December 2026, extra APP 1 privacy policy disclosures apply where you arrange for a program to use personal information to make, or directly and substantially help make, decisions reasonably expected to significantly affect a person’s rights or interests. Identify the kinds of decisions and personal information involved.';
+    const privacyActUrl = 'https://www.legislation.gov.au/C2004A03712/latest/text';
+    const conditionLabels = {
+        ndbCovered: 'The entity and information are covered by the NDB scheme.',
+        suspectedWithoutBelief: 'There are reasonable grounds for suspicion, without reasonable grounds yet to believe an eligible breach occurred.',
+        beliefEligibleBreach: 'There are reasonable grounds to believe an eligible data breach occurred after considering any effective remedial action.',
+        assessmentException: 'A statutory exception to this assessment duty has been confirmed.',
+        notificationException: 'A statutory exception to the relevant notification duty has been confirmed.',
+        appEntity: 'The organisation is an APP entity for this activity.',
+        decisionProgram: 'The entity arranged for a program to make or directly and substantially assist the decision.',
+        individualInformation: 'The program uses personal information about that individual for the decision.',
+        significantEffect: 'The decision could reasonably be expected to significantly affect that individual’s rights or interests.',
+        reportingBusiness: 'The entity meets section 26’s reporting-business definition, including the applicable turnover test or critical infrastructure category.',
+        cyberImpact: 'A past, current or imminent cyber incident has affected the entity, or could reasonably be expected to affect it, directly or indirectly.',
+        cyberPayment: 'An extorting entity made a demand to benefit from that incident or impact. The reporting entity gave the related payment or benefit, or learned another entity gave it on its behalf.'
+    };
+    function lawEdition(id, version, title, label, url, effectiveOn, scopeFields, exceptionFields, proof) {
+        const conditions = names => names.map(field => ({ field, value: 'yes' }));
+        return { id, version, title, sourceType: 'law', citation: { label, url }, effectiveOn, reviewOn: '2027-01-09',
+            publication: 'published', appliesWhen: conditions(scopeFields), exceptions: conditions(exceptionFields), requiredProof: [proof] };
+    }
+    const eventEditions = [
+        lawEdition('au.privacy.ndb.assessment', '1', 'Assess a suspected eligible data breach', 'Privacy Act 1988, s 26WH',
+            privacyActUrl, '2018-02-22', ['ndbCovered', 'suspectedWithoutBelief'], ['assessmentException'],
+            'When suspicion arose, the steps taken to assess the breach and the decision reached.'),
+        lawEdition('au.privacy.ndb.notification', '1', 'Notify an eligible data breach', 'Privacy Act 1988, ss 26WK–26WL',
+            privacyActUrl, '2018-02-22', ['ndbCovered', 'beliefEligibleBreach'], ['notificationException'],
+            'A reviewed statement and a record of when the Commissioner and individuals were notified, or why an exception applied.'),
+        lawEdition('au.privacy.app1.automated-decisions', '2026-12-10.1', 'Disclose qualifying automated decisions in the privacy policy',
+            'Privacy and Other Legislation Amendment Act 2024, Schedule 1, Part 15', 'https://www.legislation.gov.au/C2024A00128/asmade/text',
+            '2026-12-10', ['appEntity', 'decisionProgram', 'individualInformation', 'significantEffect'], [],
+            'The relevant register entry and a reviewed policy describing the kinds of information and decisions covered.'),
+        lawEdition('au.cyber-security.payment-report', '2026-12-09', 'Report a qualifying ransomware payment', 'Cyber Security Act 2024, ss 26–27',
+            'https://www.legislation.gov.au/C2024A00098/latest/text', '2025-05-30', ['reportingBusiness', 'cyberImpact', 'cyberPayment'], [],
+            'A record of the payment or awareness time and the reporting receipt, retained in the organisation’s own incident system.')
+    ];
     const rows = [
         ['Privacy responsibilities', 'Could a customer find your current privacy policy and get a complaint to someone who can act?', 'Give someone responsibility for the policy. Test the complaints contact and update the policy to match what you actually do.'],
         ['Anonymous enquiries', 'Can someone ask a general question without giving their identity where it is lawful and practicable?', 'Try the enquiry form without a name. Remove compulsory identification unless a named interaction is necessary.'],
@@ -48,5 +83,5 @@
         }
         return actions.slice(0, 3);
     }
-    return { sources, scopeNote, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
+    return { eventEditions, conditionLabels, sources, scopeNote, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
 }));

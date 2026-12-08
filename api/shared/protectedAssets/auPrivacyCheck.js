@@ -71,6 +71,25 @@
         const guidance = node('details');
         guidance.append(node('summary', 'Sources and dated changes'), source('principles', 'OAIC: all 13 Australian Privacy Principles'),
             node('p', content.automatedNote), source('automated', 'OAIC: automated decisions and APP 1'));
+        for (const rule of content.eventEditions) {
+            const details = node('details');
+            const law = node('a', rule.citation.label);
+            law.href = rule.citation.url;
+            details.append(node('summary', rule.title), law,
+                node('p', 'Commencement: ' + rule.effectiveOn + '. Catalogue edition: ' + rule.version + '.'),
+                node('h4', 'Scope to confirm'));
+            const conditions = node('ul');
+            for (const { field } of rule.appliesWhen) conditions.append(node('li', content.conditionLabels[field]));
+            details.append(conditions);
+            for (const { field } of rule.exceptions) details.append(node('p', 'Check for an exception: ' + content.conditionLabels[field]));
+            details.append(node('p', 'Example evidence: ' + rule.requiredProof[0]));
+            if (rule.id === 'au.cyber-security.payment-report') {
+                const rules = node('a', 'Ransomware Payment Reporting Rules 2025, rule 6');
+                rules.href = 'https://www.legislation.gov.au/F2025L00278/latest/text';
+                details.append(rules);
+            }
+            guidance.append(details);
+        }
         section.append(guidance);
         if (writable) {
             const button = node('button', 'Save answers', 'dashboard-button');
