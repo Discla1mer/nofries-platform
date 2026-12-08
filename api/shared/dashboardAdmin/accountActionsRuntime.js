@@ -40,9 +40,11 @@ function createAccountActionsRuntime(configuration, dashboard, authorise) {
     const membership = createMembershipAction(actionOptions);
     const framework = require('./frameworkActions').createFrameworkAction(actionOptions);
     const consultant = require('./consultantAssignmentActions').createConsultantAssignmentAction(actionOptions);
+    const siteLink = require('./siteLinkActions').createSiteLinkAction(actionOptions);
     return Object.freeze({ execute(actor, input, invocation, action) {
         if (action === 'framework-access') return framework(actor, input, invocation);
         if (action === 'consultant-assignment') return consultant(actor, input, invocation);
+        if (action === 'site-link') return siteLink(actor, input, invocation);
         if (!['suspend', 'restore', 'approve-suspend', 'approve-restore'].includes(action)) throw new Error('dashboard_admin_unavailable');
         return membership.execute(actor, input, invocation, action);
     } });

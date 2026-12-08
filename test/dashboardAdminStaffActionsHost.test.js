@@ -186,3 +186,16 @@ test.each([['true', true], ['false', false]])('the console script carries the co
     expect(script.text.includes("getElementById('consultantAssignmentPanel')")).toBe(served);
     if (served) expect(script.text).toContain('JSON.stringify({ consultantAssignment: input })');
 });
+
+test.each([['https://vidal-api.centrastage.net', true], ['', false]])('the Datto site link is offered only when Datto settings exist (%p)', async (url, served) => {
+    const h = host();
+    h.env.NOFRIES_DATTO_RMM_API_URL = url;
+    const { app, cookie } = await signedIn(h);
+    const capabilities = await h.send('get', '/api/dashboard-admin/entry-capabilities', app).set('Cookie', cookie).expect(200);
+    expect(capabilities.body.siteLink === true).toBe(served);
+    const script = await h.send('get', '/api/dashboard-admin/entry.js', app).set('Cookie', cookie).expect(200);
+    expect(script.text.includes("getElementById('siteLinkPanel')")).toBe(served);
+    const result = await post(h, app, cookie, 'lookup', { siteLink: { selector: h.selector, step: 'approve', action: 'link' } });
+    expect([result.status, result.body.code]).toEqual(served ? [400, 'dashboard_admin_input_invalid'] : [404, 'dashboard_admin_not_found']);
+    expect(h.bucket('syntheticdata', 'account-action-audit').size).toBe(0);
+});

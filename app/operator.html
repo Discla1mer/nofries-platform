@@ -132,6 +132,20 @@
                         </form>
                         <p id="consultantAssignmentStatus" role="status" aria-live="polite"></p>
                     </section>
+                    <section id="siteLinkPanel" class="admin-card" hidden aria-labelledby="siteLinkHeading">
+                        <h3 id="siteLinkHeading">Datto site</h3>
+                        <p id="siteLinkTarget">Choose Show dashboard access for the intended company.</p>
+                        <p class="admin-help">Link a managed IT company to its site in No Fries' Datto RMM account. The company can then review and save live device health as evidence.</p>
+                        <form id="siteLinkForm" autocomplete="off">
+                            <label>Action <select name="action" required><option value="">Choose an action</option><option value="link">Link</option><option value="unlink">Remove link</option></select></label>
+                            <label>Datto site UID <input name="siteUid" maxlength="64" pattern="[A-Za-z0-9\-]{8,64}" autocomplete="off" spellcheck="false"></label>
+                            <label>Reason <select name="reasonCode" required><option value="">Choose a reason</option><option value="managed_it_onboarding">Managed IT onboarding</option><option value="correction">Correction</option><option value="offboarding">Offboarding</option></select></label>
+                            <label>Type the company account email to confirm <input name="email" type="email" autocomplete="off" required maxlength="254"></label>
+                            <button type="submit">Approve change</button>
+                            <button type="button" id="siteLinkApply" disabled>Apply approved change</button>
+                        </form>
+                        <p id="siteLinkStatus" role="status" aria-live="polite"></p>
+                    </section>
                     <section id="accountWipePanel" class="admin-card" hidden aria-labelledby="accountWipeHeading">
                         <h3 id="accountWipeHeading">Reset or delete</h3>
                         <p class="admin-help">Reset clears assessments, evidence and improvement plans and keeps the sign-in. Delete removes the account, its email, all its data and its sign-in user. Neither can be undone.</p>
