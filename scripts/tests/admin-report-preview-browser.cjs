@@ -43,7 +43,7 @@ async function check(browser, width, persona) {
             generatedAt: model.generatedAt, module: model.modules.find(m => m.key === 'cyber_security'), summary: model.summary,
             services: [], admissionGranted: false, providerAccessGranted: false, metadata: seed.metadata,
             presentationMode: persona === 'viewer' ? 'read-only' : 'editable',
-            paidFrameworks: (persona === 'free' ? [] : paidFrameworks).map(({ moduleId, profileId, version }) => ({ moduleId, profileId, version })) });
+            paidFrameworks: (persona === 'free' ? [] : persona === 'nist' ? paidFrameworks.slice(0, 1) : persona === 'iso' ? paidFrameworks.slice(1, 2) : paidFrameworks).map(({ moduleId, profileId, version }) => ({ moduleId, profileId, version })) });
         if (p === '/api/dashboard/ncsc/assessments') return json({ schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
         if (/^\/(?:home\.css|style\.css|images\/[\w./-]+|assets\/fonts\/[\w.-]+)$/.test(p) && fs.existsSync(path.join(root, p))) {
             return route.fulfill({ path: path.join(root, p) });
@@ -94,7 +94,7 @@ async function check(browser, width, persona) {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || '/usr/bin/chromium' });
     try {
         for (const width of [390, 1280, 1440]) await check(browser, width, 'paid');
-        for (const persona of ['free', 'viewer', 'wrong-org']) await check(browser, 390, persona);
-        console.log('Passed three paid viewport journeys and three denied contexts.');
+        for (const persona of ['free', 'nist', 'iso', 'viewer', 'wrong-org']) await check(browser, 390, persona);
+        console.log('Passed three paid viewport journeys and five denied contexts.');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

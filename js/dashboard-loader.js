@@ -1126,7 +1126,8 @@
         const improvement = improvementReady ? improvementOptions(cycle, snapshot, model.context.organisationId, cyber) : null;
         const evidenceReady = model.modules.some(function (item) { return item.key === 'evidence' && item.state === 'ready'; });
         const adminReportPreview = value.purpose === 'customer' && value.accountType === 'company' &&
-            model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' && cyber?.paidFrameworks?.length > 0;
+            model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' &&
+                ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id));
         const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, cyber, adminReportPreview) : null;
         const boardReady = model.modules.some(function (item) { return item.key === 'board_reports' && item.state === 'ready'; });
         const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, cyber, improvement) : null;
