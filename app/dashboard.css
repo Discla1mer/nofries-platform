@@ -1384,12 +1384,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .answer-save-bar p[role="status"] { flex-basis: 100%; margin: 0; color: #4b3a24; }
 .answer-save-bar p:empty { display: none; }
 @media (max-width: 700px) {
-    .readiness-answer-form:has(.answer-save-bar button) {
-        display: grid; grid-template-rows: minmax(0, 1fr) auto; max-height: min(100dvh, var(--answer-frame-height, 100dvh)); overflow: hidden; padding: 0;
-    }
-    .readiness-answer-form:has(.answer-save-bar button) > .answer-scroll-region {
-        overflow-y: auto; margin: 0; padding: .75rem; scroll-padding: .75rem;
-    }
+    /* Questions flow in the page's own scroll; only the save bar stays pinned (#1337). */
     .answer-save-bar:has(button) {
         position: sticky; bottom: 0; margin: 0; padding-bottom: max(.65rem, env(safe-area-inset-bottom));
     }
