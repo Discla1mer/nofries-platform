@@ -56,3 +56,19 @@ test('read-only view offers No Fries help and distinguishes statutory timing fro
     expect(root.querySelectorAll('input')).toHaveLength(0);
     expect(root.querySelectorAll('a')).toHaveLength(17);
 });
+
+test('a read-only officer can inspect metadata examples without adding a record field', () => {
+    const { root } = createDom();
+    mount(root, { canWrite: false });
+    const guide = root.querySelector('details');
+    expect(guide.querySelector('summary').textContent).toMatch(/map a system/);
+    expect(guide.querySelectorAll('h3').map(el => el.textContent)).toEqual(['IT service desk', 'AI meeting summary tool']);
+    for (const list of guide.querySelectorAll('dl')) {
+        expect(list.querySelectorAll('dt').map(el => el.textContent)).toEqual([
+            'Information kinds', 'Purpose', 'Recipients', 'Hosting country', 'Support country', 'Retention trigger'
+        ]);
+        expect(list.querySelectorAll('dd')).toHaveLength(6);
+    }
+    expect(guide.querySelectorAll('select')).toHaveLength(0);
+    expect(root.querySelectorAll('button')).toHaveLength(0);
+});

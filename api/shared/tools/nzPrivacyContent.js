@@ -59,6 +59,24 @@
             'The Commissioner expects notice to its office within 72 hours of awareness of a notifiable breach. That is guidance. The statutory duty can require earlier action.'
         ]
     };
+    const systemExamples = [
+        { system: 'IT service desk', metadata: {
+            'Information kinds': 'Work contact details and device identifiers',
+            'Purpose': 'Route support requests and return equipment',
+            'Recipients': 'Service desk and equipment team',
+            'Hosting country': 'New Zealand',
+            'Support country': 'Australia',
+            'Retention trigger': 'Ticket closure starts the disposal review'
+        } },
+        { system: 'AI meeting summary tool', metadata: {
+            'Information kinds': 'Meeting transcripts and draft summaries',
+            'Purpose': 'Prepare internal meeting notes for review',
+            'Recipients': 'Meeting organiser and contracted processing service',
+            'Hosting country': 'Australia',
+            'Support country': 'Unknown. Ask where support staff can open transcripts.',
+            'Retention trigger': 'Approval of the minutes triggers deletion of the transcript'
+        } }
+    ];
     const ids = new Set(questions.map(q => q.id));
     function plain(value) {
         return value != null && typeof value === 'object' &&
@@ -74,5 +92,5 @@
         return [...first.map(id => questions.find(q => q.id === id)), ...questions.filter(q => !first.includes(q.id))]
             .filter(q => Object.hasOwn(answers, q.id) && ['no', 'unknown', 'partly'].includes(answers[q.id])).slice(0, 3);
     }
-    return { questions, choices, notes, act, isValidPayload, prioritise };
+    return { questions, choices, notes, systemExamples, act, isValidPayload, prioritise };
 }));
