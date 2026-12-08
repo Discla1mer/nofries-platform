@@ -1,0 +1,26 @@
+[
+  {
+    "label": "Clinic reviewing a hosted service",
+    "profile": {
+      "sector": "health",
+      "activities": [
+        "supplier-management"
+      ]
+    }
+  },
+  {
+    "label": "Clinic with supplier scope unknown",
+    "profile": {
+      "sector": "health"
+    }
+  },
+  {
+    "label": "Retail business",
+    "profile": {
+      "sector": "retail",
+      "activities": [
+        "supplier-management"
+      ]
+    }
+  }
+]

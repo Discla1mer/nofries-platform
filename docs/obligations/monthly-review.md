@@ -1,0 +1,24 @@
+# Monthly obligation review
+
+The service lists each never-reviewed or due requirement/edition link for the selected organisation. The due date is one calendar month after the last review in UTC (31 January becomes 28 or 29 February). Proof age counts calendar days since the observation. A fresh review of old proof preserves its age. Reviewer attribution is “you” or “colleague”. Link IDs, dates and proof classifications suffice; requirement text and subject keys stay out of the result.
+
+## Server entry
+
+Call `readMonthlyQueue({ database, clock, audit, decide }, context, cursor)` from a generation-bound dashboard transaction with the runtime role and the current tenant, organisation and subject set. The database and audit sink must share that transaction. Use a server clock. Pass the branded tenant request context. The only caller-controlled argument is the optional cursor returned by the previous page.
+
+The service loads locked authority, folds in current paid-plan decisions and checks assessment.read (including assigned-adviser scope). The monthly_obligation_review feature is included on the existing organisation plan with both paid profiles active. An explicit false disables this workflow for that organisation; a true value alone cannot confer access. Recheck generation before committing. No separate rollout flag or billing decision is required.
+
+Supply a synchronous publisher-owned catalogue adapter:
+
+```js
+function decide(ref, profile, asOf) {
+    const edition = catalogue.get(ref.id)?.get(ref.version);
+    return edition ? evaluateObligation(edition, profile, asOf) : null;
+}
+```
+
+Return the v1 decision from #1258. Unknown scope or a missing pinned edition stays visible for human review. Draft, future and excluded links stay outside the current queue. Render each item with the matching published title. If a page has no items but includes a next cursor, continue from that cursor. Cursors order by the composite requirement/edition key, never by reviewer identity.
+
+The service requires 0049 for data reads. It has no HTTP route or dashboard registration on its own. The release owner applies storage before a host calls it. Roll back the host binding to withdraw the queue. Account wipe remains owned by 0049.
+
+With both this service and migration 0049 available locally, run `node scripts/tests/obligation-queue-postgres.cjs` with NOFRIES_TEST_DATABASE_URL set to the synthetic nofries_ci database on 127.0.0.1. The check calls the same service as a restricted runtime reader on either side of a leap-day due date and rolls back its fixtures.

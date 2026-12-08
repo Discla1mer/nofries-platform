@@ -53,7 +53,7 @@ const LIMIT_MODULES = freeze({
     memberships: ['overview'],
     ai_requests: [...ASSESSMENT_MODULES, 'evidence', 'board_reports', 'improvement_plan']
 });
-const FLAGS = Object.freeze(['dashboard', 'governance_workflow', 'ai_drafting',
+const FLAGS = Object.freeze(['dashboard', 'governance_workflow', 'ai_drafting', 'monthly_obligation_review',
     ...MODULES, ...Object.keys(SERVICES).map(code => `service:${code}`)]);
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 

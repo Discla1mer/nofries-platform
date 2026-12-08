@@ -18,6 +18,7 @@ const { createPostgresSignupAcceptanceJournal } = require('../../api/shared/cust
 const { createAccountWipeRepository, RESET_TABLES, DELETE_TENANT_TABLES } = require('../../api/shared/dashboardAdmin/accountWipeRepository');
 const { profiles, insertSource, insertPlan, insertHead } = require('../fixtures/paidGapPlanRows');
 const { seedSource, selectedSource, insertStart, saveUnbound } = require('../fixtures/paidStartNcscScope');
+const obligations = require('../fixtures/obligationReviewRows');
 const outbox = require('../../api/shared/lifecycleEmail/outboxWriter');
 
 const target = String(process.env.NOFRIES_TEST_DATABASE_URL || '').trim();
@@ -77,7 +78,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
     const requirementsTable = 'nofries.dashboard_own_requirements';
     const insertRequirement = `INSERT INTO ${requirementsTable}
         (tenant_id, organisation_id, requirement_id, display_order, name, source, created_by)
-        VALUES ($1, $2, $3, $4, 'Can we restore files?', 'Synthetic supplier contract', $5)`;
+        VALUES ($1, $2, $3, $4, 'Can we restore files?', 'Synthetic supplier contract', $5) RETURNING requirement_id`;
     const addRequirement = (db, scope, actor, displayOrder = 0) =>
         db.query(insertRequirement, [scope.tenantId, scope.organisationId, crypto.randomUUID(), displayOrder, actor]);
     const toolsTable = 'nofries.dashboard_tool_records';
@@ -206,13 +207,16 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             (tenant_id,organisation_id,module_id,item_id,kind,assessment_id,occurred_at,recorded_by)
             VALUES ($1,$2,'ncsc-cyber-security','synthetic-q1','changed','synthetic-a2',date_trunc('milliseconds', clock_timestamp()),$3)`,
         [first.scope.tenantId, first.scope.organisationId, c.actor]);
-        await tx(db, () => asRuntime(db, c.actor, first.scope, () => addRequirement(db, first.scope, c.actor)));
+        await tx(db, () => asRuntime(db, c.actor, first.scope, async () => {
+            const added = await addRequirement(db, first.scope, c.actor);
+            await obligations.seed(db, first.scope, added.rows[0].requirement_id);
+        }));
+        await tx(db, () => asRuntime(db, c.actor, first.scope, () => addTool(db, first.scope, c.actor)));
         await tx(db, () => asRuntime(db, c.actor, first.scope, () => db.query(
             `INSERT INTO nofries.dashboard_admin_report_imports
                 (tenant_id, organisation_id, operation_id, report_sha256, devices_managed, devices_total, devices_observed_at)
              VALUES ($1, $2, $3, $4, 1, 2, statement_timestamp())`,
             [first.scope.tenantId, first.scope.organisationId, crypto.randomUUID(), 'a'.repeat(64)])));
-        await tx(db, () => asRuntime(db, c.actor, first.scope, () => addTool(db, first.scope, c.actor)));
         return { c, scope: first.scope, source, root, assigned, ncsc, tenants: [first.scope.tenantId, second.scope.tenantId] };
     }
     // Row counts per table for one account, read by the CI owner (superuser).
@@ -391,6 +395,9 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_ncsc_assessment_revisions).toBe(3); expect(before.dashboard_paid_framework_access).toBe(1);
         expect(before.dashboard_organisation_profiles).toBe(1); expect(before.dashboard_share_links).toBe(1);
         expect(before.dashboard_assessment_successions).toBe(1); expect(before.dashboard_answer_events).toBe(1);
+        for (const table of obligations.tables) {
+            expect(before[table]).toBe(1); expect(sentinelBefore[table]).toBe(1);
+        }
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
         expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
@@ -412,6 +419,9 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_ncsc_assessment_revisions).toBe(3); expect(before.dashboard_paid_framework_access).toBe(1);
         expect(before.dashboard_organisation_profiles).toBe(1); expect(before.dashboard_share_links).toBe(1);
         expect(before.dashboard_assessment_successions).toBe(1); expect(before.dashboard_answer_events).toBe(1);
+        for (const table of obligations.tables) {
+            expect(before[table]).toBe(1); expect(sentinelBefore[table]).toBe(1);
+        }
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
         expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
@@ -455,6 +465,52 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             await db.query("SELECT set_config('nofries.wipe_tenant_id',$1,true)", [a.scope.tenantId]);
             return read();
         })).rejects.toMatchObject({ code: '42501' });
+    });
+
+    test('0049 requires matching organisation, edition and subject and keeps proof reviews immutable', async () => {
+        const db = await connect(), a = await account(db), b = await account(db);
+        const run = (scope, work, actor = a.c.actor) => tx(db, () => asRuntime(db, actor, scope, work));
+        const read = table => () => rows(db, 'SELECT tenant_id FROM nofries.' + table);
+        for (const table of obligations.tables) {
+            expect(await run(a.scope, read(table))).toEqual([{ tenant_id: a.scope.tenantId }]);
+            expect(await run({ ...a.scope, organisationId: b.scope.organisationId }, read(table))).toEqual([]);
+            expect(await run({ ...a.scope, tenantId: b.scope.tenantId }, read(table))).toEqual([]);
+            expect(await run(a.scope, read(table), '')).toEqual([]);
+            await expect(run(a.scope, () => db.query('DELETE FROM nofries.' + table))).rejects.toMatchObject({ code: '42501' });
+        }
+        const requirement = scope => run(scope, async () => (await rows(db, 'SELECT requirement_id FROM ' + requirementsTable))[0].requirement_id);
+        const own = await requirement(a.scope), peer = await requirement(b.scope);
+        await expect(run(a.scope, () => obligations.link(db, a.scope, peer))).rejects.toMatchObject({ code: '23503' });
+        await expect(run(a.scope, () => obligations.link(db, b.scope, peer))).rejects.toMatchObject({ code: '42501' });
+        await expect(run(a.scope, () => obligations.review(db, a.scope, peer))).rejects.toMatchObject({ code: '23503' });
+        await expect(run(a.scope, () => obligations.review(db, a.scope, own, 'unverified_kind'))).rejects.toMatchObject({ code: '23514' });
+        await expect(run(a.scope, () => obligations.review(db, a.scope, own, 'self_reported', 'infinity'))).rejects.toMatchObject({ code: '23514' });
+        await expect(run(a.scope, () => db.query("UPDATE nofries.dashboard_obligation_reviews SET proof_kind='system_observed'")))
+            .rejects.toMatchObject({ code: '42501' });
+        await expect(run(a.scope, () => db.query("UPDATE nofries.dashboard_obligation_profiles SET sector='free text'")))
+            .rejects.toMatchObject({ code: '23514' });
+        const another = await run(a.scope, () => addRequirement(db, a.scope, a.c.actor, 2));
+        await run(a.scope, () => obligations.link(db, a.scope, another.rows[0].requirement_id));
+        await run(a.scope, () => obligations.link(db, a.scope, own, 'example.contract.second'));
+        expect(await run(a.scope, read('dashboard_obligation_links'))).toHaveLength(3);
+        for (const kind of ['document_reviewed','system_observed']) await run(a.scope, () => obligations.review(db, a.scope, own, kind));
+        const proofs = await run(a.scope, () => rows(db, 'SELECT proof_kind, reviewed_by, reviewed_at >= observed_at AS dated FROM nofries.dashboard_obligation_reviews'));
+        expect(proofs.map(row => row.proof_kind).sort()).toEqual(['document_reviewed','self_reported','system_observed']);
+        expect(proofs.every(row => row.reviewed_by === a.c.actor && row.dated)).toBe(true);
+        await expect(tx(db, async () => {
+            await db.query('SET LOCAL ROLE nofries_account_wipe');
+            return db.query('SELECT proof_kind FROM nofries.dashboard_obligation_reviews');
+        })).rejects.toMatchObject({ code: '42501' });
+        const rollback = fs.readFileSync(path.join(__dirname, '../../database/proposals/0049-obligation-reviews-rollback.sql'), 'utf8');
+        await expect(tx(db, () => db.query(rollback))).rejects.toThrow('obligation_storage_in_use');
+        await db.query('BEGIN');
+        try {
+            for (const table of obligations.tables) await db.query('DELETE FROM nofries.' + table);
+            await db.query(rollback);
+            expect((await rows(db, "SELECT to_regclass('nofries.dashboard_obligation_reviews') AS tab"))[0].tab).toBeNull();
+            expect(await rows(db, "SELECT 1 FROM nofries.schema_migrations WHERE migration_id='0049_obligation_reviews.sql'")).toEqual([]);
+            expect((await rows(db, 'SELECT 1 FROM ' + requirementsTable)).length).toBeGreaterThan(0);
+        } finally { await db.query('ROLLBACK'); }
     });
 
     test('0047 scopes AI and IT tool records to the selected organisation and keeps the wipe role payload-blind', async () => {

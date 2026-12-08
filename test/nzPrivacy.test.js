@@ -55,7 +55,29 @@ test('read-only view offers No Fries help and distinguishes statutory timing fro
     expect(root.textContent).toContain('72 hours');
     expect(root.querySelectorAll('textarea')).toHaveLength(0);
     expect(root.querySelectorAll('input')).toHaveLength(0);
-    expect(root.querySelectorAll('a')).toHaveLength(17);
+    const links = root.querySelectorAll('a');
+    expect(links.filter(el => el.href.startsWith('https://'))).toHaveLength(17);
+    const brief = links.find(el => el.download === 'nz-privacy-officer-brief.html');
+    const text = decodeURIComponent(brief.href.slice(brief.href.indexOf(',') + 1));
+    expect(text).toContain('20 working days');
+    expect(text).toContain('Section 11');
+    expect(text).toContain('1 May 2026');
+    expect(text).toContain('72 hours');
+    expect(text).not.toContain('partly');
+});
+
+test('the officer brief contains only the pinned guidance edition, independent of customer answers', () => {
+    const { briefCatalogue, officerBrief } = require('../api/shared/tools/nzPrivacyContent');
+    expect(briefCatalogue.map(rule => [rule.id, rule.version])).toEqual(
+        ['indirect', 'offshore', 'requests', 'breach'].map(key => ['nz.privacy.review.' + key, '1']));
+    const brief = officerBrief();
+    for (const rule of briefCatalogue) {
+        expect(Object.keys(rule).sort()).toEqual(['id','version','title','sourceType','citation','effectiveOn',
+            'reviewOn','publication','appliesWhen','exceptions','requiredProof'].sort());
+        expect(rule.sourceType).toBe('guidance');
+        expect(brief).toContain(rule.citation.url);
+    }
+    expect(brief).not.toMatch(/<script|<form|<img|<iframe/i);
 });
 
 test('a read-only officer can inspect metadata examples without adding a record field', () => {

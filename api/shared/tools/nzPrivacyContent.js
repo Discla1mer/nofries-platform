@@ -7,6 +7,50 @@
     const choices = Object.freeze({ yes: 'Yes', partly: 'Partly', no: 'No', unknown: 'Not sure' });
     const principles = 'https://www.privacy.org.nz/privacy-principles/';
     const act = 'https://www.legislation.govt.nz/act/public/2020/31/en/latest/';
+    // These are No Fries guidance editions for a NZ organisation. The applicability
+    // contract scopes the review prompts. The facts below determine legal duties.
+    const briefEdition = '2026-12-09';
+    function briefRule(id, title, path, text, proof) {
+        const edition = {
+            id: 'nz.privacy.review.' + id, version: '1', title, sourceType: 'guidance',
+            citation: { label: 'Office of the Privacy Commissioner', url: 'https://www.privacy.org.nz/' + path },
+            effectiveOn: briefEdition, reviewOn: '2027-06-09', publication: 'published',
+            appliesWhen: [{ field: 'dataKinds', value: 'personal' }], exceptions: [],
+            requiredProof: [proof]
+        };
+        return { edition, text };
+    }
+    const briefSections = [
+        briefRule('indirect', 'Information from another source', 'resources-and-learning/a-z-topics/ipp3a/',
+            'For indirect collection from 1 May 2026, check the IPP 2 basis first. Under IPP 3A, take reasonable steps to tell the person what was collected, why, who receives it, the names and addresses of the collector and holder, any law authorising or requiring collection, and their access and correction rights. Act as soon as reasonably practicable after collection unless already done. If relying on an exception, identify the clause and the facts, such as prior awareness of all required matters.',
+            'Notice or grounds for a specific exception'),
+        briefRule('offshore', 'Overseas hosting or support', 'responsibilities/disclosing-personal-information-outside-new-zealand/',
+            'Check what the supplier actually does. Section 11 treats information held solely on your behalf as held by you. If a provider uses it for its own purposes, such as training its product, assess disclosure under IPP 11 and whether IPP 12 applies. Check the legal basis and comparable safeguards. Contract terms can provide safeguards. If relying on individual authorisation, expressly explain the potential lack of comparable protection first.',
+            'Processing terms, own-use restrictions and basis for any disclosure'),
+        briefRule('requests', 'Access and correction requests', 'responsibilities/poupou-matatapu-doing-privacy-well/responding-to-requests-and-complaints-well/',
+            'Route the request to the privacy officer. Verify identity before release. Find the relevant information and decide what can be provided or corrected. Notify the requester of the decision as soon as reasonably practicable, normally within 20 working days. Check the statutory grounds before extending and explain the duration, reasons and complaint right in time. If refusing correction, explain why, the right to request attachment of a correction statement, and how to complain to the Commissioner.',
+            'Request-handling procedure and response checklist'),
+        briefRule('breach', 'Suspected privacy breach', 'resources-and-learning/knowledge-base/view/536/',
+            'Contain the incident and assess serious harm. Consider sensitivity, who can access the information, protection and mitigation. If there are reasonable grounds to believe serious harm has occurred or is likely, notify the Commissioner and affected people as soon as practicable. Check sections 115–116 for public notice, exceptions or delay for individuals. OPC expects initial notice to its office within 72 hours of awareness of a notifiable breach. The Act can require earlier action.',
+            'Harm decision and notification responsibilities')
+    ];
+    const briefCatalogue = briefSections.map(section => section.edition);
+    const briefPins = ['indirect', 'offshore', 'requests', 'breach'].map(key => ({
+        id: 'nz.privacy.review.' + key, version: '1'
+    }));
+    function officerBrief() {
+        const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+        const sections = briefPins.map(pin => {
+            const { edition: rule, text } = briefSections.find(({ edition }) => edition.id === pin.id && edition.version === pin.version);
+            return '<section><h2>' + escape(rule.title) + '</h2><p>' + escape(text) +
+                ' <a href="' + escape(rule.citation.url) + '">OPC guidance</a></p></section>';
+        });
+        return ['<!doctype html><html lang="en-NZ"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+            '<title>NZ privacy officer brief</title><style>@page{size:A4;margin:17mm}body{max-width:68ch;margin:2em auto;padding:0 1em;font:1rem/1.45 system-ui;color:#172c29}h1,h2{line-height:1.2}h2{font-size:1.12em}a{color:#12554e}@media print{body{font-size:10.5pt;margin:0;padding:0;max-width:none}}</style>',
+            '<main><h1>NZ privacy officer brief</h1><p>9 December 2026</p>', ...sections,
+            '<p>Law: <a href="' + act + '">Privacy Act 2020</a>, sections 11, 22, 25A, Parts 4–6 and section 201.</p></main></html>'].join('\n');
+    }
     function principle(number, title, prompt, action, example) {
         return { id: 'ipp' + number.toLowerCase(), title: 'IPP ' + number + ' · ' + title, prompt, action, example,
             source: principles + number.toLowerCase() + '/' };
@@ -112,5 +156,5 @@
         return [...first.map(id => questions.find(q => q.id === id)), ...questions.filter(q => !first.includes(q.id))]
             .filter(q => Object.hasOwn(answers, q.id) && ['no', 'unknown', 'partly'].includes(answers[q.id])).slice(0, 3);
     }
-    return { questions, choices, notes, systemExamples, act, isValidPayload, prioritise };
+    return { briefCatalogue, officerBrief, questions, choices, notes, systemExamples, act, isValidPayload, prioritise };
 }));
