@@ -48,16 +48,21 @@
         Object.freeze({ moduleId: 'cyber_security', profileId: 'nf-nist-csf-2-0-core', version: '2026-09-08.1',
             label: 'NIST CSF 2.0', description: 'Review how your organisation manages cyber risk across the six NIST functions and see where work is needed.' }),
         Object.freeze({ moduleId: 'cyber_security', profileId: isoProfileId, version: '2026-11-19.1',
-            label: 'ISO 27001 readiness self-assessment', description: 'Review how you manage information security, record which controls apply and identify gaps to work on.' })
+            label: 'ISO 27001 readiness self-assessment', description: 'Review how you manage information security, record which controls apply and identify gaps to work on.' }),
+        Object.freeze({ moduleId: 'cyber_security', profileId: 'nf-health-level-2-readiness', version: '2026-12-08.1',
+            label: 'Health Level 2 readiness', description: 'Check selected NCSC Level 2 practices for personal health information, starting with MFA and access controls.' })
     ]);
     // Public SRI pins for the fixed, separately admitted package files.
     const rendererIntegrity = Object.freeze({
-        collection: 'sha256-oIIJ6MtDQJfCKhJnxl6rnQKa0qpLwa4lcVmjx6XShEk=',
+        collection: 'sha256-u+K7GeqeTTtQtyNnQCMG/Y7EejHBu7Q1PDun4om876g=',
         questionnaire: 'sha256-1e+kBgIHqZ2ax8vSuP/ZMttXuWLh3ftNaHMvTmGu3S4=',
         results: 'sha256-CbWg6S1MPxnbvja3x4hEfgyAQP6ooWSYaphjsx1G9cw='
     });
     function rendererAsset(ref, name) {
         if (!ref || !Object.hasOwn(rendererIntegrity, name) || !paidFrameworks.some(row => sameFramework(row, ref))) return null;
+        if (ref.profileId === 'nf-health-level-2-readiness' && name === 'results') {
+            return { integrity: 'sha256-cop9Gh6BcFy5XQZkKIAMBWOi871s+wYVenRWJLKEI2s=', healthResults: true };
+        }
         const withIsoTerms = name === 'questionnaire' && ref.profileId === isoProfileId;
         const integrity = withIsoTerms ? 'sha256-S/h9JEL/Ud85YBGvyBy7iLDYH+Z+kLdNt9oS1XC5yQU=' : rendererIntegrity[name];
         // #948 L13: the results asset is the live category grid, the related NIST outcomes, then the results renderer.

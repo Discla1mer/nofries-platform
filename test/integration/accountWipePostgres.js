@@ -491,6 +491,68 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         })).rejects.toMatchObject({ code: '42501' });
     });
 
+    test('0048 limits readiness rows to scoped answers and preserves the account wipe and rollback paths', async () => {
+        const db = await connect();
+        const first = await account(db), peer = await account(db);
+        const modules = ['au_privacy', 'essential_eight_ml1', 'nz_privacy'];
+        const runtime = (a, work) => tx(db, () => asRuntime(db, a.c.actor, a.scope, work));
+        const insert = (a, moduleKey, kind = 'answers', order = 0) => db.query(`INSERT INTO ${toolsTable}
+            (tenant_id, organisation_id, module_key, record_kind, record_id, display_order, payload, updated_by)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [a.scope.tenantId, a.scope.organisationId, moduleKey,
+            kind, crypto.randomUUID(), order, { marker: a.scope.organisationId }, a.c.actor]);
+        const readAnswers = () => rows(db, `SELECT module_key, payload->>'marker' AS marker FROM ${toolsTable}
+            WHERE record_kind='answers' ORDER BY module_key`);
+        const expected = a => modules.map(module_key => ({ module_key, marker: a.scope.organisationId }));
+        for (const a of [first, peer]) {
+            for (const key of modules) await runtime(a, () => insert(a, key));
+        }
+        for (const a of [first, peer]) expect(await runtime(a, readAnswers)).toEqual(expected(a));
+        expect(await tx(db, () => asRuntime(db, first.c.actor,
+            { ...first.scope, organisationId: peer.scope.organisationId }, readAnswers))).toEqual([]);
+        expect(await tx(db, () => asRuntime(db, '', first.scope, readAnswers))).toEqual([]);
+        await expect(runtime(first, () => insert(peer, modules[0], 'answers', 1))).rejects.toMatchObject({ code: '42501' });
+        for (const key of modules) {
+            await expect(runtime(first, () => insert(first, key, 'answers', 1))).rejects.toMatchObject({ code: '23505' });
+            for (const kind of ['ai_tool', 'device_group', 'licence', 'subscription']) {
+                await expect(runtime(first, () => insert(first, key, kind, 1))).rejects.toMatchObject({ code: '23514' });
+            }
+        }
+        await expect(runtime(first, () => insert(first, 'unknown'))).rejects.toMatchObject({ code: '23514' });
+
+        const inverse = fs.readFileSync(path.join(__dirname, '../../database/proposals/0048-readiness-tool-records-rollback.sql'), 'utf8');
+        const migrationId = '0048_readiness_tool_records.sql';
+        const ledger = () => rows(db, 'SELECT checksum_sha256 FROM nofries.schema_migrations WHERE migration_id=$1', [migrationId]);
+        const installed = await ledger();
+        expect(installed).toHaveLength(1);
+        const wipe = createAccountWipeRepository(pool);
+        await wipe.reset(wipeTarget(first));
+        expect(await runtime(first, readAnswers)).toEqual([]);
+        expect(await runtime(peer, readAnswers)).toEqual(expected(peer));
+        await runtime(peer, () => db.query(`UPDATE ${toolsTable} SET archived=true WHERE record_kind='answers'`));
+        await expect(tx(db, () => db.query(inverse))).rejects.toMatchObject({
+            code: '23514', constraint: 'dashboard_tool_records_module_key_check'
+        });
+        expect(await ledger()).toEqual(installed);
+        expect(await runtime(peer, readAnswers)).toEqual(expected(peer));
+
+        // Delete the remaining synthetic account using the ordinary wipe repository.
+        await wipe.delete(wipeTarget(peer));
+        expect((await footprint(db, peer)).dashboard_tool_records).toBe(0);
+        await runtime(first, () => insert(first, 'ai_governance', 'ai_tool'));
+        await runtime(first, () => insert(first, 'it_optimisation', 'licence'));
+        await tx(db, () => db.query(inverse));
+        expect(await ledger()).toEqual([]);
+        for (const key of modules) {
+            await expect(runtime(first, () => insert(first, key))).rejects.toMatchObject({
+                code: '23514', constraint: 'dashboard_tool_records_module_key_check'
+            });
+        }
+        expect(await runtime(first, () => rows(db, `SELECT record_kind FROM ${toolsTable} ORDER BY record_kind`)))
+            .toEqual([{ record_kind: 'ai_tool' }, { record_kind: 'licence' }]);
+        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId]);
+        expect(await ledger()).toEqual(installed);
+    });
+
     test('0033 binds only an explicit same-owner submission and its exact captured scope at an empty paid start', async () => {
         const db = await connect(), a = await account(db, profiles.nist, true), other = await account(db, profiles.nist, true);
         const submitted = a.ncsc.get(2), body = submitted.envelope.scopePopulation.body, selected = selectedSource(submitted);

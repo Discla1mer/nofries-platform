@@ -1,5 +1,6 @@
 'use strict';
 
+const { tuples, sameTuple, withHealth } = require('../appLifecycle/paidFrameworkDecisions');
 const serverTiming = require('../serverTiming');
 const TIMING_STAGES = Object.freeze({ captureRequest: 'session', readExternalRuntimeEpoch: 'epoch' });
 
@@ -1038,13 +1039,12 @@ function hostProjectionAt(frame, at, configured = true) {
     if (!frame.frameworkDecisions || !Array.isArray(projected.vector?.paidFrameworks)) return projected;
     const product = currentProductGrant(frame.grants, at);
     if (product?.grantId !== frame.frameworkDecisions.productGrantId) return projected;
-    const { tuples, sameTuple } = require('../appLifecycle/paidFrameworkDecisions');
     const paidFrameworks = tuples.filter(tuple => {
         const decision = frame.frameworkDecisions.rows.find(row => sameTuple(tuple, row));
         return decision ? decision.granted && frame.flags.frameworks.some(row => sameTuple(tuple, row))
             : projected.vector.paidFrameworks.some(row => sameTuple(tuple, row));
     });
-    return { ...projected, vector: { ...projected.vector, paidFrameworks } };
+    return { ...projected, vector: { ...projected.vector, paidFrameworks: withHealth(paidFrameworks) } };
 }
 
 function baseHostProjectionAt(frame, at, configured = true) {
@@ -1114,9 +1114,8 @@ function baseHostProjectionAt(frame, at, configured = true) {
     // Display only. Re-evaluate the exact current grant and activation at each
     // authority witness, including when the product changes during the read.
     const paidFrameworks = presentationMode !== null && frame.paidFrameworksEnabled
-        ? registry.paidFrameworks.filter(ref => product.frameworks.some(row => registry.sameFramework(ref, row)) &&
-            frame.flags.frameworks.some(row => registry.sameFramework(ref, row)))
-            .map(({ moduleId, profileId, version }) => ({ moduleId, profileId, version })) : null;
+        ? withHealth(tuples.filter(ref => product.frameworks.some(row => sameTuple(ref, row)) &&
+            frame.flags.frameworks.some(row => sameTuple(ref, row)))) : null;
     return { outcome: 'succeeded', vector: { subscription: !assets && selected === null
         ? product.code === 'dashboard_govern' ? 'Govern' : 'Score' : null,
         jobTitle: !assets && selected === null ? frame.jobTitle : null, modules: included, services, presentationMode, paidFrameworks } };

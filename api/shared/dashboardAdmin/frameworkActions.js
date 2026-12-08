@@ -2,7 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { fields, copy, hash, equal, uuid, revision, instant } = require('../appLifecycle/dashboardRuntimeRecords');
-const { tuples, sameTuple } = require('../appLifecycle/paidFrameworkDecisions');
+const { decisionTargets } = require('./frameworkPlan');
 const { normaliseSelector, DashboardAdminError } = require('./service');
 const { readActionRecord, writeActionRecord } = require('./accountActionsStorage');
 const { normaliseCustomerAuthoritySource, inspectCustomerAuthority } = require('./customerAuthorityRecords');
@@ -25,7 +25,7 @@ function createFrameworkAction(options) {
             input = fields(copy(raw, 2048), ['selector', 'expectedMembershipRevision', 'confirmationEmail',
                 'tuple', 'action', 'reason', 'step', ...(raw?.step === 'apply' ? ['operationId'] : [])]);
             const tuple = fields(input.tuple, ['moduleId', 'profileId', 'version']);
-            if (!tuples.some(item => sameTuple(item, tuple)) || !['grant', 'revoke'].includes(input.action) ||
+            if (!decisionTargets(tuple).length || !['grant', 'revoke'].includes(input.action) ||
                 !['approve', 'apply'].includes(input.step) || typeof input.confirmationEmail !== 'string' ||
                 input.confirmationEmail.length > 254 || typeof input.reason !== 'string' ||
                 !input.reason.trim() || input.reason !== input.reason.trim() || input.reason.length > 240 ||

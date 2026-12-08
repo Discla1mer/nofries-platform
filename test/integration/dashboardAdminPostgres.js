@@ -168,7 +168,7 @@ module.exports = function registerDashboardAdminPostgresTests() {
         });
 
         test('staff append independent paid decisions with a live session, scoped role and preserved product history', async () => {
-            const { tuples, paidSnapshot } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
+            const { health, tuples, paidSnapshot } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
             const h = await harness(), other = await harness(), sibling = await harness(h.selector);
             expect(sibling.selector.tenantId).toBe(h.selector.tenantId);
             expect(sibling.selector.organisationId).not.toBe(h.selector.organisationId);
@@ -220,6 +220,10 @@ module.exports = function registerDashboardAdminPostgresTests() {
                         expect((await readProduct(other)).frameworks).toEqual(original.frameworks);
                         const selected = await read(h);
                         const product = selected.entitlementState.grants.find(row => row.grantId === 'synthetic-product');
+                        const authorised = product.frameworks.filter(ref => selected.flags.frameworks.some(flag =>
+                            flag.moduleId === ref.moduleId && flag.profileId === ref.profileId && flag.version === ref.version));
+                        expect(authorised.some(ref => ref.profileId === health.profileId)).toBe(
+                            tuples.every(pin => authorised.some(ref => ref.profileId === pin.profileId && ref.version === pin.version)));
                         if (result.granted) {
                             expect(product.frameworks).toContainEqual(tuple);
                             expect(selected.flags.frameworks).toContainEqual(tuple);

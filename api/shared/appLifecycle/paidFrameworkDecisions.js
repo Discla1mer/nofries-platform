@@ -8,6 +8,13 @@ const tuples = freeze([
     { moduleId: 'cyber_security', profileId: 'nf-iso-27001-2022-readiness', version: '2026-11-19.1' }
 ]);
 const sameTuple = (a, b) => a.moduleId === b.moduleId && a.profileId === b.profileId && a.version === b.version;
+const health = freeze({ moduleId: 'cyber_security', profileId: 'nf-health-level-2-readiness', version: '2026-12-08.1' });
+// Derive both the entitlement and activation independently. An old single-profile
+// decision (including a revoke) cannot expand into the organisation plan.
+function withHealth(rows) {
+    const existing = rows.filter(row => !sameTuple(row, health));
+    return tuples.every(tuple => existing.some(row => sameTuple(row, tuple))) ? [...existing, health] : existing;
+}
 const table = 'nofries.dashboard_paid_framework_access';
 
 async function latestDecisions(tx, scope, grantId) {
@@ -24,7 +31,7 @@ async function paidSnapshot(tx, scope, snapshot, at) {
     const product = currentProductGrant(snapshot.entitlementState.grants, at);
     if (!product || !product.modules.includes('cyber_security')) return snapshot;
     const rows = await latestDecisions(tx, scope, product.grantId);
-    if (!rows.length) return snapshot;
+
     const frameworks = [...product.frameworks];
     let activation = snapshot.flags.frameworks;
     for (const row of rows) {
@@ -36,8 +43,8 @@ async function paidSnapshot(tx, scope, snapshot, at) {
             activation = activation.filter(item => !sameTuple(item, tuple));
         }
     }
-    return freeze({ ...snapshot, flags: { ...snapshot.flags, frameworks: activation },
+    return freeze({ ...snapshot, flags: { ...snapshot.flags, frameworks: withHealth(activation) },
         entitlementState: { ...snapshot.entitlementState, grants: snapshot.entitlementState.grants.map(grant =>
-            grant === product ? { ...grant, frameworks } : grant) } });
+            grant === product ? { ...grant, frameworks: withHealth(frameworks) } : grant) } });
 }
-module.exports = { tuples, sameTuple, latestDecisions, paidSnapshot, table };
+module.exports = { health, withHealth, tuples, sameTuple, latestDecisions, paidSnapshot, table };

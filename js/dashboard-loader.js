@@ -1225,7 +1225,7 @@
         const isLocked = row => !included.some(grant => registry.sameFramework(row, grant));
         // #1132: the offer card can ask for both locked checks in one enquiry.
         const bundle = ref && Array.isArray(ref.bundle) ? registry.paidFrameworks.filter(row => isLocked(row) && ref.bundle.some(item => registry.sameFramework(row, item))) : null;
-        const locked = bundle ? (bundle.length > 1 ? { label: 'both the NIST CSF 2.0 and ISO 27001 checks' } : bundle[0] || null)
+        const locked = bundle ? (bundle.length > 1 ? { label: 'the organisation paid assessment plan' } : bundle[0] || null)
             : registry.paidFrameworks.find(row => registry.sameFramework(row, ref) && isLocked(row));
         const live = () => current(cycle) && !cycle.busy && !cycle.authorityPending && !cycle.revalidating && !cycle.quietRefreshFailed &&
             !unresolved && Date.parse(cycle.session?.expiresAt) > Date.now() && snapshot.selectedBindingId !== null &&
