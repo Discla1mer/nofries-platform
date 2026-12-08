@@ -1,0 +1,7 @@
+# Preview Datto device evidence
+
+Run `node scripts/preview-datto-device-evidence.cjs` in a source checkout. It prints aggregate patch and antivirus counts for two fictional devices. The JSON identifies its source, synthetic mode and last-read time. There is no dashboard or HTTP route for this command.
+
+The preview uses the paid NIST/ISO bundle, evidence-link permission, the managed endpoint grant’s exact target and view action, and a confirmed, current organisation/site binding. Every device must belong to that site. Only complete pages count. The preview discards device names, identifiers and provider descriptions. Missing or seven-day-old audits yield unknown status. The Datto v2 Device schema supplies an operating-system string and does not establish vendor support or an end-of-support date. OS support stays unknown pending a versioned support catalogue. [Datto API documentation](https://rmm.datto.com/help/en/Content/2SETUP/APIv2.htm) and [published OpenAPI schema](https://merlot-api.centrastage.net/api/v3/api-docs/Datto-RMM).
+
+A future sync needs an independently reviewed read-only transport, encrypted account-scoped tokens, a current binding/confirmation check before each provider request and a final witness before publishing results. Disconnect must cancel in-flight reads and invalidate cached projections. The current command reads its synthetic fixture in memory and retains no audit rows or files.
