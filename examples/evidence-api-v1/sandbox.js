@@ -83,13 +83,22 @@ async function demo() {
     const server = http.createServer(sandbox.handler);
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
     try {
-        const url = 'http://127.0.0.1:' + server.address().port + '/api/v1/organisations/' + org + '/evidence';
-        const options = { headers: { Authorization: 'Bearer ' + bearer }, redirect: 'error' };
-        const before = await fetch(url, options);
+        const read = () => new Promise((resolve, reject) => {
+            const req = http.get({ hostname: '127.0.0.1', port: server.address().port, agent: false,
+                path: '/api/v1/organisations/' + org + '/evidence', headers: { Authorization: 'Bearer ' + bearer } }, res => {
+                let body = '';
+                res.setEncoding('utf8');
+                res.on('data', part => { body += part; });
+                res.once('error', reject);
+                res.once('end', () => resolve({ status: res.statusCode, body }));
+            });
+            req.once('error', reject);
+        });
+        const before = await read();
         if (before.status !== 200) throw Error('sandbox_read_failed');
-        console.log(JSON.stringify(await before.json()));
+        console.log(before.body);
         sandbox.revoke(org, keyId);
-        const after = await fetch(url, options);
+        const after = await read();
         if (after.status !== 401) throw Error('sandbox_revocation_failed');
         console.log('Revoked sandbox key returned HTTP 401.');
     } finally { sandbox.revoke(org, keyId); await new Promise(resolve => server.close(resolve)); }
