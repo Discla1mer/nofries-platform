@@ -19,7 +19,7 @@ test.each(pages)('%s gives the free check before the paid offer, without assuran
     expect(html.match(/<section\b/g)).toHaveLength(2);
     expect(html.match(/<li>/g).length).toBeGreaterThanOrEqual(3);
     expect(html.match(/<li>/g).length).toBeLessThanOrEqual(4);
-    expect(text).toMatch(/15 minutes.*free check.*top five gaps, ranked by how much each question counts.*summary for your board or insurer.*Results reflect your answers/);
+    expect(text).toMatch(/15 minutes.*free check.*five biggest gaps, most important first.*summary for your board or insurer.*Results reflect your answers/);
     expect(html).toContain('href="/login?intent=create">Create a free account</a>');
     expect(text).toContain('See pricing and what’s included');
     expect(html).toContain('href="/pricing#pricing-managed-it"');

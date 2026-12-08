@@ -1,0 +1,52 @@
+(function (root, factory) {
+    'use strict';
+    if (typeof module === 'object' && module.exports) module.exports = factory();
+    else root.NoFriesAuPrivacyCheckContent = factory();
+}(globalThis, function () {
+    'use strict';
+    const base = 'https://www.oaic.gov.au/privacy/';
+    const sources = {
+        scope: base + 'privacy-guidance-for-organisations-and-government-agencies/organisations/small-business',
+        principles: base + 'australian-privacy-principles/australian-privacy-principles-guidelines',
+        ndb: base + 'notifiable-data-breaches/quick-reference-guide-for-responding-to-data-breaches',
+        automated: base + 'australian-privacy-principles/australian-privacy-principles-guidelines/chapter-1-app-1-open-and-transparent-management-of-personal-information'
+    };
+    const scopeNote = 'Most Australian businesses with annual turnover of A$3 million or less are exempt from the federal Privacy Act 1988, but turnover alone does not decide coverage. Check exceptions such as providing health services and holding patient information, trading in personal information without consent or legal authority, some Commonwealth contracts, links to a covered company, or opting in. Some duties apply only to particular activities. State, territory or contract duties can still apply.';
+    const breachNote = 'If you suspect an eligible breach, contain it and assess promptly. Take all reasonable steps to finish the assessment within 30 calendar days of becoming aware of grounds for suspicion. If you have reasonable grounds to believe there was unauthorised access or disclosure (or loss likely to lead to it) likely to cause serious harm, and remedial action has not prevented that risk, notify the OAIC and people at risk as soon as practicable, unless an exception applies. Do not wait 30 days to notify.';
+    const automatedNote = 'From 10 December 2026, extra APP 1 privacy policy disclosures apply where you arrange for a program to use personal information to make, or directly and substantially help make, decisions reasonably expected to significantly affect a person’s rights or interests. Identify the kinds of decisions and personal information involved.';
+    const rows = [
+        ['Privacy responsibilities', 'Could a customer find your current privacy policy and get a complaint to someone who can act?', 'Give someone responsibility for the policy. Test the complaints contact and update the policy to match what you actually do.'],
+        ['Anonymous enquiries', 'Can someone ask a general question without giving their identity where it is lawful and practicable?', 'Try the enquiry form without a name. Remove compulsory identification unless a named interaction is necessary.'],
+        ['What you collect', 'Do you collect only personal information you reasonably need, with extra care for sensitive information?', 'Check each field on one form. Remove unnecessary fields and check consent or another valid basis before collecting sensitive information.'],
+        ['Unexpected information', 'If someone sends information you did not request, can staff decide whether you could lawfully have collected it?', 'Use a misdirected attachment as a drill. If you could not have collected it, destroy or de-identify it as soon as practicable where lawful and reasonable.'],
+        ['Notices at collection', 'When you collect details, directly or from another source, do people get the relevant collection notice?', 'Walk through one sign-up and one referral. Explain why you collect the details, usual recipients and how to contact you at or before collection, or as soon as practicable afterwards.'],
+        ['Using or sharing information', 'Before reusing a customer list, do you check the original purpose and whether the new use is allowed?', 'Choose a proposed new use. Record the original purpose and the consent or other exception you rely on if the purpose changes.'],
+        ['Direct marketing', 'Do you check when using personal information for marketing is allowed and make opting out easy?', 'Test one opt-out from request to removal. Check which marketing rules apply to that channel.'],
+        ['Overseas disclosures', 'Before disclosing personal information overseas, do you check who receives it and how they protect it?', 'Trace one overseas disclosure. Check your reasonable steps to protect the information, or document the exception that applies.'],
+        ['Government identifiers', 'Do you avoid using a government identifier as your own customer number?', 'Use an internal reference instead of a Medicare number. Check any use, disclosure or adoption of a government identifier against the limited exceptions.'],
+        ['Accurate information', 'Do you check that details are accurate, current and complete, and relevant when used or shared?', 'Before sending the next customer list, check that its recipients, details and purpose still match.'],
+        ['Security and disposal', 'Do you protect personal information and remove it when it is no longer needed and retention is not required?', 'Check who can open one folder of personal information. Set a disposal date subject to retention duties, then confirm destruction or de-identification.'],
+        ['Access requests', 'Could you find and provide someone’s own information, or explain a lawful refusal and their complaint options?', 'Practise an access request. Check identity proportionately, search the right systems and prepare a response without revealing someone else’s details.'],
+        ['Corrections', 'Can someone correct a mistake and learn what happened if you refuse?', 'Trace one correction across your records. Check when earlier recipients should be told and how the person can attach a statement if you refuse.']
+    ];
+    const questions = rows.map(([title, prompt, action], i) => ({ id: 'app' + (i + 1), title, prompt, action }));
+    questions.push({ id: 'ndb', title: 'Notifiable Data Breaches', prompt: 'Could staff contain a breach, assess likely serious harm and notify the right people without waiting for a deadline?', action: 'Run a lost-device scenario. Name who contains it, assesses serious harm, documents remedial action and notifies the OAIC and people at risk.' });
+    const scope = { covered: 'The federal Act applies', potentially_exempt: 'We may be exempt', unsure: 'We need to check' };
+    const choices = { yes: 'Yes', partly: 'Partly', no: 'No', unknown: 'Not sure' };
+    function isValidAnswers(answers) {
+        if (!answers || ![Object.prototype, null].includes(Object.getPrototypeOf(answers)) || typeof answers !== 'object') return false;
+        return Object.entries(answers).every(([id, value]) => typeof value === 'string' && (id === 'scope'
+            ? Object.hasOwn(scope, value) : questions.some(q => q.id === id) && Object.hasOwn(choices, value)));
+    }
+    function nextActions(answers) {
+        if (!isValidAnswers(answers)) return [];
+        const actions = [];
+        if (answers.scope !== 'covered') actions.push('Use the OAIC small-business checklist to confirm which rules apply to your activities. Keep your reasons with your privacy policy.');
+        for (const id of ['ndb', 'app11', ...questions.map(q => q.id).filter(id => id !== 'app11' && id !== 'ndb')]) {
+            const response = answers[id];
+            if (response && response !== 'yes') actions.push(questions.find(q => q.id === id).action);
+        }
+        return actions.slice(0, 3);
+    }
+    return { sources, scopeNote, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
+}));

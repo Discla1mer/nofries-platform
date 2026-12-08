@@ -1,0 +1,58 @@
+'use strict';
+const { questions, choices, isValidPayload, prioritise } = require('../api/shared/tools/nzPrivacyContent');
+const { mount } = require('../api/shared/protectedAssets/nzPrivacy');
+const { createDom } = require('./fixtures/dashboardDom');
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('covers all 14 principles, breach notification and the officer', () => {
+    expect(questions.map(q => q.id)).toEqual(['ipp1', 'ipp2', 'ipp3', 'ipp3a', 'ipp4', 'ipp5', 'ipp6',
+        'ipp7', 'ipp8', 'ipp9', 'ipp10', 'ipp11', 'ipp12', 'ipp13', 'breach', 'officer']);
+    for (const value of Object.keys(choices)) {
+        expect(isValidPayload({ answers: Object.fromEntries(questions.map(q => [q.id, value])) })).toBe(true);
+    }
+    expect(isValidPayload({ answers: {} })).toBe(true);
+});
+test.each([null, {}, [], { answers: [] }, { answers: {}, note: 'extra' }, { answers: { ipp4: '' } },
+    { answers: { breach: { details: 'extra' } } }, { answers: { officer: 'free text' } },
+    { answers: { other: 'yes' } }, JSON.parse('{"answers":{"__proto__":"yes"}}')])('rejects invalid records %#', value => {
+    expect(isValidPayload(value)).toBe(false);
+});
+test('limits actions to three answered gaps, with breach, ownership and safeguards first', () => {
+    expect(prioritise({ ipp1: 'no', officer: 'unknown', ipp5: 'partly', breach: 'no' }).map(q => q.id))
+        .toEqual(['breach', 'officer', 'ipp5']);
+    expect(prioritise({ ipp1: 'yes' })).toEqual([]);
+});
+test('restores answers, saves only choices and preserves edits for retry', async () => {
+    const { root } = createDom();
+    const save = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    mount(root, { answers: { answers: { ipp1: 'no' } }, canWrite: true, save });
+    const fields = root.querySelectorAll('select');
+    expect(fields).toHaveLength(16);
+    expect(fields[0].value).toBe('no');
+    fields[0].value = '';
+    fields[1].value = 'unknown';
+    root.querySelector('button').click();
+    root.querySelector('button').click();
+    await tick();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(root.textContent).toContain('Could not save');
+    root.querySelector('button').click();
+    await tick();
+    expect(save).toHaveBeenLastCalledWith({ answers: { ipp2: 'unknown' } });
+    expect(root.querySelector('li').textContent).toBe(questions[1].action);
+});
+test('read-only view offers No Fries help and distinguishes statutory timing from guidance', () => {
+    const { root } = createDom();
+    const requestHelp = jest.fn();
+    mount(root, { answers: { answers: { breach: 'partly' } }, canWrite: false, requestHelp });
+    expect(root.querySelectorAll('select').every(el => el.disabled)).toBe(true);
+    expect(root.querySelectorAll('button')).toHaveLength(1);
+    root.querySelector('button').click();
+    expect(requestHelp).toHaveBeenCalledWith();
+    expect(root.textContent).toContain('1 May 2026');
+    expect(root.textContent).toContain('as soon as practicable');
+    expect(root.textContent).toContain('72 hours');
+    expect(root.querySelectorAll('textarea')).toHaveLength(0);
+    expect(root.querySelectorAll('input')).toHaveLength(0);
+    expect(root.querySelectorAll('a')).toHaveLength(17);
+});
