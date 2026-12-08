@@ -55,11 +55,15 @@
         customer_onboarding: 'Customer onboarding',
         ai_service_desk: 'AI-assisted service desk'
     };
-    window.enquiryTopic = function () {
+    window.enquiryServiceKey = function () {
         try {
             const key = String(new URLSearchParams(window.location.search).get('service') || '');
-            return Object.prototype.hasOwnProperty.call(SERVICE_TOPICS, key) ? SERVICE_TOPICS[key] : '';
+            return Object.prototype.hasOwnProperty.call(SERVICE_TOPICS, key) ? key : '';
         } catch (_) { return ''; }
+    };
+
+    window.enquiryTopic = function () {
+        return SERVICE_TOPICS[window.enquiryServiceKey()] || '';
     };
 
     // Read configuration only. Never submit an enquiry or consume a quota permit.
