@@ -211,6 +211,26 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .picture-trend-table caption { text-align: left; font-weight: var(--dashboard-weight-regular); margin-bottom: .4rem; }
 .picture-trend-table :is(th, td) { padding: .45rem .5rem; border-bottom: 1px solid var(--dashboard-control-border); text-align: left; vertical-align: top; }
 .picture-trend-table tbody th { font-weight: var(--dashboard-weight-regular); }
+.evidence-table { table-layout: fixed; overflow-wrap: anywhere; }
+.evidence-table .evidence-cell-label { display: none; }
+.evidence-table .evidence-sort {
+    min-height: 44px; border: 0; padding: .25rem; color: var(--dashboard-blue); background: transparent;
+    text-align: start; text-decoration: underline;
+}
+.evidence-table th[aria-sort] .evidence-sort::after { content: ''; display: inline-block; border: .3em solid transparent; margin-inline-start: .4em; }
+.evidence-table th[aria-sort="ascending"] .evidence-sort::after { border-top: 0; border-bottom-color: currentColor; }
+.evidence-table th[aria-sort="descending"] .evidence-sort::after { border-bottom: 0; border-top-color: currentColor; }
+.evidence-table td .dashboard-button { max-width: 100%; margin-block-start: .5rem; }
+@media screen and (max-width: 72rem) {
+    .evidence-table, .evidence-table :is(thead, tbody) { display: block; }
+    .evidence-table thead tr { display: flex; flex-wrap: wrap; }
+    .evidence-table thead th { padding: .15rem .45rem; }
+    .evidence-table tbody tr { display: grid; padding-block: .75rem; border-bottom: 1px solid var(--dashboard-line); }
+    .evidence-table tbody :is(th, td) { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 2fr); gap: .4rem; border: 0; }
+    .evidence-table .evidence-cell-label { display: inline; color: var(--dashboard-muted); }
+    .evidence-table td :is(button, p) { grid-column: 2; justify-self: start; }
+}
+
 .picture-trend-history { padding-left: 1.3rem; }
 .picture-trend-history li { margin: .4rem 0; }
 .organisation-picture > .dashboard-button { margin-top: 1rem; }
