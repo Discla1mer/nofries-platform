@@ -1100,6 +1100,12 @@ function baseHostProjectionAt(frame, at, configured = true) {
     const selected = frame.resource.moduleKey;
     const included = assets ? [] : modules.filter(item => item.entitled && item.permitted && (selected === null || item.key === selected))
         .map(item => ({ key: item.key, state: item.state }));
+    // #1237: the signed-in tools follow Overview on every plan. Their routes
+    // accept normal cyber assessment readers, with no advisor assignment.
+    if (configured && !assets && selected === null && frame.capture.kind === 'customer' &&
+        frame.normal.cyber_security && modules.some(item => item.key === 'overview' && readable(item))) {
+        included.push(...READINESS_MODULES.map(key => ({ key, state: 'ready' })));
+    }
     const showServices = !assets && (selected === null || selected === 'services') && modules.some(item => item.key === 'services' && readable(item));
     const services = showServices ? registry.services.map(item => {
         const entitled = service(item.key), enabled = entitled && frame.flags.enabled['service:' + item.key] === true;
@@ -1247,12 +1253,15 @@ async function bufferedHost(inv, operation, facts) {
     const original = bufferedHostVector(operation.resource, buffered), baseline = hostProjectionAt(facts, evaluatedAt, false);
     if (baseline.outcome !== buffered.outcome || !sameHostVector(baseline.vector, original)) throw privateError(false);
     const projected = hostProjectionAt(facts, evaluatedAt);
-    if (buffered.outcome === 'succeeded' && operation.resource.requiresGeneration && (facts.ncscEnabled || facts.improvementEnabled || facts.aiGovernanceEnabled || facts.itOptimisationEnabled)) {
+    if (buffered.outcome === 'succeeded' && operation.resource.requiresGeneration && (facts.capture.kind === 'customer' || facts.ncscEnabled || facts.improvementEnabled || facts.aiGovernanceEnabled || facts.itOptimisationEnabled)) {
         const body = copy(buffered.response.body, MAX_ENVELOPE);
         const modules = operation.resource.moduleKey === null ? body.modules : [body.module];
         for (const item of modules) {
             const expected = projected.vector.modules.find(row => row.key === item.key);
             if (['cyber_security', 'improvement_plan', 'evidence', 'board_reports', 'ai_governance', 'it_optimisation'].includes(item.key) && expected.state === 'ready') item.state = 'ready';
+        }
+        if (operation.resource.moduleKey === null) {
+            body.modules.push(...projected.vector.modules.filter(item => READINESS_MODULES.includes(item.key)));
         }
         if (projected.vector.presentationMode !== null) {
             if (projected.vector.paidFrameworks !== null) body.paidFrameworks = projected.vector.paidFrameworks;

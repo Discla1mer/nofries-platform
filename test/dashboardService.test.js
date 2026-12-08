@@ -185,7 +185,8 @@ test('HN-S01 all eleven fixed resources preserve actual legacy bytes and closed 
         assert.equal(result.response.isRaw, ['app.js', 'dashboard.css'].includes(route));
         if (route === 'app.js') {
             const assets = path.join(__dirname, '../api/shared/protectedAssets');
-            assert.equal(result.response.body, ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js']
+            assert.equal(result.response.body, ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
+        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js']
                 .map(file => fs.readFileSync(path.join(assets, file), 'utf8')).join('\n'));
             assert.equal(result.response.headers['Content-Type'], 'application/javascript; charset=utf-8');
         } else if (route === 'dashboard.css') {
