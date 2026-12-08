@@ -17,7 +17,7 @@
     const ACTION_BUTTONS = ['assignNamed', 'assign', 'start', 'block', 'complete', 'review', 'reopen'];
     const ACTION_LABELS = { assignNamed: 'Set owner and due date', assign: 'Assign to me', start: 'Start action', block: 'Block action',
         complete: 'Complete action', review: 'Record review', reopen: 'Reopen action' };
-    const SAVE_LABELS = { assignNamed: 'Save owner and due date', assign: 'Save assignment', start: 'Start action', block: 'Record block',
+    const SAVE_LABELS = { assignNamed: 'Save owner and due date', assign: 'Save assignment', start: 'Save and start', block: 'Record block',
         complete: 'Record completion', review: 'Save review', reopen: 'Reopen action' };
     const OWNER_LABEL_HELP = 'Enter the owner’s name in 1 to 80 characters. Use a name rather than an email address, ' +
         'and not the words “all” or “unassigned”.';
@@ -338,6 +338,7 @@
         const organisationId = identifier(options.organisationId), initialSource = source(options.sourceAssessment);
         let target = actionTarget(options.initialTarget);
         let ownerFormTarget = options.openOwnerForm === true ? target : null;
+        const gapTarget = initialSource ? ownerFormTarget : null;
         const request = options.request, isCurrent = options.isCurrent, newId = options.newId, doc = root.ownerDocument;
         const evidenceUploads = options.evidenceUploads === true && typeof options.uploadEvidence === 'function' &&
             typeof options.readEvidence === 'function' && typeof options.downloadEvidence === 'function';
@@ -368,7 +369,8 @@
         const actionWork = action => typeof view.actionWork === 'function' ? view.actionWork(action, itemFollowUps) : action.rationale.suggestedAction;
         let currentOwner = null;
         const actionName = action => typeof view.actionTitle === 'function' ? view.actionTitle(action, controlTitles) : action.controlId + ' · ' + action.labels.kind;
-        const viewOptions = () => ({ updateButton(id, name, isMounted) {
+        const showingGap = () => gapTarget !== null && target === gapTarget && selected === gapTarget.planId;
+        const viewOptions = () => ({ selectedGapId: showingGap() ? gapTarget.actionId : null, updateButton(id, name, isMounted) {
             const item = button('Update', () => {
                 if (!isMounted() || busy || pending || draft || !editor?.canWrite ||
                     !editor.actions.some(action => action.actionId === id && action.commands.length)) return;
@@ -479,7 +481,7 @@
         const retryControl = button('Try saving again', retry);
         toolbar.append(picker, refreshControl, moreControl);
         if (initialSource) {
-            const selectedSource = node('p', 'Plan for your selected assessment.');
+            const selectedSource = node('p', 'This plan covers all gaps, answers to check and proof jobs from your selected assessment.');
             selectedSource.className = 'ncsc-preserve-text'; toolbar.append(selectedSource, createControl, existingNote);
         }
         toolbar.append(retryControl);
@@ -514,11 +516,14 @@
             if (!rendered?.showEditor(selectedAction, editorPanel) && draft && !root.contains(editorPanel)) root.append(editorPanel);
             const detail = selectedDetail(), authority = selectedAuthority();
             actionSummary.textContent = draft ? draft.name + ': ' + draft.work : detail ? actionName(detail) + ': ' + actionWork(detail) : '';
-            actionSummary.hidden = !draft && !permitted;
+            const assigningGap = showingGap() && draft?.named && draft.actionId === gapTarget.actionId;
+            editorHeading.hidden = !!assigningGap;
+            actionSummary.hidden = assigningGap || !draft && !permitted;
             actionState.textContent = detail ? 'Status: ' + detail.labels.status + '. Owner: ' + (labelled(detail) ? detail.ownerLabel :
                 detail.ownerSubjectKey === null ? 'Unassigned' : typeof currentOwner !== 'string' ? 'someone in your organisation' :
                 detail.ownerSubjectKey === currentOwner ? 'You' : 'someone else in your organisation') + '. Due date: ' + day(detail.dueDate) + '.' : '';
             actionState.hidden = !!draft || !permitted || !detail;
+            actionControls.hidden = !!draft;
             ACTION_BUTTONS.forEach(type => {
                 const control = actionButtons[type], command = type === 'assignNamed' ? 'assign' : type;
                 control.hidden = !!draft || !permitted || !authority || !authority.commands.includes(command) ||
@@ -558,6 +563,7 @@
             }
             form.append(node('h3', named ? draft.name : ACTION_LABELS[choice]));
             if (named) {
+                if (showingGap() && detail.actionId === gapTarget.actionId) form.append(node('p', view.gapHandoffSummary(model.actions)));
                 form.append(node('p', 'Name the person responsible for this action. They do not need a No Fries account.'));
                 input('ownerLabel', 'Owner name', 'text', 80, labelled(detail) ? detail.ownerLabel : '');
                 inputs.ownerLabel.autocomplete = 'off'; input('dueDate', 'Due date', 'date', null, detail.dueDate);
@@ -579,7 +585,7 @@
                 inputs.nextReviewDate.min = model.asOf.slice(0, 10);
                 form.append(node('p', 'Choose today or a later date to review the completed work and evidence. This records a date, not a reminder or verification.'));
                 form.append(node('p', 'Say where you keep the proof, such as a screenshot, invoice or ticket. Use a short name or number, not a web address or file path. No Fries does not check it, and completing this action does not change your score.'));
-            } else form.append(node('p', 'Start the assigned action using this displayed plan revision.'));
+            } else form.append(node('p', 'Save to mark this action as in progress.'));
             const save = node('button', SAVE_LABELS[choice]); save.type = 'submit'; save.className = 'dashboard-button';
             const cancel = button('Cancel changes', cancelDraft); form.append(save, cancel);
             form.addEventListener('submit', function (event) { event.preventDefault(); submitDraft(); });
@@ -730,7 +736,7 @@
                 moreControl.hidden = next === null; moreControl.disabled = busy || !!pending || !!draft;
                 const planExists = sourcePlanId !== null && (selected === sourcePlanId || rows.some(row => row.planId === sourcePlanId));
                 if (createControl) { createControl.hidden = planExists; createControl.disabled = busy || !!pending || !!draft || scope === null; }
-                existingNote.textContent = createdHere ? CREATED_NOTE : EXISTING_NOTE; existingNote.hidden = !planExists;
+                existingNote.textContent = createdHere ? CREATED_NOTE : EXISTING_NOTE; existingNote.hidden = !planExists || showingGap();
                 retryControl.hidden = !pending || busy; retryControl.disabled = busy;
                 toolbar.hidden = Array.from(toolbar.children).every(child => child.hidden);
                 renderEditor();
@@ -890,7 +896,7 @@
             panel.append(planIllustration(), node('h2', 'No improvement plan yet'));
             if (latest) {
                 panel.append(node('p', 'Create a plan from your latest submitted assessment (submitted ' + nzDateTime(latest.submittedAt) + '). ' +
-                    'It lists the gaps to fix and the answers to check, so you can give each one an owner and a due date.'),
+                    'It includes all gaps, answers to check and proof jobs from that assessment. You can give each action an owner and a due date.'),
                 node('p', 'The plan uses your saved self-reported answers. Creating it does not change your results.'));
                 const create = button('Create improvement plan from latest assessment', generate);
                 create.disabled = busy || !!pending || scope === null; panel.append(create);
@@ -1089,6 +1095,9 @@
                     value.plan.revision !== (captured.expectedRevision === null ? 0 : captured.expectedRevision + 1)) invalid();
                 if (captured.type === 'generate') generatedPlanId = captured.planId;
                 accepted();
+                // Restore focus to the next available command when the saved owner form is replaced.
+                if (captured.type === 'assign' && showingGap() && captured.actionId === gapTarget.actionId &&
+                    draftForm?.element.contains(focusAfterRead)) focusAfterRead = actionButtons.start;
                 pending = null; removeDraft(); selected = captured.planId; selectedRevision = value.plan.revision; busy = false;
                 const loaded = await readView(selected);
                 if (loaded && captured.type === 'complete' && !Object.hasOwn(captured.payload, 'review') && typeof options.completedAnswer === 'function') {

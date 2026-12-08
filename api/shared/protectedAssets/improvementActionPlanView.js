@@ -279,14 +279,20 @@
         if (typeof currentOwner !== 'string') return 'Assigned to someone in your organisation';
         return action.ownerSubjectKey === currentOwner ? 'You' : 'Someone else in your organisation';
     }
-    function planSummary(actions) {
+    function planWorkList(actions, proofLabels) {
         const gaps = actions.filter(action => action.rationale.kind === 'implementation').length;
         const checks = actions.filter(action => ['assessment', 'applicability'].includes(action.rationale.kind)).length;
         const evidence = actions.filter(action => action.rationale.kind === 'evidence').length;
         const parts = [[gaps, 'gap to fix', 'gaps to fix'], [checks, 'answer to check', 'answers to check'],
-            [evidence, 'answer that needs supporting evidence', 'answers that need supporting evidence']]
+            [evidence, ...proofLabels]]
             .filter(part => part[0] > 0).map(part => part[0] + ' ' + (part[0] === 1 ? part[1] : part[2]));
-        const list = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts.join('');
+        return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts.join('');
+    }
+    function gapHandoffSummary(actions) {
+        return 'Your plan includes ' + planWorkList(actions, ['proof job', 'proof jobs']) + '. Start with this one.';
+    }
+    function planSummary(actions) {
+        const list = planWorkList(actions, ['answer that needs supporting evidence', 'answers that need supporting evidence']);
         return 'This plan has ' + actions.length + (actions.length === 1 ? ' action' : ' actions') + (list ? ': ' + list + '.' : '.');
     }
 
@@ -438,13 +444,16 @@
                 'No actions match these filters. Review the selection under About this plan, in Counts and filters, to see what is included.' :
                 'No retained improvement actions. Check that this is the assessment version you intended to review.'));
             const groupTitles = { implementation: 'Gaps to fix', assessment: 'Answers to check', applicability: 'Answers to check', evidence: 'Proof to add' };
-            const groups = new Map(['Gaps to fix', 'Answers to check', 'Proof to add', 'Done'].map(title => {
+            const selectedGap = model.actions.find(action => action.actionId === options?.selectedGapId);
+            const titlesInOrder = ['Gaps to fix', 'Answers to check', 'Proof to add', 'Done'];
+            if (selectedGap) titlesInOrder.unshift('Selected action');
+            const groups = new Map(titlesInOrder.map(title => {
                 const group = disclosure(title); group.className = 'improvement-action-group';
-                group.open = title === 'Gaps to fix'; return [title, group];
+                group.open = title === (selectedGap ? 'Selected action' : 'Gaps to fix'); return [title, group];
             }));
             (ordered || model.actions).forEach(action => {
                 const kind = action.rationale.kind;
-                const group = groups.get(action.status === 'completed' ? 'Done' : groupTitles[kind]);
+                const group = groups.get(action === selectedGap ? 'Selected action' : action.status === 'completed' ? 'Done' : groupTitles[kind]);
                 const card = node('article', 'improvement-action-row improvement-status-' + action.status);
                 card.setAttribute('tabindex', '-1'); actionCards.set(action.actionId, card);
                 const work = actionWork(action, followUps);
@@ -531,7 +540,9 @@
             });
             groups.forEach(group => {
                 const size = group.children.length - 1;
-                if (size) { group.children[0].textContent += ' (' + size + ')'; panel.append(group); }
+                if (!size) return;
+                if (group !== groups.get('Selected action')) group.children[0].textContent += ' (' + size + ')';
+                panel.append(group);
             });
             root.replaceChildren(panel);
         } catch (_) {
@@ -544,5 +555,5 @@
     // The trusted host decides when a read is pending and when to replace this
     // status with mount(). This component starts no request or automatic retry.
     function mountLoading(root) { return mount(root, loadingState); }
-    return Object.freeze({ mount, mountLoading, validate, normaliseOwnerLabel, actionTitle, actionWork, nzDateTime, calendarDay, gapOrder });
+    return Object.freeze({ mount, mountLoading, validate, normaliseOwnerLabel, gapHandoffSummary, actionTitle, actionWork, nzDateTime, calendarDay, gapOrder });
 }));
