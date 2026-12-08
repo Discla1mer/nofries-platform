@@ -29,7 +29,7 @@ function example() {
     const supportInventory = { mode: 'synthetic', ...scope, bindingId: binding.bindingId, bindingRevision: binding.revision,
         records: [{ deviceUid: 'device-two', operatingSystem: 'Fictional Edition 1', deviceType: 'Synthetic workstation',
             reviewedAt: yesterday, osSupport: 'unsupported', deviceSupport: 'supported' }] };
-    return { supportInventory, authority, context: { scope, identity: { subjectKey: SUBJECT }, resolvedAt: NOW }, binding, targetId,
+    return { supportInventory, authority, context: { scope, purpose: 'customer', accountType: 'company', identity: { subjectKey: SUBJECT }, resolvedAt: NOW }, binding, targetId,
         providerPolicy, confirmedBinding: { ...scope, bindingId: binding.bindingId, revision: binding.revision,
             subjectKey: SUBJECT, confirmedAt: yesterday }, report, at: NOW };
 }

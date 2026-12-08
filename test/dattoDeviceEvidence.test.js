@@ -23,6 +23,8 @@ test('old and missing audits are unknown even when provider status looks healthy
     expect(preview(value)).toMatchObject({ patch: { unknown: 2, current: 0 }, antivirus: { unknown: 2, current: 0 } });
 });
 test.each([
+    ['consultant account', f => { f.context.accountType = 'consultant'; }],
+    ['operator session', f => { f.context.purpose = 'operator'; }],
     ['wrong organisation', v => { v.context.scope = { ...v.context.scope, organisationId: 'other' }; }],
     ['foreign support inventory', v => { v.supportInventory.tenantId = 'other'; }],
     ['old support inventory binding', v => { v.supportInventory.bindingRevision++; }],

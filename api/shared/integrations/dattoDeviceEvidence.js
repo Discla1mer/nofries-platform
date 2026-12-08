@@ -38,6 +38,7 @@ function supportReviews(inventory, scope, binding, read) {
 }
 
 function authorize({ authority, context, binding: raw, providerPolicy, targetId, confirmedBinding }, at) {
+    if (context.purpose !== 'customer' || context.accountType !== 'company') deny();
     const scope = context.scope, binding = normaliseProviderBinding(raw);
     const now = instant(at);
     if (!Number.isFinite(now) || binding.system !== 'datto_rmm' || binding.recordType !== 'site' ||
