@@ -59,7 +59,7 @@ test('adds the saved assignment only to its matching ranked question, including 
     const { root, copied, button } = setup({ latest, plan });
     const rows = Array.from(root.querySelector('article').querySelectorAll('li'), row => row.textContent);
     expect(rows).toEqual(['Check access · Owner: Example lead · Due 4 April 2027 · Not started',
-        'Other work · Owner: Different owner · No due date · Blocked']);
+        'Other work · Owner: Different owner · No due date · Blocked', 'Check access']);
     button('Copy board summary').click();
     await Promise.resolve();
     expect(copied.mock.calls[0][0]).toContain(rows[1]);
@@ -107,7 +107,8 @@ test('exports only the summary on click and restores the print target', async ()
     const [body] = copied.mock.calls[0];
     expect(body).toContain('2 reviews are due in the next 30 days.');
     expect(body).toContain('Confirm supplier payment changes');
-    expect(body).not.toMatch(/Past reports|Download report|Review guest Wi-Fi/);
+    expect(body).toContain('Gaps without a plan action\nReview guest Wi-Fi access');
+    expect(body).not.toMatch(/Past reports|Download report/);
     expect(downloadReport).not.toHaveBeenCalled();
     expect(openShare).not.toHaveBeenCalled();
     const downloads = buttons().filter(b => b.textContent.startsWith('Download'));
@@ -198,3 +199,12 @@ test('filters completed work before limiting priorities, and uses Evidence’s i
     expect(paper.querySelector('ol').textContent).not.toContain('Action 0');
     expect(paper.textContent).toContain('2 reviews are due in the next 30 days.');
 });
+
+test.each([{ plan: [] }, { plan: [{ itemId: 'older-gap', status: 'completed', completion: { at: sample.now } }] }])(
+    'retains a newly reported gap when an amendment carries forward only part of the plan', ({ plan }) => {
+        const gaps = [{ itemId: 'new-gap', title: 'New gap from the amendment' }];
+        const { root, button, copied } = setup({ latest: { ...sample.latest, gaps }, plan });
+        expect(root.querySelector('article').textContent).toMatch(/Gaps without a plan action\s*New gap from the amendment/);
+        button('Copy board summary').click();
+        expect(copied.mock.calls[0][0]).toContain('Gaps without a plan action\nNew gap from the amendment');
+    });

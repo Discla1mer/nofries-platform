@@ -197,6 +197,10 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
                 const open = options.plan.filter(action => action.status !== 'completed').sort((a, b) => rank(a) - rank(b));
                 listLines('What needs attention first', 'ol', open.slice(0, 5).map(action => actionLine(action, title(action))),
                     'No open actions in this plan.');
+                // An amended check can have new gaps before a new plan is generated.
+                const planned = new Set(options.plan.map(action => action.itemId));
+                const unplanned = (gaps || []).filter(gap => !gap.itemId || !planned.has(gap.itemId));
+                if (unplanned.length) listLines('Gaps without a plan action', 'ul', unplanned.slice(0, 5).map(gap => gap.title));
                 const since = [], earlier = [];
                 const submittedAt = Date.parse(latest.submittedAt);
                 for (const action of options.plan) {
