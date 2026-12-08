@@ -13,7 +13,7 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
     let saved, fetchSpy, signInTenant, graphUsers;
     const reads = async () => (await getOwnerPool().query('SELECT users_total, mfa_registered, mfa_capable, source FROM nofries.dashboard_mfa_registration_reads')).rows;
 
-    beforeEach(() => {
+    function install() {
         saved = Object.fromEntries(Object.keys(ENV).map(key => [key, process.env[key]]));
         Object.assign(process.env, ENV);
         signInTenant = DIRECTORY;
@@ -32,13 +32,13 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
                 : { access_token: jwt({ tid: DIRECTORY, appid: CLIENT, roles: ['AuditLog.Read.All'] }) };
             return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
         });
-    });
-    afterEach(() => {
+    }
+    function restore() {
         fetchSpy.mockRestore();
         for (const [key, value] of Object.entries(saved)) {
             if (value === undefined) delete process.env[key]; else process.env[key] = value;
         }
-    });
+    }
     const pending = {};
 
     async function setup({ role = 'editor' } = {}) {
@@ -66,6 +66,10 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
     }
 
     describe('HTTP Microsoft 365 connection', () => {
+        // Scoped to these tests: the journey's other tests keep the real fetch and environment.
+        beforeEach(install);
+        afterEach(restore);
+
         test('without app settings the connection is not available and nothing is called', async () => {
             const h = await setup();
             delete process.env.NOFRIES_M365_CLIENT_SECRET;
