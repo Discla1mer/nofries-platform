@@ -524,6 +524,9 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         const ledger = () => rows(db, 'SELECT checksum_sha256 FROM nofries.schema_migrations WHERE migration_id=$1', [migrationId]);
         const installed = await ledger();
         expect(installed).toHaveLength(1);
+        // Restore the exact 0048 schema before exercising its inverse.
+        const supplierInverse = fs.readFileSync(path.join(__dirname, '../../database/proposals/0050-supplier-review-records-rollback.sql'), 'utf8');
+        await tx(db, () => db.query(supplierInverse));
         const wipe = createAccountWipeRepository(pool);
         await wipe.reset(wipeTarget(first));
         expect(await runtime(first, readAnswers)).toEqual([]);
@@ -549,7 +552,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         }
         expect(await runtime(first, () => rows(db, `SELECT record_kind FROM ${toolsTable} ORDER BY record_kind`)))
             .toEqual([{ record_kind: 'ai_tool' }, { record_kind: 'licence' }]);
-        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId]);
+        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0050_supplier_review_records.sql']);
         expect(await ledger()).toEqual(installed);
     });
 
@@ -688,6 +691,9 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         await expect(repository.delete({ accountId: a.c.account.accountId, subjectKey: null, tenantIds: a.tenants })).rejects.toMatchObject({ code: 'onboarding_input_invalid' });
         expect(await footprint(db, a)).toEqual(before);
     });
+
+    require('./supplierReviewStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
 
     require('./isoReportArtifactsPostgres')({ connect, account, wipeTarget, footprint, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
