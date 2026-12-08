@@ -1003,6 +1003,22 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .picture-live-grid .ncsc-live-panel h3 { margin: 0 0 .75rem; }
 .picture-live-grid .ncsc-live-panel h4 { margin: .7rem 0 .2rem; }
 .picture-live-grid .ncsc-live-panel p { margin: .2rem 0 .6rem; }
+@media screen and (min-width: 1220px) {
+    .nofries-dashboard .ncsc-result-columns {
+        display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
+        align-items: start; gap: clamp(1rem, 2vw, 2rem);
+    }
+    .ncsc-result-columns > .ncsc-scorecard { margin-block-start: 0; }
+    .ncsc-result-columns .ncsc-scorecard .ncsc-result-metrics { grid-template-columns: minmax(0, 1fr); }
+    .ncsc-result-detail { min-width: 0; }
+}
+@media screen and (min-width: 1220px) and (min-height: 38rem) {
+    /* Keep every function reachable when the scorecard is taller than the viewport. */
+    .ncsc-result-columns > .ncsc-scorecard {
+        position: sticky; top: 1rem; max-height: calc(100dvh - 2rem);
+        overflow: auto;
+    }
+}
 /* Results at a glance: paper scorecard, crayon bars and taped gap cards. Bars are decorative; the figures are text. */
 .ncsc-scorecard { position: relative; margin: 1rem 0 1.5rem; padding: 1.25rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-radius: var(--result-card-radius, 1rem); background: #fffdf8; box-shadow: 0 1px 2px rgb(23 20 15 / 6%), 0 10px 24px rgb(23 20 15 / 7%); }
 .ncsc-scorecard::before, .ncsc-results .picture-ranked-gaps .picture-top-gap::before { content: ""; position: absolute; top: -.6rem; left: 50%; width: 5.5rem; height: 1.2rem; transform: translateX(-50%) rotate(-2deg); background: rgb(229 181 59 / 45%); border-radius: .15rem; }
@@ -1034,8 +1050,8 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .ncsc-results .picture-ranked-gaps .picture-top-gap > h4 { margin: .2rem 0 .1rem; font-size: 1.05rem; }
 .ncsc-results .picture-ranked-gaps .picture-top-gap > p { clear: none; }
 .ncsc-results .picture-ranked-gaps .picture-top-gap > p:nth-of-type(n+2) { clear: left; }
-.ncsc-results > .picture-next-steps-help { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid #c29221; border-radius: 1rem; background: #f6efd9; }
-.ncsc-results > .picture-next-steps-help > p { flex: 1 1 100%; margin: 0; font-weight: 600; }
+:is(.ncsc-results, .ncsc-result-detail) > .picture-next-steps-help { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid #c29221; border-radius: 1rem; background: #f6efd9; }
+:is(.ncsc-results, .ncsc-result-detail) > .picture-next-steps-help > p { flex: 1 1 100%; margin: 0; font-weight: 600; }
 .ncsc-next-steps { margin-top: 1.5rem; }
 .ncsc-plan-followup { margin: 1.5rem 0; padding: 1rem 1.25rem; border-left: 4px solid #c29221; border-radius: .5rem; background: #f6efd9; }
 .ncsc-plan-followup h3 { margin-top: 0; }
