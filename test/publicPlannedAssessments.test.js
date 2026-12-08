@@ -14,14 +14,14 @@ const DASHBOARD_TERMS = 'One NZ$9.90 + GST a month unlocks both the NIST CSF 2.0
 const ISO_LIMIT = 'The ISO 27001 readiness self-assessment is not certification. For accredited certification, use an accredited certification body.';
 
 test('public paid assessment copy states one NZ$9.90 monthly price for both checks', () => {
-    expect(text).toContain('Add both the NIST CSF 2.0 and ISO 27001 readiness checks for NZ$9.90 + GST a month.');
+    expect(text).toContain('Paid readiness assessments cost NZ$9.90 + GST a month per organisation.');
     expect(text).not.toMatch(/19\.80|a month each/);
-    expect(text).toContain('We invoice monthly and then switch both checks on. No payment card is needed.');
+    expect(text).toContain('We send one monthly invoice, then our team grants access for your organisation. No payment card is needed.');
     expect(text).toContain(ISO_LIMIT);
     expect(text).not.toMatch(/one plan|no per-framework charge|90-day|NZ\$99\b|NZ\$990/i);
     expect(text).not.toMatch(/planned|not available yet|will be published|\bquarters?\b|\bFY\d{2}\b/i);
     expect(text).not.toMatch(/\b(?:certified|compliant|audit)\b/i);
-    expect(text).toContain('choose “Request both checks”');
+    expect(text).toContain('request the paid assessments');
 });
 
 test('the dashboard shows the same single NZ$9.90 monthly price once, with one request for both checks', () => {
