@@ -902,8 +902,9 @@
                 }
             }
             // #1237: read-only Health Level 2 evidence prompts from this submitted check, collapsed for
-            // organisations that do not handle personal health information. Saves nothing.
-            if (healthReadiness && typeof healthReadiness.mount === 'function') {
+            // organisations that do not handle personal health information. Saves nothing. Live Overview
+            // only, so the flag-off v1 Overview stays byte-identical to its recorded baseline.
+            if (liveOverview && healthReadiness && typeof healthReadiness.mount === 'function') {
                 const shown = detail.assessmentId, health = node('details', 'picture-health');
                 health.append(node('summary', '', 'Handle personal health information? See your Health Level 2 readiness'));
                 const host = node('div', 'picture-health-body'); health.append(host); root.append(health);
