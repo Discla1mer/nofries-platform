@@ -4,6 +4,54 @@
     else root.NoFriesNzPrivacy = factory(root.NoFriesNzPrivacyContent);
 }(globalThis, function (content) {
     'use strict';
+    function supplierPia(node, link) {
+        const guide = node('details', null, 'dashboard-panel');
+        guide.append(node('summary', 'Check a new supplier or AI tool'));
+        guide.addEventListener('toggle', () => {
+            if (guide.open && !guide.querySelector('select')) showPia(guide, node, link);
+        });
+        return guide;
+    }
+    function showPia(guide, node, link) {
+        guide.append(node('p', 'Use this short privacy impact assessment before a trial. Choose what you can confirm about the proposed use. These choices clear when you leave this page.'));
+        const questions = [
+            ['Can the team explain why the tool needs each kind of information?', 'Test whether the same purpose can be met with anonymous or synthetic information.'],
+            ['Have you traced the information source and how people will be told?', 'Check direct and indirect collection notices. For indirect collection, check the IPP 2 basis and whether IPP 3A notice or an exception applies.'],
+            ['Do the supplier terms limit use to your instructions, including any use for AI training?', 'Check the product terms and training settings. If the supplier uses information for itself, assess the new use or disclosure.'],
+            ['Have you checked who can access information and from which countries?', 'Confirm hosting and support locations. Distinguish processing on your behalf from disclosure overseas and check safeguards.'],
+            ['Can you test deletion when the information is no longer needed?', 'Agree on a deletion trigger, including backup handling, and test it using fictional information.']
+        ];
+        const result = node('div');
+        result.setAttribute('aria-live', 'polite');
+        const fields = questions.map(([prompt]) => {
+            const label = node('label', prompt, 'dashboard-field');
+            const select = node('select');
+            for (const [value, label] of [['', 'Choose an answer'], ['yes', 'Confirmed'], ['no', 'Gap identified'], ['unknown', 'Need to check']]) {
+                const option = node('option', label);
+                option.value = value;
+                select.append(option);
+            }
+            label.append(select);
+            guide.append(label);
+            return select;
+        });
+        function refresh() {
+            const answered = fields.filter(field => field.value).length;
+            const followUp = questions.filter((_, index) => ['no', 'unknown'].includes(fields[index].value));
+            result.replaceChildren(node('p', answered + ' of ' + fields.length + ' reviewed.'));
+            if (followUp.length) {
+                result.append(node('h3', 'Resolve these points before the trial'));
+                const list = node('ul');
+                for (const [, action] of followUp) list.append(node('li', action));
+                result.append(list);
+            } else if (answered === fields.length) {
+                result.append(node('p', 'Take these checks to the privacy officer to review remaining risks and decide whether a full PIA is needed.'));
+            }
+        }
+        for (const field of fields) field.addEventListener('change', refresh);
+        refresh();
+        guide.append(result, link('OPC guidance on privacy impact assessments', 'https://www.privacy.org.nz/responsibilities/privacy-impact-assessments/'));
+    }
     function mount(root, { answers = { answers: {} }, canWrite, save, requestHelp }) {
         const writable = canWrite === true && typeof save === 'function';
         const valid = content.isValidPayload(answers);
@@ -62,7 +110,7 @@
         showActions(answers.answers);
         const status = node('p');
         status.setAttribute('role', 'status');
-        section.append(grid, results);
+        section.append(supplierPia(node, link), grid, results);
         if (writable) {
             const button = node('button', 'Save answers', 'dashboard-button');
             button.type = 'button';
