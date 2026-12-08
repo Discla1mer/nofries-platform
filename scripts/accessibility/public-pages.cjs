@@ -13,7 +13,7 @@ const config = JSON.parse(fs.readFileSync(path.join(dist, 'staticwebapp.config.j
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const results = [], unexpected = [], failures = [];
 const evidence = path.resolve(process.env.NOFRIES_A11Y_RESULTS || '/tmp/nofries-public-accessibility.json');
-const sectorPages = ['/for/law-firms', '/for/accountants'];
+const sectorPages = ['/for/law-firms', '/for/accountants', '/for/health'];
 const adPages = ['/insurance.html', '/supplier-questionnaire.html', '/board.html', '/invoice-scams.html'];
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
