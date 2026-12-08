@@ -121,3 +121,17 @@ describe('Microsoft 365 connect steps', () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 });
+
+describe('Microsoft Graph consent check', () => {
+    const answer = graphReply => jest.fn(async url => new URL(url).origin === 'https://login.microsoftonline.com'
+        ? json({ access_token: 'opaque-token-' + 'x'.repeat(40) }) : graphReply(new URL(url)));
+    test('reads one report row to prove the grant; a missing licence still connects', async () => {
+        const ok = answer(url => { expect(url.searchParams.get('$top')).toBe('1'); return json({ value: [] }); });
+        await expect(client(ok).checkConsent(TENANT)).resolves.toBe(true);
+        const unlicensed = answer(() => json({ error: { message: 'Tenant does not have a SKU required for this feature.' } }, 403));
+        await expect(client(unlicensed).checkConsent(TENANT)).resolves.toBe(true);
+    });
+    test.each([[401, {}], [403, { error: { message: 'Insufficient privileges to complete the operation.' } }]])('refuses Graph %s', async (status, body) => {
+        await expect(client(answer(() => json(body, status))).checkConsent(TENANT)).rejects.toMatchObject({ code: 'graph_not_consented' });
+    });
+});

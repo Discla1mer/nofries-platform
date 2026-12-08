@@ -57,6 +57,11 @@ function createGraphMfaClient(options = {}) {
         return { status: response.status, body };
     }
 
+    // Only ID tokens are read: they are issued to this app for that purpose. Access tokens are not.
+    function claims(token) {
+        try { return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')); } catch (_) { return null; }
+    }
+
     // The token comes from the directory's own token endpoint over TLS and is passed to
     // Graph unread: Microsoft treats access tokens as opaque and may encrypt them. A missing
     // grant shows up as Graph refusing the report.
@@ -151,7 +156,16 @@ function createGraphMfaClient(options = {}) {
     // Confirms the admin consent is in place before a connection is saved.
     async function checkConsent(directoryId) {
         if (!configured) fail('graph_not_configured');
-        await accessToken(directory(directoryId));
+        const token = await accessToken(directory(directoryId));
+        // One row proves the grant. A directory without Entra ID P1/P2 still connects; Check MFA says why it cannot read.
+        const result = await send(GRAPH + REPORT + '?$top=1', { method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + token } });
+        if (result.status === 401) fail('graph_not_consented');
+        if (result.status === 403) {
+            if (/premium|license|licence|sku/i.test(String(result.body?.error?.message || ''))) return true;
+            fail('graph_not_consented');
+        }
+        if (result.status === 429) fail('graph_rate_limited');
+        if (result.status !== 200) fail('graph_response_invalid');
         return true;
     }
 
