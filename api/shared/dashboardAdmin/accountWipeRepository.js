@@ -19,7 +19,7 @@ const RESET_TABLES = Object.freeze([
     // Share links (0037) publish a copy of working results, so reset withdraws them too.
     'dashboard_share_links',
     'dashboard_admin_report_imports',
-    'dashboard_device_health_reads',
+    'dashboard_device_health_reads', 'dashboard_mfa_registration_reads',
     'dashboard_representative_details',
     'dashboard_improvement_heads', 'dashboard_improvement_revisions',
     'dashboard_iso_report_decisions', 'dashboard_iso_report_artifacts',
@@ -45,8 +45,9 @@ const RESET_TABLES = Object.freeze([
 const DELETE_TENANT_TABLES = Object.freeze([...RESET_TABLES,
     // Enrollment belongs to the retained agreement, not the cleared working data.
     'dashboard_deferred_agreements', 'dashboard_paid_framework_access', 'email_outbox',
-    // The staff Datto site link (0054) is the organisation's service set-up, kept on reset.
-    'dashboard_provider_site_bindings',
+    // The staff Datto site link (0054) and the Microsoft 365 connection (0055) are the
+    // organisation's service set-up, kept on reset.
+    'dashboard_provider_site_bindings', 'dashboard_m365_connections',
     // The organisation's own profile (0035) is kept on reset, like its name.
     'dashboard_organisation_profiles',
     // A consultant assignment (0038) is the organisation's access, so reset keeps it.
