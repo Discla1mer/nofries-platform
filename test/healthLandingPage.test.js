@@ -26,6 +26,10 @@ test('/for/health serves the Health Level 2 page on both hosts and is in the sit
     expect(html).toContain('href="https://www.health.govt.nz/system/files/2026-05/4-letter-upholding-information-security-standards.pdf"');
     expect(html).toContain('HISO 10029:2022 Health Information Security Framework');
     expect(html).toContain('<p class="ad-price">From NZ$39 + GST per user / month</p>');
+    // The paid check is live (#1255, released c6220b2), so the page no longer calls it planned.
+    expect(html).toContain('available now in the No Fries dashboard');
+    expect(html).toContain('NZ$9.90 + GST a month per organisation');
+    expect(html).not.toMatch(/planning|will be able/i);
     // No claims of endorsement, certification, deadlines or penalties, and no mention of a current IT provider.
     expect(html).not.toMatch(/endorse|certif|compliant|deadline|penalt|IT provider/i);
     expect(html).not.toMatch(/\son\w+=|\sstyle=|<iframe|<form/i);
