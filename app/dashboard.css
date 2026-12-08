@@ -1389,3 +1389,15 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
         position: sticky; bottom: 0; margin: 0; padding-bottom: max(.65rem, env(safe-area-inset-bottom));
     }
 }
+
+.overview-check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; }
+.overview-check-grid > [hidden], .overview-priorities[hidden] { display: none; }
+.overview-checks, .overview-priorities { color: #261f17; margin-block: 1rem; }
+.overview-check { min-width: 0; margin: 0; }
+.overview-check h3, .overview-priorities h2 { margin: 0 0 .4rem; }
+.overview-headline { font: 600 1.45rem/1.2 Fraunces, Georgia, serif; }
+.overview-checks p, .overview-priorities p { font-size: max(15px, .95rem); color: #4b3a24; margin-block: .4rem; }
+.overview-check a, .overview-priorities a { display: inline-block; padding-block: .35rem; }
+.overview-check select { display: block; max-width: 100%; }
+.overview-check .dashboard-picture-workspace:empty { display: none; }
+.overview-priorities li + li { margin-top: .4rem; }

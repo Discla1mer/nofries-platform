@@ -1193,7 +1193,7 @@
                     model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' &&
                 ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id)) } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
-            readinessMounts,
+            readinessMounts, readOverviewCheck: item => readOverviewCheck(cycle, snapshot, item),
             ...(aiPage ? { mountAiGovernance: aiPage } : {}),
             ...(itPage ? { mountItOptimisation: itPage } : {}),
             ...(fresh.representativeDetailsAvailable === true ? { representativeDetails: detailsPort(cycle, snapshot) } : {}),
@@ -2143,12 +2143,14 @@
                 onLocation: presentation && presentation.onLocation, onFunnelStep: funnelStep,
                 appendFrameworkComparison: presentation && presentation.appendFrameworkComparison,
                 // Overview's first-use action opens the new-assessment step directly.
+                openResultDetails: presentation?.openResultDetails,
                 startNew: !!(presentation && presentation.startNew === true),
                 ...(presentation && typeof presentation.openImprovement === 'function' ? { openImprovement: function (sourceAssessment) {
                     if (!current(cycle) || cycle.authorityPending) return Promise.resolve(false);
                     return presentation.openImprovement(sourceAssessment);
                 } } : {}) });
         };
+        mountCyber.canStartCheck = value.presentationMode === 'editable';
         if (value.paidFrameworks && value.presentationMode === 'editable') {
             mountCyber.readSavedDraft = async function (onPicker) {
                 const live = () => current(cycle) && !cycle.authorityPending && Date.parse(cycle.session?.expiresAt) > Date.now() && onPicker();
@@ -2502,9 +2504,9 @@
                             presentation.openCategory(selection);
                         }
                     } } : {}),
-                    displayName: presentation.displayName,
+                    summary: presentation.summary, displayName: presentation.displayName,
                     ...(typeof presentation.contactControl === 'function' ? { contactControl: presentation.contactControl } : {}),
-                    ...(!pictureSelection ? { readFirstPaint: async function () {
+                    ...(!pictureSelection && !presentation.detailsId ? { readFirstPaint: async function () {
                         if (!current(cycle) || cycle.authorityPending) throw invalid();
                         const actions = typeof presentation.openImprovement === 'function' && cycle.improvement;
                         const response = await request(cycle, '/api/dashboard/modules/overview?view=first-paint' + (actions ? '&actions=1' : ''),
@@ -2521,7 +2523,7 @@
                         informationRead(cycle);
                         return { ...checked, actions: result.actions };
                     } } : {}),
-                    ...(pictureSelection ? { initialAssessmentId: pictureSelection }
+                    ...(presentation.detailsId || pictureSelection ? { initialAssessmentId: presentation.detailsId || pictureSelection }
                         : pictureLatestHint(snapshot.selectedBindingId) ? { likelyAssessmentId: pictureLatestHint(snapshot.selectedBindingId) } : {}),
                     onSelection: function (assessmentId, source) {
                         if (!current(cycle)) return;
@@ -3115,6 +3117,31 @@
         return current(cycle) && !cycle.authorityPending && cycle.session?.generation === snapshot.generation &&
             cycle.session.selectedBindingId === snapshot.selectedBindingId && Date.parse(cycle.session.expiresAt) > Date.now();
     }
+    function practiceQuestions(key) {
+        if (key === 'essential_eight_ml1') return window.NoFriesEssentialEightMl1Content.groups.flatMap(group => group.questions);
+        if (key === 'nz_privacy') return window.NoFriesNzPrivacyContent.questions;
+        if (key === 'au_privacy') return window.NoFriesAuPrivacyCheckContent.questions;
+        if (key === 'ai_governance') return window.NoFriesAiUseCheckContent.questions;
+        throw invalid();
+    }
+    async function readOverviewCheck(cycle, snapshot, item) {
+        if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+        const readiness = window.NoFriesDashboardRegistry.readinessChecks.includes(item);
+        const tools = await toolPort(cycle, snapshot, item.route, readiness ? item.key : undefined).read();
+        if (!readinessSelectionCurrent(cycle, snapshot) || tools.module !== item.key) throw invalid();
+        const headlines = window.NoFriesCheckHeadlines;
+        let result, updatedAt = tools.answers?.updatedAt;
+        if (item.key === 'it_optimisation') {
+            const inputs = itReviewInputs(tools);
+            const records = tools.records.filter(row => IT_KINDS.includes(row.kind) && !row.archived);
+            if (!records.length && !Object.values(inputs.support).some(value => value != null && value !== '')) return null;
+            updatedAt = [updatedAt, ...records.map(row => row.updatedAt)].filter(Boolean).sort().pop();
+            result = headlines.itReview(window.NoFriesItReviewContent.findings(inputs));
+        } else result = headlines.practices(item.key, practiceQuestions(item.key), tools.answers?.payload.answers);
+        if (!result && (!tools.answers || !Object.keys(tools.answers.payload.answers || {}).length)) return null;
+        if (!result || !canonicalDate(updatedAt)) throw invalid();
+        return { ...result, date: 'Saved ' + updatedAt.slice(0, 10) + ' UTC' };
+    }
     function readinessCheck(cycle, snapshot, tool, component, canWrite, checkDrillAccess) {
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, tool.route, tool.key);
@@ -3127,8 +3154,7 @@
                     const resultSlot = document.createElement('div');
                     const formRoot = document.createElement('div');
                     holder.append(resultSlot, formRoot);
-                    const questions = tool.key === 'essential_eight_ml1' ? window.NoFriesEssentialEightMl1Content.groups.flatMap(group => group.questions)
-                        : tool.key === 'nz_privacy' ? window.NoFriesNzPrivacyContent.questions : window.NoFriesAuPrivacyCheckContent.questions;
+                    const questions = practiceQuestions(tool.key);
                     function showHeadline(payload) {
                         const headlines = window.NoFriesCheckHeadlines;
                         const result = headlines.practices(tool.key, questions, payload?.answers);
@@ -3194,6 +3220,15 @@
     // page showed and the user removed archived, and {support, actions} kept as
     // the answers. Rows another editor added meanwhile are left alone.
     const IT_KINDS = ['device_group', 'licence', 'subscription'];
+    function itReviewInputs(tools) {
+        const inputs = { support: {}, actions: {} };
+        IT_KINDS.forEach(function (kind) {
+            inputs[kind] = tools.records.filter(function (row) { return row.kind === kind && !row.archived; })
+                .map(function (row) { return Object.assign(toolPayload(row.payload, ['rowId']), { id: row.payload.rowId || row.recordId }); });
+        });
+        if (tools.answers) { inputs.support = tools.answers.payload.support || {}; inputs.actions = tools.answers.payload.actions || {}; }
+        return inputs;
+    }
     function itOptimisationPageOptions(cycle, snapshot, canWrite) {
         const review = window.NoFriesItReview;
         if (!review || typeof review.mount !== 'function') return null;
@@ -3203,12 +3238,7 @@
             return toolPage(cycle, port, 'Loading your IT review…', 'The IT review could not load. Refresh the page to try again.', function (host, nav, tools, stale) {
                 const holder = document.createElement('div');
                 host.append(holder);
-                const inputs = { support: {}, actions: {} };
-                IT_KINDS.forEach(function (kind) {
-                    inputs[kind] = tools.records.filter(function (row) { return row.kind === kind && !row.archived; })
-                        .map(function (row) { return Object.assign(toolPayload(row.payload, ['rowId']), { id: row.payload.rowId || row.recordId }); });
-                });
-                if (tools.answers) { inputs.support = tools.answers.payload.support || {}; inputs.actions = tools.answers.payload.actions || {}; }
+                const inputs = itReviewInputs(tools);
                 const step = function (result) {
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                 };

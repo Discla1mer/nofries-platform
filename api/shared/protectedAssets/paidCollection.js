@@ -40,6 +40,41 @@
         return { readPage, readRecord };
     }
 
+    async function summary(ref, host) {
+        const { readPage, readRecord } = records(ref, host);
+        let cursor = null, latest = null, publication;
+        do {
+            if (!host.live()) throw host.invalid();
+            const page = await readPage(cursor);
+            publication = page.publication;
+            for (const row of page.assessments) {
+                if (row.status !== 'submitted' && !(host.editable && ['created', 'in-progress'].includes(row.status))) continue;
+                if (!latest || row.status === 'submitted' && latest.status !== 'submitted' ||
+                    (row.status === 'submitted') === (latest.status === 'submitted') && row.updatedAt >= latest.updatedAt) latest = row;
+            }
+            cursor = page.nextAfterAssessmentId;
+        } while (cursor !== null);
+        if (!latest) return null;
+        const record = await readRecord(latest.assessmentId, 'read');
+        const a = record.assessment;
+        if (a.revision !== latest.revision || a.status !== latest.status ||
+            a.profileRef.catalogueSha256 !== publication.catalogueSha256 || a.profileRef.sourceCatalogueSha256 !== publication.sourceCatalogueSha256) throw host.invalid();
+        const sealed = a.status === 'submitted';
+        if (!Array.isArray(publication.questions) || !publication.questions.length || !Array.isArray(a.responses)) throw host.invalid();
+        const questions = new Set(publication.questions.map(q => q.id));
+        if (new Set(a.responses.map(row => row.itemId)).size !== a.responses.length ||
+            a.responses.some(row => !questions.has(row.itemId))) throw host.invalid();
+        let headline = a.responses.length + ' of ' + questions.size + ' answered';
+        if (sealed) {
+            const reader = await host.renderer('results');
+            reader.groups(record, publication); // Validate the sealed answers against the published framework.
+            const inPlace = new Set(publication.responseOptions.filter(option => option.implementationFactor === 1 || option.id === 'yes').map(option => option.id));
+            headline = a.responses.filter(row => inPlace.has(row.optionId)).length + ' of ' + a.responses.length + ' reported in place';
+        }
+        return { headline, assessmentId: latest.assessmentId, date: 'Saved ' + latest.updatedAt.slice(0, 10) + ' UTC',
+            link: sealed ? 'View results' : 'Resume assessment' };
+    }
+
     // Collection pages are ordered by ID. Update the newest draft and submission
     // independently, including when the user chooses to inspect another page.
     async function overview(root, { ref, element, button, host, open }) {
@@ -243,5 +278,5 @@
         }).catch(unavailable);
         return controller;
     }
-    return Object.freeze({ mount, overview });
+    return Object.freeze({ mount, overview, summary });
 }));

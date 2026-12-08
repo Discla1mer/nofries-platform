@@ -260,6 +260,16 @@ describe('selected-organisation readiness pages', () => {
         await conflict;
         expect(h.elements.dashboardApp.querySelector('.check-headline')).toBeNull();
         await expect(options.save(payload)).rejects.toThrow();
+        await h.mounts[0].controller.navigate('overview'); await flush();
+        const request = h.requests.at(-1);
+        expect(request.url).toBe(path);
+        expect(request.init.method).toBe('GET');
+        expect(request.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+        await h.reply(h.requests.length - 1, 200, { ...envelope, answers });
+        const card = h.elements.dashboardApp.querySelector('.overview-check');
+        expect(card.textContent).toContain(tool.label);
+        expect(card.textContent).toMatch(/1 of \d+ practices in place/);
+        expect(card.querySelector('a').href).toBe('#' + tool.route);
         h.window.dispatch('pagehide');
     });
 });
@@ -2138,16 +2148,8 @@ describe('ready Cyber composition', () => {
         await ready(h, 'editable', projection);
         const root = h.elements.dashboardApp;
         const comparison = () => root.querySelectorAll('a').filter(link => link.textContent === 'Compare assessment options');
-        expect(comparison()).toHaveLength(count);
-        if (count) {
-            const main = root.querySelector('main');
-            expect(main.children.indexOf(comparison()[0].parentElement)).toBeGreaterThan(
-                main.children.indexOf(root.querySelector('.dashboard-picture-workspace')));
-            expect(comparison()[0].href).toBe('/dashboard#cyber-security');
-            comparison()[0].click();
-        } else {
-            root.querySelectorAll('a').find(link => link.href === '#cyber-security').click();
-        }
+        expect(comparison()).toHaveLength(0);
+        root.querySelectorAll('a').find(link => link.href === '#cyber-security').click();
         await flush();
         expect(comparison()).toHaveLength(0);
         if (included) {
@@ -2290,13 +2292,11 @@ describe('ready Cyber composition', () => {
             expect(index).toBeGreaterThan(4); expect(h.requests[index].init.method).toBe('GET');
             await h.reply(index, 200, body);
         }
-        await reply(prefix, list('draft-a', 'draft-a')); await reply(prefix + '/draft-a', detail('draft-a', []));
-        expect(root.textContent).toContain('0 of 2 answered');
-        pickButton(h, 'Check more saved assessments').click(); await flush();
+        await reply(prefix, list('draft-a', 'draft-a'));
         await reply(prefix + '?afterAssessmentId=draft-a', list('draft-b', null));
         await reply(prefix + '/draft-b', detail('draft-b', [{ itemId: 'q2' }]));
         expect(root.textContent).toContain('1 of 2 answered'); expect(root.textContent).not.toContain('0 of 2 answered');
-        root.querySelectorAll('a').find(link => link.textContent === 'Resume ' + ref.label).click(); await flush();
+        root.querySelectorAll('a').find(link => link.textContent === 'Resume assessment').click(); await flush();
         await reply(prefix, list('draft-a', 'draft-a'));
         expect(h.requests.at(-1).url).toBe(prefix + '/draft-b');
         expect(h.requests.at(-1).init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
@@ -2308,7 +2308,7 @@ describe('ready Cyber composition', () => {
         await h.reply(list, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version },
             questions: [{ id: 'q' }] }, assessments: [{ assessmentId: 'private-draft', status: 'in-progress', revision: 1, updatedAt: NOW }],
             nextAfterAssessmentId: null });
-        expect(root.textContent).toContain('No submitted assessments yet.');
+        expect(root.textContent).toMatch(/No checks started yet|Not started yet/);
         expect(root.textContent).not.toContain('Resume');
         expect(h.requests.some(row => row.url.includes('private-draft'))).toBe(false);
     });
@@ -2418,7 +2418,7 @@ describe('ready Cyber composition', () => {
         expect(h.requests[5].init.credentials).toBe('same-origin');
         const empty = { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null };
         await h.reply(5, 200, empty, { text: async () => JSON.stringify(empty) });
-        expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet');
+        expect(h.elements.dashboardApp.textContent).toContain('No checks started yet');
         h.window.dispatch('pagehide');
         expect(h.elements.dashboardApp.children).toHaveLength(0);
     });
@@ -2449,7 +2449,7 @@ describe('ready Cyber composition', () => {
         const empty = { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null };
         await h.reply(5, 200, empty, { text: async () => JSON.stringify(empty) });
         expect(h.ncscMounts).toHaveLength(0);
-        control(h, 'Start your cyber check').click(); await flush();
+        h.elements.dashboardApp.querySelectorAll('a').find(link => link.textContent === 'Start your cyber check').click(); await flush();
         expect(h.ncscMounts).toHaveLength(1);
         expect(h.ncscMounts[0][1]).toMatchObject({ startNew: true, initialAssessmentId: undefined,
             organisationId: h.cyberProjection.context.organisationId });
@@ -2462,7 +2462,7 @@ describe('ready Cyber composition', () => {
         await ncscReply(h, 5, 200, stored.list());
         await ncscReply(h, 6, 200, stored.read('assessment-direct'));
         expect(h.ncscMounts).toHaveLength(0);
-        control(h, 'Continue saved assessment').click(); await flush();
+        h.elements.dashboardApp.querySelectorAll('a').find(link => link.textContent === 'Continue saved assessment').click(); await flush();
         expect(h.requests).toHaveLength(8);
         expect(h.requests[7].url).toBe('/api/dashboard/ncsc/assessments/assessment-direct');
         expect(h.requests[7].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
@@ -2518,7 +2518,7 @@ describe('ready Cyber composition', () => {
         await h.reply(5, 403, { code: 'ncsc_access_denied' });
         expect(h.status).toBe('denied'); expect(h.elements.dashboardApp.children).toHaveLength(0);
     });
-    describe('Overview Plan this', () => {
+    describe('Saved NCSC details Plan this', () => {
         async function planReady(h, stored, extra = {}) {
             await flush(); await h.reply(0, 200, state()); await h.reply(1, 200, listing());
             const model = JSON.parse(JSON.stringify(projection()));
@@ -2526,12 +2526,15 @@ describe('ready Cyber composition', () => {
             await h.reply(2, 200, model); h.load(0); h.load(1); await flush();
             h.cyberProjection = { schemaVersion: 1, context: model.context, generatedAt: model.generatedAt, module: model.modules.find(item => item.key === 'cyber_security'), summary: { state: 'empty', attention: [], metrics: [] }, services: [], admissionGranted: false, providerAccessGranted: false, metadata: createNcscQuestionnaireMetadata(), presentationMode: 'editable', ...extra };
             await h.reply(3, 200, h.cyberProjection); await h.reply(4, 200, state());
-            // With improvement actions on, Overview also reads the plan index for its Actions card.
-            const atUrl = pattern => h.requests.findIndex(item => pattern.test(item.url));
-            const index = atUrl(/^\/api\/dashboard\/improvement\/plans\?limit=/), assessments = atUrl(/^\/api\/dashboard\/ncsc\/assessments/);
+            await ncscReply(h, 5, 200, stored.list());
+            h.elements.dashboardApp.querySelector('.ncsc-assessment-list').querySelector('button').click(); await flush();
+            await ncscReply(h, 6, 200, stored.read('assessment-plan'));
+            control(h, 'Explore saved NCSC details').click(); await flush();
+            const index = h.requests.findIndex(item => item.url.includes('/improvement/plans'));
+            const assessments = h.requests.findLastIndex(item => item.url.includes('/ncsc/assessments?'));
             await h.reply(index, 200, { schemaVersion: 1, scope: { tenantId: fixture().scope.tenantId, organisationId: model.context.organisationId },
                 asOf: NOW, plans: [], nextAfterPlanId: null });
-            await ncscReply(h, assessments, 200, stored.list()); await ncscReply(h, 7, 200, stored.read('assessment-plan'));
+            await ncscReply(h, assessments, 200, stored.list()); await ncscReply(h, 9, 200, stored.read('assessment-plan'));
             const record = stored.read('assessment-plan').assessment;
             const itemId = h.elements.dashboardApp.querySelector('.picture-top-gap').dataset.gapItem;
             const planId = 'overview-plan-' + record.revisionSha256;
@@ -2550,8 +2553,12 @@ describe('ready Cyber composition', () => {
         const target = planId => ({ planId, actionId: 'action:gap', planRevision: 2 });
         test('is absent when improvement actions are off', async () => {
             const stored = await submitted();
-            const h = harness({ cyber: true, picture: true, hash: '#overview' }); await ready(h);
-            await ncscReply(h, 5, 200, stored.list()); await ncscReply(h, 6, 200, stored.read('assessment-plan'));
+            const h = harness({ cyber: true, picture: true, hash: '#cyber-security' }); await ready(h);
+            await ncscReply(h, 5, 200, stored.list());
+            h.elements.dashboardApp.querySelector('.ncsc-assessment-list').querySelector('button').click(); await flush();
+            await ncscReply(h, 6, 200, stored.read('assessment-plan'));
+            control(h, 'Explore saved NCSC details').click(); await flush();
+            await ncscReply(h, 7, 200, stored.list()); await ncscReply(h, 8, 200, stored.read('assessment-plan'));
             expect(h.elements.dashboardApp.querySelector('.picture-top-gap')).not.toBeNull();
             expect(control(h, 'Plan this')).toBeUndefined();
             h.window.dispatch('pagehide');
@@ -2627,21 +2634,21 @@ describe('ready Cyber composition', () => {
         });
         test('creates the plan for the submitted revision, then opens the editor at that gap', async () => {
             const stored = await submitted();
-            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { record, planId, view } = await planReady(h, stored);
             control(h, 'Plan this').click(); await flush();
             expect(h.elements.dashboardApp.textContent).toContain('Opening plan…');
-            expect(h.requests[8].url).toBe('/api/dashboard/improvement/view?planId=' + planId);
-            expect(h.requests[8].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
-            await h.reply(8, 404, { code: 'improvement_not_found' });
-            expect(h.requests[9].url).toBe('/api/dashboard/improvement/execute');
-            expect(h.requests[9].init.method).toBe('POST');
-            expect(JSON.parse(h.requests[9].init.body)).toEqual({ planId, type: 'generate', operationId: 'overview-plan-generate-' + record.revisionSha256,
+            expect(h.requests[10].url).toBe('/api/dashboard/improvement/view?planId=' + planId);
+            expect(h.requests[10].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+            await h.reply(10, 404, { code: 'improvement_not_found' });
+            expect(h.requests[11].url).toBe('/api/dashboard/improvement/execute');
+            expect(h.requests[11].init.method).toBe('POST');
+            expect(JSON.parse(h.requests[11].init.body)).toEqual({ planId, type: 'generate', operationId: 'overview-plan-generate-' + record.revisionSha256,
                 expectedRevision: null, actionId: null, payload: { assessmentId: record.assessmentId,
                     assessmentRevision: record.revision, assessmentRevisionSha256: record.revisionSha256 } });
-            await h.reply(9, 200, { schemaVersion: 1, plan: { planId } });
-            expect(h.requests[10].url).toBe('/api/dashboard/improvement/view?planId=' + planId);
-            await h.reply(10, 200, view);
+            await h.reply(11, 200, { schemaVersion: 1, plan: { planId } });
+            expect(h.requests[12].url).toBe('/api/dashboard/improvement/view?planId=' + planId);
+            await h.reply(12, 200, view);
             expect(h.improvementMounts).toHaveLength(1);
             expect(h.improvementMounts[0].input.initialTarget).toEqual(target(planId));
             expect(h.improvementMounts[0].input.openOwnerForm).toBe(true);
@@ -2656,18 +2663,18 @@ describe('ready Cyber composition', () => {
             // Without further profiles (flag off) there is no per-plan wording.
             expect(h.improvementMounts[0].input).not.toHaveProperty('planWording');
             expect(h.window.location.hash).toBe('#improvement-plan');
-            expect(h.requests[11].url).toMatch(/^\/api\/dashboard\/improvement\/plans/);
+            expect(h.requests[13].url).toMatch(/^\/api\/dashboard\/improvement\/plans/);
             h.window.dispatch('pagehide');
         });
         test('scoring v2 (#399): with v2 metadata, plans get agreed wording and each plan\'s own profile wording', async () => {
             const v2 = require('../api/shared/ncscQuestionnaireMetadata').createNcscQuestionnaireMetadataV2();
             const stored = await submitted();
-            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { record, planId, view } = await planReady(h, stored, { profileMetadata: [v2] });
             control(h, 'Plan this').click(); await flush();
-            await h.reply(8, 404, { code: 'improvement_not_found' });
-            await h.reply(9, 200, { schemaVersion: 1, plan: { planId } });
-            await h.reply(10, 200, view);
+            await h.reply(10, 404, { code: 'improvement_not_found' });
+            await h.reply(11, 200, { schemaVersion: 1, plan: { planId } });
+            await h.reply(12, 200, view);
             const input = h.improvementMounts[0].input, v1 = h.cyberProjection.metadata;
             const title = (metadata, id) => metadata.controls.find(item => item.id === id).title;
             // Until a plan's profile is known, only wording both profiles agree on is offered.
@@ -2697,21 +2704,21 @@ describe('ready Cyber composition', () => {
         });
         test('Plan this and the older create button create the same revision-derived plan ID', async () => {
             const stored = await submitted();
-            const first = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const first = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { record, planId } = await planReady(first, stored);
             control(first, 'Plan this').click(); await flush();
-            await first.reply(8, 404, { code: 'improvement_not_found' });
-            const fromGap = JSON.parse(first.requests[9].init.body);
+            await first.reply(10, 404, { code: 'improvement_not_found' });
+            const fromGap = JSON.parse(first.requests[11].init.body);
             first.window.dispatch('pagehide');
-            const second = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const second = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { model } = await planReady(second, stored);
             control(second, 'Plan improvements for this assessment').click(); await flush();
-            expect(second.requests[8].url).toMatch(/^\/api\/dashboard\/improvement\/plans/);
-            await second.reply(8, 200, { schemaVersion: 1, scope: { tenantId: fixture().scope.tenantId,
+            expect(second.requests[10].url).toMatch(/^\/api\/dashboard\/improvement\/plans/);
+            await second.reply(10, 200, { schemaVersion: 1, scope: { tenantId: fixture().scope.tenantId,
                 organisationId: model.context.organisationId }, asOf: NOW, plans: [], nextAfterPlanId: null });
             control(second, 'Create improvement plan for this assessment').click(); await flush();
-            expect(second.requests[9].url).toBe('/api/dashboard/improvement/execute');
-            const fromButton = JSON.parse(second.requests[9].init.body);
+            expect(second.requests[11].url).toBe('/api/dashboard/improvement/execute');
+            const fromButton = JSON.parse(second.requests[11].init.body);
             expect(fromButton.planId).toBe(planId); expect(fromGap.planId).toBe(planId);
             expect(fromButton.operationId).toBe(fromGap.operationId);
             expect(planId).toBe('overview-plan-' + record.revisionSha256);
@@ -2722,27 +2729,27 @@ describe('ready Cyber composition', () => {
             stored.execute(createCommand('assessment-zeta', 'create-zeta', 'Synthetic second scope.'));
             stored.execute(saveCommand('assessment-zeta', 0, 'save-zeta', allResponses().map((row, index) => ({ ...row, optionId: index < 3 ? 'partial' : 'yes' }))));
             stored.execute(submitCommand('assessment-zeta', 1, 'submit-zeta'));
-            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { view } = await planReady(h, stored);
             control(h, 'Plan this').click(); await flush();
             const picker = h.elements.dashboardApp.querySelector('.picture-toolbar').querySelector('select');
             picker.value = 'assessment-zeta'; for (const callback of picker.events.change) callback(); await flush();
-            expect(h.requests[9].url).toBe('/api/dashboard/ncsc/assessments/assessment-zeta');
-            await h.reply(8, status, status === 200 ? view : { code: 'improvement_not_found' });
-            await ncscReply(h, 9, 200, stored.read('assessment-zeta'));
+            expect(h.requests[11].url).toBe('/api/dashboard/ncsc/assessments/assessment-zeta');
+            await h.reply(10, status, status === 200 ? view : { code: 'improvement_not_found' });
+            await ncscReply(h, 11, 200, stored.read('assessment-zeta'));
             expect(h.requests.filter(item => item.init.method === 'POST')).toHaveLength(0);
-            expect(h.requests).toHaveLength(10);
+            expect(h.requests).toHaveLength(12);
             expect(h.improvementMounts).toHaveLength(0);
-            expect(h.window.location.hash).toBe('#overview');
+            expect(h.window.location.hash).toBe('#cyber-security');
             expect(h.elements.dashboardApp.textContent).not.toContain('Couldn\'t open the plan');
             h.window.dispatch('pagehide');
         });
         test('opens an existing plan at that gap without creating another', async () => {
             const stored = await submitted();
-            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { planId, view } = await planReady(h, stored);
             control(h, 'Plan this').click(); await flush();
-            await h.reply(8, 200, view);
+            await h.reply(10, 200, view);
             expect(h.requests.filter(item => item.init.method === 'POST')).toHaveLength(0);
             expect(h.improvementMounts).toHaveLength(1);
             expect(h.improvementMounts[0].input.initialTarget).toEqual(target(planId));
@@ -2750,14 +2757,14 @@ describe('ready Cyber composition', () => {
         });
         test.each([[503, null], [404, 403], [200, 'mismatch']])('a failed open (%s, %s) keeps Overview and offers a retry', async (first, second) => {
             const stored = await submitted();
-            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' });
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#cyber-security' });
             const { view } = await planReady(h, stored);
             control(h, 'Plan this').click(); await flush();
-            await h.reply(8, first, second === 'mismatch' ? { ...view, source: { ...view.source, assessmentId: 'other' } } : { code: 'improvement_unavailable' });
-            if (first === 404) { expect(h.requests[9].init.method).toBe('POST'); await h.reply(9, second, { code: 'improvement_access_denied' }); }
+            await h.reply(10, first, second === 'mismatch' ? { ...view, source: { ...view.source, assessmentId: 'other' } } : { code: 'improvement_unavailable' });
+            if (first === 404) { expect(h.requests[11].init.method).toBe('POST'); await h.reply(11, second, { code: 'improvement_access_denied' }); }
             expect(h.improvementMounts).toHaveLength(0);
             expect(h.status).toBe('ready');
-            expect(h.window.location.hash).toBe('#overview');
+            expect(h.window.location.hash).toBe('#cyber-security');
             expect(h.elements.dashboardApp.textContent).toContain('Couldn\'t open the plan. Try again.');
             expect(h.elements.dashboardApp.querySelector('.picture-priority')).not.toBeNull();
             expect(control(h, 'Plan this').disabled).toBe(false);
@@ -4511,7 +4518,7 @@ describe('Overview Actions card', () => {
         return model;
     }
     const at = (h, pattern) => h.requests.findIndex(item => pattern.test(item.url));
-    const card = h => h.elements.dashboardApp.querySelector('.picture-actions');
+    const card = h => { const card = h.elements.dashboardApp.querySelector('.overview-priorities'); return card?.hidden ? null : card; };
     const empty = { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null };
     const plans = model => ({ schemaVersion: 1, scope: { tenantId: fixture().scope.tenantId, organisationId: model.context.organisationId },
         asOf: NOW, plans: [{ planId: 'plan-a', planRevision: 2 }], nextAfterPlanId: null });
@@ -4530,9 +4537,9 @@ describe('Overview Actions card', () => {
         const read = at(h, /^\/api\/dashboard\/improvement\/list\?planId=plan-a$/);
         expect(read).toBe(7); expect(h.requests[read].init.method).toBe('GET');
         await h.reply(read, 200, list);
-        expect(card(h).textContent).toMatch(/Next open actions.*Synthetic overdue action.*Owner: Synthetic owner.*Synthetic upcoming action.*Overdue \(1\).*Due in the next 14 days \(1\)/s);
+        expect(card(h).textContent).toMatch(/Do these next.*Synthetic overdue action.*Owner: Synthetic owner.*Due 1 Sept 2026.*Synthetic upcoming action.*Open the plan/s);
         await h.reply(assessments, 200, empty, { text: async () => JSON.stringify(empty) });
-        expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet');
+        expect(h.elements.dashboardApp.textContent).toContain('No checks started yet');
         expect(card(h)).not.toBeNull();
         expect(h.requests.every(item => item.init.method === 'GET')).toBe(true);
         h.window.dispatch('pagehide');
@@ -4545,7 +4552,7 @@ describe('Overview Actions card', () => {
         await h.reply(at(h, /ncsc\/assessments/), 200, empty, { text: async () => JSON.stringify(empty) });
         expect(card(h)).toBeNull();
         expect(h.status).toBe('ready');
-        expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet');
+        expect(h.elements.dashboardApp.textContent).toContain('No checks started yet');
         expect(h.mounts[0].destroy).not.toHaveBeenCalled();
         h.window.dispatch('pagehide');
     });
@@ -4603,7 +4610,7 @@ describe('Overview Actions card', () => {
         expect(h.requests.some(item => item.url.includes('/improvement/'))).toBe(false);
         await h.reply(5, 200, empty, { text: async () => JSON.stringify(empty) });
         expect(card(h)).toBeNull();
-        expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet');
+        expect(h.elements.dashboardApp.textContent).toContain('No checks started yet');
         h.window.dispatch('pagehide');
     });
 });

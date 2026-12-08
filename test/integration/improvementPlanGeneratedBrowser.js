@@ -204,6 +204,8 @@ module.exports = function registerGeneratedBrowser({ ncscHttpSetup, httpJson, te
             await settleResponses();
             assert.equal(await page.locator('script[src="/api/dashboard/app.js"]').getAttribute('integrity'),
                 'sha256-' + crypto.createHash('sha256').update(bundle).digest('base64'));
+            await page.getByRole('link', { name: /^View saved assessment/ }).click();
+            await page.getByRole('button', { name: 'Explore saved NCSC details' }).click();
             await page.getByLabel('Saved assessment', { exact: true }).selectOption('assessment-a');
             await page.locator('.picture-source').filter({ hasText: 'submitted' }).waitFor();
             await page.getByRole('button', { name: /^Review \d+ implementation gaps?$/ }).click();

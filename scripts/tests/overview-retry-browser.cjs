@@ -13,13 +13,13 @@ const { resultModel } = require('../../api/shared/protectedAssets/ncscQuestionna
 
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-const app = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'ncscQuestionnaire', 'organisationPicture']
+const app = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'checkHeadlines', 'ncscQuestionnaire', 'organisationPicture']
     .map(name => read('api/shared/protectedAssets/' + name + '.js')).join('\n');
 const fixtures = buildFixtures();
 const seed = fixtures.tenants[0];
 const saved = seed.assessments.find(item => item.status === 'submitted');
 const assessments = createSyntheticTransport({ ...seed, assessments: [saved] }, fixtures.metadata, fixtures);
-const score = resultModel(saved, fixtures.metadata, seed.model.context.organisationId).attainment;
+const score = require('../../api/shared/protectedAssets/checkHeadlines').ncsc(resultModel(saved, fixtures.metadata, seed.model.context.organisationId)).headline;
 const styles = [read('app/dashboard.css'), read('app/dashboard.css') + '\n/* next fixture build */'];
 const documents = styles.map(css => buildDashboardDocument({ customerLogin: true, customerTransport: 'auto',
     template: read('app/dashboard.html'), loaderSource: read('js/dashboard-loader.js'),
@@ -90,11 +90,11 @@ async function check(browser, origin, width) {
     const state = value => page.locator('body[data-dashboard-state="' + value + '"]').waitFor();
     const savedOverview = async () => {
         await state('ready');
-        await page.locator('.picture-metrics').getByText(score, { exact: true }).first().waitFor();
+        await page.locator('.overview-check-grid').getByText(score, { exact: true }).first().waitFor();
         assert.ok((await page.locator('#dashboardApp').innerText()).includes(seed.model.context.displayName));
     };
     const compareAndReturn = async nextFault => {
-        await page.getByRole('link', { name: 'Compare assessment options' }).click();
+        await page.locator('a[data-module="cyber_security"]:visible').first().click();
         await page.getByRole('heading', { name: 'Choose an assessment' }).waitFor();
         fault = nextFault;
         await page.locator('a[data-module="overview"]:visible').first().click();

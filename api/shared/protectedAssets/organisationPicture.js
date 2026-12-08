@@ -2,12 +2,12 @@
     'use strict';
     if (typeof module === 'object' && module.exports) {
         module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'),
-            require('./liveCategoryPanel'), require('./ncscChanges'), require('./naReviewPanel'));
+            require('./liveCategoryPanel'), require('./ncscChanges'), require('./naReviewPanel'), require('./checkHeadlines'));
     } else {
         root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation,
-            root.NoFriesCategoryPanel, root.NoFriesNcscChanges, root.NoFriesNaReview);
+            root.NoFriesCategoryPanel, root.NoFriesNcscChanges, root.NoFriesNaReview, root.NoFriesCheckHeadlines);
     }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges, naReview) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges, naReview, headlines) {
     'use strict';
     const mounted = new WeakMap();
     const PROFILE_FIELDS = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
@@ -609,7 +609,64 @@
             draft.append(heading, saved, progress, scope);
             root.append(draft);
         }
-        function render() { paint(); placeActions(); }
+        const summary = options.summary;
+        function renderCheck() {
+            root.replaceChildren();
+            const submitted = rows.filter(row => row.status === 'submitted');
+            if (submitted.length > 1) {
+                const label = node('label', '', 'Saved assessment');
+                const picker = node('select'); picker.id = id; label.htmlFor = id;
+                submitted.forEach(row => {
+                    const caption = [row.scopePopulation?.description, displayDate(row.updatedAt), row.assessmentId].filter(Boolean).join(' · ');
+                    const item = node('option', '', caption); item.value = row.assessmentId; picker.append(item);
+                });
+                picker.value = selected; picker.disabled = loading;
+                picker.addEventListener('change', () => read(picker.value, 'user'));
+                const refresh = button('Refresh', () => load(false)); refresh.disabled = loading;
+                root.append(label, picker, refresh);
+            }
+            if (message) {
+                if (retry && !denied) root.append(button('Retry', retry));
+                summary.report({ headline: message }, null, root);
+            } else if (detail) {
+                const saved = detail.status === 'submitted', target = detail.assessmentId;
+                const result = saved ? headlines.ncsc(questionnaire.resultModel(detail, selectedMetadata(), organisationId)) :
+                    { headline: 'In progress', note: detail.progress.answered + ' of ' + detail.progress.total + ' answered' };
+                summary.report({ ...(result || { headline: 'Saved result unavailable' }),
+                    date: (saved ? 'Submitted ' : 'Saved ') + displayDate(detail.updatedAt),
+                    link: saved ? 'View saved assessment' : 'Continue saved assessment' },
+                () => { if (live() && !denied && !loading && detail?.assessmentId === target) options.openCyber(target); }, root);
+            } else if (loading || selected) summary.report({ headline: 'Loading saved assessment…' }, null, root);
+            else summary.report(loaded ? null : undefined);
+        }
+        function renderPriorities() {
+            const slot = summary.priorities;
+            slot.replaceChildren();
+            const available = !denied && openImprovement && (actions || loaded);
+            summary.showPriorities(available ? Boolean(actions?.next.length) : null);
+            if (!available) return;
+            slot.append(node('h2', '', 'Do these next'));
+            if (actions?.next.length) {
+                const list = node('ol');
+                for (const entry of actions.next) {
+                    const item = node('li');
+                    const open = () => entry.planId && Number.isSafeInteger(entry.planRevision) && options.openAction
+                        ? options.openAction(entry) : openImprovement();
+                    item.append(summary.link(entry.title, 'improvement-plan', open),
+                        node('p', '', (entry.owner ? 'Owner: ' + entry.owner : 'Unassigned') + ' · ' + (entry.dueDate ? 'Due ' + displayDay(entry.dueDate) : 'No due date')));
+                    if (entry.source && rows.some(row => row.status === 'submitted' && row.updatedAt > entry.source.scoreAsOf))
+                        item.append(node('p', '', 'From an earlier assessment. Check this action against your latest result.'));
+                    list.append(item);
+                }
+                slot.append(list);
+            } else slot.append(node('p', '', actions ? 'No open plan actions.' : 'Open the plan to check your actions.'));
+            if (actions?.more) slot.append(node('p', '', 'Showing priorities from the first five saved plans.'));
+            slot.append(summary.link('Open the plan', 'improvement-plan', () => openImprovement()));
+        }
+        function render() {
+            if (summary) { if (live()) { renderCheck(); renderPriorities(); } }
+            else { paint(); placeActions(); }
+        }
         // Optional and isolated: a failed or invalid read leaves no card and
         // never changes the assessment picture below it.
         function placeActions() {
@@ -1103,8 +1160,8 @@
                 const header = node('header', 'ncsc-question-picker');
                 header.append(node('h3', '', gap.title)); priority.append(header);
                 if (canPlan) {
-                    const [action, status] = gapPlanControls(gap, true);
-                    action.classList.add('ncsc-question-go'); header.append(action); priority.append(status);
+                    const [action, ...description] = gapPlanControls(gap, true);
+                    action.classList.add('ncsc-question-go'); header.append(action); priority.append(...description);
                 }
                 priority.append(node('p', '', gap.firstCheck), node('p', 'dashboard-muted', gap.why));
                 const paymentAdvice = paymentCheckAdvice();
@@ -1213,7 +1270,7 @@
             if (!primary) action.classList.add('dashboard-button-secondary');
             action.setAttribute('aria-label', 'Plan this: ' + gap.title);
             if (gapPlan && gapPlan.token === token && gapPlan.binding === binding && gapPlan.itemId === gap.itemId) { gapPlan.view = { action, status }; paintGapPlan(gapPlan); }
-            return [action, status];
+            return [action, node('p', 'dashboard-muted', 'Opens the whole Improvement Plan focused on this action.'), status];
         }
         // Copy or print reuses the results view's summary and copy behaviour.
         // The help link shows only when the public enquiry status says
@@ -1673,7 +1730,7 @@
                         row.moduleId !== metadata.moduleId || !metadataFor(row.profileRef))) throw new Error('picture_response_invalid');
                     response.assessments.forEach(row => combined.set(row.assessmentId, copy(row)));
                     const cursor = response.nextAfterAssessmentId;
-                    if (!liveOverview || cursor === null) break;
+                    if ((!liveOverview && !summary) || cursor === null) break;
                     if (!cursor || cursors.has(cursor) || cursors.size >= 99) throw new Error('picture_list_incomplete');
                     cursors.add(cursor);
                     response = await call('list', { limit: 100, afterAssessmentId: cursor }, token);
@@ -1747,7 +1804,8 @@
             if (readActions) {
                 const result = firstPaint && firstPaint.actions ? Promise.resolve(firstPaint.actions) : Promise.resolve().then(readActions);
                 result.then(value => {
-                    if (!live()) return; actions = actionSummary(value, metadata, profileMetadata); placeActions();
+                    if (!live()) return; actions = actionSummary(value, metadata, profileMetadata);
+                    if (summary) renderPriorities(); else placeActions();
                 }, () => {});
             }
         }
