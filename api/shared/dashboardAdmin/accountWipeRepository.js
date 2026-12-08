@@ -29,6 +29,7 @@ const RESET_TABLES = Object.freeze([
     'dashboard_answer_events', 'dashboard_assessment_successions',
     // Not applicable reviews (0044) name an assessment by id only (no foreign key).
     'dashboard_applicability_reviews',
+    'dashboard_health_documents',
     'dashboard_obligation_reviews', 'dashboard_obligation_links', 'dashboard_obligation_profiles',
     'dashboard_own_requirements',
     // AI use check and IT review records (0047).
