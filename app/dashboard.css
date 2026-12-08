@@ -121,7 +121,8 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .dashboard-route-status { margin: 0 !important; padding: 1rem 2rem; background: #f2e4bc; color: var(--dashboard-ink); }
 .dashboard-status-panel { padding: clamp(1rem, 6vw, 5rem); max-width: 50rem; }
 .dashboard-skip { position: fixed; z-index: 100; top: .5rem; left: .5rem; padding: .8rem 1rem; background: var(--dashboard-yellow); color: var(--dashboard-ink) !important; transform: translateY(-160%); }
-.dashboard-skip:focus { transform: none; }
+#dashboardSkipLink:not(:focus-visible), .dashboard-skip:not(:focus-visible) { clip-path: inset(50%); pointer-events: none; }
+#dashboardSkipLink:focus-visible, .dashboard-skip:focus-visible { transform: none; outline: 3px solid #261f17; outline-offset: 3px; }
 .dashboard-mobile-nav, .dashboard-view-all { display: none; }
 .organisation-picture { margin: 1.5rem 0; }
 .picture-first-use { padding: clamp(1.25rem, 3vw, 2.5rem); border: 1px solid var(--dashboard-line); border-radius: 1rem; background: var(--dashboard-surface); }
@@ -601,6 +602,9 @@ progress.ncsc-saved-progress::-moz-progress-bar { background: var(--dashboard-bl
 .organisation-picture { overflow-wrap: anywhere; }
 @media (forced-colors: active) { .picture-domain-uncertainty { border: 1px dashed Highlight; background: Canvas; box-sizing: border-box; } }
 
+/* A selected, complete directory with one company workspace has no switching action. */
+body[data-dashboard-state="ready"][data-dashboard-account-type="company"] #dashboardChooser:has(#dashboardChoices > button[aria-pressed="true"]:only-child):has(#dashboardMore[hidden]) { display: none; }
+
 /* Compact workspace controls once the protected dashboard is ready. */
 body[data-page="operator-dashboard"][data-dashboard-state="ready"] #dashboardStatusPanel,
 body[data-page="operator-dashboard"][data-dashboard-state="ready"] #dashboardChooser { max-width: none; margin: .6rem auto; padding: .75rem 1rem; border-radius: .6rem; box-shadow: none; }
@@ -771,6 +775,14 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .nofries-dashboard .picture-resume { padding: clamp(1.25rem, 2.5vw, 2rem); background: var(--dashboard-surface); border: 1px solid var(--dashboard-line); border-top: 4px solid var(--dashboard-yellow); }
 .nofries-dashboard .picture-resume .picture-large { font-family: var(--font-serif, Georgia, serif); font-size: clamp(1.35rem, 2.2vw, 1.75rem); }
 .nofries-dashboard .picture-toolbar { padding: .75rem 1rem; border: 1px solid var(--dashboard-line); border-radius: .75rem; background: var(--dashboard-surface); }
+.nofries-dashboard .dashboard-subscription :is(p, a),
+.nofries-dashboard .dashboard-provenance > p,
+.nofries-dashboard .dashboard-access-price,
+.organisation-picture .picture-trend > .dashboard-muted,
+.organisation-picture .picture-information > .dashboard-muted,
+.organisation-picture > :is(.picture-calculation, .ncsc-result-provenance, footer.dashboard-muted) {
+    color: #4b3a24; font-size: max(15px, var(--dashboard-font-small));
+}
 .nofries-dashboard .picture-calculation { background: transparent; border-style: dashed; }
 .nofries-dashboard .dashboard-provenance { border-top: 1px solid var(--dashboard-line); }
 .nofries-dashboard .dashboard-button { border-radius: var(--button-radius, 999px); padding-inline: 1.25rem; box-shadow: 0 1px 0 rgb(23 20 15 / 18%); }
