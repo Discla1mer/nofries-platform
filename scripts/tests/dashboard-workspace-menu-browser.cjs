@@ -275,7 +275,7 @@ async function guardChecks(page, shell, width) {
     assert.equal(await page.locator('.ncsc-question input[value="no"]').isChecked(), true);
     await page.evaluate(() => history.back()); await dialog(page);
     await activate(page, button(page, 'Discard unsent changes')); await expectHeading(page, 'Overview');
-    await page.evaluate(() => history.forward()); await expectHeading(page, 'Cyber Security');
+    await page.evaluate(() => history.forward()); await expectHeading(page, 'Cyber checks');
     assert.equal(await page.evaluate(() => history.length), length);
     guards.push({ shell, width, nativeBackStay: true, nativeBackDiscard: true, nativeForward: true,
         branchLengthPreserved: true, baseline: 'Exact PR5923e5ce505 synthetic Chromium control passes this same sequence; no history source changes.' });

@@ -26,11 +26,12 @@ async function run() {
                     body: empty ? JSON.stringify({ schemaVersion: 1, assessments: [], nextAfterAssessmentId: null }) : await reply.text() });
             });
             await page.goto(fixture.origin + '/dashboard#cyber-security');
-            const resume = page.getByRole('button', { name: 'Continue saved assessment' });
+            const resume = page.getByRole('button', { name: 'Continue — NCSC cyber security check' });
             await resume.waitFor();
             const card = resume.locator('..');
-            assert.match(await card.innerText(), /3 of 14 responses saved · Last saved/);
-            assert.ok((await card.boundingBox()).y < (await page.getByText('Choose an assessment', { exact: true }).boundingBox()).y);
+            assert.match(await card.innerText(), /In progress · 3 of 14/);
+            assert.equal(await card.getByRole('heading').textContent(), 'NCSC cyber security check');
+            assert.equal(await card.getByRole('button').count(), 1);
             await card.scrollIntoViewIfNeeded();
             if (process.env.SCREENSHOTS) {
                 fs.mkdirSync(process.env.SCREENSHOTS, { recursive: true });
@@ -45,7 +46,7 @@ async function run() {
             empty = true;
             await page.goto('about:blank');
             await Promise.all([page.waitForResponse(r => r.url().includes('/ncsc/assessments?')), page.goto(fixture.origin + '/dashboard#cyber-security')]);
-            await page.getByRole('button', { name: 'Open NCSC check' }).waitFor();
+            await page.getByRole('button', { name: 'Start — NCSC cyber security check' }).waitFor();
             assert.equal(await resume.count(), 0);
             await page.close();
         }

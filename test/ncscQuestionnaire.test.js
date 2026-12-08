@@ -2634,7 +2634,7 @@ describe('questionnaire boundary and navigation regressions', () => {
         else { navigation = controller.navigate('services'); control(ui, 'Back to assessments').click(); }
         expect(ui.root.querySelectorAll('dialog')).toHaveLength(1);
         control(ui, 'Discard unsent changes').click(); await navigation; await pause();
-        expect(ui.root.querySelector('h1').textContent).toBe(firstTarget === 'assessment' ? 'Cyber Security' : 'Services');
+        expect(ui.root.querySelector('h1').textContent).toBe(firstTarget === 'assessment' ? 'Cyber checks' : 'Services');
         expect(Boolean(control(ui, 'Start an assessment'))).toBe(firstTarget === 'assessment');
         expect(h.records.filter(row => row.action === 'save')).toHaveLength(0); controller.destroy();
     });

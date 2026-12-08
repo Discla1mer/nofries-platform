@@ -29,16 +29,19 @@ const linkFor = (menu, key) => links(menu).find(item => item.dataset.module === 
 const currentKeys = menu => menu.querySelectorAll('[aria-current="page"]').map(item => item.dataset.module);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-// Joel, 6 Dec 2026: every page is listed; "More tools" is a heading, not a collapsed group.
-test('ready workspace destinations lead both menus while every other permitted page is listed under More tools', () => {
-    const dom = mount();
+const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports'];
+const checkKeys = ['cyber_security', 'essential_eight_ml1', 'nz_privacy', 'au_privacy', 'ai_governance', 'it_optimisation'];
+test('both menus list each permitted page once in the business and check order, followed by Services', () => {
+    const model = ready();
+    model.modules.push(...registry.readinessChecks.map(({key}) => ({key, state: 'ready'})));
+    const dom = mount(model);
     for (const menu of menus(dom)) {
-        assert.equal(primary(menu).querySelector('.dashboard-eyebrow').textContent, 'Workspace');
-        assert.deepEqual(moduleKeys(primary(menu)), ['overview', 'cyber_security', 'services']);
-        assert.equal(other(menu).tagName, 'DIV');
-        assert.equal(other(menu).querySelector('.dashboard-eyebrow').textContent, 'More tools');
+        assert.equal(primary(menu).querySelector('.dashboard-eyebrow').textContent, 'Your business');
+        assert.deepEqual(moduleKeys(primary(menu)), businessKeys);
+        assert.equal(other(menu).querySelector('.dashboard-eyebrow').textContent, 'Checks');
         assert.equal(other(menu).querySelector('summary'), null);
-        assert.deepEqual(moduleKeys(other(menu)), ['ai_governance', 'it_optimisation', 'improvement_plan', 'evidence', 'board_reports']);
+        assert.deepEqual(moduleKeys(other(menu)), checkKeys);
+        assert.deepEqual(moduleKeys(menu), [...businessKeys, ...checkKeys, 'services']);
         assert.deepEqual(currentKeys(menu), ['overview']);
         assert.equal(menu.querySelectorAll('button').length, 0);
         assert.equal(menu.querySelectorAll('[role="menu"]').length, 0);
@@ -52,10 +55,9 @@ for (const options of [{ role: 'viewer' }, { tier: 'dashboard_score' },
         const model = projection(options), before = JSON.stringify(model);
         const dom = mount(model);
         const permitted = registry.modules.filter(item => model.modules.some(module => module.key === item.key));
-        const expectedPrimary = permitted.filter(item => ['overview', 'cyber_security', 'services'].includes(item.key) &&
-            model.modules.find(module => module.key === item.key).state === 'ready');
+        const expectedPrimary = businessKeys.filter(key => permitted.some(item => item.key === key));
         for (const menu of menus(dom)) {
-            assert.deepEqual(moduleKeys(primary(menu)), expectedPrimary.map(item => item.key));
+            assert.deepEqual(moduleKeys(primary(menu)), expectedPrimary);
             assert.deepEqual(moduleKeys(menu).slice().sort(), permitted.map(item => item.key).sort());
             for (const item of registry.modules) {
                 assert.equal(links(menu).filter(link => link.dataset.module === item.key).length,
@@ -66,7 +68,7 @@ for (const options of [{ role: 'viewer' }, { tier: 'dashboard_score' },
     });
 }
 
-test('planned and disabled modules stay secondary with truthful state labels, including disabled Cyber', () => {
+test('planned and disabled modules stay in their groups with truthful state labels, including disabled Cyber', () => {
     const model = ready();
     model.modules.find(item => item.key === 'cyber_security').state = 'disabled';
     model.modules.find(item => item.key === 'board_reports').state = 'ready';
@@ -74,14 +76,14 @@ test('planned and disabled modules stay secondary with truthful state labels, in
     // #1084: a ready Board Reports page is Available once the host supplies its renderer.
     const dom = mount(model, { mountBoardReports() { return { destroy() {} }; } });
     for (const menu of menus(dom)) {
-        assert.deepEqual(moduleKeys(primary(menu)), ['overview', 'services']);
-        assert.match(linkFor(other(menu), 'cyber_security').textContent, /Cyber Security.*Unavailable/);
-        assert.match(linkFor(other(menu), 'ai_governance').textContent, /AI Governance and Strategy.*Coming next/);
+        assert.deepEqual(moduleKeys(primary(menu)), businessKeys);
+        assert.match(linkFor(other(menu), 'cyber_security').textContent, /Cyber checks.*Unavailable/);
+        assert.match(linkFor(other(menu), 'ai_governance').textContent, /AI use.*Coming next/);
         assert.doesNotMatch(linkFor(other(menu), 'ai_governance').textContent, /Included/);
         assert.equal(model.modules.find(item => item.key === 'improvement_plan').state, 'planned');
-        assert.equal(linkFor(other(menu), 'improvement_plan').querySelector('.dashboard-menu-state').textContent, 'Included · coming next');
+        assert.equal(linkFor(primary(menu), 'improvement_plan').querySelector('.dashboard-menu-state').textContent, 'Coming next');
         // A ready page needs no note now that every page is listed.
-        assert.equal(linkFor(other(menu), 'board_reports').querySelector('.dashboard-menu-state'), null);
+        assert.equal(linkFor(primary(menu), 'board_reports').querySelector('.dashboard-menu-state'), null);
     }
     linkFor(menus(dom)[0], 'cyber_security').click();
     assert.match(dom.root.querySelector('main').textContent, /temporarily unavailable/);
@@ -98,7 +100,7 @@ test('menu links retain canonical fragments and native anchor semantics', () => 
             assert.equal(link.getAttribute('role'), null);
             assert.equal(link.getAttribute('tabindex'), null);
         }
-        assert.equal(other(menu).getAttribute('role'), null);
+        assert.equal(other(menu).getAttribute('aria-labelledby'), other(menu).querySelector('.dashboard-eyebrow').id);
         assert.doesNotMatch(menu.textContent, /Settings|Billing|Users/);
     }
 });
@@ -139,7 +141,7 @@ test('secondary links retain the existing leave guard through Stay, repeated cli
     evidence.focus(); evidence.click(); linkFor(menu, 'services').click(); await tick();
     assert.equal(requests, 1);
     assert.deepEqual(currentKeys(menu), ['cyber_security']);
-    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber Security');
+    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
     resolveDecision(false); await tick();
     assert.equal(destroys, 0);
     assert.equal(input.value, 'Synthetic unsaved assessment');

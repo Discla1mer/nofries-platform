@@ -195,7 +195,7 @@
     const mounted = new WeakMap();
     const START_NEW_ASSESSMENT = Object.freeze({ startNew: true });
     let mountSequence = 0;
-    const moduleStates = { ready: 'Included', planned: 'Coming next', disabled: 'Included · unavailable' };
+    const moduleStates = ['ready', 'planned', 'disabled'];
     const serviceStates = { not_included: 'Available to scope', disabled: 'Included · unavailable', setup_required: 'Waiting for setup' };
     // Customer-facing plan names. The projection keeps its stored codes.
     const planNames = { Score: 'Free plan', Govern: 'Governance plan' };
@@ -220,15 +220,9 @@
             return registry.resolveRoute(route, permitted);
         }
         const available = registry.pages.filter(function (item) { return permitted.includes(item.key); });
-        // Presentation priority only: destinations still come from the current
-        // server-filtered registry, and readiness comes from its display state.
-        const primary = available.filter(function (item) {
-            const implemented = ['overview', 'cyber_security', 'services'].includes(item.key) ||
-                item.key === 'improvement_plan' && typeof options.mountImprovement === 'function';
-            return implemented && stateFor(item.key) === 'ready';
-        });
+        const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports'];
+        const checkKeys = ['cyber_security', 'essential_eight_ml1', 'nz_privacy', 'au_privacy', 'ai_governance', 'it_optimisation'];
         const showFrameworkComparison = Array.isArray(options.paidFrameworks) && options.paidFrameworks.length === 0;
-        const secondary = available.filter(function (item) { return !primary.includes(item); });
         const pictureAvailable = typeof options.mountPicture === 'function' && model.modules.some(function (item) {
             return item.key === 'cyber_security' && item.state === 'ready';
         });
@@ -348,33 +342,35 @@
             return link;
         }
         function appendMenu(nav, mobile) {
-            const links = element('div', 'dashboard-menu-primary');
-            links.append(element('p', 'dashboard-eyebrow', 'Workspace'));
-            primary.forEach(function (item) {
-                links.append(menuLink(item, mobile));
-            });
-            nav.append(links);
-            if (!secondary.length) return;
-            // Joel, 6 Dec 2026: show every page, not a collapsed "More tools" group.
-            const other = element('div', 'dashboard-menu-other');
-            other.append(element('p', 'dashboard-eyebrow', 'More tools'));
-            secondary.forEach(function (item) {
-                const labels = { ready: 'Available', planned: 'Coming next', disabled: 'Unavailable' };
-                // D-010: the Improvement Plan is part of every plan, so say so while it is planned.
-                // The public demo has no local plan, so its menu does not say the plan is coming next.
-                // #1084: a ready Evidence, Board Reports, AI or IT page still needs its renderer from the host.
-                const unmounted = item.key === 'evidence' && typeof options.mountEvidence !== 'function' ||
-                    item.key === 'board_reports' && typeof options.mountBoardReports !== 'function' ||
-                    item.key === 'ai_governance' && typeof options.mountAiGovernance !== 'function' ||
-                    item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function' ||
-                    registry.readinessChecks.includes(item) && typeof options.readinessMounts?.[item.key] !== 'function';
-                const state = stateFor(item.key) === 'ready' && unmounted ? 'planned' : stateFor(item.key);
-                const plannedLabel = options.demoGuide === true ? 'With an account' : 'Included · coming next';
-                // Every page is listed now, so only pages that are not open yet carry a note.
-                other.append(menuLink(item, mobile,
-                    state === 'ready' ? null : item.key === 'improvement_plan' && state === 'planned' ? plannedLabel : labels[state]));
-            });
-            nav.append(other);
+            function appendGroup(keys, heading, className) {
+                const pages = keys.map(key => available.find(item => item.key === key)).filter(Boolean);
+                if (!pages.length) return;
+                const group = element('div', className);
+                const label = element('p', 'dashboard-eyebrow', heading);
+                label.id = className + (mobile ? '-tabs' : '-rail');
+                group.setAttribute('role', 'group');
+                group.setAttribute('aria-labelledby', label.id);
+                group.append(label);
+                pages.forEach(item => group.append(menuLink(item, mobile, menuState(item))));
+                nav.append(group);
+            }
+            appendGroup(businessKeys, 'Your business', 'dashboard-menu-primary');
+            appendGroup(checkKeys, 'Checks', 'dashboard-menu-other');
+            const services = available.find(item => item.key === 'services');
+            if (services) nav.append(menuLink(services, mobile, menuState(services)));
+        }
+        function menuState(item) {
+            const unmounted = item.key === 'improvement_plan' && typeof options.mountImprovement !== 'function' ||
+                item.key === 'evidence' && typeof options.mountEvidence !== 'function' ||
+                item.key === 'board_reports' && typeof options.mountBoardReports !== 'function' ||
+                item.key === 'ai_governance' && typeof options.mountAiGovernance !== 'function' ||
+                item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function' ||
+                registry.readinessChecks.includes(item) && typeof options.readinessMounts?.[item.key] !== 'function';
+            const state = stateFor(item.key);
+            if (state === 'disabled') return 'Unavailable';
+            if (state === 'ready' && !unmounted) return null;
+            if (item.key === 'improvement_plan' && options.demoGuide === true) return 'With an account';
+            return 'Coming next';
         }
         function panel(title, copy) {
             const section = element('section', 'dashboard-panel');
@@ -598,14 +594,8 @@
                 renderSettings();
                 return;
             }
-            // Navigation already labels a planned module "Coming next". Do not repeat it in the page badge.
-            if (stateFor(current.key) !== 'planned') head.append(badge(moduleStates[stateFor(current.key)]));
+            if (stateFor(current.key) === 'disabled') head.append(badge('Unavailable'));
             main.append(head);
-            const siblings = primary.filter(function (item) { return item.group === current.group; });
-            if (siblings.length > 1) {
-                const subnav = element('nav', 'dashboard-group-links'); subnav.setAttribute('aria-label', current.group + ' modules');
-                subnav.append.apply(subnav, siblings.map(function (item) { return routeLink(item); })); main.append(subnav);
-            }
             if (stateFor(current.key) === 'disabled') {
                 main.append(panel('This module is temporarily unavailable', 'Your subscription includes this module, but it has not been enabled. Other included modules remain available.'));
             } else if (current.key === 'overview') {
@@ -1169,7 +1159,8 @@
             const childRoot = element('div', 'dashboard-cyber-workspace'); main.append(childRoot);
             if (initialAssessmentId?.ref && options.paidFrameworks?.some(row => registry.sameFramework(row, initialAssessmentId.ref))) {
                 openFramework(childRoot, initialAssessmentId.ref, initialAssessmentId.assessmentId);
-            } else if (options.paidFrameworks && initialAssessmentId === undefined && !validCyberLocation(cyberLocation)) {
+            } else if (initialAssessmentId === undefined && !validCyberLocation(cyberLocation) && (options.paidFrameworks ||
+                available.some(item => checkKeys.includes(item.key) && item.key !== 'cyber_security' && !menuState(item)))) {
                 renderFrameworkPicker(childRoot);
             } else mountFreeCyber(childRoot, initialAssessmentId);
         }
@@ -1202,22 +1193,64 @@
         function renderFrameworkPicker(root) {
             const heading = element('h2', '', 'Choose an assessment');
             const cards = element('div', 'dashboard-service-cards');
-            const free = panel('NCSC cyber security check', 'Check the basics and see what your organisation can improve first.');
-            free.append(badge('Free'), button('Open NCSC check', function () {
-                root.replaceChildren();
+            const terms = element('p', '', 'One monthly invoice covers NIST CSF 2.0, ISO 27001 and Health Level 2 readiness. Staff activate access for your organisation.');
+            root.replaceChildren(heading);
+            if (options.paidFrameworks) root.append(terms);
+            root.append(cards);
+            function checkCard(title, read, open, fallback) {
+                const card = panel(title);
+                const status = element('p', 'dashboard-muted', 'Checking saved progress…');
+                const live = () => active() && main.contains(card);
+                let state;
+                const action = button(fallback, function () { if (live()) open(state); });
+                function label(text) {
+                    action.textContent = text;
+                    action.setAttribute('aria-label', text + ' — ' + title);
+                }
+                label(fallback);
+                status.setAttribute('role', 'status');
+                card.append(status, action);
+                cards.append(card);
+                Promise.resolve().then(() => live() && read(live)).then(value => {
+                    if (!live()) return;
+                    if (!value) throw new Error();
+                    state = value;
+                    if (state.state === 'empty') {
+                        status.textContent = 'Not started';
+                        if (state.editable !== false) label('Start');
+                    } else if (state.state === 'draft') {
+                        status.textContent = 'In progress' + (Number.isInteger(state.answered) ?
+                            ' · ' + state.answered + ' of ' + state.total : '');
+                        label('Continue');
+                    } else if (state.state === 'done') {
+                        const day = new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', timeZone: 'Pacific/Auckland' });
+                        status.textContent = 'Done ' + day.format(new Date(state.date)) + (state.result?.headline ? ' · ' + state.result.headline : '');
+                        label('View results');
+                    }
+                }).catch(() => { if (live()) status.textContent = 'Saved progress unavailable'; });
+            }
+            checkCard('NCSC cyber security check', live => options.mountCyber.readCheckStatus(live), state => {
                 const back = button('Back to assessment choices', backToFrameworkPicker, 'dashboard-text-button');
                 const workspace = element('div');
-                root.append(back, workspace);
-                mountFreeCyber(workspace);
+                root.replaceChildren(back, workspace);
+                mountFreeCyber(workspace, state?.id || (state?.state === 'empty' && state.editable ? START_NEW_ASSESSMENT : undefined));
                 back.focus();
-            }));
-            cards.append(free);
+            }, 'Open NCSC check');
+            for (const key of checkKeys) {
+                if (key === 'cyber_security') continue;
+                const item = available.find(page => page.key === key);
+                if (!item) continue;
+                const availability = menuState(item);
+                if (availability) cards.append(panel(item.label, availability));
+                else checkCard(item.label, live => options.readToolCheckStatus(key, live),
+                    () => navigate(item.route, true), 'Open check');
+            }
             const examples = {
                 'nf-nist-csf-2-0-core': { href: '/fictional-nist-example.html', label: 'View a fictional NIST CSF 2.0 example' },
                 'nf-iso-27001-2022-readiness': { href: '/fictional-iso-example.html', label: 'View a fictional ISO 27001 example' }
             };
             const lockedRefs = [];
-            for (const ref of registry.paidFrameworks) {
+            for (const ref of options.paidFrameworks ? registry.paidFrameworks : []) {
                 const included = options.paidFrameworks.some(row => registry.sameFramework(row, ref));
                 const card = panel(ref.label, ref.description);
                 card.append(badge(included ? 'Included' : 'Locked'));
@@ -1254,23 +1287,6 @@
                 });
                 offer.append(contact);
                 cards.append(offer);
-            }
-            const terms = element('p', '', 'One monthly invoice covers NIST CSF 2.0, ISO 27001 and Health Level 2 readiness. Staff activate access for your organisation.');
-            const resume = element('div');
-            root.replaceChildren(resume, heading, terms, cards);
-            if (typeof options.mountCyber.readSavedDraft === 'function') {
-                const onPicker = () => active() && main.contains(resume);
-                options.mountCyber.readSavedDraft(onPicker).then(function (draft) {
-                    if (!onPicker() || !draft) return;
-                    const saved = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' })
-                        .format(new Date(draft.updatedAt));
-                    const card = panel('Your cyber check is in progress', draft.progress.answered + ' of ' + draft.progress.total +
-                        ' responses saved · Last saved ' + saved + ' NZ time');
-                    card.append(button('Continue saved assessment', function () {
-                        if (onPicker()) navigate('cyber-security', true, undefined, draft.assessmentId);
-                    }));
-                    resume.append(card);
-                }).catch(function () { /* The ordinary NCSC entry still offers the full list and its retry control. */ });
             }
         }
         function openFramework(root, ref, assessmentId) {
@@ -1397,7 +1413,7 @@
             }
             const section = panel('Your improvement plan appears after you submit your first assessment.',
                 cyber && typeof options.readBaseline === 'function' ? 'Checking your saved assessments…'
-                    : cyber ? 'Submit an assessment in Cyber Security. This page does not list gaps until then.'
+                    : cyber ? 'Submit an assessment in Cyber checks. This page does not list gaps until then.'
                     : 'For now, use the parts of the dashboard that are available.');
             function homeButton() {
                 if (home) section.append(button('Return to Overview', function () { navigate(home.route, true); }));
@@ -1414,8 +1430,8 @@
                         section.append(button('Review gaps in your results', function () { navigate(cyber.route, true, undefined, baseline.submittedId); }));
                     } else if (baseline && baseline.complete === false) {
                         title.textContent = 'Your improvement plan appears after you submit your first assessment';
-                        copy.textContent = 'We could not check every saved assessment from here. Open Cyber Security to see a submitted result or continue a draft.';
-                        section.append(button('Open Cyber Security', function () { navigate(cyber.route, true); }));
+                        copy.textContent = 'We could not check every saved assessment from here. Open Cyber checks to see a submitted result or continue a draft.';
+                        section.append(button('Open Cyber checks', function () { navigate(cyber.route, true); }));
                     } else if (baseline && baseline.draftId) {
                         section.prepend(emptyIllustration('plan-empty.webp'));
                         title.textContent = 'Your improvement plan appears after you submit your first assessment';
@@ -1423,15 +1439,15 @@
                         section.append(button('Continue your draft', function () { navigate(cyber.route, true, undefined, baseline.draftId); }));
                     } else {
                         section.prepend(emptyIllustration('plan-empty.webp'));
-                        copy.textContent = 'There is no submitted assessment yet. Start one in Cyber Security, then come back here after you submit it.';
+                        copy.textContent = 'There is no submitted assessment yet. Start one in Cyber checks, then come back here after you submit it.';
                         section.append(button('Open assessment', function () { navigate(cyber.route, true); }));
                     }
                     homeButton();
                 }, function () {
                     if (!active() || token !== planBaselineToken || current.key !== 'improvement_plan') return;
                     const copy = section.querySelector('p');
-                    if (copy) copy.textContent = 'We could not check your saved assessments just now. Open Cyber Security to continue a draft or read a submitted result.';
-                    section.append(button('Open Cyber Security', function () { navigate(cyber.route, true); }));
+                    if (copy) copy.textContent = 'We could not check your saved assessments just now. Open Cyber checks to continue a draft or read a submitted result.';
+                    section.append(button('Open Cyber checks', function () { navigate(cyber.route, true); }));
                     homeButton();
                 });
             } else {
@@ -1655,7 +1671,7 @@
             model.currentUser.jobTitle !== null && !safeJobTitle(model.currentUser.jobTitle)) throw new Error('invalid');
         const keys = model.modules.map(function (item) {
             if (!registry.pages.some(function (entry) { return entry.key === item.key; }) ||
-                !Object.prototype.hasOwnProperty.call(moduleStates, item.state)) throw new Error('invalid');
+                !moduleStates.includes(item.state)) throw new Error('invalid');
             return item.key;
         });
         if (new Set(keys).size !== keys.length) throw new Error('invalid');

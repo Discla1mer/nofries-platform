@@ -9,9 +9,9 @@
     // Display metadata only. Server membership/permission/entitlement policy owns access.
     const modules = Object.freeze([
         ['overview', 'Overview', 'overview', 'Home', 'overview.read', 'OV'],
-        ['ai_governance', 'AI Governance and Strategy', 'ai-governance', 'Assess', 'assessment.read', 'AI'],
-        ['cyber_security', 'Cyber Security', 'cyber-security', 'Assess', 'assessment.read', 'CS'],
-        ['it_optimisation', 'IT Optimisation', 'it-optimisation', 'Assess', 'assessment.read', 'IT'],
+        ['ai_governance', 'AI use', 'ai-governance', 'Assess', 'assessment.read', 'AI'],
+        ['cyber_security', 'Cyber checks', 'cyber-security', 'Assess', 'assessment.read', 'CS'],
+        ['it_optimisation', 'IT review', 'it-optimisation', 'Assess', 'assessment.read', 'IT'],
         ['improvement_plan', 'Improvement Plan', 'improvement-plan', 'Plan', 'improvement.read', 'IP'],
         ['evidence', 'Evidence', 'evidence', 'Proof', 'evidence.read', 'EV'],
         ['board_reports', 'Board Reports', 'board-reports', 'Proof', 'report.read_issued', 'BR'],
@@ -22,9 +22,9 @@
     }));
     // These pages share #1236's existing assessment permission and have no independent grant.
     const readinessChecks = Object.freeze([
-        ['essential_eight_ml1', 'Essential Eight ML1', 'E8', 'NoFriesEssentialEight'],
-        ['nz_privacy', 'NZ Privacy Act self-check', 'NZ', 'NoFriesNzPrivacy'],
-        ['au_privacy', 'Australian Privacy Act self-check', 'AU', 'NoFriesAuPrivacyCheck']
+        ['essential_eight_ml1', 'Essential Eight', 'E8', 'NoFriesEssentialEight'],
+        ['nz_privacy', 'NZ Privacy', 'NZ', 'NoFriesNzPrivacy'],
+        ['au_privacy', 'AU Privacy', 'AU', 'NoFriesAuPrivacyCheck']
     ].map(([key, label, icon, component], index) => Object.freeze({ key, label, icon, component,
         route: key.replaceAll('_', '-'), group: 'Assess', order: modules.length + index })));
     const pages = Object.freeze([...modules, ...readinessChecks]);

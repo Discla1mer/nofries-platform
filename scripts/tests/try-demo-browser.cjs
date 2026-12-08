@@ -94,7 +94,7 @@ async function run(browser, origin, name, viewport) {
     await shot(page, name + '-1-overview.png', !touch);
 
     if (name === 'desktop') {
-        await tabTo(page, () => document.activeElement.matches('.dashboard-rail a') && document.activeElement.textContent.includes('Cyber Security'));
+        await tabTo(page, () => document.activeElement.matches('.dashboard-rail a') && document.activeElement.textContent.includes('Cyber checks'));
         await page.keyboard.press('Enter');
     } else await page.locator('.dashboard-mobile-nav a', { hasText: 'Cyber Security' }).tap();
     await press(page.getByRole('button', { name: 'Start an assessment', exact: true }));

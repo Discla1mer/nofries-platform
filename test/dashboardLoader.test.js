@@ -2120,6 +2120,26 @@ describe('ready Cyber composition', () => {
     }
     const pickButton = (h, text) => h.elements.dashboardApp.querySelectorAll('button').find(button => button.textContent === text);
     const previewHref = '/fictional-iso-example.html';
+    test('the hub uses the shared result headline and opens the same submitted NCSC assessment', async () => {
+        const h = harness({ cyber: true, hash: '#cyber-security' });
+        h.window.NoFriesDashboardRegistry = registry;
+        const ncsc = jest.fn(() => ({ headline: 'Shared NCSC headline', note: '' }));
+        h.window.NoFriesCheckHeadlines = { ncsc };
+        const stored = await records();
+        stored.execute(createCommand('hub-result', 'hub-create', 'Fictional workshop'));
+        stored.execute(saveCommand('hub-result', 0, 'hub-save', allResponses('yes')));
+        stored.execute(submitCommand('hub-result', 1, 'hub-submit'));
+        await ready(h, 'editable', { paidFrameworks: [] });
+        await ncscReply(h, 5, 200, stored.list());
+        await ncscReply(h, 6, 200, stored.read('hub-result'));
+        expect(ncsc).toHaveBeenCalledTimes(1);
+        const button = pickButton(h, 'View results');
+        expect(button.parentElement.textContent).toContain(' · Shared NCSC headline');
+        button.click(); await flush();
+        expect(h.requests[7].url).toBe('/api/dashboard/ncsc/assessments/hub-result');
+        expect(h.requests.every(request => request.init.method === 'GET')).toBe(true);
+        h.window.dispatch('pagehide');
+    });
     test.each([
         ['flag off', undefined, 0], ['free only', [], 1], ['NIST', [0], 0], ['ISO', [1], 0], ['both', [0, 1], 0]
     ])('free comparison on Overview and submitted NCSC results: %s', async (_, included, count) => {
@@ -2143,7 +2163,7 @@ describe('ready Cyber composition', () => {
         expect(comparison()).toHaveLength(0);
         if (included) {
             await ncscReply(h, 5, 200, { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
-            pickButton(h, 'Open NCSC check').click();
+            pickButton(h, 'Start').click();
         }
         await flush();
         const stored = await records();
@@ -2213,7 +2233,7 @@ describe('ready Cyber composition', () => {
         expect(root.textContent).toContain('This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.');
         const link = root.querySelectorAll('a').find(a => a.textContent === 'Request assessment access');
         expect(link.href).toBe('/contact.html?service=framework_readiness'); expect(h.requests).toHaveLength(6);
-        pickButton(h, 'Open NCSC check').click(); await flush();
+        pickButton(h, 'Start').click(); await flush();
         expect(h.requests[6].url).toMatch(/^\/api\/dashboard\/ncsc\/assessments/);
         pickButton(h, 'Back to assessment choices').click(); await flush();
         expect(root.textContent).toContain('Choose an assessment');
