@@ -37,7 +37,7 @@ test.each([
     x => { x.editions[0].appliesWhen[0].field = 'organisationId'; }, x => { x.editions[0].exceptions[0].value = 'free text'; },
     x => { x.editions[0].sourceType = 'law'; }, x => { x.editions[0].sourceType = 'endorsement'; },
     x => { x.editions[0].publication = 'maybe'; }, x => { x.editions[0].effectiveOn = '2026-02-29'; },
-    x => { x.editions[0].requiredProof = []; }, x => { x.editions[0].citation.url = 'data:text/plain,x'; },
+    x => { x.editions[0].reviewOn = ['2027-01-09']; }, x => { x.editions[0].requiredProof = []; }, x => { x.editions[0].citation.url = 'data:text/plain,x'; },
     x => { x.editions[0].citation.url = 'https://synthetic@example.test/'; }, x => { x.editions[0].version = 'latest'; },
     x => { x.editions[0].tenantId = 'private-tenant'; }, x => { x.editions[0].proof = 'private-proof'; }
 ])('rejects the whole invalid publication without echoing its values (%#)', mutate => {

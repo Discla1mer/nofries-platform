@@ -30,7 +30,10 @@ function validateEdition(rule, vocabulary) {
     const key = ruleKey(rule);
     if (!sources.includes(rule.sourceType) || !['published','draft'].includes(rule.publication) ||
         !text(rule.title, 200)) invalid();
-    for (const day of [rule.effectiveOn, rule.reviewOn]) instant(day + 'T00:00:00.000Z');
+    for (const day of [rule.effectiveOn, rule.reviewOn]) {
+        if (typeof day !== 'string') invalid();
+        instant(day + 'T00:00:00.000Z');
+    }
     fields(rule.citation, ['label','url']);
     if (!text(rule.citation.label, 300)) invalid();
     if (rule.citation.url !== null || rule.sourceType !== 'contract') {
