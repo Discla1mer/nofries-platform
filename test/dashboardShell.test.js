@@ -693,6 +693,14 @@ for (const state of ['planned', 'disabled']) test(`optional Cyber adapter never 
     assert.equal(child.mounts.length, 0);
 });
 
+test('the demo host opens its assessment directly when it has no hub status reader', () => {
+    const model = readyCyber(), cyber = syntheticChild();
+    model.modules.find(item => item.key === 'ai_governance').state = 'ready';
+    const dom = mount(model, { initialRoute: 'cyber-security', mountCyber: cyber.adapter, mountAiGovernance() {} });
+    assert.equal(cyber.mounts.length, 1);
+    assert.doesNotMatch(dom.root.textContent, /Checking saved progress|Choose an assessment/);
+});
+
 test('Cyber ready without an explicit adapter retains the original honest placeholder', () => {
     const dom = mount(readyCyber(), { initialRoute: 'cyber-security' });
     assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');

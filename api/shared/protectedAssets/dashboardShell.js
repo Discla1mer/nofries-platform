@@ -1167,6 +1167,7 @@
             if (initialAssessmentId?.ref && options.paidFrameworks?.some(row => registry.sameFramework(row, initialAssessmentId.ref))) {
                 openFramework(childRoot, initialAssessmentId.ref, initialAssessmentId.assessmentId);
             } else if (initialAssessmentId === undefined && !validCyberLocation(cyberLocation) && (options.paidFrameworks ||
+                typeof options.readToolCheckStatus === 'function' &&
                 available.some(item => checkKeys.includes(item.key) && item.key !== 'cyber_security' && !menuState(item)))) {
                 renderFrameworkPicker(childRoot);
             } else mountFreeCyber(childRoot, initialAssessmentId);
