@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const { applyMigrations } = require('../../scripts/db-migrate');
 
 module.exports = function healthDocuments({ connect, account, wipeTarget, tx, asRuntime, repository }) {
+    require('./privateHealthProofReaderPostgres')({ connect, asRuntime });
     const table = 'nofries.dashboard_health_documents';
     const migration = '0052_health_workflow_documents.sql';
     const inverse = fs.readFileSync(require.resolve('../../database/proposals/0052-health-workflow-documents-rollback.sql'), 'utf8');
