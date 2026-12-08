@@ -89,6 +89,49 @@
             }
             section.append(group);
         }
+        const payment = node('details', undefined, 'dashboard-panel');
+        payment.append(node('summary', 'Check ransomware payment reporting'),
+            node('p', 'Use this check for a cyber security incident affecting an entity where an extorting party demands a payment or benefit. Your choices stay on this page.'));
+        const facts = {};
+        const outcome = node('p');
+        outcome.setAttribute('role', 'status');
+        function answerGroup(key, legend, choices) {
+            const group = node('fieldset');
+            group.append(node('legend', legend));
+            for (const [value, text] of Object.entries(choices)) {
+                const row = node('div');
+                const label = node('label');
+                const radio = node('input');
+                radio.type = 'radio';
+                radio.name = 'au-payment-' + key;
+                radio.value = value;
+                radio.addEventListener('change', () => {
+                    facts[key] = value;
+                    band.hidden = facts.entity !== 'business';
+                    outcome.textContent = content.paymentNextStep(facts.entity, facts.turnover, facts.event);
+                });
+                label.append(radio, node('span', ' ' + text));
+                row.append(label);
+                group.append(row);
+            }
+            return group;
+        }
+        const check = content.paymentCheck;
+        const entity = answerGroup('entity', 'Which description fits the entity?', check.entity);
+        entity.append(node('p', 'For example, a fictional NZ-incorporated company operating shops in Australia carries on business there. If it is a private entity with no critical infrastructure responsibility, check its turnover.'));
+        const band = answerGroup('turnover', 'Previous financial year’s turnover', check.turnover);
+        band.hidden = true;
+        band.append(node('p', 'For a full prior financial year, turnover must exceed A$3 million. If the business operated for only part of that year, multiply A$3 million by days operated divided by days in that financial year.'));
+        payment.append(entity, band, answerGroup('event', 'What happened?', check.event), outcome);
+        outcome.textContent = content.paymentNextStep();
+        for (const [label, url] of check.sources) {
+            const paragraph = node('p');
+            const anchor = node('a', label);
+            anchor.href = url;
+            paragraph.append(anchor);
+            payment.append(paragraph);
+        }
+        section.append(payment);
         const guidance = node('details');
         guidance.append(node('summary', 'Sources and dated changes'), source('act', 'Privacy Act 1988, sections 6D to 6EA'),
             node('p', 'Australian Privacy Principles'), source('principles', 'OAIC guidance on all 13 principles'),
