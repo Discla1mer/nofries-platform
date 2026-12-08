@@ -1,6 +1,6 @@
 # Grant or revoke paid assessment access
 
-**Paid access is off by default (`NOFRIES_PAID_FRAMEWORKS_ENABLED`). Rehearse only with fictional accounts on disposable loopback.** Each change covers one organisation, current product and assessment version.
+**Paid access is off by default (`NOFRIES_PAID_FRAMEWORKS_ENABLED`). Rehearse only with fictional accounts on disposable loopback.** Each change covers one organisation and its current product. The plan selects both stored profile versions.
 
 ## Before you start
 
@@ -10,7 +10,7 @@ Migrations 0028–0034 are applied, and the application login holds `nofries_fra
 
 ## In the staff console
 
-1. In `/operator`, look up the account by email. Choose **Show dashboard access** on the intended organisation’s row. Under **Paid assessment access**, match the email, organisation name and **organisation ID** to the request.
+1. In `/operator`, look up the account by email. Choose **Show dashboard access** on the intended organisation’s row. Check its active membership, then choose **Select account** on the same row. Under **Paid assessment access**, match the email, organisation name and **organisation ID** to the request.
 2. Match the manual invoice to the organisation. For the NZ$9.90 + GST monthly plan choose **Paid assessment plan**. One approval and apply updates the NIST and ISO decisions together. For an existing partial grant the plan updates only the missing access. Choose an individual assessment only when the agreement covers that profile.
 
    | Assessment | Profile ID | Version |
@@ -32,6 +32,6 @@ Use a separate customer session in the selected organisation. Open the Cyber Sec
 | After revoke | The profile disappears. Reopen and save are denied, as are collection, questionnaire and results assets. Saved answers are retained. |
 | After regrant | With the same product, profile and version, reopen the same assessment ID and check the saved answer. |
 
-Repeat for both profiles. Check NCSC still opens and a second, unentitled organisation has no paid selection.
+For a plan grant, verify both stored profiles after one apply. Check NCSC still opens and a second, unentitled organisation has no paid selection.
 
 **Check the private staff record.** Get `operationId` from the local approval response. Under `dashboard-admin-framework-access/<operationId>/`, match `approval.json`, `attempt.json` and `outcome.json` to the staff subject, organisation, profile/version, action and the reason's SHA-256 digest. The plaintext reason is not stored. Expect `succeeded`. **Outcome unconfirmed?** Stop. SQL may have committed before the success record. Reconcile the same operation ID in `nofries.dashboard_paid_framework_access` with the available private records before any retry.
