@@ -53,11 +53,11 @@
     const paymentCheck = {
         id: 'au.cyber-security.payment-report', version: '2026-12-09',
         sources: [
-            ['Cyber Security Act 2024, sections 26–27', 'https://www.legislation.gov.au/C2024A00098/latest/text'],
+            ['Cyber Security Act 2024, sections 26–27', 'https://www.legislation.gov.au/C2024A00098/asmade/2024-11-29/text/2/epub/OEBPS/document_1/document_1.html'],
             ['Ransomware Payment Reporting Rules 2025, rule 6', 'https://www.legislation.gov.au/F2025L00278/latest/text'],
-            ['ASD reporting guidance and form', 'https://www.cyber.gov.au/srp/ransomware-payment']
+            ['Mandatory ransomware payment report via Cyber.gov.au', 'https://www.cyber.gov.au/srp/ransomware-payment']
         ],
-        entity: { business: 'Australian private business without critical infrastructure responsibility',
+        entity: { business: 'Private entity carrying on business in Australia, with no critical infrastructure responsibility',
             critical: 'Responsible entity for a Part 2B critical infrastructure asset', other: 'Other or unsure' },
         turnover: { above: 'Above the applicable threshold', below: 'At or below it', unknown: 'Unsure' },
         event: { demand: 'A demand only', own: 'The entity made the payment',
@@ -72,7 +72,7 @@
             return 'Confirm the entity’s status at the time of payment. Commonwealth and State bodies and responsible entities for critical infrastructure cannot use the ordinary turnover test. Check whether Part 2B applies to the asset.';
         }
         const trigger = event === 'own' ? 'when the entity made the payment' : 'when the entity became aware of the payment made on its behalf';
-        return 'An authorised person must report within 72 hours of ' + trigger + '. Use the ASD reporting form to provide the known or reasonably ascertainable details.';
+        return 'An authorised person must report within 72 hours of ' + trigger + '. Use the mandatory ransomware payment report via Cyber.gov.au and provide the details known or reasonably ascertainable.';
     }
     Object.assign(resources, { paymentCheck, paymentNextStep });
     function nextActions(answers) {

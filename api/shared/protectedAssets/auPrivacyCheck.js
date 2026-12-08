@@ -118,6 +118,7 @@
         }
         const check = content.paymentCheck;
         const entity = answerGroup('entity', 'Which description fits the entity?', check.entity);
+        entity.append(node('p', 'For example, a fictional NZ-incorporated company operating shops in Australia carries on business there. If it is a private entity with no critical infrastructure responsibility, check its turnover.'));
         const band = answerGroup('turnover', 'Previous financial year’s turnover', check.turnover);
         band.hidden = true;
         band.append(node('p', 'For a full prior financial year, turnover must exceed A$3 million. If the business operated for only part of that year, multiply A$3 million by days operated divided by days in that financial year.'));

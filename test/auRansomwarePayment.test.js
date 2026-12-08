@@ -30,3 +30,17 @@ test('the free check can be used without write permission and has no incident fi
     expect(isValidAnswers({ payment: 'behalf' })).toBe(false);
     expect(detail.querySelector('button')).toBe(null);
 });
+test('a fictional NZ-incorporated company operating Australian shops and exceeding the threshold can follow the ordinary payment path', () => {
+    const { root } = createDom();
+    mount(root, { canWrite: false });
+    const panel = root.querySelectorAll('details').find(node => node.textContent.includes('Check ransomware payment reporting'));
+    expect(panel.textContent).toContain('NZ-incorporated company operating shops in Australia');
+    expect(paymentCheck.entity.business).toContain('carrying on business in Australia');
+    const radios = panel.querySelectorAll('input');
+    for (const value of ['business', 'above', 'own']) {
+        for (const change of radios.find(input => input.value === value).events.change) change();
+    }
+    expect(panel.querySelector('[role="status"]').textContent).toContain('within 72 hours of when the entity made the payment');
+    expect(panel.querySelectorAll('a').find(a => a.textContent === 'Mandatory ransomware payment report via Cyber.gov.au').href)
+        .toBe('https://www.cyber.gov.au/srp/ransomware-payment');
+});
