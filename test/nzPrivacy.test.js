@@ -39,7 +39,8 @@ test('restores answers, saves only choices and preserves edits for retry', async
     root.querySelector('button').click();
     await tick();
     expect(save).toHaveBeenLastCalledWith({ answers: { ipp2: 'unknown' } });
-    expect(root.querySelector('li').textContent).toBe(questions[1].action);
+    const results = root.querySelectorAll('h3').find(el => el.textContent === 'Suggested next steps').parentElement;
+    expect(results.querySelector('li').textContent).toBe(questions[1].action);
 });
 test('read-only view offers No Fries help and distinguishes statutory timing from guidance', () => {
     const { root } = createDom();
