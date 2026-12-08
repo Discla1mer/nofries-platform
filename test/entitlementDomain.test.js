@@ -59,8 +59,9 @@ test('Score resolves ordered dashboard modules without provider identifiers', ()
 });
 
 test('the rollback reader preserves a stored supplier revocation and existing dashboard access', () => {
-    const stored = JSON.parse(JSON.stringify(flags({ supplier_review: false })));
-    const previous = resolve();
+    const otherWorkflows = { nz_privacy_breach_drill: true, au_privacy_breach_drill: true, monthly_obligation_review: true };
+    const stored = JSON.parse(JSON.stringify(flags({ ...otherWorkflows, supplier_review: false })));
+    const previous = resolve(state(), flags(otherWorkflows));
     const recovered = resolve(state(), stored);
     assert.deepEqual(recovered.modules, previous.modules);
     assert.deepEqual(recovered.frameworks, previous.frameworks);

@@ -23,7 +23,7 @@ function fixture({ external = false, search = '', hash = '', beacon, navigator, 
     window.history.back = () => { if (historyIndex > 0) lifecycle('popstate', { state: historyStates[--historyIndex] }); };
     window.history.forward = () => { if (historyIndex < historyStates.length - 1) lifecycle('popstate', { state: historyStates[++historyIndex] }); };
     const representativeNames = ['representative-name', 'representative-role', 'representative-address', 'representative-registration', 'representative-authority'];
-    const names = ['signup-code-notice', 'form', 'code-form', 'profile-form', 'details-form', 'verified', 'verified-title', 'status', 'email-hint', 'verified-name', 'name', 'email', 'code', 'restart', 'refresh', 'continue', 'choice', 'company', 'consultant', 'back', 'title', 'intro', 'name-label', 'switch', 'leave', 'returning', 'returning-sign-in', 'errors', 'verify', 'details-summary', 'name-count', 'step-email', 'step-code', 'step-account', 'step-signin', 'step-organisation', ...representativeNames, ...['email', 'name', 'code', ...representativeNames].map(name => name + '-error')];
+    const names = ['signup-code-notice', 'form', 'code-form', 'profile-form', 'details-form', 'verified', 'verified-title', 'status', 'opening-help', 'email-hint', 'verified-name', 'name', 'email', 'code', 'restart', 'refresh', 'continue', 'choice', 'company', 'consultant', 'back', 'title', 'intro', 'name-label', 'switch', 'leave', 'returning', 'returning-sign-in', 'errors', 'verify', 'details-summary', 'name-count', 'step-email', 'step-code', 'step-account', 'step-signin', 'step-organisation', ...representativeNames, ...['email', 'name', 'code', ...representativeNames].map(name => name + '-error')];
     const nodes = Object.fromEntries(names.map(name => [name, document.createElement(name.includes('form') ? 'form' : ['name','email','code', ...representativeNames].includes(name) ? 'input' : 'div')]));
     if (businessOnly) delete nodes.consultant;
     document.getElementById = id => nodes[id.replace('organisation-', '')];
@@ -80,10 +80,12 @@ test('default entry waits for an effective provider before permitting any email 
 test('homepage create entry shows an explicit opening state instead of a disabled Check progress (F1-R03)', async () => {
     const h = fixture({ search: '?intent=create' });
     expect(h.nodes.refresh.hidden).toBe(true);
-    expect(h.nodes.status.textContent).toBe('Opening account setup…');
+    expect(h.nodes.status.textContent).toBe('Checking how to open account setup. Keep this tab open.');
+    expect(h.nodes['opening-help'].hidden).toBe(false);
     expect(h.nodes.form.getAttribute('aria-busy')).toBe('true');
     await h.reply(0, 200, { state: 'start' });
     expect(h.nodes.refresh.hidden).toBe(false);
+    expect(h.nodes['opening-help'].hidden).toBe(true);
     expect(h.nodes.refresh.disabled).toBe(false);
     expect(h.nodes.status.textContent).toBe('');
     h.lifecycle('pagehide');

@@ -27,7 +27,7 @@ async function latestDecisions(tx, scope, grantId) {
 
 // Only paid operations and the Cyber Security picker use this request-local view.
 // A decision is pinned to the active product. Never give its tuple to a successor.
-async function paidSnapshot(tx, scope, snapshot, at) {
+async function paidSnapshot(tx, scope, snapshot, at, includeDecisionRevisions = false) {
     const product = currentProductGrant(snapshot.entitlementState.grants, at);
     if (!product || !product.modules.includes('cyber_security')) return snapshot;
     const rows = await latestDecisions(tx, scope, product.grantId);
@@ -43,7 +43,9 @@ async function paidSnapshot(tx, scope, snapshot, at) {
             activation = activation.filter(item => !sameTuple(item, tuple));
         }
     }
-    return freeze({ ...snapshot, flags: { ...snapshot.flags, frameworks: withHealth(activation) },
+    return freeze({ ...snapshot,
+        ...(includeDecisionRevisions ? { paidDecisionRevisions: tuples.map(pin => rows.find(row => sameTuple(row, pin))?.revision ?? 0) } : {}),
+        flags: { ...snapshot.flags, frameworks: withHealth(activation) },
         entitlementState: { ...snapshot.entitlementState, grants: snapshot.entitlementState.grants.map(grant =>
             grant === product ? { ...grant, frameworks: withHealth(frameworks) } : grant) } });
 }

@@ -60,7 +60,8 @@ module.exports = ({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, id
                 await page.goto(origin + '/dashboard#cyber-security');
                 const dialog = page.getByRole('dialog', { name: 'Ask No Fries' });
                 const planLabel = 'the organisation paid assessment plan';
-                const link = () => page.locator('.dashboard-framework-offer').getByRole('link', { name: 'Request assessment access', exact: true });
+                const requests = page.getByRole('link', { name: 'Request access', exact: true });
+                const link = () => requests.first();
                 const message = dialog.locator('[name=message]'), organisation = dialog.locator('[name=organisation]');
                 async function open(name) {
                     const plan = 'monthly';
@@ -73,8 +74,22 @@ module.exports = ({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, id
                     expect(await emailLink.evaluate(node => getComputedStyle(node).textDecorationLine)).toContain('underline');
                     expect(new URL(page.url()).pathname + new URL(page.url()).hash).toBe('/dashboard#cyber-security');
                 }
+                await link().waitFor();
+                if (accountType === 'company') {
+                    expect(await page.locator('#dashboardChooser').isVisible()).toBe(false);
+                    await page.setViewportSize({ width: 900, height: 812 });
+                    expect(await page.locator('#dashboardAccountToggle').isVisible()).toBe(true);
+                    await page.setViewportSize({ width: 375, height: 812 });
+                    const skip = page.locator('#dashboardSkipLink');
+                    expect(await skip.evaluate(node => getComputedStyle(node).clipPath)).toBe('inset(50%)');
+                    await page.keyboard.press('Tab');
+                    await skip.focus();
+                    expect(await skip.evaluate(node => getComputedStyle(node).clipPath)).toBe('none');
+                    await page.keyboard.press('Enter');
+                    expect(await page.evaluate(() => document.activeElement.id)).toBe('dashboard-content');
+                }
+                expect(await requests.count()).toBe(paidFrameworks.length - 1);
                 await open(first);
-                expect(await link().count()).toBe(1);
                 await message.fill('Synthetic unsent edit'); await organisation.fill('Synthetic unsent organisation');
                 await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
                 await open(first);

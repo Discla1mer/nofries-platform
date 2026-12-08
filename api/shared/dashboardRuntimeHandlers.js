@@ -150,7 +150,7 @@ function failure(error, category) {
         if (own(known, error.code) && known[error.code][0] === error.statusCode) [status, code] = known[error.code];
     } else if (error instanceof EvidenceMetadataError) {
         const known = { evidence_input_invalid: 400, evidence_access_denied: 403,
-            evidence_not_found: 404, evidence_not_downloadable: 409, evidence_unavailable: 503 };
+            evidence_not_found: 404, evidence_import_conflict: 409, evidence_not_downloadable: 409, evidence_unavailable: 503 };
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof PaidAssessmentError) {
         status = error.statusCode; code = error.code;
@@ -663,6 +663,7 @@ function createDashboardRuntimeHandlers(configuration) {
             }
         }
         const methods = { ...(firstPaint ? { overview: ['GET'] } : {}), session: ['GET', 'POST'], organisations: ['GET'], selection: ['POST'], logout: ['POST'], evidence: ['GET'],
+            ...(paidFrameworksEnabled ? { 'evidence/admin-reports': ['POST'] } : {}),
             ...(evidenceContent ? { 'evidence/upload': ['POST'], 'evidence/content': ['GET'] } : {}) };
         if (!workQueue && !contact && !details && !profile && !toolModule && !shares && !consultants && !activity && !paid && !paidStatusRoute && ncscRoute === null && improvementRoute === null && !own(methods, route)) {
             try { resource = hostResourceForRoute(route); } catch (_) { fail(404, 'dashboard_not_found'); }
@@ -812,7 +813,7 @@ function createDashboardRuntimeHandlers(configuration) {
         } else if (!firstPaint && query !== null) bad();
         return freeze({ route, paid, paidCursor, paidStatus, contact, details, profile, toolModule, shares, consultants, activity, resource, overviewActions: firstPaint && query === 'view=first-paint&actions=1', assetVersion: ['app.js', 'dashboard.css'].includes(route) && query ? query.slice(2) : null, directory, evidenceSelector, evidenceUpload, evidenceDownload, ncscRoute, ncscQuery, improvementRoute, improvementSelector, workQueueSelector });
     }
-    async function readWire(original, entry, snapshot) {
+    async function readWire(original, entry, snapshot, limit) {
         entry.phase = 'wire';
         if (original.readableEncoding || original.readableEnded || own(original, 'body') && original.body !== undefined) bad();
         if (original.aborted || original.destroyed && !original.readableEnded) throw unavailable();
@@ -840,8 +841,8 @@ function createDashboardRuntimeHandlers(configuration) {
             function onData(chunk) {
                 if (!Buffer.isBuffer(chunk)) { done(new HostError(400, 'dashboard_input_invalid')); return; }
                 count += chunk.length;
-                if (count > MAX_WIRE && !entry.wireFailure) entry.wireFailure = new HostError(413, 'dashboard_request_too_large');
-                if (count <= MAX_WIRE && !(snapshot.method === 'GET' && count)) chunks.push(chunk);
+                if (count > limit && !entry.wireFailure) entry.wireFailure = new HostError(413, 'dashboard_request_too_large');
+                if (count <= limit && !(snapshot.method === 'GET' && count)) chunks.push(chunk);
                 else chunks = [];
             }
             function onEnd() { done(); }
@@ -870,6 +871,7 @@ function createDashboardRuntimeHandlers(configuration) {
             else if (route === 'logout') fields(input, []);
             else if (route === 'representative-details') return normaliseRepresentativeDetails(input);
             else if (route === 'organisation-profile') return normaliseOrganisationProfile(input);
+            else if (route === 'evidence/admin-reports') return require('./adminReports/confirmedImport').command(input);
             else if (toolModule) return normaliseToolCommand(toolModule, input);
             else if (route === 'share-links') return normaliseShareLinkCommand(input);
             else if (route === 'consultants') return normaliseConsultantCommand(input);
@@ -942,7 +944,8 @@ function createDashboardRuntimeHandlers(configuration) {
             }
         }
         // An evidence file body is read only after sign-in is checked (#999).
-        const input = selected.evidenceUpload ? undefined : await bounded(() => readWire(original, entry, snapshot), 'wire');
+        const wireLimit = selected.route === 'evidence/admin-reports' ? 2048 : MAX_WIRE;
+        const input = selected.evidenceUpload ? undefined : await bounded(() => readWire(original, entry, snapshot, wireLimit), 'wire');
         const command = snapshot.method === 'POST' && !selected.evidenceUpload ? commandFor(selected, input) : undefined;
         if (expectedOperator && command?.action) bad();
         const privateRequest = Object.freeze({ method: snapshot.method,
@@ -984,7 +987,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 next: result.phase === 'prepared' ? 'customer_terms' : 'owner_finalisation' });
         }
         let expectedGeneration = null;
-        if (selected.route === 'overview' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.toolModule || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
+        if (selected.route === 'overview' || selected.route === 'evidence/admin-reports' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.toolModule || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
             const generations = snapshot.headers['x-nofries-dashboard-generation'];
             try { if (generations.length !== 1) throw new Error(); expectedGeneration = digest(generations[0]); }
             catch (_) { fail(403, 'dashboard_access_denied'); }
@@ -1123,6 +1126,14 @@ function createDashboardRuntimeHandlers(configuration) {
                 logFailure(entry.category, 409, 'organisation_profile_conflict');
                 return response(409, { code: 'organisation_profile_conflict', profile: result.conflict });
             }
+            return response(200, result);
+        }
+        if (selected.route === 'evidence/admin-reports') {
+            const account = await approvedCustomerBinding(privateRequest);
+            if (account.accountType !== 'company') fail(403, 'dashboard_access_denied');
+            const { bound } = await evidenceBinding(privateRequest, expectedGeneration);
+            const result = await bounded(() => bound.adminReport(account, command, check => { entry.disclosureCheck = check; }));
+            if (typeof entry.disclosureCheck !== 'function') throw new EvidenceMetadataError();
             return response(200, result);
         }
         if (selected.toolModule) {

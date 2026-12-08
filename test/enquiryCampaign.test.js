@@ -80,6 +80,12 @@ test('the service topic list matches the dashboard service registry', () => {
     });
 });
 
+test('the paid access contact link uses the fixed three-check bundle', () => {
+    const { window } = land('?service=framework_readiness');
+    expect(window.enquiryServiceKey()).toBe('framework_readiness');
+    expect(window.enquiryTopic()).toBe('the NIST, ISO and Health Level 2 assessment bundle');
+});
+
 test('old 90-day managed security links land on the Managed IT topic', () => {
     expect(land('?service=managed_security_90').window.enquiryTopic()).toBe('Managed IT');
 });

@@ -2174,21 +2174,15 @@ describe('ready Cyber composition', () => {
             };
             for (const [index, ref] of registry.paidFrameworks.entries()) {
                 const card = root.querySelectorAll('.dashboard-panel').find(panel => panel.querySelector('h2')?.textContent === ref.label);
-                // #1132: no price or enquiry on each card; one offer card carries them.
-                expect(card.querySelectorAll('a').filter(link => link.href === '/contact.html')).toHaveLength(0);
-                expect(card.textContent).not.toContain('NZ$9.90');
+                const requests = card.querySelectorAll('a').filter(link => link.href === '/contact.html?service=framework_readiness');
+                const locked = !included.includes(index);
+                expect(requests.map(link => link.textContent)).toEqual(locked ? ['Request access'] : []);
+                expect(card.textContent.includes('NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.')).toBe(locked);
                 const links = card.querySelectorAll('a').filter(link => link.href.startsWith('/fictional-'));
                 expect(links).toHaveLength(included.includes(index) || !previews[ref.profileId] ? 0 : 1);
                 if (links.length) expect([links[0].href, links[0].textContent]).toEqual(previews[ref.profileId]);
             }
             expect(root.querySelectorAll('a').filter(link => link.href?.startsWith('/fictional-'))).toHaveLength(2 - included.filter(index => index < 2).length);
-            const offers = root.querySelectorAll('.dashboard-framework-offer');
-            expect(offers).toHaveLength(included.length === 3 ? 0 : 1);
-            if (offers.length) {
-                const action = offers[0].querySelectorAll('a').map(link => [link.href, link.textContent]);
-                expect(action).toEqual([['/contact.html?service=framework_readiness', 'Request assessment access']]);
-                expect(offers[0].textContent.match(/NZ\$9\.90 \+ GST a month/g)).toHaveLength(1);
-            }
             expect(h.requests.some(row => row.url.includes('/frameworks/'))).toBe(false);
         });
     test('the flag-off Cyber Security view has no buyer example entry', async () => {
@@ -2211,7 +2205,7 @@ describe('ready Cyber composition', () => {
         const h = await pick([]), root = h.elements.dashboardApp;
         expect(root.textContent.match(/Locked/g)).toHaveLength(3);
         expect(root.textContent).toContain('This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.');
-        const link = root.querySelectorAll('a').find(a => a.textContent === 'Request assessment access');
+        const link = root.querySelectorAll('a').find(a => a.textContent === 'Request access');
         expect(link.href).toBe('/contact.html?service=framework_readiness'); expect(h.requests).toHaveLength(6);
         pickButton(h, 'Open NCSC check').click(); await flush();
         expect(h.requests[6].url).toMatch(/^\/api\/dashboard\/ncsc\/assessments/);
@@ -2482,6 +2476,33 @@ describe('ready Cyber composition', () => {
         expect(h.elements.dashboardApp.querySelector('.organisation-picture')).toBeNull();
         expect(h.elements.dashboardApp.textContent).not.toContain('Draft assessment snapshot');
         h.window.dispatch('pagehide');
+    });
+    test.each([
+        ['text/html; charset=utf-8', 'unavailable'],
+        ['application/json', 'denied']
+    ])('a company Overview record read returning a 403 %s clears the shell and offers the appropriate retry', async (type, expected) => {
+        const h = harness({ cyber: true, picture: true, hash: '#overview' });
+        h.window.location.reload = jest.fn();
+        const owner = state(A, GA, { purpose: 'customer', accountType: 'company' });
+        await ready(h, 'editable', {}, owner);
+        await h.reply(5, 403, { code: 'ncsc_access_denied' }, { headers: { get: () => type } });
+        expect(h.status).toBe(expected);
+        expect(h.elements.dashboardApp.children).toHaveLength(0);
+        expect(h.elements.dashboardChoices.children).toHaveLength(0);
+        const count = h.requests.length;
+        if (expected === 'unavailable') {
+            h.window.dispatch('focus'); await flush();
+            expect(h.status).toBe('unavailable');
+            expect(h.window.location.reload).not.toHaveBeenCalled();
+        }
+        h.click('dashboardRetry'); await flush();
+        if (expected === 'unavailable') {
+            expect(h.window.location.reload).toHaveBeenCalledTimes(1);
+            expect(h.requests).toHaveLength(count);
+        } else {
+            expect(h.window.location.reload).not.toHaveBeenCalled();
+            expect(h.requests[count].url).toBe('/api/dashboard/session');
+        }
     });
     test('denied overview record access clears the full selected organisation view', async () => {
         const h = harness({ cyber: true, picture: true, hash: '#overview' }); await ready(h);

@@ -22,9 +22,9 @@
     }));
     // These pages share #1236's existing assessment permission and have no independent grant.
     const readinessChecks = Object.freeze([
-        ['essential_eight_ml1', 'Essential Eight ML1', 'E8', 'NoFriesEssentialEight'],
-        ['nz_privacy', 'NZ Privacy Act self-check', 'NZ', 'NoFriesNzPrivacy'],
-        ['au_privacy', 'Australian Privacy Act self-check', 'AU', 'NoFriesAuPrivacyCheck']
+        ['essential_eight_ml1', 'Essential Eight ML1', 'E8', 'NoFriesEssentialEightForm'],
+        ['nz_privacy', 'NZ Privacy Act self-check', 'NZ', 'NoFriesNzPrivacyForm'],
+        ['au_privacy', 'Australian Privacy Act self-check', 'AU', 'NoFriesAuPrivacyForm']
     ].map(([key, label, icon, component], index) => Object.freeze({ key, label, icon, component,
         route: key.replaceAll('_', '-'), group: 'Assess', order: modules.length + index })));
     const pages = Object.freeze([...modules, ...readinessChecks]);
