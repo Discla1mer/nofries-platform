@@ -5,30 +5,30 @@ const path = require('node:path');
 
 const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 const ids = html => [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
-const PAGES = ['index.html', 'roadmap.html', 'pricing.html', 'sample-result.html', 'managed-it.html', 'contact.html', 'privacy.html', 'terms.html', 'pilot-terms.html', '404.html', 'error.html', 'login.html', 'scope.html', 'report.html'];
+const PAGES = ['index.html', 'roadmap.html', 'pricing.html', 'sample-result.html', 'managed-it.html', 'contact.html', 'privacy.html', 'terms.html', '404.html', 'error.html', 'login.html', 'scope.html', 'report.html'];
 
 test('customer terms are short and keep the New Zealand law points', () => {
     const terms = read('terms.html');
-    const pilot = read('pilot-terms.html');
     expect(terms).toMatch(/<h1>Dashboard terms<\/h1>/);
-    expect(terms).toContain('Last updated: 5 December 2026');
-    expect(terms).toContain('does not replace or vary them');
+    expect(terms).toContain('Last updated: 8 December 2026');
+    expect(terms).toContain('This page doesn’t change it.');
     for (const text of [
-        'not for personal, domestic or household use',
+        'not for personal or household use',
         'Consumer Guarantees Act 1993', 'section 43', 'fair and reasonable',
         'Fair Trading Act 1986', 'section 5D', 'sections 9, 12A and 13',
         'standard form small trade contracts', 'Privacy Act 2020', 'earlier valid ISC grants',
-        'not an independent audit', 'never turns into paid access automatically', 'Free dashboard; it doesn’t expire',
-        'give a new indemnity, warranty or personal guarantee'
+        'not an audit', 'never becomes a paid plan by itself', 'Free dashboard; it doesn’t expire',
+        'no extra promise, indemnity or personal guarantee'
     ]) expect(terms).toContain(text);
-    expect(terms).toContain('New Zealand law governs these terms and your agreement.');
-    expect(terms).toContain('href="/pilot-terms.html"');
+    expect(terms).toContain('New Zealand law applies to these terms and your agreement.');
+    // Joel, 8 Dec 2026: the private evaluation workspace terms are retired.
+    expect(terms).not.toMatch(/pilot-terms|evaluation workspace/);
+    expect(read('pricing.html')).not.toMatch(/pilot-terms|evaluation workspace/);
     expect(terms).toContain('href="/privacy.html"');
     // Joel, 5 Dec 2026: point people to No Fries, never to their existing IT provider.
     expect(terms).not.toMatch(/existing IT|IT provider|IT team/i);
     // Keep it short: the accepted agreement is the contract.
     expect(terms.match(/<main[\s\S]*<\/main>/)[0].replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length).toBeLessThan(500);
-    expect(pilot).toContain('New Zealand law governs these pilot workspace terms');
 });
 
 test('the privacy notice is short and keeps what the Privacy Act needs', () => {
@@ -75,7 +75,7 @@ test('public Terms labels open the customer terms, and legal in-page links resol
             if (text === 'Terms') expect(match[1]).toBe('/terms.html');
         }
     }
-    for (const name of ['privacy.html', 'terms.html', 'pilot-terms.html']) {
+    for (const name of ['privacy.html', 'terms.html']) {
         const html = read(name);
         const anchors = ids(html);
         expect(new Set(anchors).size).toBe(anchors.length);

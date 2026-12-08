@@ -143,7 +143,6 @@ describe('dynamic host route and disclosure boundary', () => {
         '/error.html',
         '/privacy.html',
         '/terms.html',
-        '/pilot-terms.html',
         '/pricing.html',
         '/style.css',
         '/home.css',
