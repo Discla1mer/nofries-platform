@@ -103,3 +103,4 @@ PR descriptions, together with final-head hosted CI, in the descriptions.
 - `offer.html` (public route `/offer`): Browns Bay local licence enquiry. Linked from the homepage footer; special pricing appears on the offer page only, subject to vendor confirmation.
 - `law-firms.html` at `/for/law-firms` covers trust account payments, client files and professional indemnity insurer questions.
 - `accountants.html` at `/for/accountants` covers tax and bank data, payee changes and client or insurer questions.
+- `health.html` at `/for/health` explains the Health NZ and Ministry of Health Level 2 expectations for organisations handling personal health information. The homepage links to it.
