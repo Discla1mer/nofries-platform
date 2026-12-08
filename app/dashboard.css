@@ -1395,6 +1395,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     }
 }
 
+.overview-check-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
 .overview-check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; }
 .overview-check-grid > [hidden], .overview-priorities[hidden] { display: none; }
 .overview-checks, .overview-priorities { color: #261f17; margin-block: 1rem; }

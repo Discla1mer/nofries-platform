@@ -71,7 +71,7 @@
             const inPlace = new Set(publication.responseOptions.filter(option => option.implementationFactor === 1 || option.id === 'yes').map(option => option.id));
             headline = a.responses.filter(row => inPlace.has(row.optionId)).length + ' of ' + a.responses.length + ' reported in place';
         }
-        return { headline, assessmentId: latest.assessmentId, date: 'Saved ' + latest.updatedAt.slice(0, 10) + ' UTC',
+        return { headline, assessmentId: latest.assessmentId, updatedAt: latest.updatedAt,
             link: sealed ? 'View results' : 'Resume assessment' };
     }
 

@@ -1045,7 +1045,7 @@
         }
         function renderChecksOverview() {
             const section = element('section', 'overview-checks');
-            const grid = element('div', 'overview-check-grid'), missing = element('p');
+            const grid = element('div', 'overview-check-grid'), missing = element('div');
             const priorities = element('section', 'dashboard-panel overview-priorities');
             const checks = new Map();
             const here = () => active() && main.contains(section);
@@ -1060,24 +1060,37 @@
                 return a;
             };
             const route = (label, destination) => link(label, destination, () => navigate(destination, true));
-            section.append(element('h2', '', 'Your checks'), grid, missing);
+            const heading = element('header', 'overview-check-heading');
+            heading.append(element('h2', '', 'Your checks'));
+            if (available.some(item => item.key === 'board_reports' && stateFor(item.key) === 'ready')) heading.append(route('Board summary →', 'board-reports'));
+            section.append(heading, grid, missing);
             main.append(section, priorities);
-            let hasActions = null;
+            let hasActions = null, noPlan = !options.mountImprovement;
             priorities.hidden = true;
-            function showPriorities(value) {
+            function showPriorities(value, confirmedEmpty) {
                 hasActions = value;
-                priorities.hidden = value === null || !value && ![...checks.values()].includes('saved');
+                noPlan = !options.mountImprovement || confirmedEmpty;
+                updateMissing();
             }
             function updateMissing() {
                 const absent = [...checks].filter(([, state]) => state === 'empty').map(([label]) => label);
-                showPriorities(hasActions);
+                priorities.hidden = hasActions === null || !hasActions && ![...checks.values()].includes('saved');
                 missing.replaceChildren();
                 if (!absent.length) return;
                 const empty = absent.length === checks.size;
-                missing.append(element('span', '', empty ? 'No checks started yet. ' : 'Not started yet: ' + absent.join(', ') + '. '));
-                if (pictureAvailable) missing.append(empty && options.mountCyber?.canStartCheck
-                    ? link('Start your cyber check', 'cyber-security', () => navigate('cyber-security', true, undefined, START_NEW_ASSESSMENT))
-                    : route('Cyber Security', 'cyber-security'));
+                if (empty && noPlan && pictureAvailable && options.mountCyber?.canStartCheck && !clientName) {
+                    const card = element('section', 'picture-first-use');
+                    const start = button('Start your cyber check', () => {
+                        if (here() && main.contains(start)) navigate('cyber-security', true, undefined, START_NEW_ASSESSMENT);
+                    }, 'dashboard-button picture-first-use-action');
+                    const steps = element('ol');
+                    for (const step of ['Set up your organisation (done)', 'Answer the questions', 'See your results', 'Fix the gaps']) steps.append(element('li', '', step));
+                    card.append(element('h3', '', 'No checks started yet.'), start, steps); missing.append(card);
+                    return;
+                }
+                const line = element('p', '', empty ? 'No checks started yet. ' : 'Not started yet: ' + absent.join(', ') + '. ');
+                if (pictureAvailable) line.append(route('Cyber Security', 'cyber-security'));
+                missing.append(line);
             }
             function check(label, destination) {
                 checks.set(label, 'loading');
@@ -1091,7 +1104,8 @@
                     if (result) {
                         slot.append(element('h3', '', label), element('strong', 'overview-headline', result.headline));
                         if (result.note) slot.append(element('p', '', result.note));
-                        if (result.date) slot.append(element('p', '', result.date));
+                        if (result.updatedAt) slot.append(element('p', '', 'Saved ' + new Intl.DateTimeFormat('en-NZ',
+                            { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(result.updatedAt))));
                         if (open) {
                             const action = link(result.link || 'View results', destination, open);
                             action.setAttribute('aria-label', action.textContent + ' — ' + label);
@@ -1104,7 +1118,7 @@
             }
             if (pictureAvailable) {
                 const report = check('NCSC cyber security check', 'cyber-security');
-                renderPicture({ report, priorities, link, showPriorities });
+                renderPicture({ report, priorities, link, showPriorities, editable: options.mountCyber?.canStartCheck && model.audience === 'IT manager' });
             }
             for (const item of available) {
                 if (stateFor(item.key) !== 'ready') continue;
@@ -1126,7 +1140,6 @@
                     () => navigate('cyber-security', true, undefined, { ref })); });
             }
             if (!checks.size) missing.textContent = 'No checks are available in this view.';
-            if (available.some(item => item.key === 'board_reports' && stateFor(item.key) === 'ready')) section.append(route('Board Reports', 'board-reports'));
             const help = panel('Want this done for you?');
             const contact = element('a', '', 'Talk to No Fries about Managed IT');
             contact.href = '/contact.html?service=managed_it'; help.append(contact); main.append(help);

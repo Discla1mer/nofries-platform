@@ -3196,13 +3196,6 @@
         return current(cycle) && !cycle.authorityPending && cycle.session?.generation === snapshot.generation &&
             cycle.session.selectedBindingId === snapshot.selectedBindingId && Date.parse(cycle.session.expiresAt) > Date.now();
     }
-    function practiceQuestions(key) {
-        if (key === 'essential_eight_ml1') return window.NoFriesEssentialEightMl1Content.groups.flatMap(group => group.questions);
-        if (key === 'nz_privacy') return window.NoFriesNzPrivacyContent.questions;
-        if (key === 'au_privacy') return window.NoFriesAuPrivacyCheckContent.questions;
-        if (key === 'ai_governance') return window.NoFriesAiUseCheckContent.questions;
-        throw invalid();
-    }
     async function readOverviewCheck(cycle, snapshot, item) {
         if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
         const readiness = window.NoFriesDashboardRegistry.readinessChecks.includes(item);
@@ -3216,10 +3209,13 @@
             if (!records.length && !Object.values(inputs.support).some(value => value != null && value !== '')) return null;
             updatedAt = [updatedAt, ...records.map(row => row.updatedAt)].filter(Boolean).sort().pop();
             result = headlines.itReview(window.NoFriesItReviewContent.findings(inputs));
-        } else result = headlines.practices(item.key, practiceQuestions(item.key), tools.answers?.payload.answers);
+        } else {
+            const questions = item.key === 'ai_governance' ? window.NoFriesAiUseCheckContent.questions : readinessQuestions(item.key);
+            result = headlines.practices(item.key, questions, tools.answers?.payload.answers);
+        }
         if (!result && (!tools.answers || !Object.keys(tools.answers.payload.answers || {}).length)) return null;
         if (!result || !canonicalDate(updatedAt)) throw invalid();
-        return { ...result, date: 'Saved ' + updatedAt.slice(0, 10) + ' UTC' };
+        return { ...result, updatedAt };
     }
     function readinessCheck(cycle, snapshot, tool, component, canWrite, checkDrillAccess) {
         return function (root, presentation) {
@@ -3353,7 +3349,7 @@
         // The Overview selection can change while this runs. Stop silently,
         // before creating or opening, once the clicked selection is stale.
         const selected = function () { return live() && typeof stillCurrent === 'function' && stillCurrent() === true; };
-        if (!selected() || !source || typeof itemId !== 'string' || typeof source.revisionSha256 !== 'string' ||
+        if (!selected() || !source || itemId !== null && typeof itemId !== 'string' || typeof source.revisionSha256 !== 'string' ||
             !/^[a-f0-9]{64}$/.test(source.revisionSha256)) return false;
         const planId = 'overview-plan-' + source.revisionSha256;
         async function send(path, body) {
@@ -3380,6 +3376,7 @@
             if (result.status !== 200 || !value || !value.scope || value.scope.planId !== planId || !value.source ||
                 value.source.assessmentId !== source.assessmentId || value.source.evaluationOutputSha256 !== source.outputSha256 ||
                 !Number.isSafeInteger(value.planRevision) || !Array.isArray(value.actions)) return false;
+            if (itemId === null) return selected() && await presentation.openImprovement(source) === true;
             const action = value.actions.find(function (row) { return row && row.itemId === itemId; });
             if (!action || typeof action.actionId !== 'string' || !selected()) return false;
             target = Object.freeze({ bindingId: snapshot.selectedBindingId, planId: planId, actionId: action.actionId,

@@ -265,9 +265,10 @@ describe('selected-organisation readiness pages', () => {
         expect(request.url).toBe(path);
         expect(request.init.method).toBe('GET');
         expect(request.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
-        await h.reply(h.requests.length - 1, 200, { ...envelope, answers });
+        await h.reply(h.requests.length - 1, 200, { ...envelope, answers: { ...answers, updatedAt: '2026-12-08T23:59:59.000Z' } });
         const card = h.elements.dashboardApp.querySelector('.overview-check');
         expect(card.textContent).toContain(tool.label);
+        expect(card.textContent).toContain('Saved 9 Dec 2026');
         expect(card.textContent).toMatch(/1 of \d+ practices in place/);
         expect(card.querySelector('a').href).toBe('#' + tool.route);
         h.window.dispatch('pagehide');
@@ -2482,7 +2483,7 @@ describe('ready Cyber composition', () => {
         const empty = { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null };
         await h.reply(5, 200, empty, { text: async () => JSON.stringify(empty) });
         expect(h.ncscMounts).toHaveLength(0);
-        h.elements.dashboardApp.querySelectorAll('a').find(link => link.textContent === 'Start your cyber check').click(); await flush();
+        control(h, 'Start your cyber check').click(); await flush();
         expect(h.ncscMounts).toHaveLength(1);
         expect(h.ncscMounts[0][1]).toMatchObject({ startNew: true, initialAssessmentId: undefined,
             organisationId: h.cyberProjection.context.organisationId });
@@ -2544,7 +2545,7 @@ describe('ready Cyber composition', () => {
             const device = { kind: 'device_group', recordId: 'sample', updatedAt: NOW, payload: { warranty: 'Expired' } };
             await h.reply(h.requests.indexOf(toolReads[1]), 200, { schemaVersion: 1, module: 'it_optimisation', answers: null,
                 records: [{ ...device, archived: false }, { ...device, recordId: 'past', archived: true }] });
-            expect(h.elements.dashboardApp.textContent).toContain('NZ Privacy Act self-check: 1 of 16 practices in place · 9 Sept 2026');
+            expect(h.elements.dashboardApp.textContent).toContain('NZ Privacy: 1 of 16 practices in place · 9 Sept 2026');
             expect(h.elements.dashboardApp.textContent).toContain('IT review: 1 thing to review · 9 Sept 2026');
         } else expect(h.elements.dashboardApp.textContent).toContain('Submit a cyber check');
         h.window.dispatch('pagehide');
@@ -2620,6 +2621,24 @@ describe('ready Cyber composition', () => {
             stored.execute(submitCommand('assessment-plan', 1, 'submit-plan'));
             return stored;
         }
+        test.each([['editable', 503], ['read-only', 200], ['editable', 200]])('Overview plan creation requires a submission, edit access and a confirmed empty index (%s, %s)', async (mode, status) => {
+            const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' }), stored = await submitted();
+            await ready(h, mode, {}, state(), model => { model.modules.find(item => item.key === 'improvement_plan').state = 'ready'; });
+            const request = path => h.requests.findIndex(row => row.url.includes(path));
+            await ncscReply(h, request('/ncsc/assessments?'), 200, stored.list());
+            await ncscReply(h, request('/ncsc/assessments/assessment-plan'), 200, stored.read('assessment-plan'));
+            const create = () => control(h, 'Make your improvement plan');
+            expect(create()).toBeUndefined();
+            await h.reply(request('/improvement/plans?'), status, { plans: [], nextAfterPlanId: null });
+            if (mode === 'editable' && status === 200) {
+                create().click(); create().click(); await flush();
+                await h.reply(request('/improvement/view?'), 404, { code: 'not_found' });
+                const writes = h.requests.filter(row => row.init.method === 'POST');
+                expect(writes).toHaveLength(1);
+                expect(JSON.parse(writes[0].init.body).operationId).toBe('overview-plan-generate-' + stored.read('assessment-plan').assessment.revisionSha256);
+            } else expect(create()).toBeUndefined();
+            h.window.dispatch('pagehide');
+        });
         const target = planId => ({ planId, actionId: 'action:gap', planRevision: 2 });
         test('is absent when improvement actions are off', async () => {
             const stored = await submitted();

@@ -277,7 +277,7 @@
         const gated = typeof options.detailsGate === 'function' ? options.detailsGate : content => content();
         const contactControl = typeof options.contactControl === 'function' ? options.contactControl : null;
         const readActions = openImprovement && typeof options.readActions === 'function' ? options.readActions : null;
-        let actions = null, displayedGaps = [];
+        let actions = null, noPlan = false, displayedGaps = [];
         const id = 'picture-assessment-' + (++sequence);
         const initialAssessmentId = typeof options.initialAssessmentId === 'string' ? options.initialAssessmentId : null;
         let disposed = false, epoch = 0, requests = new Set(), rows = [], after = null, allowance = null;
@@ -324,8 +324,9 @@
         }
         function currentSubmitted(token, binding, control) {
             let ancestor = control;
-            while (ancestor && ancestor !== root) ancestor = ancestor.parentElement;
-            return live(token) && !loading && !denied && ancestor === root && detail && detail.status === 'submitted'
+            const host = summary?.priorities || root;
+            while (ancestor && ancestor !== host) ancestor = ancestor.parentElement;
+            return live(token) && !loading && !denied && ancestor === host && detail && detail.status === 'submitted'
                 && detail.assessmentId === selected && sourceBinding() === binding
                 && questionnaire.resultModel(detail, selectedMetadata(), organisationId) !== null;
         }
@@ -633,8 +634,7 @@
                 const result = saved ? headlines.ncsc(questionnaire.resultModel(detail, selectedMetadata(), organisationId)) :
                     { headline: 'In progress', note: detail.progress.answered + ' of ' + detail.progress.total + ' answered' };
                 summary.report({ ...(result || { headline: 'Saved result unavailable' }),
-                    date: (saved ? 'Submitted ' : 'Saved ') + displayDate(detail.updatedAt),
-                    link: saved ? 'View saved assessment' : 'Continue saved assessment' },
+                    updatedAt: detail.updatedAt, link: saved ? 'View results' : 'Continue saved assessment' },
                 () => { if (live() && !denied && !loading && detail?.assessmentId === target) options.openCyber(target); }, root);
             } else if (loading || selected) summary.report({ headline: 'Loading saved assessment…' }, null, root);
             else summary.report(loaded ? null : undefined);
@@ -643,7 +643,7 @@
             const slot = summary.priorities;
             slot.replaceChildren();
             const available = !denied && openImprovement && (actions || loaded);
-            summary.showPriorities(available ? Boolean(actions?.next.length) : null);
+            summary.showPriorities(available ? Boolean(actions?.next.length) : null, noPlan);
             if (!available) return;
             slot.append(node('h2', '', 'Do these next'));
             if (actions?.next.length) {
@@ -659,6 +659,8 @@
                     list.append(item);
                 }
                 slot.append(list);
+            } else if (noPlan && !loading && !message && summary.editable && planGap && improvementSelection()) {
+                slot.append(...gapPlanControls(null, true)); return;
             } else slot.append(node('p', '', actions ? 'No open plan actions.' : 'Open the plan to check your actions.'));
             if (actions?.more) slot.append(node('p', '', 'Showing priorities from the first five saved plans.'));
             slot.append(summary.link('Open the plan', 'improvement-plan', () => openImprovement()));
@@ -1251,10 +1253,11 @@
         function gapPlanControls(gap, primary = false) {
             const token = epoch, binding = sourceBinding();
             const status = node('p', 'picture-gap-plan-status'); status.setAttribute('role', 'status'); status.hidden = true;
-            const action = button('Plan this', () => {
+            const itemId = gap?.itemId ?? null;
+            const action = button(gap ? 'Plan this' : 'Make your improvement plan', () => {
                 if (gapPlan && gapPlan.token === epoch && gapPlan.status === 'opening' || !currentSubmitted(token, binding, action)) return;
                 const selection = improvementSelection(); if (!selection) return;
-                const attempt = gapPlan = { token, binding, itemId: gap.itemId, status: 'opening', view: { action, status } };
+                const attempt = gapPlan = { token, binding, itemId, status: 'opening', view: { action, status } };
                 paintGapPlan(attempt);
                 // A different selection, refresh or denial makes the attempt stale:
                 // the host stops before creating or opening, and nothing is shown.
@@ -1264,13 +1267,13 @@
                     if (opened === true) gapPlan = null;
                     attempt.status = opened === true ? '' : 'failed'; paintGapPlan(attempt);
                 };
-                Promise.resolve().then(() => planGap(selection, gap.itemId, stillCurrent)).then(settle, () => settle(false));
+                Promise.resolve().then(() => planGap(selection, itemId, stillCurrent)).then(settle, () => settle(false));
             });
             action.classList.add('picture-gap-plan');
             if (!primary) action.classList.add('dashboard-button-secondary');
-            action.setAttribute('aria-label', 'Plan this: ' + gap.title);
-            if (gapPlan && gapPlan.token === token && gapPlan.binding === binding && gapPlan.itemId === gap.itemId) { gapPlan.view = { action, status }; paintGapPlan(gapPlan); }
-            return [action, node('p', 'dashboard-muted', 'Opens the whole Improvement Plan focused on this action.'), status];
+            if (gap) action.setAttribute('aria-label', 'Plan this: ' + gap.title);
+            if (gapPlan && gapPlan.token === token && gapPlan.binding === binding && gapPlan.itemId === itemId) { gapPlan.view = { action, status }; paintGapPlan(gapPlan); }
+            return gap ? [action, node('p', 'dashboard-muted', 'Opens the whole Improvement Plan focused on this action.'), status] : [action, status];
         }
         // Copy or print reuses the results view's summary and copy behaviour.
         // The help link shows only when the public enquiry status says
@@ -1805,6 +1808,7 @@
                 const result = firstPaint && firstPaint.actions ? Promise.resolve(firstPaint.actions) : Promise.resolve().then(readActions);
                 result.then(value => {
                     if (!live()) return; actions = actionSummary(value, metadata, profileMetadata);
+                    noPlan = !!actions && !value.lists.length && !value.more;
                     if (summary) renderPriorities(); else placeActions();
                 }, () => {});
             }
