@@ -3,6 +3,7 @@
 const { resolveEvidenceAccess, resolveAssessmentAccess } = require('../appLifecycle/dashboardResourceAuthority');
 const { normaliseProviderBinding } = require('../appLifecycle/providerRouteGate');
 const { assertServiceEntitlement } = require('../appLifecycle/entitlementDomain');
+const { resolvePortalPermission } = require('../appLifecycle/portalPermissions');
 const { tuples, sameTuple } = require('../appLifecycle/paidFrameworkDecisions');
 
 const day = 86400000;
@@ -57,6 +58,9 @@ function previewDeviceEvidence({ authority, context, binding: raw, providerPolic
         resolveAssessmentAccess(authority, context, 'assessment.write', at, refs =>
             tuples.every(tuple => refs.some(ref => sameTuple(ref, tuple))));
         resolveEvidenceAccess(authority, context, at, 'evidence.link');
+        const actor = resolvePortalPermission(authority.membershipState, authority.tenantAggregate,
+            { ...scope, subjectKey: context.identity.subjectKey, permission: 'services.read', module: 'services' }, null, at);
+        if (!['admin', 'editor'].includes(actor.role)) deny();
         assertServiceEntitlement(authority.entitlementState, authority.tenantAggregate,
             { ...scope, targetId, code: 'managed_endpoint', moduleId: 'services', action: 'view' }, at, authority.flags);
 

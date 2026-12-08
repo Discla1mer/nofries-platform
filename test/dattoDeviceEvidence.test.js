@@ -55,3 +55,19 @@ test.each(['no review', 'stale review', 'OS changed', 'device class changed'])('
     if (kind === 'device class changed') device.deviceType.type = 'Other class';
     expect(preview(v)).toMatchObject({ operatingSystemSupport: { unsupported: 0, unknown: 2 }, deviceSupport: { unknown: 2 } });
 });
+
+test('paid advisor with assessment and evidence assignments cannot manage the connector', async () => {
+    const f = example(), authority = f.authority;
+    const { fixture } = require('./fixtures/dashboardFixture');
+    const advisor = fixture({ role: 'fractional_advisor', service: 'fractional_advisory' });
+    authority.membershipState = advisor.membershipState;
+    authority.advisorAssignments = [{ ...advisor.advisorAssignments.cyber_security,
+        modules: ['cyber_security', 'evidence'], permissions: ['assessment.write', 'evidence.link'] }];
+    authority.entitlementState.grants.push({ ...advisor.entitlementState.grants[1],
+        grantId: 'synthetic-advisory', coverage: [], actions: [] });
+    authority.flags.enabled['service:fractional_advisory'] = true;
+    const { resolveAssessmentAccess, resolveEvidenceAccess } = require('../api/shared/appLifecycle/dashboardResourceAuthority');
+    expect(resolveAssessmentAccess(authority, f.context, 'assessment.write', f.context.resolvedAt, () => true)).toBeTruthy();
+    expect(resolveEvidenceAccess(authority, f.context, f.context.resolvedAt, 'evidence.link')).toBeTruthy();
+    expect(() => preview(f)).toThrow('device_evidence_unavailable');
+});
