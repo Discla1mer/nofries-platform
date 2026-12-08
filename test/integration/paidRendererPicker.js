@@ -196,8 +196,8 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity }) => {
                         await request(h.app).get('/api/dashboard/frameworks/' + ref.profileId + '/' + ref.version + '/assessments')
                             .set('Cookie', cookie).set('X-NoFries-Dashboard-Generation', selection.body.generation).expect(403);
                     }
-                    await open('Open NCSC check').click();
-                    await page.getByRole('heading', { name: 'Cyber security assessment', exact: true }).waitFor();
+                    await open('Start — NCSC cyber security check').click();
+                    await page.getByRole('button', { name: 'Create assessment', exact: true }).waitFor();
                     expect(await terms.count()).toBe(0);
                 } finally { await context.close(); }
             });
