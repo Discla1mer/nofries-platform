@@ -1,6 +1,7 @@
 'use strict';
 
 const { resolveEvidenceAccess, resolveAssessmentAccess } = require('../appLifecycle/dashboardResourceAuthority');
+const { resolvePortalPermission } = require('../appLifecycle/portalPermissions');
 const { tuples, sameTuple } = require('../appLifecycle/paidFrameworkDecisions');
 
 const endpoint = "/v1.0/reports/authenticationMethods/usersRegisteredByFeature(includedUserTypes='all',includedUserRoles='all')";
@@ -17,6 +18,8 @@ function witness(snapshot, context, at) {
     const { authority, connection } = snapshot;
     resolveAssessmentAccess(authority, context, 'assessment.write', at, refs => tuples.every(t => refs.some(r => sameTuple(t, r))));
     resolveEvidenceAccess(authority, context, at, 'evidence.link');
+    resolvePortalPermission(authority.membershipState, authority.tenantAggregate,
+        { ...context.scope, subjectKey: context.identity.subjectKey, permission: 'assessment.write', module: 'cyber_security' }, null, at);
     if (!connection) return null;
     const { tenantId, organisationId } = context.scope;
     if (connection.tenantId !== tenantId || connection.organisationId !== organisationId) fail();
@@ -49,6 +52,10 @@ function createGraphReportPreview({ loadSnapshot, readFixture, clock }) {
             if (disposed || !after) return disconnected();
             if (Object.keys(before).some(k => before[k] !== after[k] || report[k] !== after[k]) ||
                 report.mode !== 'synthetic') fail();
+            if (report.available === false) {
+                if (report.body !== null || report.lastReadAt !== null) fail();
+                return { ...disconnected(), state: 'synthetic' };
+            }
             const body = report.body;
             if (body.userRoles !== 'all' || body.userTypes !== 'all' || !Number.isSafeInteger(body.totalUserCount) ||
                 body.totalUserCount < 0 || !Array.isArray(body.userRegistrationFeatureCounts) ||

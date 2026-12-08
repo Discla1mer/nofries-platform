@@ -59,3 +59,29 @@ test('missing or expired counts are unknown; invalid denominators are rejected',
     f.reply.body.userRegistrationFeatureCounts = [];
     expect(await read(f)).toMatchObject({ mfaCapable: null, total: null });
 });
+
+test('paid advisor with assessment and evidence assignments cannot manage the connector', async () => {
+    const f = setup(), authority = f.snapshot.authority;
+    const { fixture } = require('./fixtures/dashboardFixture');
+    const advisor = fixture({ role: 'fractional_advisor', service: 'fractional_advisory' });
+    authority.membershipState = advisor.membershipState;
+    authority.advisorAssignments = [{ ...advisor.advisorAssignments.cyber_security,
+        modules: ['cyber_security', 'evidence'], permissions: ['assessment.write', 'evidence.link'] }];
+    authority.entitlementState.grants.push({ ...advisor.entitlementState.grants[1],
+        grantId: 'synthetic-advisory', coverage: [], actions: [] });
+    authority.flags.enabled['service:fractional_advisory'] = true;
+    const { resolveAssessmentAccess, resolveEvidenceAccess } = require('../api/shared/appLifecycle/dashboardResourceAuthority');
+    expect(resolveAssessmentAccess(authority, f.context, 'assessment.write', f.context.resolvedAt, () => true)).toBeTruthy();
+    expect(resolveEvidenceAccess(authority, f.context, f.context.resolvedAt, 'evidence.link')).toBeTruthy();
+    await expect(read(f)).rejects.toThrow('graph_report_unavailable');
+    expect(f.ports.readFixture).not.toHaveBeenCalled();
+});
+
+test('an explicitly absent scoped report returns unknown without inventing a read timestamp', async () => {
+    const f = setup(); Object.assign(f.reply, { available: false, lastReadAt: null, body: null });
+    expect(await read(f)).toEqual({ state: 'synthetic', source: 'Microsoft Graph', mfaCapable: null, total: null, lastReadAt: null });
+    f.reply.tenantId = 'other';
+    await expect(read(f)).rejects.toThrow('graph_report_unavailable');
+    f.reply.tenantId = f.context.scope.tenantId; delete f.reply.available;
+    await expect(read(f)).rejects.toThrow('graph_report_unavailable');
+});
