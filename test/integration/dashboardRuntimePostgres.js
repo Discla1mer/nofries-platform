@@ -1036,6 +1036,7 @@ function registerRealPostgresTests() {
             const details = { name: 'Synthetic Representative', role: 'Consultant', address: 'Synthetic address', registrationId: '', authorityConfirmed: true };
             const provisional = await h.loginExternal(); expect(provisional.response.status).toBe(303);
             const initial = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', provisional.cookie);
+            await h.reserveSavedConsultant('Synthetic consultant workspace');
             expect((await post('/api/external-customer-signup/setup', provisional.cookie,
                 { accountType: 'consultant', organisationName: 'Synthetic consultant workspace', details }, initial.body.csrfToken)).status).toBe(200);
             const login = await h.loginExternal(); expect(login.response.status).toBe(303);
@@ -1145,6 +1146,7 @@ function registerRealPostgresTests() {
             const post = (path, cookie, body, csrf) => h.sameOrigin(request(h.app).post(path)).set('Cookie', cookie).set('X-CSRF-Token', csrf).send(body);
             const provisional = await h.loginExternal(); expect(provisional.response.status).toBe(303);
             const initial = await request(h.app).get('/api/external-customer-signup/state').set('Cookie', provisional.cookie);
+            await h.reserveSavedConsultant('Synthetic consultant workspace');
             expect((await post('/api/external-customer-signup/setup', provisional.cookie,
                 { accountType: 'consultant', organisationName: 'Synthetic consultant workspace', details }, initial.body.csrfToken)).status).toBe(200);
             let login = await h.loginExternal(); expect(login.response.status).toBe(303);

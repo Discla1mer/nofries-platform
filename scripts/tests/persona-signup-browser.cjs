@@ -10,7 +10,8 @@ const root = path.resolve(__dirname, '../..');
 async function run() {
     let state, requests, browser;
     const base = { requestId: '10000000-0000-4000-8000-000000000001', accountType: null };
-    const assets = new Set(['login.html', 'style.css', 'home.css', 'js/organisation-setup.js', 'js/enquiry-availability.js', 'images/nofrieslogo.png']);
+    const assets = new Set(['login.html', 'style.css', 'home.css', 'js/organisation-setup.js', 'js/enquiry-availability.js',
+        'images/nofrieslogo.png', 'images/paper-texture.webp', 'assets/fonts/fraunces-latin-opsz-normal.woff2']);
     const unexpected = [], measurements = [];
     const server = http.createServer(async (request, response) => {
         try {
@@ -32,7 +33,9 @@ async function run() {
             }
             const file = url.pathname === '/login' ? 'login.html' : url.pathname.slice(1);
             if (request.method !== 'GET' || !assets.has(file)) { unexpected.push(request.method + ' ' + url.pathname); response.writeHead(404); return response.end(); }
-            response.writeHead(200, { 'content-type': file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.png') ? 'image/png' : 'text/html', 'cache-control': 'no-store' });
+            const mime = { '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png',
+                '.webp': 'image/webp', '.woff2': 'font/woff2', '.html': 'text/html' };
+            response.writeHead(200, { 'content-type': mime[path.extname(file)], 'cache-control': 'no-store' });
             response.end(fs.readFileSync(path.join(root, file)));
         } catch (error) { unexpected.push(error.message); response.writeHead(500); response.end(); }
     });
