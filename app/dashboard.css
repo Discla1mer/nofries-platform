@@ -1350,6 +1350,13 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .nofries-dashboard .picture-live-grid { grid-template-columns: minmax(0, 1.4fr) repeat(5, minmax(0, 1fr)); }
 }
 
+.check-headline { color: #261f17; }
+.check-headline > p, .check-headline .ncsc-result-metric-main p:not(.ncsc-result-value) {
+    color: #4b3a24;
+    font-size: max(15px, 1rem);
+}
+.check-headline:focus-visible { outline: 3px solid #4b3a24; outline-offset: 3px; }
+
 .readiness-answer-form { --dashboard-ink: #261f17; --dashboard-muted: #4b3a24; --dashboard-blue: #4b3a24; color: #261f17; }
 .readiness-answer-form .answer-column { display: grid; grid-template-columns: 1fr; }
 .readiness-answer-form .dashboard-profile-form { display: block; max-width: none; }

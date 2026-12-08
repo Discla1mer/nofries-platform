@@ -20,7 +20,7 @@ const changed = ['index.html', 'home.css', 'api/shared/customerSignup/signupJour
 const read = file => baseline && changed.includes(file)
     ? execFileSync('git', ['show', '5cf1ac5ad3f69247f9b00c6c571b8b156464ce35:' + file], { cwd: root, encoding: 'utf8' })
     : fs.readFileSync(path.join(root, file), 'utf8');
-const bundleFiles = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'ncscQuestionnaire', 'organisationPicture'];
+const bundleFiles = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'checkHeadlines', 'ncscQuestionnaire', 'organisationPicture'];
 const gateway = buildGatewayDocument({ customerLogin: true, template: read('index.html'),
     loaderSource: read('js/dashboard-loader.js'), protectedStyleSource: read('app/dashboard.css'),
     protectedAppSource: bundleFiles.map(file => read('api/shared/protectedAssets/' + file + '.js')).join('\n') });

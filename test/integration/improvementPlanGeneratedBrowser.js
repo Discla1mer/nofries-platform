@@ -17,7 +17,7 @@ const ARTIFACT = path.join(ROOT, 'app-service-dist');
 const ORIGIN = 'https://nofries.invalid';
 const GENERATION = 'X-NoFries-Dashboard-Generation';
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
-const ASSETS = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js',
+const ASSETS = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js',
     'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
         '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js'];
 const OPEN = { assign: 'Assign to me', start: 'Start action', block: 'Block action', complete: 'Complete action', reopen: 'Reopen action' };

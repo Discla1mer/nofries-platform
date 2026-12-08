@@ -34,10 +34,13 @@ async function check(browser, width, role, [key, first, total, groups]) {
                 return form.bottom <= footer.top + 1 && footer.bottom <= innerHeight + 1;
             }), 'save bar is visible and has its own row');
         }
-        await save.click();
-        const expectedResult = { essential_eight_ml1: '1 of 29 answered', nz_privacy: 'Suggested next steps', au_privacy: 'Next steps' };
-        await page.waitForFunction(text => document.activeElement.matches('.check-headline') ||
-            document.activeElement.textContent === text, expectedResult[key]);
+        await save.focus();
+        await page.keyboard.press('Enter');
+        const headline = page.locator('.check-headline');
+        await page.waitForFunction(() => document.activeElement.matches('.check-headline'));
+        assert.equal(await headline.getByRole('heading').innerText(), '0 of ' + total + ' practices in place');
+        assert(await headline.evaluate(el => el.matches(':focus-visible') && parseFloat(getComputedStyle(el).outlineWidth) >= 2));
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         assert.deepEqual(writes[0].payload, { answers: { [first.id]: 'no' } });
         await page.reload();
         assert.equal(await choice.inputValue(), 'no');
@@ -46,6 +49,7 @@ async function check(browser, width, role, [key, first, total, groups]) {
         await save.click();
         await page.getByText(/^Answers saved\./).waitFor({ state: 'attached' });
         assert.deepEqual(writes[1].payload, { answers: {} });
+        assert.equal(await headline.count(), 0);
     } finally {
         await page.close();
         assert.deepEqual(errors, []);

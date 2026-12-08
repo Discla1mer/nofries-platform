@@ -20,7 +20,7 @@ const artifacts = path.resolve(process.env.NOFRIES_QUESTION_TEXT_ARTIFACTS || fs
 assert.ok(path.relative(root, artifacts).startsWith('..' + path.sep), 'Keep synthetic artifacts outside the checkout');
 fs.mkdirSync(artifacts, { recursive: true, mode: 0o700 });
 const recordBaseline = process.env.NOFRIES_QUESTION_TEXT_RECORD_BASELINE === '1';
-const sources = ['api/shared/protectedAssets/ncscQuestionnaire.js', 'app/dashboard.css',
+const sources = ['api/shared/protectedAssets/checkHeadlines.js', 'api/shared/protectedAssets/ncscQuestionnaire.js', 'app/dashboard.css',
     'api/shared/ncscQuestionnaireMetadata.js', 'scripts/build-ncsc-questionnaire-preview.js',
     'scripts/tests/ncsc-question-text-browser.cjs'];
 const hashes = () => Object.fromEntries(sources.map(file => [file, createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex')]));

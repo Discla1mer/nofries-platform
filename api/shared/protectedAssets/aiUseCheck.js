@@ -1,8 +1,8 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('../tools/aiUseCheckContent'));
-    else root.NoFriesAiUseCheck = factory(root.NoFriesAiUseCheckContent);
-}(globalThis, function (content) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('../tools/aiUseCheckContent'), require('./checkHeadlines'));
+    else root.NoFriesAiUseCheck = factory(root.NoFriesAiUseCheckContent, root.NoFriesCheckHeadlines);
+}(globalThis, function (content, headlines) {
     'use strict';
     const { questions, score, guidance } = content;
     const choices = { '': 'Unanswered', yes: 'Yes', partly: 'Partly', no: 'No', not_sure: 'Not sure' };
@@ -109,15 +109,14 @@
         function results(focus) {
             const result = score(record.answers);
             start('AI use check', focus);
-            const summary = node('div', null, 'ncsc-scorecard');
-            summary.append(node('div', result.answered + ' of ' + questions.length + ' answered', 'improvement-progress-headline'));
-            if (result.answered) summary.append(node('p', result.score + '% of the weighted points for these answers.'));
+            const headline = headlines.practices('ai_governance', questions, record.answers);
+            const summary = headline ? headlines.card(root.ownerDocument, headline) : node('div');
             summary.append(button(writable ? 'Edit answers' : 'View answers', () => questionnaire(true)));
+            section.append(summary);
             const remainingGaps = result.gaps.slice();
             if (layout === 'action-first' && remainingGaps.length) {
                 section.append(node('h3', 'Start here'), gapCard(remainingGaps.shift()));
             }
-            section.append(summary);
             if (remainingGaps.length) {
                 const grid = node('div', null, 'ncsc-result-metrics');
                 grid.append(...remainingGaps.map(gapCard));

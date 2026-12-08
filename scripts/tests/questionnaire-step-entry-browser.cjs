@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '../..');
 async function run() {
     const fixtures = buildFixtures(), tenant = { ...fixtures.tenants[0], assessments: [] };
     const metadata = fixtures.metadata, v2 = createNcscQuestionnaireMetadataV2();
-    const files = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'ncscQuestionnaire', 'organisationPicture'];
+    const files = ['dashboardRegistry', 'dashboardShell', 'ncscAssessmentClient', 'checkHeadlines', 'ncscQuestionnaire', 'organisationPicture'];
     const documentHtml = fs.readFileSync(path.join(root, 'app/dashboard.html'), 'utf8')
         .replace('<body data-page="operator-dashboard">', '<body data-page="operator-dashboard" data-dashboard-gateway="true" data-dashboard-state="ready">')
         .replace('id="dashboardApp" hidden', 'id="dashboardApp"')

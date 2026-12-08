@@ -33,7 +33,7 @@ const artifacts = path.resolve(process.env.NOFRIES_DESKTOP_ARTIFACTS ||
 assert.ok(path.relative(root, artifacts).startsWith('..' + path.sep), 'Keep artifacts outside the repository');
 fs.mkdirSync(artifacts, { recursive: true, mode: 0o700 });
 const baseline = process.env.NOFRIES_DESKTOP_BASELINE && JSON.parse(fs.readFileSync(process.env.NOFRIES_DESKTOP_BASELINE));
-const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
+const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'organisationPicture.js'];
 const sourceFiles = ['app/dashboard.css', 'app/dashboard.html', 'index.html', 'style.css', 'home.css',
     'js/dashboard-loader.js', 'lib/dashboardDocument.js', 'lib/gatewayDocument.js', 'lib/signupDocument.js',
     'js/home.js', 'js/organisation-setup.js', 'api/shared/customerSignup/signupClient.js', 'api/shared/customerSignup/signupJourney.js',

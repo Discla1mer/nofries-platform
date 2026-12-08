@@ -16,7 +16,7 @@ const root = path.resolve(__dirname, '../..');
 const artifacts = path.resolve(process.env.NOFRIES_QUESTION_GUIDANCE_ARTIFACTS || fs.mkdtempSync(path.join(os.tmpdir(), 'nofries-question-guidance-')));
 assert.ok(path.relative(root, artifacts).startsWith('..' + path.sep), 'Keep synthetic artifacts outside the checkout');
 fs.mkdirSync(artifacts, { recursive: true, mode: 0o700 });
-const sources = ['api/shared/protectedAssets/ncscQuestionnaire.js', 'app/dashboard.css',
+const sources = ['api/shared/protectedAssets/checkHeadlines.js', 'api/shared/protectedAssets/ncscQuestionnaire.js', 'app/dashboard.css',
     'api/shared/ncscQuestionnaireMetadata.js', 'api/shared/assessmentEngine/ncscAcceptedFrameworkProfile.js',
     'scripts/build-ncsc-questionnaire-preview.js', 'scripts/tests/ncsc-question-guidance-browser.cjs'];
 const hashes = () => Object.fromEntries(sources.map(file => [file, createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex')]));

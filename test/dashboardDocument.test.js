@@ -13,7 +13,7 @@ function inputs() {
     return {
         template: read('app/dashboard.html'),
         loaderSource: read('js/dashboard-loader.js'),
-        protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
+        protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
         '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js']
             .map(file => read('api/shared/protectedAssets/' + file)).join('\n'),
         protectedStyleSource: read('app/dashboard.css')
@@ -96,6 +96,7 @@ test('protected application ordering and joining LF are part of the application 
     const shell = read('api/shared/protectedAssets/dashboardShell.js');
     const client = read('api/shared/protectedAssets/ncscAssessmentClient.js');
     const pack = read('api/shared/reporting/questionnaireAnswerPack.js');
+    const headlines = read('api/shared/protectedAssets/checkHeadlines.js');
     const questionnaire = read('api/shared/protectedAssets/ncscQuestionnaire.js');
     const explanation = read('api/shared/protectedAssets/assessmentExplanation.js');
     const live = ['liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js'].map(file => read('api/shared/protectedAssets/' + file));
@@ -105,9 +106,9 @@ test('protected application ordering and joining LF are part of the application 
     const tools = ['evidenceRegister.js', 'adminReportPreview.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
         '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js'].map(file => read('api/shared/protectedAssets/' + file));
     const built = buildDashboardDocument(options);
-    assert.equal(built.appIntegrity, digest([registry, shell, client, pack, questionnaire, explanation, ...live, picture, improvementView, improvementClient, ...tools].join('\n')));
-    assert.notEqual(built.appIntegrity, digest([registry, shell, client, pack, questionnaire, explanation, ...live, picture, improvementView, improvementClient, ...tools].join('')));
-    assert.notEqual(built.appIntegrity, digest([shell, registry, client, pack, questionnaire, explanation, ...live, picture, improvementView, improvementClient, ...tools].join('\n')));
+    assert.equal(built.appIntegrity, digest([registry, shell, client, pack, headlines, questionnaire, explanation, ...live, picture, improvementView, improvementClient, ...tools].join('\n')));
+    assert.notEqual(built.appIntegrity, digest([registry, shell, client, pack, headlines, questionnaire, explanation, ...live, picture, improvementView, improvementClient, ...tools].join('')));
+    assert.notEqual(built.appIntegrity, digest([shell, registry, client, pack, headlines, questionnaire, explanation, ...live, picture, improvementView, improvementClient, ...tools].join('\n')));
 });
 
 test('loader replacement preserves literal replacement tokens and Unicode bytes', () => {

@@ -13,7 +13,7 @@ const ROOT = path.resolve(__dirname, '../..');
 // The same protected assets the signed-in dashboard loads (scripts/build-static.js
 // gateway bundle), without the Improvement Plan, which is not enabled in the demo.
 const SOURCES = ['api/shared/protectedAssets/dashboardRegistry.js', 'api/shared/protectedAssets/dashboardShell.js',
-    'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/reporting/questionnaireAnswerPack.js', 'api/shared/protectedAssets/ncscQuestionnaire.js',
+    'api/shared/protectedAssets/ncscAssessmentClient.js', 'api/shared/reporting/questionnaireAnswerPack.js', 'api/shared/protectedAssets/checkHeadlines.js', 'api/shared/protectedAssets/ncscQuestionnaire.js',
     'api/shared/protectedAssets/assessmentExplanation.js', 'api/shared/protectedAssets/organisationPicture.js',
     // #1084: Evidence and Board Reports show a fictional sample in the demo.
     'api/shared/protectedAssets/evidenceRegister.js', 'api/shared/protectedAssets/boardReports.js',

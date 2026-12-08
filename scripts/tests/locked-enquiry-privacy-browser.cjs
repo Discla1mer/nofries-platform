@@ -11,7 +11,7 @@ const { buildFixtures } = require('../build-ncsc-questionnaire-preview');
 const { paidFrameworks } = require('../../api/shared/protectedAssets/dashboardRegistry');
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file));
-const files = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'ncscQuestionnaire.js', 'organisationPicture.js'];
+const files = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'organisationPicture.js'];
 const app = files.map(file => read('api/shared/protectedAssets/' + file)).join('\n');
 const css = read('app/dashboard.css').toString();
 const doc = buildDashboardDocument({ loaderSource: read('js/dashboard-loader.js').toString(), template: read('app/dashboard.html').toString(),

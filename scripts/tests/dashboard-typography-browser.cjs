@@ -26,7 +26,7 @@ const baselineRoot = process.env.NOFRIES_TYPOGRAPHY_BASELINE_ROOT;
 const baselineRead = file => fs.readFileSync(path.join(baselineRoot, file), 'utf8');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const bundleFiles = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js',
-    'ncscQuestionnaire.js', 'organisationPicture.js'];
+    'checkHeadlines.js', 'ncscQuestionnaire.js', 'organisationPicture.js'];
 const app = bundleFiles.map(file => read('api/shared/protectedAssets/' + file)).join('\n');
 const tracked = ['app/dashboard.css', 'app/dashboard.html', 'style.css', 'home.css', 'js/dashboard-loader.js',
     'lib/dashboardDocument.js', 'scripts/tests/dashboard-typography-browser.cjs',

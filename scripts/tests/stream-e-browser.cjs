@@ -15,7 +15,7 @@ const artifacts = path.resolve(process.env.NOFRIES_STREAM_E_ARTIFACTS || '/tmp/s
 const campaign = process.env.NOFRIES_STREAM_E_CAMPAIGN || '';
 assert.ok(['', 'board', 'scam'].includes(campaign));
 assert.ok(path.relative(root, artifacts).startsWith('..' + path.sep)); fs.mkdirSync(artifacts, { recursive: true });
-const app = ['dashboardRegistry.js','dashboardShell.js','ncscAssessmentClient.js','../reporting/questionnaireAnswerPack.js', 'ncscQuestionnaire.js','assessmentExplanation.js',
+const app = ['dashboardRegistry.js','dashboardShell.js','ncscAssessmentClient.js','../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js','assessmentExplanation.js',
     'organisationPicture.js','improvementActionPlanView.js','improvementActionPlanClient.js'].map(file => read('api/shared/protectedAssets/' + file)).join('\n');
 const signup = buildSignupDocument({ clientSource: read('api/shared/customerSignup/signupClient.js'),
     journeySource: read('api/shared/customerSignup/signupJourney.js'), customerLogin: true, customerTransport: 'external' });

@@ -50,6 +50,13 @@ test('a client without amend and live leaves Update disabled and no timeline', a
     expect(root.querySelector('.picture-live-changes')).toBeNull();
 });
 
+test('an area with an unresolved answer labels it separately from open gaps', async () => {
+    const rows = responses.map((row, index) => ({ ...row, optionId: index === 0 ? 'unknown' :
+        metadata.questions[index].responseOptionIds.includes('yes') ? 'yes' : 'mfa_key' }));
+    const { grid } = await mount([sealed('one-unknown', rows)], { liveAssessmentAvailable: true });
+    expect(grid().querySelectorAll('.picture-gap-count').map(label => label.textContent)).toContain('1 to confirm');
+});
+
 test('the current assessment shows the Changes timeline below the grid', async () => {
     const { root, client } = await mount([submitted], { liveAssessmentAvailable: true });
     expect(client.live).toHaveBeenCalledWith({ view: 'history' });
