@@ -15,6 +15,7 @@
   "routes": [
     { "route": "/for/law-firms", "rewrite": "/law-firms.html" },
     { "route": "/for/accountants", "rewrite": "/accountants.html" },
+    { "route": "/for/health", "rewrite": "/health.html" },
     { "route": "/offer", "rewrite": "/offer.html" },
     { "route": "/about", "rewrite": "/about.html" },
     { "route": "/security", "rewrite": "/security.html" },
