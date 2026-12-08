@@ -94,6 +94,9 @@
             node('p', 'Australian Privacy Principles'), source('principles', 'OAIC guidance on all 13 principles'),
             node('p', content.automatedNote), source('automated', 'OAIC: automated decisions and APP 1'));
         section.append(guidance);
+        const consultation = node('a', 'Read the department’s consultation and exposure draft');
+        consultation.href = content.reformWatch.source;
+        guidance.append(node('h4', content.reformWatch.title), node('p', content.reformWatch.summary), consultation);
         if (writable) {
             const button = node('button', 'Save answers', 'dashboard-button');
             button.type = 'button';
