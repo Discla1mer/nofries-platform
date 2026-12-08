@@ -32,6 +32,12 @@
     const questions = rows.map(([title, prompt, action], i) => ({ id: 'app' + (i + 1), title, prompt, action }));
     questions.push({ id: 'ndb', title: 'Notifiable Data Breaches', prompt: 'Could staff contain a breach, assess likely serious harm and notify the right people without waiting for a deadline?', action: 'Run a lost-device scenario. Name who contains it, assesses serious harm, documents remedial action and notifies the OAIC and people at risk.' });
     const scope = { covered: 'The federal Act applies', potentially_exempt: 'We may be exempt', unsure: 'We need to check' };
+    const reformWatch = Object.freeze({
+        id: 'au.privacy.personal-data-protection-bill', version: '2026-12-09', publication: 'draft',
+        title: 'Watch item: proposed privacy reforms',
+        summary: 'The Attorney-General’s Department published the Privacy Amendment (Personal Data Protection) Bill 2026 as an exposure draft. Consultation closed on 18 September 2026. Last checked 9 December 2026.',
+        source: 'https://consultations.ag.gov.au/rights-and-protections/privacy-reform/'
+    });
     const choices = { yes: 'Yes', partly: 'Partly', no: 'No', unknown: 'Not sure' };
     function isValidAnswers(answers) {
         if (!answers || ![Object.prototype, null].includes(Object.getPrototypeOf(answers)) || typeof answers !== 'object') return false;
@@ -48,5 +54,5 @@
         }
         return actions.slice(0, 3);
     }
-    return { sources, scopeNote, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
+    return { reformWatch, sources, scopeNote, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
 }));
