@@ -1199,7 +1199,7 @@
                     model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' &&
                 ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id)) } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
-            readinessMounts,
+            readinessMounts, readOverviewCheck: item => readOverviewCheck(cycle, snapshot, item),
             readToolCheckStatus: (key, onPicker) => {
                 if (!(aiPage && key === 'ai_governance' || itPage && key === 'it_optimisation' ||
                     Object.hasOwn(readinessMounts, key))) throw invalid();
@@ -2154,12 +2154,14 @@
                 onLocation: presentation && presentation.onLocation, onFunnelStep: funnelStep,
                 appendFrameworkComparison: presentation && presentation.appendFrameworkComparison,
                 // Overview's first-use action opens the new-assessment step directly.
+                openResultDetails: presentation?.openResultDetails,
                 startNew: !!(presentation && presentation.startNew === true),
                 ...(presentation && typeof presentation.openImprovement === 'function' ? { openImprovement: function (sourceAssessment) {
                     if (!current(cycle) || cycle.authorityPending) return Promise.resolve(false);
                     return presentation.openImprovement(sourceAssessment);
                 } } : {}) });
         };
+        mountCyber.canStartCheck = value.presentationMode === 'editable';
         mountCyber.readCheckStatus = async function (onPicker) {
             const live = () => onPicker() && readinessSelectionCurrent(cycle, snapshot);
             const query = Object.assign(Object.create(null), { limit: 50 });
@@ -2523,9 +2525,9 @@
                             presentation.openCategory(selection);
                         }
                     } } : {}),
-                    displayName: presentation.displayName,
+                    summary: presentation.summary, displayName: presentation.displayName,
                     ...(typeof presentation.contactControl === 'function' ? { contactControl: presentation.contactControl } : {}),
-                    ...(!pictureSelection ? { readFirstPaint: async function () {
+                    ...(!pictureSelection && !presentation.detailsId ? { readFirstPaint: async function () {
                         if (!current(cycle) || cycle.authorityPending) throw invalid();
                         const actions = typeof presentation.openImprovement === 'function' && cycle.improvement;
                         const response = await request(cycle, '/api/dashboard/modules/overview?view=first-paint' + (actions ? '&actions=1' : ''),
@@ -2542,7 +2544,7 @@
                         informationRead(cycle);
                         return { ...checked, actions: result.actions };
                     } } : {}),
-                    ...(pictureSelection ? { initialAssessmentId: pictureSelection }
+                    ...(presentation.detailsId || pictureSelection ? { initialAssessmentId: presentation.detailsId || pictureSelection }
                         : pictureLatestHint(snapshot.selectedBindingId) ? { likelyAssessmentId: pictureLatestHint(snapshot.selectedBindingId) } : {}),
                     onSelection: function (assessmentId, source) {
                         if (!current(cycle)) return;
@@ -3201,6 +3203,27 @@
         return current(cycle) && !cycle.authorityPending && cycle.session?.generation === snapshot.generation &&
             cycle.session.selectedBindingId === snapshot.selectedBindingId && Date.parse(cycle.session.expiresAt) > Date.now();
     }
+    async function readOverviewCheck(cycle, snapshot, item) {
+        if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+        const readiness = window.NoFriesDashboardRegistry.readinessChecks.includes(item);
+        const tools = await toolPort(cycle, snapshot, item.route, readiness ? item.key : undefined).read();
+        if (!readinessSelectionCurrent(cycle, snapshot) || tools.module !== item.key) throw invalid();
+        const headlines = window.NoFriesCheckHeadlines;
+        let result, updatedAt = tools.answers?.updatedAt;
+        if (item.key === 'it_optimisation') {
+            const inputs = itReviewInputs(tools);
+            const records = tools.records.filter(row => IT_KINDS.includes(row.kind) && !row.archived);
+            if (!records.length && !Object.values(inputs.support).some(value => value != null && value !== '')) return null;
+            updatedAt = [updatedAt, ...records.map(row => row.updatedAt)].filter(Boolean).sort().pop();
+            result = headlines.itReview(window.NoFriesItReviewContent.findings(inputs));
+        } else {
+            const questions = item.key === 'ai_governance' ? window.NoFriesAiUseCheckContent.questions : readinessQuestions(item.key);
+            result = headlines.practices(item.key, questions, tools.answers?.payload.answers);
+        }
+        if (!result && (!tools.answers || !Object.keys(tools.answers.payload.answers || {}).length)) return null;
+        if (!result || !canonicalDate(updatedAt)) throw invalid();
+        return { ...result, updatedAt };
+    }
     function readinessCheck(cycle, snapshot, tool, component, canWrite, checkDrillAccess) {
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, tool.route, tool.key);
@@ -3333,7 +3356,7 @@
         // The Overview selection can change while this runs. Stop silently,
         // before creating or opening, once the clicked selection is stale.
         const selected = function () { return live() && typeof stillCurrent === 'function' && stillCurrent() === true; };
-        if (!selected() || !source || typeof itemId !== 'string' || typeof source.revisionSha256 !== 'string' ||
+        if (!selected() || !source || itemId !== null && typeof itemId !== 'string' || typeof source.revisionSha256 !== 'string' ||
             !/^[a-f0-9]{64}$/.test(source.revisionSha256)) return false;
         const planId = 'overview-plan-' + source.revisionSha256;
         async function send(path, body) {
@@ -3360,6 +3383,7 @@
             if (result.status !== 200 || !value || !value.scope || value.scope.planId !== planId || !value.source ||
                 value.source.assessmentId !== source.assessmentId || value.source.evaluationOutputSha256 !== source.outputSha256 ||
                 !Number.isSafeInteger(value.planRevision) || !Array.isArray(value.actions)) return false;
+            if (itemId === null) return selected() && await presentation.openImprovement(source) === true;
             const action = value.actions.find(function (row) { return row && row.itemId === itemId; });
             if (!action || typeof action.actionId !== 'string' || !selected()) return false;
             target = Object.freeze({ bindingId: snapshot.selectedBindingId, planId: planId, actionId: action.actionId,

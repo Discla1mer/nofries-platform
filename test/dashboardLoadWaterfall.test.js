@@ -109,6 +109,7 @@ afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); });
 // 450 ms (was 540 ms with a separate module wave). Assets still wait for both middle reads; nothing mounts before the witness.
 test.each(['overview', 'cyber-security'])('%s reaches saved data in five controlled network waves', async route => {
     const h = harness(route);
+    const empty = route === 'overview' ? 'No checks started yet.' : 'No saved assessments yet.';
     await jest.advanceTimersByTimeAsync(449);
     expect(h.mounts).toEqual([]);
     await jest.advanceTimersByTimeAsync(1);
@@ -117,11 +118,11 @@ test.each(['overview', 'cyber-security'])('%s reaches saved data in five control
         [SESSION, 0], [DIRECTORY, 70], [BOOTSTRAP, 70], [MODULE, 250], [SCRIPT, 250], [STYLE, 250], [SESSION, 380], [LIST, 450]
     ]);
     await jest.advanceTimersByTimeAsync(109);
-    expect(h.elements.dashboardApp.textContent).not.toContain('No saved assessments yet.');
+    expect(h.elements.dashboardApp.textContent).not.toContain(empty);
     await jest.advanceTimersByTimeAsync(1);
     expect(h.trace.at(-1).end).toBe(560);
     expect(h.document.body.dataset.dashboardState).toBe('ready');
-    expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet.');
+    expect(h.elements.dashboardApp.textContent).toContain(empty);
     expect(h.elements.dashboardApp.textContent).not.toMatch(/Loading saved|Loading assessment/);
     // Idle must not silently re-fetch or make a mutation.
     await jest.advanceTimersByTimeAsync(1000);
@@ -251,7 +252,7 @@ describe('remembered Overview assessment hint', () => {
         const store = new Map([[CYBER, BINDING]]), h = harness('overview', null, true, store, 'ready', saved());
         await jest.advanceTimersByTimeAsync(1000);
         expect(starts(h)).toEqual([[LIST, 321], [READ, 431]]);
-        expect(h.elements.dashboardApp.textContent).toContain('Source and calculation details');
+        expect(h.elements.dashboardApp.textContent).toContain('100% in place');
         expect(store.get(HINT)).toBe(BINDING + ' assessment-latest');
         h.window.dispatch('pagehide');
     });
@@ -261,7 +262,7 @@ describe('remembered Overview assessment hint', () => {
         const store = new Map([[CYBER, BINDING], [HINT, BINDING + ' assessment-latest']]);
         const h = harness('overview', null, true, store, 'ready', saved(), plans, true);
         await jest.advanceTimersByTimeAsync(1500);
-        expect(h.elements.dashboardApp.textContent).toContain('Source and calculation details');
+        expect(h.elements.dashboardApp.textContent).toContain('100% in place');
         expect(h.trace.map(row => row.url)).toEqual([SESSION, DIRECTORY, BOOTSTRAP, MODULE, SCRIPT, STYLE, SESSION,
             '/api/dashboard/modules/overview?view=first-paint&actions=1']);
         h.window.dispatch('pagehide');
@@ -274,7 +275,7 @@ describe('remembered Overview assessment hint', () => {
             await jest.advanceTimersByTimeAsync(1500);
             expect(h.trace.some(row => row.url === url)).toBe(true);
             expect(h.trace.some(row => row.url === LIST)).toBe(!denied);
-            expect(h.elements.dashboardApp.textContent.includes('Source and calculation details')).toBe(!denied);
+            expect(h.elements.dashboardApp.textContent.includes('100% in place')).toBe(!denied);
             h.window.dispatch('pagehide');
         }
     });
@@ -300,14 +301,14 @@ describe('remembered Overview assessment hint', () => {
         expect(urls).toEqual(expect.arrayContaining([PLANS, PLAN_LIST('plan-a')]));
         expect(urls.includes(LIST) || urls.includes(READ)).toBe(false);
         expect(h.document.body.dataset.dashboardState).not.toBe('denied');
-        expect(h.elements.dashboardApp.textContent).toContain('Source and calculation details');
+        expect(h.elements.dashboardApp.textContent).toContain('100% in place');
         h.window.dispatch('pagehide');
     });
     test('a repeat visit reads the assessment beside the list and shows it one round trip earlier', async () => {
         const h = harness('overview', null, true, new Map([[CYBER, BINDING], [HINT, BINDING + ' assessment-latest']]), 'ready', saved());
         await jest.advanceTimersByTimeAsync(431);
         expect(starts(h)).toEqual([[LIST, 321], [READ, 321]]);
-        expect(h.elements.dashboardApp.textContent).toContain('Source and calculation details');
+        expect(h.elements.dashboardApp.textContent).toContain('100% in place');
         await jest.advanceTimersByTimeAsync(600);
         expect(h.trace.filter(row => row.url === READ)).toHaveLength(1);
         const read = h.trace.find(row => row.url === READ);
@@ -327,7 +328,7 @@ describe('remembered Overview assessment hint', () => {
         await jest.advanceTimersByTimeAsync(1000);
         expect(starts(h)).toEqual([[LIST, 321], [READ, 321]]);
         expect(h.document.body.dataset.dashboardState).toBe('ready');
-        expect(h.elements.dashboardApp.textContent).toContain('No saved assessments yet.');
+        expect(h.elements.dashboardApp.textContent).toContain('No checks started yet.');
         h.window.dispatch('pagehide');
     });
     test.each(['assessment latest', '../x', ''])('a malformed stored hint %j is ignored', async value => {

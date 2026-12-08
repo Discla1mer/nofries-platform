@@ -2641,6 +2641,8 @@
             }
             if (toFix || toCheck) panel.append(node('p', 'ncsc-verdict', 'You have ' + plural(toFix, 'gap', 'gaps') + ' to fix and ' + plural(toCheck, 'answer', 'answers') + ' to check.'));
             const reportJumps = node('div', 'dashboard-group-links');
+            if (results && options.openResultDetails) reportJumps.append(button('Explore saved NCSC details',
+                () => options.openResultDetails(assessment)));
             reportJumps.setAttribute('role', 'group');
             reportJumps.setAttribute('aria-label', 'Result reports');
             const handoff = node('div', 'ncsc-followup-summary');
@@ -2847,7 +2849,8 @@
             const details = node('details', 'ncsc-result-method');
             details.append(node('summary', '', 'How this score is worked out'),
                 node('p', '', 'These results describe the saved submission and its declared scope. They are gap indicators, not an audit or certification.'),
-                node('p', '', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, use Change over time on the Overview.'));
+                node('p', '', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, ' +
+                    (options.openResultDetails ? 'open the saved NCSC details.' : 'use Change over time on the Overview.')));
             if (results.lowerCreditUnits !== results.upperCreditUnits) details.append(node('p', '', implementationExplanation(isV2(metadata))));
             if (results.notApplicable) details.append(node('p', '', notApplicableLeftOut(results.notApplicable, results.notApplicableConfirmed)));
             if (results.notApplicableNote) details.append(node('p', '', results.notApplicableNote));

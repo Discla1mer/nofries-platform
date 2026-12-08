@@ -645,8 +645,11 @@
             if (stateFor(current.key) === 'disabled') {
                 main.append(panel('This module is temporarily unavailable', 'Your subscription includes this module, but it has not been enabled. Other included modules remain available.'));
             } else if (current.key === 'overview') {
-                renderOverview();
-                if (showFrameworkComparison) appendFrameworkComparison(main);
+                if (options.readOverviewCheck) renderChecksOverview();
+                else {
+                    renderOverview();
+                    if (showFrameworkComparison) appendFrameworkComparison(main);
+                }
             } else if (current.key === 'services') renderServices();
             else if (current.key === 'cyber_security' && stateFor(current.key) === 'ready' && typeof options.mountCyber === 'function') renderCyber(initialAssessmentId);
             else if (current.key === 'improvement_plan' && stateFor(current.key) === 'ready' && typeof options.mountImprovement === 'function') renderImprovement(sourceAssessment);
@@ -1078,6 +1081,109 @@
                 if (!disposed) status.textContent = 'Your organisation details could not be loaded. Refresh to try again.';
             });
         }
+        function renderChecksOverview() {
+            const section = element('section', 'overview-checks');
+            const grid = element('div', 'overview-check-grid'), missing = element('div');
+            const priorities = element('section', 'dashboard-panel overview-priorities');
+            const checks = new Map();
+            const here = () => active() && main.contains(section);
+            const link = (label, route, open) => {
+                const a = element('a', '', label);
+                a.href = '#' + route;
+                a.addEventListener('click', event => {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return;
+                    event.preventDefault();
+                    if (here() && main.contains(a)) open();
+                });
+                return a;
+            };
+            const route = (label, destination) => link(label, destination, () => navigate(destination, true));
+            const heading = element('header', 'overview-check-heading');
+            heading.append(element('h2', '', 'Your checks'));
+            if (available.some(item => item.key === 'board_reports' && stateFor(item.key) === 'ready')) heading.append(route('Board summary →', 'board-reports'));
+            section.append(heading, grid, missing);
+            main.append(section, priorities);
+            let hasActions = null, noPlan = !options.mountImprovement;
+            priorities.hidden = true;
+            function showPriorities(value, confirmedEmpty) {
+                hasActions = value;
+                noPlan = !options.mountImprovement || confirmedEmpty;
+                updateMissing();
+            }
+            function updateMissing() {
+                const absent = [...checks].filter(([, state]) => state === 'empty').map(([label]) => label);
+                priorities.hidden = hasActions === null || !hasActions && ![...checks.values()].includes('saved');
+                missing.replaceChildren();
+                if (!absent.length) return;
+                const empty = absent.length === checks.size;
+                if (empty && noPlan && pictureAvailable && options.mountCyber?.canStartCheck && !clientName) {
+                    const card = element('section', 'picture-first-use');
+                    const start = button('Start your cyber check', () => {
+                        if (here() && main.contains(start)) navigate('cyber-security', true, undefined, START_NEW_ASSESSMENT);
+                    }, 'dashboard-button picture-first-use-action');
+                    const steps = element('ol');
+                    for (const step of ['Set up your organisation (done)', 'Answer the questions', 'See your results', 'Fix the gaps']) steps.append(element('li', '', step));
+                    card.append(element('h3', '', 'No checks started yet.'), start, steps); missing.append(card);
+                    return;
+                }
+                const line = element('p', '', empty ? 'No checks started yet. ' : 'Not started yet: ' + absent.join(', ') + '. ');
+                if (pictureAvailable) line.append(route('Start one from Cyber checks', 'cyber-security'));
+                missing.append(line);
+            }
+            function check(label, destination) {
+                checks.set(label, 'loading');
+                const slot = element('article', 'dashboard-panel overview-check');
+                slot.hidden = true; grid.append(slot);
+                return (result, open, controls) => {
+                    if (!here()) return;
+                    checks.set(label, result === null ? 'empty' : result ? 'saved' : 'loading');
+                    slot.hidden = !result;
+                    slot.replaceChildren();
+                    if (result) {
+                        slot.append(element('h3', '', label), element('strong', 'overview-headline', result.headline));
+                        if (result.note) slot.append(element('p', '', result.note));
+                        if (result.updatedAt) slot.append(element('p', '', 'Saved ' + new Intl.DateTimeFormat('en-NZ',
+                            { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(result.updatedAt))));
+                        if (open) {
+                            const action = link(result.link || 'View results', destination, open);
+                            action.setAttribute('aria-label', action.textContent + ' — ' + label);
+                            slot.append(action);
+                        }
+                        if (controls) { controls.remove(); slot.append(controls); }
+                    }
+                    updateMissing();
+                };
+            }
+            if (pictureAvailable) {
+                const report = check('NCSC cyber security check', 'cyber-security');
+                renderPicture({ report, priorities, link, showPriorities, editable: options.mountCyber?.canStartCheck && model.audience === 'IT manager' });
+            }
+            for (const item of available) {
+                if (stateFor(item.key) !== 'ready') continue;
+                const mounted = options.readinessMounts?.[item.key] ||
+                    item.key === 'ai_governance' && options.mountAiGovernance ||
+                    item.key === 'it_optimisation' && options.mountItOptimisation;
+                if (!mounted) continue;
+                const label = ({ ai_governance: 'AI use check', it_optimisation: 'IT review' })[item.key] || item.label;
+                const report = check(label, item.route);
+                options.readOverviewCheck(item).then(result => report(result, () => navigate(item.route, true)),
+                    () => report({ headline: 'Saved result unavailable', link: 'Open check' }, () => navigate(item.route, true)));
+            }
+            for (const ref of registry.paidFrameworks.filter(ref => options.paidFrameworks?.some(row => registry.sameFramework(ref, row)))) {
+                const report = check(ref.label, 'cyber-security'), host = options.paidHost(ref, here);
+                overviewHosts.push(host);
+                host.renderer('collection').then(factory => factory.summary(ref, host)).then(result => {
+                    if (host.live()) report(result, () => navigate('cyber-security', true, undefined, { ref, assessmentId: result.assessmentId }));
+                }).catch(() => { if (host.live()) report({ headline: 'Saved result unavailable', link: 'Open check' },
+                    () => navigate('cyber-security', true, undefined, { ref })); });
+            }
+            if (!checks.size) missing.textContent = 'No checks are available in this view.';
+            const help = panel('Want this done for you?');
+            const contact = element('a', '', 'Talk to No Fries about Managed IT');
+            contact.href = '/contact.html?service=managed_it'; help.append(contact); main.append(help);
+            if (model.summary.state === 'stale') main.append(panel('This snapshot needs a refresh',
+                'These figures are historical. Reopen through the authenticated dashboard before relying on them.'));
+        }
         function renderOverview() {
             if (options.demoGuide === true) {
                 const guide = panel('Start here', 'Take the assessment for this fictional business. The result already on screen is only an example.');
@@ -1156,7 +1262,7 @@
                 }).catch(() => slot.replaceChildren());
             }
         }
-        function renderPicture() {
+        function renderPicture(summary, detailsId) {
             const childRoot = element('div', 'dashboard-picture-workspace'); main.append(childRoot);
             const cyber = available.find(function (item) { return item.key === 'cyber_security' && stateFor(item.key) === 'ready'; });
             const improvement = typeof options.mountImprovement === 'function' && available.find(function (item) {
@@ -1164,12 +1270,13 @@
             });
             let pictureChild = null;
             try {
-                const result = options.mountPicture(childRoot, { generation: generation,
+                const result = options.mountPicture(childRoot, { generation: generation, summary, detailsId,
                     displayName: model.context.displayName,
                     detailsGate: options.representativeDetails ? gated : undefined,
                     contactControl: contactSend ? function (reportGate, subject, gapLabel) { return (reportGate || gated)(() => contactControl(doc, 'results', contactSend, subject, gapLabel)); } : undefined,
                     openCyber: cyber ? function (assessmentId, intent) {
                         if (!active() || !pictureChild || child !== pictureChild) return Promise.resolve(false);
+                        if (detailsId) return pictureChild.requestLeave(() => { render(assessmentId); main.querySelector('h1').focus(); });
                         // The first-use action opens the new-assessment step directly.
                         return navigate(cyber.route, true, undefined, assessmentId === undefined && intent && intent.startNew === true ? START_NEW_ASSESSMENT : assessmentId);
                     } : undefined,
@@ -1203,7 +1310,9 @@
         }
         function renderCyber(initialAssessmentId) {
             const childRoot = element('div', 'dashboard-cyber-workspace'); main.append(childRoot);
-            if (initialAssessmentId?.ref && options.paidFrameworks?.some(row => registry.sameFramework(row, initialAssessmentId.ref))) {
+            if (initialAssessmentId?.detailsId && pictureAvailable) {
+                childRoot.remove(); renderPicture(null, initialAssessmentId.detailsId);
+            } else if (initialAssessmentId?.ref && options.paidFrameworks?.some(row => registry.sameFramework(row, initialAssessmentId.ref))) {
                 openFramework(childRoot, initialAssessmentId.ref, initialAssessmentId.assessmentId);
             } else if (initialAssessmentId === undefined && !validCyberLocation(cyberLocation) && (options.paidFrameworks ||
                 typeof options.readToolCheckStatus === 'function' &&
@@ -1369,6 +1478,11 @@
                 });
                 let mountedChild;
                 const overview = available.find(item => item.key === 'overview' && stateFor(item.key) === 'ready');
+                if (pictureAvailable) presentation.openResultDetails = function (detailsId) {
+                    if (active() && child === mountedChild) return mountedChild.requestLeave(() => {
+                        render({ detailsId }); main.querySelector('h1').focus();
+                    });
+                };
                 if (overview) presentation.openLiveOverview = function () {
                     if (active() && mountedChild && child === mountedChild) return navigate(overview.route, true);
                     return false;
