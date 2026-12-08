@@ -3069,20 +3069,6 @@
                         }
                         return true;
                     };
-                    if (tool.key === 'au_privacy' && canWrite && typeof options.checkDrillAccess === 'function') {
-                        options.readDecisionTools = async () => {
-                            if (!selected() || !await options.checkDrillAccess()) throw invalid();
-                            const aiTools = await toolPort(cycle, snapshot, 'ai-governance').read();
-                            if (!selected() || !await options.checkDrillAccess()) throw invalid();
-                            if (aiTools.module !== 'ai_governance') throw invalid();
-                            return aiTools.records.filter(row => row.kind === 'ai_tool' && row.archived === false)
-                                .map(row => {
-                                    if (typeof row.recordId !== 'string' || typeof row.payload?.name !== 'string' ||
-                                        !canonicalDate(row.updatedAt)) throw invalid();
-                                    return { id: row.recordId, name: row.payload.name, revision: row.updatedAt };
-                                });
-                        };
-                    }
                     try {
                         const handle = component.mount(holder, options);
                         return [{ destroy() { holder.remove(); handle?.destroy?.(); } }];
