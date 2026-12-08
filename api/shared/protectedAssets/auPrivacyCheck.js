@@ -4,7 +4,7 @@
     else root.NoFriesAuPrivacyCheck = factory(root.NoFriesAuPrivacyCheckContent);
 }(globalThis, function (content) {
     'use strict';
-    function mount(root, { answers = {}, canWrite, save, checkDrillAccess } = {}) {
+    function mount(root, { answers = {}, canWrite, save, confirmAuProof } = {}) {
         const writable = canWrite === true && typeof save === 'function';
         const initial = content.isValidAnswers(answers?.answers) ? answers.answers : {};
         const doc = root.ownerDocument;
@@ -46,7 +46,7 @@
                 button.disabled = true;
                 panel.replaceChildren();
                 try {
-                    if (await checkDrillAccess() !== true) throw new Error();
+                    if (await confirmAuProof() !== true) throw new Error();
                     if (!root.contains(button)) return;
                     const law = node('a', review.edition.citation.label);
                     law.href = review.edition.citation.url;
@@ -93,7 +93,7 @@
                 group.append(node('h4', number + q.title));
                 if (q.id === 'ndb') group.append(node('p', content.breachNote), source('ndb', 'OAIC: respond to a data breach'));
                 select(group, q.id, q.prompt, content.choices);
-                if (q.review && writable && typeof checkDrillAccess === 'function') addProofReview(group, q.review);
+                if (q.review && writable && typeof confirmAuProof === 'function') addProofReview(group, q.review);
             }
             section.append(group);
         }

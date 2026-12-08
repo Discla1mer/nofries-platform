@@ -19,7 +19,7 @@ test('the edition used on each practice card is exactly pinned in the AU catalog
 test('the editor opens the matching practice card and a second access denial removes its proof', async () => {
     const { root } = createDom();
     const check = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    mount(root, { canWrite: true, save: jest.fn(), checkDrillAccess: check });
+    mount(root, { canWrite: true, save: jest.fn(), confirmAuProof: check });
     const button = root.querySelectorAll('button').find(el => el.textContent === 'Review an overseas disclosure');
     button.click(); await flush();
     expect(root.textContent).toContain('A reviewed recipient');
@@ -27,9 +27,9 @@ test('the editor opens the matching practice card and a second access denial rem
     expect(root.textContent).not.toContain('A reviewed recipient');
     expect(root.textContent).toContain('could not be opened');
 });
-test.each([[false, jest.fn()], [true, undefined]])('free or read-only sessions have the practice questions only', (canWrite, checkDrillAccess) => {
+test.each([[false, jest.fn()], [true, undefined]])('free or read-only sessions have the practice questions only', (canWrite, confirmAuProof) => {
     const { root } = createDom();
-    mount(root, { canWrite, save: jest.fn(), checkDrillAccess });
+    mount(root, { canWrite, save: jest.fn(), confirmAuProof });
     expect(root.textContent).toContain('APP 8');
     expect(root.textContent).not.toContain('Review an overseas disclosure');
 });
