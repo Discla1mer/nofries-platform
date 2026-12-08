@@ -12,7 +12,7 @@ const { DashboardPersistenceError, dataStorage } = require('../appLifecycle/post
 const { createDashboardAudit } = require('../appLifecycle/dashboardAudit');
 const { requireTenantRequestContext } = require('../appLifecycle/tenantRequestContext');
 const { MembershipDomainError, resolveActiveMembership, normaliseMembershipState } = require('../appLifecycle/membershipDomain');
-const { resolveEntitlements, normaliseEntitlementState, currentProductGrant } = require('../appLifecycle/entitlementDomain');
+const { AU_PRIVACY_FEATURES, resolveEntitlements, normaliseEntitlementState, currentProductGrant } = require('../appLifecycle/entitlementDomain');
 const { resolveOrganisation } = require('../appLifecycle/tenantDomain');
 const { resolvePortalPermission, normaliseAdvisorAssignment, PortalPermissionError } = require('../appLifecycle/portalPermissions');
 const { createPostgresDashboardRepository } = require('../appLifecycle/postgresDashboardRepository');
@@ -1035,17 +1035,6 @@ function prepareHostFacts(inv, context, input, resource, writeAuthority = null, 
 }
 
 function hostProjectionAt(frame, at, configured = true) {
-    const projected = frameworkHostProjectionAt(frame, at, configured);
-    const paid = projected.vector?.paidFrameworks;
-    if (configured && frame.capture.kind === 'customer' && frame.ncscNormalWrite &&
-        frame.flags.enabled.nz_privacy_breach_drill !== false && Array.isArray(paid) &&
-        tuples.every(ref => paid.some(row => sameTuple(ref, row)))) {
-        return { ...projected, vector: { ...projected.vector, nzPrivacyBreachDrill: true } };
-    }
-    return projected;
-}
-
-function frameworkHostProjectionAt(frame, at, configured) {
     const projected = baseHostProjectionAt(frame, at, configured);
     if (!frame.frameworkDecisions || !Array.isArray(projected.vector?.paidFrameworks)) return projected;
     const product = currentProductGrant(frame.grants, at);
@@ -1131,12 +1120,26 @@ function baseHostProjectionAt(frame, at, configured = true) {
         ? product.code === 'dashboard_govern' ? 'Govern' : 'Score' : null,
         jobTitle: !assets && selected === null ? frame.jobTitle : null, modules: included, services, presentationMode, paidFrameworks } };
 }
+// Project privacy workflow opt-outs after staff framework decisions have been folded into the current plan.
+function workflowHostProjectionAt(frame, at, configured = true) {
+    const result = hostProjectionAt(frame, at, configured);
+    const vector = result.vector;
+    if (!configured || frame.capture.kind !== 'customer' || !frame.ncscNormalWrite ||
+        vector?.presentationMode !== 'editable' || !Array.isArray(vector.paidFrameworks) ||
+        !tuples.every(pin => vector.paidFrameworks.some(row => sameTuple(pin, row)))) return result;
+    const features = AU_PRIVACY_FEATURES.filter(key => frame.flags.enabled[key] !== false);
+    const nzDrill = frame.flags.enabled.nz_privacy_breach_drill !== false;
+    if (!features.length && !nzDrill) return result;
+    return { ...result, vector: { ...vector, ...(features.length ? { auPrivacyWorkflows: features } : {}),
+        ...(nzDrill ? { nzPrivacyBreachDrill: true } : {}) } };
+}
 function sameHostVector(left, right) {
     if (left === null || right === null) return left === right;
     return left.nzPrivacyBreachDrill === right.nzPrivacyBreachDrill && left.subscription === right.subscription && left.jobTitle === right.jobTitle &&
         (left.paidFrameworks === right.paidFrameworks || left.paidFrameworks !== null && right.paidFrameworks !== null &&
             left.paidFrameworks.length === right.paidFrameworks.length &&
             left.paidFrameworks.every((ref, i) => registry.sameFramework(ref, right.paidFrameworks[i]))) &&
+        (left.auPrivacyWorkflows || []).join(',') === (right.auPrivacyWorkflows || []).join(',') &&
         left.presentationMode === right.presentationMode && left.modules.length === right.modules.length &&
         left.modules.every((item, i) => item.key === right.modules[i].key && item.state === right.modules[i].state) &&
         left.services.length === right.services.length && left.services.every((item, i) =>
@@ -1146,7 +1149,8 @@ function bufferedHostVector(resource, buffered) {
     if (buffered.outcome === 'denied') return null;
     if (!resource.requiresGeneration) return { subscription: null, jobTitle: null, modules: [], services: [], presentationMode: null, paidFrameworks: null };
     const body = buffered.response.body;
-    return { nzPrivacyBreachDrill: body.nzPrivacyBreachDrill, paidFrameworks: body.paidFrameworks ?? null, subscription: resource.moduleKey === null ? body.subscription : null,
+    return { paidFrameworks: body.paidFrameworks ?? null, subscription: resource.moduleKey === null ? body.subscription : null,
+        nzPrivacyBreachDrill: body.nzPrivacyBreachDrill, auPrivacyWorkflows: body.auPrivacyWorkflows,
         jobTitle: resource.moduleKey === null ? body.currentUser?.jobTitle ?? null : null, presentationMode: body.presentationMode ?? null,
         modules: (resource.moduleKey === null ? body.modules : [body.module]).map(item => ({ key: item.key, state: item.state })),
         services: body.services.map(item => ({ key: item.key, state: item.state, operational: item.operational })) };
@@ -1161,7 +1165,7 @@ function hostAuthorityAt(inv, operation, frame, at) {
     // Every identity/shape/hash agreement was proved before sealing. Later
     // samples use only these bounded facts: no codec, policy call, I/O or hash.
     hostBaseAt(inv, frame, at);
-    const current = hostProjectionAt(frame, at);
+    const current = workflowHostProjectionAt(frame, at);
     if (current.outcome !== frame.originalOutcome) {
         if (frame.recovery && frame.originalOutcome === 'succeeded' && current.outcome === 'denied') inv.deny();
         throw privateError(false);
@@ -1263,7 +1267,7 @@ async function bufferedHost(inv, operation, facts) {
     // First prove the unchanged typed admission projection against independent facts.
     const original = bufferedHostVector(operation.resource, buffered), baseline = hostProjectionAt(facts, evaluatedAt, false);
     if (baseline.outcome !== buffered.outcome || !sameHostVector(baseline.vector, original)) throw privateError(false);
-    const projected = hostProjectionAt(facts, evaluatedAt);
+    const projected = workflowHostProjectionAt(facts, evaluatedAt);
     if (buffered.outcome === 'succeeded' && operation.resource.requiresGeneration && (facts.capture.kind === 'customer' || facts.ncscEnabled || facts.improvementEnabled || facts.aiGovernanceEnabled || facts.itOptimisationEnabled)) {
         const body = copy(buffered.response.body, MAX_ENVELOPE);
         const modules = operation.resource.moduleKey === null ? body.modules : [body.module];
@@ -1277,6 +1281,7 @@ async function bufferedHost(inv, operation, facts) {
         if (projected.vector.presentationMode !== null) {
             if (projected.vector.nzPrivacyBreachDrill) body.nzPrivacyBreachDrill = true;
             if (projected.vector.paidFrameworks !== null) body.paidFrameworks = projected.vector.paidFrameworks;
+            if (projected.vector.auPrivacyWorkflows) body.auPrivacyWorkflows = projected.vector.auPrivacyWorkflows;
             body.metadata = createNcscQuestionnaireMetadata();
             body.presentationMode = projected.vector.presentationMode;
             // Scoring v2 (#399): display metadata for retained 2026-11-28.1

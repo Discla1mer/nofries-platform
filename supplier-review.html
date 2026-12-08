@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>App and supplier review example | No Fries</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/home.css">
+    <link rel="stylesheet" href="/supplier-review.css">
+    <script defer src="/js/supplier-review.js"></script>
+</head>
+<body data-page="supplier-review" data-product="dashboard">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header shell public-site-header">
+        <a class="brand" href="/" aria-label="No Fries Dashboard home">
+            <img class="brand-logo" src="/images/nofrieslogo.png" width="44" height="44" alt="">
+            <span class="brand-copy"><strong>No Fries</strong> <span>Dashboard</span></span>
+        </a>
+        <nav aria-label="Main navigation"><a href="/">Home</a><a href="/pricing.html">Pricing</a><a href="/managed-it.html">Managed IT</a><a href="/roadmap.html">Roadmap</a><a href="/contact.html">Contact</a><a class="site-login" href="/login?intent=login">Log in</a></nav>
+    </header>
+    <main class="shell public-roadmap sample-result" id="main-content" tabindex="-1">
+        <header class="public-roadmap-intro">
+            <p class="eyebrow">Free fictional example</p>
+            <h1>Review an app for a specific use</h1>
+            <p class="home-lead">A workshop wants to use the Boardroom Canvas app to draft equipment instructions. Compare the supplier’s evidence with what each workspace actually allows.</p>
+        </header>
+        <noscript>Enable JavaScript to explore the fictional reviews.</noscript>
+        <div id="review" hidden>
+            <section class="review-scope" aria-labelledby="scope-title">
+                <h2 id="scope-title">Review scope</h2>
+                <p>Vendor: Harbour Example · Product: Boardroom Canvas · Evidence reviewed as at 9 December 2026</p>
+                <label>Plan and workspace <select id="instance"></select></label>
+                <p id="use"></p>
+            </section>
+            <h2>Evidence by layer</h2>
+            <p>Coverage is the combined weight of categories with current evidence. Each layer needs at least 70% coverage to show a score.</p>
+            <div class="public-roadmap-grid" id="layers"></div>
+            <details class="review-method">
+                <summary>How the scores are calculated</summary>
+                <p>Identity and data each carry 25%, sharing 20%, and visibility and recovery 15% each. A pass earns the full weight, partial earns half and fail earns zero. The score is earned weight divided by the weight covered. Unknown and stale evidence earn no weight and reduce coverage. Each layer stands on its own.</p>
+            </details>
+            <section class="review-decision" aria-labelledby="decision-title">
+                <h2 id="decision-title">Your decision for this use</h2>
+                <p>You choose the outcome after reviewing the evidence. Changing it leaves every score as calculated. Your choices last until you leave or reload this page.</p>
+                <label>Review outcome <select id="decision">
+                    <option value="">Choose an outcome</option>
+                    <option>Approved</option><option>Approved with restrictions</option>
+                    <option>Needs review</option><option>Not approved for this use</option>
+                </select></label>
+                <p role="status" id="decision-status"></p>
+            </section>
+        </div>
+        <p class="sample-result-actions"><a href="/dashboard#ai-governance">Open AI Governance and Strategy in your dashboard</a></p>
+    </main>
+    <footer class="home-footer">
+        <span>© 2026 No Fries Limited · Auckland, New Zealand</span>
+        <nav aria-label="Footer links"><a href="/">Home</a><a href="/pricing.html">Pricing</a><a href="/managed-it.html">Managed IT</a><a href="/roadmap.html">Roadmap</a><a href="/contact.html">Contact</a><a href="/about.html">About</a><a href="/security.html">Security</a><a href="/faq.html">FAQ</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></nav>
+    </footer>
+</body>
+</html>

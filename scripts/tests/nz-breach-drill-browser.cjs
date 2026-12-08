@@ -57,6 +57,8 @@ async function main() {
                         context: access === 'wrong-org' ? { ...model.context, organisationId: 'different-org' } : model.context,
                         presentationMode: access === 'read-only' ? 'read-only' : 'editable',
                         ...(['paid','wrong-org'].includes(access) ? {nzPrivacyBreachDrill: true} : {}),
+                        ...(['paid','wrong-org','feature-disabled'].includes(access) ?
+                            {auPrivacyWorkflows: ['au_privacy_breach_drill', 'au_privacy_decision_review', 'au_privacy_proof_review']} : {}),
                         paidFrameworks: access === 'free' ? [] : paid } });
                 }
                 if (url.pathname === '/api/dashboard/ncsc/assessments') return route.fulfill({ json: {schemaVersion: 1, assessments: [], nextAfterAssessmentId: null} });
