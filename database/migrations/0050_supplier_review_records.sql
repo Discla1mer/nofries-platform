@@ -13,7 +13,8 @@ ALTER TABLE nofries.dashboard_tool_records
         'answers', 'ai_tool', 'device_group', 'licence', 'subscription', 'supplier_review'
     )),
     ADD CONSTRAINT supplier_review_module_kind CHECK (
-        (module_key = 'supplier_review') = (record_kind = 'supplier_review')
+        ((module_key = 'supplier_review') = (record_kind = 'supplier_review'))
+        AND (record_kind <> 'supplier_review' OR display_order BETWEEN 1 AND 9007199254740991)
     );
 
 -- Validate scope and evidence metadata before the first writer.

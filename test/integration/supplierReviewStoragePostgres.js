@@ -41,6 +41,10 @@ module.exports = function supplierReviewStorage({ connect, account, wipeTarget, 
         for (const field of ['vendor', 'product', 'plan', 'instance', 'intendedUse']) {
             await expect(run(a, () => update(row, { ...review(), [field]: 'Different' }))).rejects.toMatchObject({ code: '23514' });
         }
+        for (const invalidOrder of ['0', '9007199254740992']) {
+            await expect(run(a, () => db.query(`UPDATE ${table} SET display_order=$1 WHERE record_id=$2`, [invalidOrder, row])))
+                .rejects.toMatchObject({ code: '23514' });
+        }
         const invalid = [
             doc => { delete doc.decision; }, doc => { doc.decision = null; }, doc => { doc.plan = '\t'; },
             doc => { doc.product = 'x'.repeat(81); }, doc => { doc.instance = ' Training '; },
