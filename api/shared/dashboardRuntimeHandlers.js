@@ -1146,6 +1146,11 @@ function createDashboardRuntimeHandlers(configuration) {
                     const denied = error instanceof DashboardPersistenceError && error.code === 'dashboard_access_denied' && error.statusCode === 403;
                     throw new ToolRecordsError(denied ? 'tool_records_access_denied' : 'tool_records_unavailable', denied ? 403 : 503);
                 }
+                if (selected.toolModule === 'supplier_review') {
+                    const review = await bound.toolRecords(selected.toolModule, command, check => { entry.disclosureCheck = check; });
+                    if (typeof entry.disclosureCheck !== 'function') throw new ToolRecordsError();
+                    return review;
+                }
                 return bound.toolRecords(selected.toolModule, command);
             });
             // A stale save: the transaction finished its final checks, so the current data may be shown.

@@ -71,6 +71,7 @@ const WRITE_MANAGE_OPERATIONS = ['organisation.profile.write', 'share.link.write
 const { MODULES: TOOL_MODULES, READINESS_MODULES, toolEnabled } = require('../dashboardTools/toolModules');
 const TOOL_OPERATIONS = TOOL_MODULES.flatMap(key => ['tool.' + key + '.read', 'tool.' + key + '.write']);
 const toolModuleOf = name => name.split('.')[1];
+const supplierReviewOperation = name => name === 'tool.supplier_review.read' || name === 'tool.supplier_review.write';
 const { RepresentativeDetailsError } = require('../customerSignup/deferredRepresentativeDetails');
 const { OrganisationProfileError } = require('../organisationProfile/organisationProfileService');
 const { ShareLinkError } = require('../shareLinks/shareLinksService');
@@ -456,6 +457,24 @@ function currentProfile(inv, operation, authority, at) {
 function currentTools(inv, operation, authority, at) {
     if (!TOOL_OPERATIONS.includes(operation.name)) return;
     const moduleKey = toolModuleOf(operation.name);
+    if (moduleKey === 'supplier_review') {
+        if (inv.capture.kind !== 'customer') inv.deny();
+        try {
+            const permission = operation.name.endsWith('.write') ? 'assessment.write' : 'assessment.read';
+            const { requireReviewAccess } = require('../supplierReview/access');
+            // Every success and conflict carries the scoped register, including saves.
+            const decision = requireReviewAccess(authority, operation.context, 'assessment.read', at);
+            if (decision.product.grantId !== operation.grantId) inv.deny();
+            if (permission === 'assessment.write') requireReviewAccess(authority, operation.context, permission, at);
+            else {
+                try {
+                    requireReviewAccess(authority, operation.context, 'assessment.write', at);
+                    operation.supplierReviewCanWrite = true;
+                } catch { operation.supplierReviewCanWrite = false; }
+            }
+        } catch { inv.deny(); }
+        return;
+    }
     const readiness = READINESS_MODULES.includes(moduleKey);
     if (readiness && inv.capture.kind !== 'customer') inv.deny();
     try {
@@ -514,9 +533,17 @@ async function loadAuthority(inv, operation, context, shared = false) {
     try {
         const snapshot = await (!shared && ['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, adminReports.operation, 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
-        if (inv.options.paidFrameworksEnabled === true && ['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD, adminReports.operation].includes(operation.name)) {
+        if (supplierReviewOperation(operation.name) ||
+            inv.options.paidFrameworksEnabled === true && ['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD, adminReports.operation].includes(operation.name)) {
             const tx = { query: (sql, params) => inv.query(context.tx, sql, params) };
-            return await require('../appLifecycle/paidFrameworkDecisions').paidSnapshot(tx, context.scope, snapshot, inv.now(), operation.name === adminReports.operation);
+            const at = inv.now();
+            if (supplierReviewOperation(operation.name)) {
+                // The staff decisions loaded below belong to exactly this product term.
+                const product = currentProductGrant(snapshot.entitlementState.grants, at);
+                if (!product || operation.grantId && operation.grantId !== product.grantId) inv.deny();
+                operation.grantId = product.grantId;
+            }
+            return await require('../appLifecycle/paidFrameworkDecisions').paidSnapshot(tx, context.scope, snapshot, at, operation.name === adminReports.operation);
         }
         return snapshot;
     } catch (error) {
@@ -743,6 +770,7 @@ async function writeAudit(inv, operation, event) {
 function operationPair(inv, database, routing, resolvedAt, name, context, target) {
     const paid = PAID_OPERATIONS.includes(name);
     const report = name === adminReports.operation;
+    const supplierReview = supplierReviewOperation(name);
     let disclosureEvidence = null;
     const contact = name === CONTACT_OPERATION;
     const details = DETAILS_OPERATIONS.includes(name);
@@ -880,7 +908,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                     inv.now(); return value;
                 });
                 inv.now();
-                if (paid || report) disclosureEvidence = active.finalAuthority;
+                if (paid || report || supplierReview) disclosureEvidence = active.finalAuthority;
                 if (routing.portfolio) routing.readContext = context;
                 return result;
             } catch (error) {
@@ -956,13 +984,16 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
         if (inv.owner !== operation || operation.finished || operation.active) throw mapped(privateError(false), name);
         operation.finished = true; operation.quota = null; inv.owner = null;
     }
-    function assertDisclosure() {
+    function assertDisclosure(advertisesReviewWrite = false) {
         try {
             if (!disclosureEvidence) throw privateError(false);
             currentAuthorityAt(inv, operation, disclosureEvidence, inv.now());
+            if (supplierReview && advertisesReviewWrite && !operation.supplierReviewCanWrite) inv.deny();
         } catch (error) { throw mapped(error, name, operation.denial); }
     }
     return Object.freeze({ database: guardedDatabase, audit, clock, resolveSubmissionQuota, finish,
+        ...(supplierReview ? { assertReviewDisclosure: assertDisclosure } : {}),
+        ...(name === 'tool.supplier_review.read' ? { reviewWritable: () => operation.supplierReviewCanWrite === true } : {}),
         ...(paid ? { assertPaidDisclosure: assertDisclosure } : {}), ...(report ? { assertReportDisclosure: assertDisclosure } : {}) });
 }
 

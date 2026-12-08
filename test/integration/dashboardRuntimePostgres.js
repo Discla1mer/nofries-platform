@@ -5421,6 +5421,7 @@ function registerRealPostgresTests() {
                     createCommand, saveCommand, submitCommand, evidenceSeedDatabase });
                 require('./confirmedAdminReportHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool,
                     nextId, generationHeader, evidenceSeedDatabase, subject });
+                require('./supplierReviewHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, generationHeader, evidenceSeedDatabase, subject, nextId });
                 require('./paidFrameworkStatusPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, loginClean,
                     subject, nextId, exportAll, evidenceSeedDatabase, generationHeader });
                 require('./accountWipeHttpPostgres')({ improvementHttpSetup, httpJson, getOwnerPool: () => ownerPool,
