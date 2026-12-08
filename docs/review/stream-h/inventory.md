@@ -1,5 +1,7 @@
 # Stream H public-page checklist
 
+Later addition for #1278: `health-records-review.html` is a free desk aid linked from the FAQ.
+
 Integration snapshot: main `c443f9177172685cd3154c2dc77276138260d1a2`.
 Independently verified live snapshot: `c443f9177172685cd3154c2dc77276138260d1a2`.
 The [new official receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7076315188)
