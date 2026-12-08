@@ -2914,7 +2914,18 @@
                     handle = register.mount(root, { plan: { actions: actions || [] }, now: new Date(),
                         ...(typeof files.downloadEvidence === 'function' ? { downloadEvidence: files.downloadEvidence } : {}),
                         openPlan: function () { presentation.navigate('improvement_plan'); } });
-                    if (adminReportPreview && isCurrent()) preview = window.NoFriesAdminReportPreview.mount(root, isCurrent);
+                    if (adminReportPreview && isCurrent()) preview = window.NoFriesAdminReportPreview.mount(root, isCurrent, {
+                        organisation: cycle.selectedOrganisationName, newId: secureId,
+                        async send(body) {
+                            if (!isCurrent()) throw invalid();
+                            const result = await request(cycle, '/api/dashboard/evidence/admin-reports', body, snapshot.generation);
+                            if (!isCurrent()) throw invalid();
+                            if (result.status === 401 || result.status === 403 && result.value?.code === 'dashboard_access_denied') {
+                                const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+                            }
+                            return result;
+                        }
+                    });
                     informationRead(cycle);
                 } catch (_) {
                     if (alive && current(cycle)) loading.textContent = 'Evidence could not load. Refresh the page to try again.';
