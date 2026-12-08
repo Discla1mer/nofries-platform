@@ -2,12 +2,12 @@
     'use strict';
     if (typeof module === 'object' && module.exports) {
         module.exports = factory(require('./ncscQuestionnaire'), require('./assessmentExplanation'),
-            require('./liveCategoryPanel'), require('./ncscChanges'), require('./naReviewPanel'));
+            require('./liveCategoryPanel'), require('./ncscChanges'), require('./naReviewPanel'), require('./healthLevel2Readiness'));
     } else {
         root.NoFriesOrganisationPicture = factory(root.NoFriesNcscQuestionnaire, root.NoFriesAssessmentExplanation,
-            root.NoFriesCategoryPanel, root.NoFriesNcscChanges, root.NoFriesNaReview);
+            root.NoFriesCategoryPanel, root.NoFriesNcscChanges, root.NoFriesNaReview, root.NoFriesHealthLevel2Readiness);
     }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges, naReview) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, explanation, categoryPanel, ncscChanges, naReview, healthReadiness) {
     'use strict';
     const mounted = new WeakMap();
     const PROFILE_FIELDS = ['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion', 'catalogueSha256', 'sourceCatalogueSha256'];
@@ -900,6 +900,15 @@
                     explanationController = null;
                     child.replaceChildren(node('p', 'ncsc-warning', 'The explanation is unavailable right now. Your results above are unchanged.'));
                 }
+            }
+            // #1237: read-only Health Level 2 evidence prompts from this submitted check, collapsed for
+            // organisations that do not handle personal health information. Saves nothing.
+            if (healthReadiness && typeof healthReadiness.mount === 'function') {
+                const shown = detail.assessmentId, health = node('details', 'picture-health');
+                health.append(node('summary', '', 'Handle personal health information? See your Health Level 2 readiness'));
+                const host = node('div', 'picture-health-body'); health.append(host); root.append(health);
+                try { healthReadiness.mount(host, { assessment: detail, organisationId,
+                    isCurrent: () => live() && Boolean(detail) && detail.assessmentId === shown }); } catch (_error) { health.remove(); }
             }
             root.append(attribution);
         }
