@@ -2148,7 +2148,8 @@
                         row.updatedAt === latest.updatedAt && row.status === 'submitted') latest = row;
                 }
                 if (page.nextAfterAssessmentId !== null) { query.afterAssessmentId = page.nextAfterAssessmentId; continue; }
-                if (!latest) return { state: 'empty', editable: value.presentationMode === 'editable' };
+                if (!latest) return { state: value.presentationMode === 'editable' ? 'empty' : 'no-submission',
+                        editable: value.presentationMode === 'editable' };
                 const id = latest.assessmentId;
                 if (latest.status !== 'submitted') return { state: 'draft', id, ...latest.progress };
                 const { assessment } = await client.read(id);

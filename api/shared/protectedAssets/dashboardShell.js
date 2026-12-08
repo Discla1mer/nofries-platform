@@ -1215,7 +1215,9 @@
                     if (!live()) return;
                     if (!value) throw new Error();
                     state = value;
-                    if (state.state === 'empty') {
+                    if (state.state === 'no-submission') {
+                        status.textContent = 'No submitted result';
+                    } else if (state.state === 'empty') {
                         status.textContent = 'Not started';
                         if (state.editable !== false) label('Start');
                     } else if (state.state === 'draft') {
