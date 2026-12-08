@@ -1170,7 +1170,9 @@
             ...(cyber && cyber.mountPicture ? { mountPicture: cyber.mountPicture } : {}),
             ...(cyber && typeof cyber.readBaseline === 'function' ? { readBaseline: function () { return cyber.readBaseline(); } } : {}),
             ...(improvement ? { mountImprovement: improvement } : {}),
-            ...(evidencePage ? { mountEvidence: evidencePage } : {}),
+            ...(evidencePage ? { mountEvidence: evidencePage,
+                showEvidenceConnections: fresh.purpose === 'customer' && fresh.accountType === 'company' &&
+                    model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' && cyber?.paidFrameworks?.length > 0 } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
             readinessMounts,
             ...(aiPage ? { mountAiGovernance: aiPage } : {}),
