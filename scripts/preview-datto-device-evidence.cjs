@@ -23,9 +23,13 @@ function example() {
             { siteUid: binding.externalId, uid: 'device-one', lastAuditDate: yesterday,
                 patchManagement: { patchStatus: 'FullyPatched' }, antivirus: { antivirusStatus: 'RunningAndUpToDate' } },
             { siteUid: binding.externalId, uid: 'device-two', lastAuditDate: yesterday,
+                operatingSystem: 'Fictional Edition 1', deviceType: { type: 'Synthetic workstation' },
                 patchManagement: { patchStatus: 'ApprovedPending' }, antivirus: { antivirusStatus: 'NotDetected' } }
         ] }] };
-    return { authority, context: { scope, identity: { subjectKey: SUBJECT }, resolvedAt: NOW }, binding, targetId,
+    const supportInventory = { mode: 'synthetic', ...scope, bindingId: binding.bindingId, bindingRevision: binding.revision,
+        records: [{ deviceUid: 'device-two', operatingSystem: 'Fictional Edition 1', deviceType: 'Synthetic workstation',
+            reviewedAt: yesterday, osSupport: 'unsupported', deviceSupport: 'supported' }] };
+    return { supportInventory, authority, context: { scope, identity: { subjectKey: SUBJECT }, resolvedAt: NOW }, binding, targetId,
         providerPolicy, confirmedBinding: { ...scope, bindingId: binding.bindingId, revision: binding.revision,
             subjectKey: SUBJECT, confirmedAt: yesterday }, report, at: NOW };
 }

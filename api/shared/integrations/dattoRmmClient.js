@@ -159,8 +159,10 @@ function createDattoRmmClient(options = {}) {
         }
     }
 
-    return { getSiteSnapshot, health, listSites, status,
-        previewDeviceEvidence: require('./dattoDeviceEvidence').previewDeviceEvidence };
+    function previewDeviceEvidence(input) {
+        return require('./dattoDeviceEvidence').previewDeviceEvidence(input);
+    }
+    return { getSiteSnapshot, health, listSites, previewDeviceEvidence, status };
 }
 
 function buildApiUrl(apiBase, pathOrUrl) {

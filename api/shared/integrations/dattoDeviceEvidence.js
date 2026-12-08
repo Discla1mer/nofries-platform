@@ -18,9 +18,27 @@ function instant(value) {
     return Number.isFinite(ms) && new Date(ms).toISOString() === value ? ms : NaN;
 }
 
+// Independent reviewed lifecycle data. A provider OS label alone cannot establish support.
+function supportReviews(inventory, scope, binding, read) {
+    const reviews = new Map();
+    if (inventory == null) return reviews;
+    if (inventory.mode !== 'synthetic' || inventory.tenantId !== scope.tenantId ||
+        inventory.organisationId !== scope.organisationId || inventory.bindingId !== binding.bindingId ||
+        inventory.bindingRevision !== binding.revision || !Array.isArray(inventory.records) || inventory.records.length > 2500) deny();
+    for (const row of inventory.records) {
+        if (typeof row.deviceUid !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(row.deviceUid) || reviews.has(row.deviceUid) ||
+            !['supported', 'unsupported'].includes(row.osSupport) || !['supported', 'unsupported'].includes(row.deviceSupport) ||
+            typeof row.operatingSystem !== 'string' || !row.operatingSystem.length || row.operatingSystem.length > 300 ||
+            typeof row.deviceType !== 'string' || !row.deviceType.length || row.deviceType.length > 120 ||
+            !Number.isFinite(instant(row.reviewedAt)) || instant(row.reviewedAt) > read) deny();
+        reviews.set(row.deviceUid, row);
+    }
+    return reviews;
+}
+
 // Offline projection for the reviewed fixture. Nothing here opens a provider transport.
 // The caller supplies the current server-selected scope and effective paid decision.
-function previewDeviceEvidence({ authority, context, binding: raw, providerPolicy, targetId, confirmedBinding, report, at }) {
+function previewDeviceEvidence({ authority, context, binding: raw, providerPolicy, targetId, confirmedBinding, report, supportInventory, at }) {
     try {
         const scope = context.scope, binding = normaliseProviderBinding(raw);
         const now = instant(at);
@@ -46,10 +64,13 @@ function previewDeviceEvidence({ authority, context, binding: raw, providerPolic
         if (report.mode !== 'synthetic' || !Number.isFinite(read) || read > now ||
             report.site?.accountUid !== binding.providerScopeId || report.site.uid !== binding.externalId ||
             !Array.isArray(report.pages) || !report.pages.length || report.pages.length > 10) deny();
+        const reviewed = supportReviews(supportInventory, scope, binding, read);
         const seen = new Set();
         const counts = () => ({ current: 0, attention: 0, unknown: 0 });
         const result = { mode: 'synthetic', source: 'Datto RMM', lastReadAt: report.lastReadAt,
-            devices: 0, patch: counts(), antivirus: counts(), operatingSystemSupport: { status: 'unknown' } };
+            devices: 0, patch: counts(), antivirus: counts(), supportSource: supportInventory ? 'Synthetic support inventory' : null,
+            operatingSystemSupport: { supported: 0, unsupported: 0, unknown: 0 },
+            deviceSupport: { supported: 0, unsupported: 0, unknown: 0 } };
         const total = report.pages[0]?.pageDetails?.totalCount;
         if (!Number.isSafeInteger(total) || total < 0 || total > 2500) deny();
         for (const [index, page] of report.pages.entries()) {
@@ -65,6 +86,11 @@ function previewDeviceEvidence({ authority, context, binding: raw, providerPolic
                 const fresh = audit <= read && now - audit < 7 * day;
                 const patchState = fresh ? patch.get(device.patchManagement?.patchStatus) : null;
                 const avState = fresh ? av.get(device.antivirus?.antivirusStatus) : null;
+                const review = reviewed.get(device.uid);
+                const matches = fresh && review && now - instant(review.reviewedAt) < 7 * day &&
+                    review.operatingSystem === device.operatingSystem && review.deviceType === device.deviceType?.type;
+                result.operatingSystemSupport[matches ? review.osSupport : 'unknown'] += 1;
+                result.deviceSupport[matches ? review.deviceSupport : 'unknown'] += 1;
                 result.patch[patchState || 'unknown'] += 1;
                 result.antivirus[avState || 'unknown'] += 1;
             }

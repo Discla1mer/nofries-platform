@@ -13,7 +13,8 @@ test('offline client projects only bounded aggregate counts and provenance', () 
     row.operatingSystem = 'free text';
     expect(preview(value)).toEqual({ mode: 'synthetic', source: 'Datto RMM', lastReadAt: value.at,
         devices: 2, patch: { current: 1, attention: 1, unknown: 0 },
-        antivirus: { current: 1, attention: 1, unknown: 0 }, operatingSystemSupport: { status: 'unknown' } });
+        antivirus: { current: 1, attention: 1, unknown: 0 }, supportSource: 'Synthetic support inventory',
+        operatingSystemSupport: { supported: 0, unsupported: 1, unknown: 1 }, deviceSupport: { supported: 1, unsupported: 0, unknown: 1 } });
 });
 test('old and missing audits are unknown even when provider status looks healthy', () => {
     const value = example(), [one, two] = value.report.pages[0].devices;
@@ -23,6 +24,9 @@ test('old and missing audits are unknown even when provider status looks healthy
 });
 test.each([
     ['wrong organisation', v => { v.context.scope = { ...v.context.scope, organisationId: 'other' }; }],
+    ['foreign support inventory', v => { v.supportInventory.tenantId = 'other'; }],
+    ['old support inventory binding', v => { v.supportInventory.bindingRevision++; }],
+    ['duplicate support review', v => { v.supportInventory.records.push(v.supportInventory.records[0]); }],
     ['wrong tenant', v => { v.binding.tenantId = 'other'; }],
     ['disconnected', v => { v.binding.status = 'revoked'; }],
     ['different account', v => { v.report.site.accountUid = 'other'; }],
@@ -41,4 +45,13 @@ test.each([
 ])('denies %s without contacting a provider', (_, change) => {
     const value = example(); change(value);
     expect(() => preview(value)).toThrow('device_evidence_unavailable');
+});
+
+test.each(['no review', 'stale review', 'OS changed', 'device class changed'])('support stays unknown for %s', kind => {
+    const v = example(), device = v.report.pages[0].devices[1];
+    if (kind === 'no review') delete v.supportInventory;
+    if (kind === 'stale review') v.supportInventory.records[0].reviewedAt = '2020-01-01T00:00:00.000Z';
+    if (kind === 'OS changed') device.operatingSystem = 'Fictional Edition 2';
+    if (kind === 'device class changed') device.deviceType.type = 'Other class';
+    expect(preview(v)).toMatchObject({ operatingSystemSupport: { unsupported: 0, unknown: 2 }, deviceSupport: { unknown: 2 } });
 });
