@@ -21,7 +21,7 @@ const ASSETS = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClie
     'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../tools/itReviewContent.js', 'itReview.js',
         '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js'];
 const OPEN = { assign: 'Assign to me', start: 'Start action', block: 'Block action', complete: 'Complete action', reopen: 'Reopen action' };
-const SAVE = { assign: 'Save assignment', start: 'Start action', block: 'Record block', complete: 'Record completion', reopen: 'Reopen action' };
+const SAVE = { assign: 'Save assignment', start: 'Save and start', block: 'Record block', complete: 'Record completion', reopen: 'Reopen action' };
 
 function filesBelow(directory, prefix = '') {
     return fs.readdirSync(path.join(directory, prefix), { withFileTypes: true }).flatMap(entry => {

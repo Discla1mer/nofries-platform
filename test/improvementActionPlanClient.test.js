@@ -242,7 +242,7 @@ test('a selected saved assessment is snapshotted but never automatically generat
     expect(h.request).toHaveBeenCalledTimes(1); expect(h.options.newId).not.toHaveBeenCalled();
     expect(button(h, 'Create improvement plan for this assessment')).toBeDefined();
     // The assessment is named in plain words; its internal ID is not shown.
-    expect(h.root.textContent).toContain('Plan for your selected assessment.');
+    expect(h.root.textContent).toContain('This plan covers all gaps, answers to check and proof jobs from your selected assessment.');
     expect(h.root.textContent).not.toContain(expected.assessmentId); expect(h.root.textContent).not.toContain('changed');
     expect(h.root.querySelectorAll('article')).toEqual([]);
     expect(await h.controller.select('guessed-plan')).toBe(false); expect(h.request).toHaveBeenCalledTimes(1);
@@ -585,6 +585,29 @@ describe('board summary reads the selected assessment plan', () => {
         expect(writes).toHaveLength(1);
         expect(writes[0][1]).toMatchObject({ type: 'assign', planId, actionId: row.actionId, expectedRevision: 0 });
         h.controller.destroy();
+    });
+    test('Plan this shows the scope of the saved plan and keeps the selected action open through assignment and start', async () => {
+        const plan = seed(planId), actionId = plan.proposals[2].actionId;
+        const h = harness({ options: { sourceAssessment: selected, initialTarget: { planId, actionId, planRevision: 0 }, openOwnerForm: true } });
+        h.state.plans.set(planId, plan);
+        expect(await h.controller.ready).toBe(true);
+        expect(form(h).textContent).toContain('Your plan includes 9 gaps to fix, 2 answers to check and 3 proof jobs. Start with this one.');
+        expect(h.root.querySelectorAll('p').filter(visible).map(p => p.textContent).join(' ')).not.toMatch(/plan already exists|plan has been created/i);
+        const groups = h.root.querySelectorAll('.improvement-action-group');
+        expect(groups.filter(group => group.open)).toEqual([rowFor(h, actionId).parentElement]);
+        expect(groups[0].children[0].textContent).toBe('Selected action');
+        expect(groups[0].querySelectorAll('article')).toHaveLength(1);
+        expect(h.root.querySelectorAll('article')).toHaveLength(14);
+        expect(h.document.activeElement).toBe(field(h, 'Owner name'));
+        field(h, 'Owner name').value = 'Workshop lead';
+        field(h, 'Due date').value = '2026-11-27';
+        await submitForm(h);
+        button(h, 'Start action').click();
+        expect(button(h, 'Save and start')).toBe(h.document.activeElement);
+        await submitForm(h);
+        expect(rowFor(h, actionId).textContent).toContain('In progress');
+        expect(h.request.mock.calls.filter(([, body]) => body).map(([, body]) => [body.type, body.actionId]))
+            .toEqual([['assign', actionId], ['start', actionId]]);
     });
     test.each([true, false])('the handoff rechecks assignment before opening a draft (write %s)', async canWrite => {
         const actionId = seed().proposals[2].actionId;
