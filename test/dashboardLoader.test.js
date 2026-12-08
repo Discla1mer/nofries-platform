@@ -222,9 +222,14 @@ describe('selected-organisation readiness pages', () => {
         const session = state(A, GA, { purpose: 'customer' });
         const model = JSON.parse(JSON.stringify(projection()));
         model.modules.push({ key: tool.key, state: 'ready' });
-        const mount = jest.fn(holder => {
-            Object.defineProperty(holder, 'isConnected', { get: () => h.elements.dashboardApp.contains(holder) });
+        const mount = jest.fn();
+        Object.defineProperty(Object.getPrototypeOf(h.elements.dashboardApp), 'isConnected', {
+            get() { return h.elements.dashboardApp.contains(this); }
         });
+        h.window.NoFriesCheckHeadlines = require('../api/shared/protectedAssets/checkHeadlines');
+        h.window.NoFriesEssentialEightMl1Content = require('../api/shared/tools/essentialEightMl1Content');
+        h.window.NoFriesNzPrivacyContent = require('../api/shared/tools/nzPrivacyContent');
+        h.window.NoFriesAuPrivacyCheckContent = require('../api/shared/tools/auPrivacyContent');
         h.window.NoFriesDashboardRegistry = registry;
         h.window[tool.component] = { mount };
         await flush();
@@ -239,17 +244,21 @@ describe('selected-organisation readiness pages', () => {
         const options = mount.mock.calls[0][1];
         expect(options.answers).toEqual({ answers: {} });
         expect(options.canWrite).toBe(true);
-        const payload = { answers: { example: 'yes' } };
+        expect(h.elements.dashboardApp.querySelector('.check-headline')).toBeNull();
+        const id = { essential_eight_ml1: 'ml1-os-find', nz_privacy: 'ipp1', au_privacy: 'app1' }[tool.key];
+        const payload = { answers: { [id]: 'yes' } };
         const first = options.save(payload); await flush();
         expect(h.requests[5].url).toBe(path);
         expect(JSON.parse(h.requests[5].init.body)).toEqual({ action: 'answers', expectedUpdatedAt: null, payload });
         const answers = { payload, updatedAt: NOW };
         await h.reply(5, 200, { ...envelope, answers }); await expect(first).resolves.toBe(true);
+        expect(h.elements.dashboardApp.querySelector('.check-headline').textContent).toMatch(/^1 of \d+ practices in place/);
         const next = options.save(payload); await flush();
         expect(JSON.parse(h.requests[6].init.body).expectedUpdatedAt).toBe(NOW);
         const conflict = expect(next).rejects.toThrow('tool_records_conflict');
         await h.reply(6, 409, { code: 'tool_records_conflict', tools: { ...envelope, answers } });
         await conflict;
+        expect(h.elements.dashboardApp.querySelector('.check-headline')).toBeNull();
         await expect(options.save(payload)).rejects.toThrow();
         h.window.dispatch('pagehide');
     });

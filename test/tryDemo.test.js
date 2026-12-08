@@ -100,11 +100,12 @@ test('enabled local route is self-contained, cookieless, blocks network, forms a
 });
 
 test('the page runs the real dashboard assets and scoring modules, with no fixture data', () => {
-    assert.deepEqual(SOURCES.slice(0, 7), ['protectedAssets/dashboardRegistry.js', 'protectedAssets/dashboardShell.js',
+    const shared = ['protectedAssets/dashboardRegistry.js', 'protectedAssets/dashboardShell.js',
         'protectedAssets/ncscAssessmentClient.js', 'reporting/questionnaireAnswerPack.js', 'protectedAssets/checkHeadlines.js', 'protectedAssets/ncscQuestionnaire.js',
-        'protectedAssets/assessmentExplanation.js', 'protectedAssets/organisationPicture.js'].map(file => 'api/shared/' + file));
+        'protectedAssets/assessmentExplanation.js', 'protectedAssets/organisationPicture.js'].map(file => 'api/shared/' + file);
+    assert.deepEqual(SOURCES.slice(0, shared.length), shared);
     const gateway = require('../api/shared/protectedDashboardApplication').protectedDashboardApplication();
-    for (const file of SOURCES.slice(0, 7)) assert.ok(gateway.includes(read(file)), file + ' is in the signed-in dashboard bundle');
+    for (const file of shared) assert.ok(gateway.includes(read(file)), file + ' is in the signed-in dashboard bundle');
     const modules = [...engineModules().keys()];
     assert.ok(modules.includes('api/shared/assessmentEngine/assessmentEvaluatorV2.js') && modules.includes('api/shared/ncscQuestionnaireMetadata.js'));
     assert.ok(modules.every(file => /^api\/shared\/(assessmentEngine|securityGap)\/|^api\/shared\/ncscQuestionnaireMetadata\.js$/.test(file)), modules.join());
