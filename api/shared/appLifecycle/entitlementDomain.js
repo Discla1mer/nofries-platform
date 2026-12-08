@@ -54,7 +54,7 @@ const LIMIT_MODULES = freeze({
     ai_requests: [...ASSESSMENT_MODULES, 'evidence', 'board_reports', 'improvement_plan']
 });
 const FLAGS = Object.freeze(['dashboard', 'governance_workflow', 'ai_drafting',
-    ...MODULES, ...Object.keys(SERVICES).map(code => `service:${code}`)]);
+    ...MODULES, 'nz_privacy_breach_drill', ...Object.keys(SERVICES).map(code => `service:${code}`)]);
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 class EntitlementDomainError extends Error {

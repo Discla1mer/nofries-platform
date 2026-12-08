@@ -1139,11 +1139,11 @@
             if (toolReady(tool.key) && typeof component?.mount === 'function') {
                 // The NZ drill shares the existing paid plan. All reads use the selected generation.
                 const drillAvailable = tool.key === 'nz_privacy' && toolWrite &&
-                    prepared[1]?.presentationMode === 'editable' && cyber?.paidFrameworks?.length > 0;
+                    cyber && prepared[1]?.nzPrivacyBreachDrill === true;
                 const checkDrillAccess = drillAvailable ? async function () {
                     const fresh = requireSuccess(await request(cycle, '/api/dashboard/modules/cyber_security', undefined, snapshot.generation));
                     return readinessSelectionCurrent(cycle, snapshot) && fresh.context?.organisationId === model.context.organisationId &&
-                        fresh.presentationMode === 'editable' && fresh.paidFrameworks?.length > 0 && cyberContract(fresh) === cycle.cyberContract;
+                        fresh.nzPrivacyBreachDrill === true && cyberContract(fresh) === cycle.cyberContract;
                 } : null;
                 readinessMounts[tool.key] = readinessCheck(cycle, snapshot, tool, component, toolWrite, checkDrillAccess);
             }
@@ -3226,11 +3226,17 @@
                     !registry.paidFrameworks.some(ref => registry.sameFramework(ref, row)) ||
                     rows.slice(0, i).some(other => registry.sameFramework(other, row)))) throw invalid();
         }
+        const drill = value && Object.hasOwn(value, 'nzPrivacyBreachDrill');
+        if (drill) {
+            if (value.nzPrivacyBreachDrill !== true || !paid || value.presentationMode !== 'editable') throw invalid();
+            keys.push('nzPrivacyBreachDrill');
+        }
         if (!fields(value, keys) ||
             value.schemaVersion !== 1 || value.module?.key !== 'cyber_security' || value.module?.state !== 'ready' ||
             value.admissionGranted !== false || value.providerAccessGranted !== false ||
             !['editable', 'read-only'].includes(value.presentationMode)) throw invalid();
         const contract = [value.metadata, value.presentationMode, value.context, value.module];
+        if (drill) contract.push({ nzPrivacyBreachDrill: true });
         if (extra) contract.push(value.profileMetadata);
         if (paid) contract.push({ paidFrameworks: value.paidFrameworks });
         return JSON.stringify(contract);

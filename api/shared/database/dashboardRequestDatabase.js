@@ -1035,6 +1035,17 @@ function prepareHostFacts(inv, context, input, resource, writeAuthority = null, 
 }
 
 function hostProjectionAt(frame, at, configured = true) {
+    const projected = frameworkHostProjectionAt(frame, at, configured);
+    const paid = projected.vector?.paidFrameworks;
+    if (configured && frame.capture.kind === 'customer' && frame.ncscNormalWrite &&
+        frame.flags.enabled.nz_privacy_breach_drill !== false && Array.isArray(paid) &&
+        tuples.every(ref => paid.some(row => sameTuple(ref, row)))) {
+        return { ...projected, vector: { ...projected.vector, nzPrivacyBreachDrill: true } };
+    }
+    return projected;
+}
+
+function frameworkHostProjectionAt(frame, at, configured) {
     const projected = baseHostProjectionAt(frame, at, configured);
     if (!frame.frameworkDecisions || !Array.isArray(projected.vector?.paidFrameworks)) return projected;
     const product = currentProductGrant(frame.grants, at);
@@ -1122,7 +1133,7 @@ function baseHostProjectionAt(frame, at, configured = true) {
 }
 function sameHostVector(left, right) {
     if (left === null || right === null) return left === right;
-    return left.subscription === right.subscription && left.jobTitle === right.jobTitle &&
+    return left.nzPrivacyBreachDrill === right.nzPrivacyBreachDrill && left.subscription === right.subscription && left.jobTitle === right.jobTitle &&
         (left.paidFrameworks === right.paidFrameworks || left.paidFrameworks !== null && right.paidFrameworks !== null &&
             left.paidFrameworks.length === right.paidFrameworks.length &&
             left.paidFrameworks.every((ref, i) => registry.sameFramework(ref, right.paidFrameworks[i]))) &&
@@ -1135,7 +1146,7 @@ function bufferedHostVector(resource, buffered) {
     if (buffered.outcome === 'denied') return null;
     if (!resource.requiresGeneration) return { subscription: null, jobTitle: null, modules: [], services: [], presentationMode: null, paidFrameworks: null };
     const body = buffered.response.body;
-    return { paidFrameworks: body.paidFrameworks ?? null, subscription: resource.moduleKey === null ? body.subscription : null,
+    return { nzPrivacyBreachDrill: body.nzPrivacyBreachDrill, paidFrameworks: body.paidFrameworks ?? null, subscription: resource.moduleKey === null ? body.subscription : null,
         jobTitle: resource.moduleKey === null ? body.currentUser?.jobTitle ?? null : null, presentationMode: body.presentationMode ?? null,
         modules: (resource.moduleKey === null ? body.modules : [body.module]).map(item => ({ key: item.key, state: item.state })),
         services: body.services.map(item => ({ key: item.key, state: item.state, operational: item.operational })) };
@@ -1264,6 +1275,7 @@ async function bufferedHost(inv, operation, facts) {
             body.modules.push(...projected.vector.modules.filter(item => READINESS_MODULES.includes(item.key)));
         }
         if (projected.vector.presentationMode !== null) {
+            if (projected.vector.nzPrivacyBreachDrill) body.nzPrivacyBreachDrill = true;
             if (projected.vector.paidFrameworks !== null) body.paidFrameworks = projected.vector.paidFrameworks;
             body.metadata = createNcscQuestionnaireMetadata();
             body.presentationMode = projected.vector.presentationMode;

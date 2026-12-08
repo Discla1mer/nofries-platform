@@ -56,6 +56,7 @@ async function main() {
                     return route.fulfill({ json: { ...cyber,
                         context: access === 'wrong-org' ? { ...model.context, organisationId: 'different-org' } : model.context,
                         presentationMode: access === 'read-only' ? 'read-only' : 'editable',
+                        ...(['paid','wrong-org'].includes(access) ? {nzPrivacyBreachDrill: true} : {}),
                         paidFrameworks: access === 'free' ? [] : paid } });
                 }
                 if (url.pathname === '/api/dashboard/ncsc/assessments') return route.fulfill({ json: {schemaVersion: 1, assessments: [], nextAfterAssessmentId: null} });
@@ -96,7 +97,7 @@ async function main() {
             access = 'paid';
             console.log('Passed paid drill and access recheck at ' + width + 'px');
         }
-        for (access of ['free', 'read-only', 'viewer']) {
+        for (access of ['free', 'read-only', 'viewer', 'feature-disabled']) {
             await page.goto('about:blank');
             await page.goto(origin + '/dashboard#nz-privacy');
             await page.getByRole('heading', {name: 'IPP 1 · Purpose', exact: true}).waitFor();

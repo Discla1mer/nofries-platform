@@ -1436,6 +1436,17 @@ describe('configured NCSC host presentation remains authority-bound', () => {
             product.frameworks.push(...grants); f.snapshot.flags.frameworks.push(...flags);
             return f;
         }
+        test.each([
+            ['bundle', [nist, iso], undefined, true], ['explicitly enabled', [nist, iso], true, true],
+            ['disabled', [nist, iso], false, false], ['legacy', [nist], true, false],
+            ['free', [], true, false]
+        ])('NZ drill capability follows the current organisation bundle: %s', async (_, grants, enabled, expected) => {
+            const f = account(grants, [nist, iso]);
+            if (enabled !== undefined) f.snapshot.flags.enabled.nz_privacy_breach_drill = enabled;
+            const result = await hostRead(f, 'modules/cyber_security');
+            expect(result.status).toBe(200);
+            expect(result.body.nzPrivacyBreachDrill === true).toBe(expected);
+        });
         test('disabled discovery omits the picker even with both grants', async () => {
             const result = await hostRead(account([nist, iso], [nist, iso], false), 'modules/cyber_security');
             expect(result.status).toBe(200);
