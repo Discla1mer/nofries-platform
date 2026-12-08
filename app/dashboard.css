@@ -1321,3 +1321,41 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     /* Overview scores: the headline and all five NCSC functions on one row. */
     .nofries-dashboard .picture-live-grid { grid-template-columns: minmax(0, 1.4fr) repeat(5, minmax(0, 1fr)); }
 }
+
+.readiness-answer-form { --dashboard-ink: #261f17; --dashboard-muted: #4b3a24; color: #261f17; }
+.readiness-answer-form .answer-column { display: grid; grid-template-columns: 1fr; }
+.readiness-answer-form .dashboard-profile-form { display: block; max-width: none; }
+.answer-question { min-width: 0; margin: 1rem 0 .4rem; padding: 0; border: 0; }
+.answer-question legend { padding: 0; font-weight: var(--dashboard-weight-emphasis); }
+.answer-segments { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+.answer-segments label {
+    position: relative; display: inline-flex; align-items: center; gap: .35rem;
+    min-height: 44px; min-width: 44px; padding: .35rem .65rem; color: #261f17;
+    background: var(--dashboard-surface); border: 1px solid var(--dashboard-control-border);
+    border-radius: .35rem; cursor: pointer;
+}
+.answer-segments input[type="radio"] { width: 1rem; height: 1rem; min-height: 0; margin: 0; padding: 0; accent-color: #4b3a24; }
+.answer-segments label:has(:checked) { border-color: #4b3a24; background: var(--dashboard-navy); }
+.answer-segments label:has(:focus-visible) { outline: 3px solid #261f17; outline-offset: 2px; }
+.answer-guidance, .answer-section-count { color: #4b3a24; font-size: max(15px, 1rem); }
+.answer-guidance { margin-bottom: 1rem; }
+.answer-guidance summary { width: fit-content; }
+.answer-section-count { display: inline-block; margin-inline-start: .65rem; font-weight: var(--dashboard-weight-regular); }
+.answer-save-bar {
+    display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .5rem;
+    padding: .65rem; margin-top: 1rem; color: #261f17; background: var(--dashboard-surface);
+    border-top: 1px solid var(--dashboard-control-border);
+}
+.answer-save-bar p[role="status"] { flex-basis: 100%; margin: 0; color: #4b3a24; }
+.answer-save-bar p:empty { display: none; }
+@media (max-width: 700px) {
+    .readiness-answer-form:has(.answer-save-bar button) {
+        display: grid; grid-template-rows: minmax(0, 1fr) auto; max-height: min(100dvh, var(--answer-frame-height, 100dvh)); overflow: hidden; padding: 0;
+    }
+    .readiness-answer-form:has(.answer-save-bar button) > .answer-scroll-region {
+        overflow-y: auto; margin: 0; padding: .75rem; scroll-padding: .75rem;
+    }
+    .answer-save-bar:has(button) {
+        position: sticky; bottom: 0; margin: 0; padding-bottom: max(.65rem, env(safe-area-inset-bottom));
+    }
+}
