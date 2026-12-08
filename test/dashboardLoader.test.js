@@ -2120,6 +2120,18 @@ describe('ready Cyber composition', () => {
     }
     const pickButton = (h, text) => h.elements.dashboardApp.querySelectorAll('button').find(button => button.textContent === text);
     const previewHref = '/fictional-iso-example.html';
+    test('a read-only hub with a draft reports no submission and leaves the draft unread', async () => {
+        const h = harness({ cyber: true, hash: '#cyber-security' });
+        h.window.NoFriesDashboardRegistry = registry;
+        const stored = await records();
+        stored.execute(createCommand('private-draft', 'draft-create', 'Fictional workshop'));
+        await ready(h, 'read-only', { paidFrameworks: [] });
+        await ncscReply(h, 5, 200, stored.list());
+        expect(h.elements.dashboardApp.textContent).toContain('No submitted result');
+        expect(h.elements.dashboardApp.textContent).not.toMatch(/Not started|private-draft/);
+        expect(h.requests).toHaveLength(6);
+        h.window.dispatch('pagehide');
+    });
     test('the hub uses the shared result headline and opens the same submitted NCSC assessment', async () => {
         const h = harness({ cyber: true, hash: '#cyber-security' });
         h.window.NoFriesDashboardRegistry = registry;
