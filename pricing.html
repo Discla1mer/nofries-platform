@@ -4,12 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>No Fries | Pricing</title>
-    <meta name="description" content="No Fries Managed IT from NZ$39 + GST per user a month. The cyber check is free; NZ$9.90 + GST a month adds both the NIST CSF 2.0 and ISO 27001 checks.">
+    <meta name="description" content="No Fries Managed IT from NZ$39 + GST per user a month. The cyber check is free; paid readiness assessments cost NZ$9.90 + GST a month per organisation.">
     <link rel="canonical" href="https://nofries.nz/pricing">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/home.css">
     <link rel="stylesheet" href="/managed-it.css">
+    <script src="/js/pricing.js" defer></script>
     <script src="/js/pricing-estimate.js" defer></script>
     <script src="/js/enquiry-availability.js" defer></script>
 </head>
@@ -30,7 +31,7 @@
             <p>Prices are in New Zealand dollars and exclude GST.</p>
             <nav class="pricing-jump" aria-label="Prices on this page">
                 <a href="#pricing-managed-it"><span class="pricing-jump-name">Managed IT</span> <span class="pricing-jump-price">from NZ$39 + GST</span> <span class="pricing-jump-basis">per user / month</span></a>
-                <a href="#pricing-checks"><span class="pricing-jump-name">Dashboard checks</span> <span class="pricing-jump-price">Free</span> <span class="pricing-jump-basis">NIST and ISO NZ$9.90 + GST a month</span></a>
+                <a href="#pricing-checks"><span class="pricing-jump-name">Dashboard checks</span> <span class="pricing-jump-price">Free</span> <span class="pricing-jump-basis">Paid checks NZ$9.90 + GST a month</span></a>
             </nav>
         </header>
         <section class="pricing-hero" aria-labelledby="pricing-managed-it" data-plan="managed-it">
@@ -88,7 +89,7 @@
         </section>
         <section aria-labelledby="pricing-checks" data-plan="dashboard-checks">
             <h2 id="pricing-checks">Dashboard checks</h2>
-            <p>Every account gets the free cyber check. Add both the NIST CSF 2.0 and ISO 27001 readiness checks for NZ$9.90 + GST a month.</p>
+            <p>Every account gets the free cyber check. Paid readiness assessments cost NZ$9.90 + GST a month per organisation.</p>
             <ul class="pricing-checks">
                 <li class="pricing-check" data-plan="free">
                     <p class="pricing-check-badge">Free</p>
@@ -103,18 +104,19 @@
                     </ul>
                 </li>
                 <li class="pricing-check" data-plan="nist-iso">
-                    <h3>NIST CSF 2.0 and ISO 27001 checks</h3>
-                    <p class="pricing-check-price"><span class="pricing-check-amount">NZ$9.90 + GST</span> a month per organisation, for both checks</p>
+                    <h3>Paid readiness assessments</h3>
+                    <p class="pricing-check-price"><span class="pricing-check-amount">NZ$9.90 + GST</span> a month per organisation</p>
                     <ul>
                         <li data-feature="nist">A readiness self-assessment against the NIST Cybersecurity Framework 2.0.</li>
                         <li data-feature="iso">A readiness self-assessment against ISO/IEC 27001:2022.</li>
+                        <li id="paid-assessment-inclusion" hidden></li>
                     </ul>
                 </li>
             </ul>
             <p class="pricing-checks-note">The ISO 27001 readiness self-assessment is not certification. For accredited certification, use an accredited certification body.</p>
             <details class="assess-access">
                 <summary>How to get access</summary>
-                <p>In your dashboard, open Cyber Security and choose “Request both checks”. We invoice monthly and then switch both checks on. No payment card is needed.</p>
+                <p>In your dashboard, open Cyber Security and request the paid assessments. We send one monthly invoice, then our team grants access for your organisation. No payment card is needed.</p>
             </details>
         </section>
         <section aria-labelledby="pricing-support">

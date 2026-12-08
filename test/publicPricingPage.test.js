@@ -32,11 +32,13 @@ test('the cyber check is free and one NZ$9.90 + GST a month unlocks both NIST an
     expect(checks[0][1]).toContain('NZ$0. No card needed.');
     expect(checks[0][1]).toContain('Free dashboard; it doesn’t expire.');
     // #1132: one card, one price, so the two checks do not read as two upgrades.
-    expect(checks[1][1]).toMatch(/NIST CSF 2\.0 and ISO 27001 checks NZ\$9\.90 \+ GST a month per organisation, for both checks/);
+    expect(checks[1][1]).toContain('Paid readiness assessments NZ$9.90 + GST a month per organisation');
+    expect(checks[1][1]).toContain('NIST Cybersecurity Framework 2.0');
+    expect(checks[1][1]).toContain('ISO/IEC 27001:2022');
     expect(checks[1][1].match(/NZ\$9\.90/g)).toHaveLength(1);
     expect(text).not.toMatch(/19\.80|a month each/);
     expect(text).toContain('The ISO 27001 readiness self-assessment is not certification.');
-    expect(text).toContain('choose “Request both checks”');
+    expect(text).toContain('request the paid assessments');
 });
 
 test('the retired 90-day and assisted plans are gone', () => {
