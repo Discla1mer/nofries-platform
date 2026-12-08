@@ -15,7 +15,7 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
     const audits = async () => (await getOwnerPool().query("SELECT payload FROM nofries.dashboard_runtime_audit WHERE payload->>'action'='evidence.link'")).rows;
     let saved, devices, fetchSpy;
 
-    beforeEach(() => {
+    function install() {
         saved = Object.fromEntries(Object.keys(DATTO).map(key => [key, process.env[key]]));
         Object.assign(process.env, DATTO);
         devices = null;
@@ -28,13 +28,13 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             return new Response(JSON.stringify({ devices: rows, pageDetails: { totalCount: rows.length } }),
                 { status: 200, headers: { 'Content-Type': 'application/json' } });
         });
-    });
-    afterEach(() => {
+    }
+    function restore() {
         fetchSpy.mockRestore();
         for (const [key, value] of Object.entries(saved)) {
             if (value === undefined) delete process.env[key]; else process.env[key] = value;
         }
-    });
+    }
     const dattoCalls = () => fetchSpy.mock.calls.filter(([url]) => String(url).startsWith('https://vidal-api.centrastage.net/'));
 
     function fleet(now, siteUid = 'synthetic-site-0001') {
@@ -83,6 +83,10 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
         patch: { current: 1, attention: 1, unknown: 1 }, antivirus: { current: 1, attention: 1, unknown: 1 } });
 
     describe('HTTP live Datto device health', () => {
+        // Scoped to these tests: the journey's other tests keep the real fetch and environment.
+        beforeEach(install);
+        afterEach(restore);
+
         test('an unlinked organisation, or a service without Datto settings, is not connected and Datto is never called', async () => {
             const h = await setup();
             for (const action of ['status', 'review']) {
