@@ -1,23 +1,25 @@
 'use strict';
-// Loopback product review using fixed synthetic Track 1 scope decisions.
+// Loopback product review using the shared evaluator with synthetic service profiles.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { evaluateObligation } = require('../api/shared/obligations/applicability');
 const { supplierRule, prompts, makeDraft } = require('../api/shared/healthPack/supplierRequest');
 const scenarios = require('../examples/health-supplier/scenarios.json');
 const labels = { mfa: 'Multi-factor authentication', access: 'Access reviews', logging: 'Logging',
     backups: 'Backups', restore: 'Restore tests', offshore: 'Offshore support', breach: 'Breach contact' };
 function render(params) {
     const scenario = scenarios.find((_, i) => String(i) === params.get('scenario')) || scenarios[0];
+    const decision = evaluateObligation(supplierRule, scenario.profile, '2026-12-09');
     const selected = Object.keys(prompts).filter(key => params.getAll('topic').includes(key));
     let result = '';
     if (params.has('review')) {
-        if (scenario.decision.status !== 'applies') {
-            result = scenario.decision.status === 'unknown' ? 'Confirm supplier-management scope before preparing a request.'
+        if (decision.status !== 'applies') {
+            result = decision.status === 'unknown' ? 'Confirm supplier-management scope before preparing a request.'
                 : 'This sample request is outside the selected scope.';
         } else if (!selected.length) result = 'Choose at least one proof topic.';
         else {
-            const draft = makeDraft(scenario.decision, selected);
+            const draft = makeDraft(decision, selected);
             result = '<p>' + draft.instructions + '</p><ol>' + draft.questions.map(q => '<li>' + q + '</li>').join('') + '</ol>';
         }
     }

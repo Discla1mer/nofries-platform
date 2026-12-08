@@ -6,52 +6,12 @@
       "activities": [
         "supplier-management"
       ]
-    },
-    "decision": {
-      "id": "nz.health.supplier-proof-review",
-      "version": "1",
-      "asOf": "2026-12-09",
-      "status": "applies",
-      "reasons": [
-        {
-          "kind": "scope",
-          "field": "sector",
-          "value": "health",
-          "match": "yes"
-        },
-        {
-          "kind": "scope",
-          "field": "activities",
-          "value": "supplier-management",
-          "match": "yes"
-        }
-      ]
     }
   },
   {
     "label": "Clinic with supplier scope unknown",
     "profile": {
       "sector": "health"
-    },
-    "decision": {
-      "id": "nz.health.supplier-proof-review",
-      "version": "1",
-      "asOf": "2026-12-09",
-      "status": "unknown",
-      "reasons": [
-        {
-          "kind": "scope",
-          "field": "sector",
-          "value": "health",
-          "match": "yes"
-        },
-        {
-          "kind": "scope",
-          "field": "activities",
-          "value": "supplier-management",
-          "match": "unknown"
-        }
-      ]
     }
   },
   {
@@ -60,26 +20,6 @@
       "sector": "retail",
       "activities": [
         "supplier-management"
-      ]
-    },
-    "decision": {
-      "id": "nz.health.supplier-proof-review",
-      "version": "1",
-      "asOf": "2026-12-09",
-      "status": "excluded",
-      "reasons": [
-        {
-          "kind": "scope",
-          "field": "sector",
-          "value": "health",
-          "match": "no"
-        },
-        {
-          "kind": "scope",
-          "field": "activities",
-          "value": "supplier-management",
-          "match": "yes"
-        }
       ]
     }
   }
