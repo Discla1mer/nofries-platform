@@ -31,17 +31,19 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 
 const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports'];
 const checkKeys = ['cyber_security', 'essential_eight_ml1', 'nz_privacy', 'au_privacy', 'ai_governance', 'it_optimisation'];
-test('both menus list each permitted page once in the business and check order, followed by Services', () => {
+test('both menus group permitted pages, with the hub beside Overview on phones and Services last', () => {
     const model = ready();
     model.modules.push(...registry.readinessChecks.map(({key}) => ({key, state: 'ready'})));
     const dom = mount(model);
     for (const menu of menus(dom)) {
+        const mobile = menu.classList.contains('dashboard-mobile-nav');
         assert.equal(primary(menu).querySelector('.dashboard-eyebrow').textContent, 'Your business');
-        assert.deepEqual(moduleKeys(primary(menu)), businessKeys);
+        assert.deepEqual(moduleKeys(primary(menu)), mobile ? businessKeys.slice(1) : businessKeys);
         assert.equal(other(menu).querySelector('.dashboard-eyebrow').textContent, 'Checks');
         assert.equal(other(menu).querySelector('summary'), null);
-        assert.deepEqual(moduleKeys(other(menu)), checkKeys);
-        assert.deepEqual(moduleKeys(menu), [...businessKeys, ...checkKeys, 'services']);
+        assert.deepEqual(moduleKeys(other(menu)), mobile ? checkKeys.slice(1) : checkKeys);
+        assert.deepEqual(moduleKeys(menu), mobile ? ['overview', 'cyber_security', ...businessKeys.slice(1), ...checkKeys.slice(1), 'services'] :
+            [...businessKeys, ...checkKeys, 'services']);
         assert.deepEqual(currentKeys(menu), ['overview']);
         assert.equal(menu.querySelectorAll('button').length, 0);
         assert.equal(menu.querySelectorAll('[role="menu"]').length, 0);
@@ -57,7 +59,7 @@ for (const options of [{ role: 'viewer' }, { tier: 'dashboard_score' },
         const permitted = registry.modules.filter(item => model.modules.some(module => module.key === item.key));
         const expectedPrimary = businessKeys.filter(key => permitted.some(item => item.key === key));
         for (const menu of menus(dom)) {
-            assert.deepEqual(moduleKeys(primary(menu)), expectedPrimary);
+            assert.deepEqual(moduleKeys(primary(menu)), menu.classList.contains('dashboard-mobile-nav') ? expectedPrimary.filter(key => key !== 'overview') : expectedPrimary);
             assert.deepEqual(moduleKeys(menu).slice().sort(), permitted.map(item => item.key).sort());
             for (const item of registry.modules) {
                 assert.equal(links(menu).filter(link => link.dataset.module === item.key).length,
@@ -76,8 +78,8 @@ test('planned and disabled modules stay in their groups with truthful state labe
     // #1084: a ready Board Reports page is Available once the host supplies its renderer.
     const dom = mount(model, { mountBoardReports() { return { destroy() {} }; } });
     for (const menu of menus(dom)) {
-        assert.deepEqual(moduleKeys(primary(menu)), businessKeys);
-        assert.match(linkFor(other(menu), 'cyber_security').textContent, /Cyber checks.*Unavailable/);
+        assert.deepEqual(moduleKeys(primary(menu)), menu.classList.contains('dashboard-mobile-nav') ? businessKeys.slice(1) : businessKeys);
+        assert.match(linkFor(menu, 'cyber_security').textContent, /Cyber checks.*Unavailable/);
         assert.match(linkFor(other(menu), 'ai_governance').textContent, /AI use.*Coming next/);
         assert.doesNotMatch(linkFor(other(menu), 'ai_governance').textContent, /Included/);
         assert.equal(model.modules.find(item => item.key === 'improvement_plan').state, 'planned');

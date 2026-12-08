@@ -354,8 +354,15 @@
                 pages.forEach(item => group.append(menuLink(item, mobile, menuState(item))));
                 nav.append(group);
             }
-            appendGroup(businessKeys, 'Your business', 'dashboard-menu-primary');
-            appendGroup(checkKeys, 'Checks', 'dashboard-menu-other');
+            // Put both entry points in view on a phone, using the native tab order.
+            if (mobile) {
+                for (const key of ['overview', 'cyber_security']) {
+                    const item = available.find(page => page.key === key);
+                    if (item) nav.append(menuLink(item, true, menuState(item)));
+                }
+            }
+            appendGroup(mobile ? businessKeys.slice(1) : businessKeys, 'Your business', 'dashboard-menu-primary');
+            appendGroup(mobile ? checkKeys.slice(1) : checkKeys, 'Checks', 'dashboard-menu-other');
             const services = available.find(item => item.key === 'services');
             if (services) nav.append(menuLink(services, mobile, menuState(services)));
         }
