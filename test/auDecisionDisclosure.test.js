@@ -1,5 +1,5 @@
 'use strict';
-const { decisionDisclosure, decisionOutcome } = require('../api/shared/tools/auPrivacyContent');
+const { decisionDisclosure, decisionOutcome, sources } = require('../api/shared/tools/auPrivacyContent');
 const { mount } = require('../api/shared/protectedAssets/auPrivacyCheck');
 const { createDom } = require('./fixtures/dashboardDom');
 const complete = Object.fromEntries(decisionDisclosure.fields.map(([key]) => [key, 'yes']));
@@ -37,8 +37,14 @@ test('revocation or a changed tool removes the register selection before any dis
         expect(section.textContent).not.toContain(item.name);
     }
 });
-test('empty authorised register has a route back to AI Governance', async () => {
+test('empty authorised register prompts a check of rules-based decisions without declaring the duty applies', async () => {
     const root = await open(async () => []);
     expect(root.textContent).toContain('There are no active tools');
+    expect(root.textContent).toContain('fixed rules and an applicant’s income to approve or decline a loan');
+    expect(root.textContent).toContain('From 10 December 2026, APP 1.7 can apply if an APP entity arranges');
+    expect(root.textContent).toContain('directly and substantially assist a decision');
+    expect(root.querySelectorAll('a').some(a => a.textContent === 'OAIC guidance on decisions made by computer programs' &&
+        a.href === sources.automated)).toBe(true);
+    expect(root.querySelectorAll('button').some(b => b.textContent === 'Check privacy policy duty')).toBe(false);
     expect(root.querySelectorAll('a').some(a => a.href === '#ai-governance')).toBe(true);
 });

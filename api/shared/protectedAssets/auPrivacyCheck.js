@@ -102,7 +102,11 @@
                 const directory = node('a', 'Open AI Governance and Strategy');
                 directory.href = '#ai-governance';
                 if (!rows.length) {
-                    workspace.append(node('p', 'There are no active tools in this organisation’s AI register.'), directory);
+                    workspace.append(node('p', 'There are no active tools in this organisation’s AI register. Check rules-based software too. For example, a fictional lender uses fixed rules and an applicant’s income to approve or decline a loan.'),
+                        node('p', 'From 10 December 2026, APP 1.7 can apply if an APP entity arranges for a program to use someone’s personal information to make or directly and substantially assist a decision that could reasonably be expected to significantly affect their rights or interests.'));
+                    const guidance = node('p');
+                    guidance.append(source('automated', 'OAIC guidance on decisions made by computer programs'));
+                    workspace.append(guidance, directory);
                     return;
                 }
                 function picker(labelText, entries) {
