@@ -24,7 +24,12 @@ test('/for/health serves the Health Level 2 page on both hosts and is in the sit
     expect(html).toContain('<link rel="canonical" href="https://nofries.nz/for/health">');
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     expect(html).toContain('href="https://www.health.govt.nz/system/files/2026-05/4-letter-upholding-information-security-standards.pdf"');
-    expect(html).toContain('HISO 10029:2022 Health Information Security Framework');
+    expect(html).toContain('HISO 10029:2022 Health Information Security Framework (HISF)');
+    // Joel (9 Dec 2026): use the letter's own framing, the NCSC Minimum Cyber Security Standards at CS-CMM Level 2.
+    const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(text).toContain('must comply with the National Cyber Security Centre’s Minimum Cyber Security Standards at Level 2 of the Cyber Security Capability Maturity Model (CS-CMM 2)');
+    expect(html).toContain('href="https://www.ncsc.govt.nz/protect-your-organisation/minimum-standards/"');
+    expect(text).toContain('not an official NCSC or CS-CMM rating');
     expect(html).toContain('<p class="ad-price">From NZ$39 + GST per user / month</p>');
     // The paid check is live (#1255, released c6220b2), so the page no longer calls it planned.
     expect(html).toContain('available now in the No Fries dashboard');
