@@ -3,13 +3,48 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { openCheck } = require('./readiness-check-page.cjs');
 const checks = [
-    ['essential_eight_ml1', require('../../api/shared/tools/essentialEightMl1Content').groups[0].questions[0], 29, 8],
-    ['nz_privacy', require('../../api/shared/tools/nzPrivacyContent').questions[0], 16, 0],
-    ['au_privacy', require('../../api/shared/tools/auPrivacyContent').questions[0], 14, 3]
+    ['essential_eight_ml1', require('../../api/shared/tools/essentialEightMl1Content').groups.flatMap(group => group.questions), 29, 8],
+    ['nz_privacy', require('../../api/shared/tools/nzPrivacyContent').questions, 16, 0],
+    ['au_privacy', require('../../api/shared/tools/auPrivacyContent').questions, 14, 3]
 ];
-async function check(browser, width, role, [key, first, total, groups]) {
+async function checkDocumentScroll(page, questions, width, total, writes) {
+    const rows = page.locator('.answer-scroll-region');
+    const first = page.getByRole('group', { name: questions[0].prompt, exact: true });
+    const last = page.getByRole('group', { name: questions.at(-1).prompt, exact: true });
+    const bar = page.locator('.answer-save-bar');
+    assert(await rows.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+    assert.equal(await bar.evaluate(el => getComputedStyle(el).position), width === 390 ? 'sticky' : 'static');
+    await first.getByRole('radio', { name: 'Unanswered' }).focus();
+    if (width === 390) {
+        const pinned = await bar.boundingBox();
+        assert(Math.abs(pinned.y + pinned.height - page.viewportSize().height) <= 1, 'Save sticks to the phone viewport');
+    }
+    const initialY = await page.evaluate(() => scrollY);
+    const limit = await rows.locator('input, a, summary, button').count();
+    const lastFocused = last.locator('input:focus');
+    for (let i = 0; i < limit && !await lastFocused.count(); i++) await page.keyboard.press('Tab');
+    assert.equal(await lastFocused.count(), 1, 'Tab reaches the last question');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await lastFocused.inputValue(), 'yes');
+    assert(await page.evaluate(start => scrollY > start, initialY), 'the document scrolled');
+    assert.equal(await rows.evaluate(el => el.scrollTop), 0);
+    const label = await lastFocused.locator('..').boundingBox();
+    const footer = await bar.boundingBox();
+    assert(label.y >= 0 && label.y + label.height <= Math.min(footer.y, page.viewportSize().height),
+        'the entire last answer is visible above Save: ' + JSON.stringify({ width, label, footer }));
+    if (width === 390) assert(footer.y + footer.height <= page.viewportSize().height + 1);
+    assert.match(await bar.innerText(), new RegExp('1 of ' + total + ' answered'));
+    await bar.getByRole('button', { name: 'Save answers' }).click();
+    await page.getByText(/^Answers saved\./).waitFor({ state: 'attached' });
+    assert.deepEqual(writes.at(-1).payload, { answers: { [questions.at(-1).id]: 'yes' } });
+}
+
+async function check(browser, width, role, [key, questions, total, groups]) {
+    const first = questions[0];
     const { page, writes, errors } = await openCheck(browser, width, role, key, { [first.id]: 'unknown' });
     try {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        if (width === 390) await page.setViewportSize({ width, height: 844 });
         const question = page.getByRole('group', { name: first.prompt, exact: true });
         const choice = question.locator('input:checked');
         const save = page.getByRole('button', { name: 'Save answers', exact: true });
@@ -27,13 +62,6 @@ async function check(browser, width, role, [key, first, total, groups]) {
         assert.equal(await choice.inputValue(), 'no');
         const target = await choice.locator('..').boundingBox();
         assert(target.width >= 44 && target.height >= 44);
-        if (width === 390) {
-            assert(await bar.evaluate(el => {
-                const footer = el.getBoundingClientRect();
-                const form = el.previousElementSibling.getBoundingClientRect();
-                return form.bottom <= footer.top + 1 && footer.bottom <= innerHeight + 1;
-            }), 'save bar is visible and has its own row');
-        }
         await save.click();
         const expectedResult = { essential_eight_ml1: '1 of 29 answered', nz_privacy: 'Suggested next steps', au_privacy: 'Next steps' };
         await page.waitForFunction(text => document.activeElement.matches('.check-headline') ||
@@ -46,6 +74,7 @@ async function check(browser, width, role, [key, first, total, groups]) {
         await save.click();
         await page.getByText(/^Answers saved\./).waitFor({ state: 'attached' });
         assert.deepEqual(writes[1].payload, { answers: {} });
+        await checkDocumentScroll(page, questions, width, total, writes);
     } finally {
         await page.close();
         assert.deepEqual(errors, []);

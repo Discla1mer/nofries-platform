@@ -119,21 +119,7 @@
         }
         section.addEventListener('change', refresh);
         refresh();
-        // Reserve a separate row at the bottom of the visible phone viewport, including
-        // when the dashboard header and tabs still occupy part of that viewport.
-        function fitViewport() {
-            if (save && root.matchMedia('(max-width: 700px)').matches) {
-                const height = root.innerHeight - Math.max(0, section.getBoundingClientRect().top);
-                section.style.setProperty('--answer-frame-height', Math.max(160, height) + 'px');
-            }
-        }
-        fitViewport();
-        root.addEventListener('resize', fitViewport);
-        root.addEventListener('scroll', fitViewport, { passive: true });
-        return { savedFields, section, destroy() {
-            root.removeEventListener('resize', fitViewport);
-            root.removeEventListener('scroll', fitViewport);
-        } };
+        return { savedFields, section };
     }
 
     function adapter(kind, component, questions) {
@@ -161,7 +147,7 @@
             };
             const handle = component.mount(host, typeof options.save === 'function' ? { ...options, save } : options);
             form = present(host, kind, questions);
-            return { destroy() { form?.destroy(); handle?.destroy?.(); } };
+            return handle;
         } };
     }
     root.NoFriesEssentialEightForm = adapter('e8', root.NoFriesEssentialEight, root.NoFriesEssentialEightMl1Content.groups.flatMap(group => group.questions));
