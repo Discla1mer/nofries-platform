@@ -1194,6 +1194,11 @@
                 ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id)) } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
             readinessMounts,
+            readToolCheckStatus: (key, onPicker) => {
+                if (!(aiPage && key === 'ai_governance' || itPage && key === 'it_optimisation' ||
+                    Object.hasOwn(readinessMounts, key))) throw invalid();
+                return readToolCheckStatus(cycle, snapshot, key, onPicker, toolWrite);
+            },
             ...(aiPage ? { mountAiGovernance: aiPage } : {}),
             ...(itPage ? { mountItOptimisation: itPage } : {}),
             ...(fresh.representativeDetailsAvailable === true ? { representativeDetails: detailsPort(cycle, snapshot) } : {}),
@@ -2149,23 +2154,31 @@
                     return presentation.openImprovement(sourceAssessment);
                 } } : {}) });
         };
-        if (value.paidFrameworks && value.presentationMode === 'editable') {
-            mountCyber.readSavedDraft = async function (onPicker) {
-                const live = () => current(cycle) && !cycle.authorityPending && Date.parse(cycle.session?.expiresAt) > Date.now() && onPicker();
-                const query = Object.assign(Object.create(null), { limit: 50 });
-                // The list is in ID order. Offer a saved draft from the first page
-                // containing one, without asking for its answers until Continue.
-                while (live()) {
-                    const page = await client.list(query);
-                    if (!live()) return null;
-                    const draft = page.assessments.filter(row => row.status === 'in-progress' && row.progress.answered > 0)
-                        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-                    if (draft || page.nextAfterAssessmentId === null) return draft || null;
-                    query.afterAssessmentId = page.nextAfterAssessmentId;
+        mountCyber.readCheckStatus = async function (onPicker) {
+            const live = () => onPicker() && readinessSelectionCurrent(cycle, snapshot);
+            const query = Object.assign(Object.create(null), { limit: 50 });
+            let latest = null;
+            for (let n = 0; n < 100 && live(); n++) {
+                const page = await client.list(query);
+                if (!live()) throw invalid();
+                for (const row of page.assessments) {
+                    if (value.presentationMode !== 'editable' && row.status !== 'submitted') continue;
+                    if (!latest || row.updatedAt > latest.updatedAt ||
+                        row.updatedAt === latest.updatedAt && row.status === 'submitted') latest = row;
                 }
-                return null;
-            };
-        }
+                if (page.nextAfterAssessmentId !== null) { query.afterAssessmentId = page.nextAfterAssessmentId; continue; }
+                if (!latest) return { state: value.presentationMode === 'editable' ? 'empty' : 'no-submission',
+                        editable: value.presentationMode === 'editable' };
+                const id = latest.assessmentId;
+                if (latest.status !== 'submitted') return { state: 'draft', id, ...latest.progress };
+                const { assessment } = await client.read(id);
+                if (!live() || assessment.revisionSha256 !== latest.revisionSha256) throw invalid();
+                const model = questionnaire.resultModel(assessment, metadataFor(assessment.profileRef), organisationId);
+                if (!model) throw invalid();
+                return { state: 'done', id, date: latest.updatedAt, result: window.NoFriesCheckHeadlines?.ncsc(model) };
+            }
+            throw invalid();
+        };
         if (value.paidFrameworks) {
             mountCyber.paidFrameworks = value.paidFrameworks;
             mountCyber.paidHost = function (ref, selected) {
@@ -3040,6 +3053,34 @@
             }
         };
     }
+    async function readToolCheckStatus(cycle, snapshot, key, onPicker, editable) {
+        const live = () => onPicker() && readinessSelectionCurrent(cycle, snapshot);
+        if (!live()) throw invalid();
+        const tool = window.NoFriesDashboardRegistry.pages.find(item => item.key === key);
+        const readiness = window.NoFriesDashboardRegistry.readinessChecks.includes(tool);
+        const tools = await toolPort(cycle, snapshot, tool.route, readiness ? key : undefined).read();
+        if (!live()) throw invalid();
+        if (tools.module !== key) throw invalid();
+        const row = tools.answers, headlines = window.NoFriesCheckHeadlines;
+        if (!row) {
+            if (key === 'it_optimisation' && tools.records.some(record => !record.archived)) return { state: 'draft' };
+            return { state: 'empty', editable };
+        }
+        if (!canonicalDate(row.updatedAt)) throw invalid();
+        if (key === 'it_optimisation') {
+            const findings = window.NoFriesItReviewContent.findings(itReviewInputs(tools));
+            return { state: 'done', date: row.updatedAt, result: headlines?.itReview(findings) };
+        }
+        const content = { essential_eight_ml1: window.NoFriesEssentialEightMl1Content, nz_privacy: window.NoFriesNzPrivacyContent,
+            au_privacy: window.NoFriesAuPrivacyCheckContent, ai_governance: window.NoFriesAiUseCheckContent }[key];
+        const questions = content.questions || content.groups.flatMap(group => group.questions);
+        const answers = row.payload.answers;
+        if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw invalid();
+        const answered = key === 'ai_governance' ? content.score(answers).answered :
+            questions.filter(q => Object.hasOwn(answers, q.id) && Object.hasOwn(content.choices, answers[q.id])).length;
+        if (answered < questions.length) return { state: 'draft', answered, total: questions.length };
+        return { state: 'done', date: row.updatedAt, result: headlines?.practices(key, questions, answers) };
+    }
     // Same order-free comparison the server applies (it sorts keys and trims text).
     function toolSame(a, b) {
         const norm = function (value) {
@@ -3194,6 +3235,15 @@
     // page showed and the user removed archived, and {support, actions} kept as
     // the answers. Rows another editor added meanwhile are left alone.
     const IT_KINDS = ['device_group', 'licence', 'subscription'];
+    function itReviewInputs(tools) {
+        const inputs = { support: {}, actions: {} };
+        IT_KINDS.forEach(function (kind) {
+            inputs[kind] = tools.records.filter(function (row) { return row.kind === kind && !row.archived; })
+                .map(function (row) { return Object.assign(toolPayload(row.payload, ['rowId']), { id: row.payload.rowId || row.recordId }); });
+        });
+        if (tools.answers) { inputs.support = tools.answers.payload.support || {}; inputs.actions = tools.answers.payload.actions || {}; }
+        return inputs;
+    }
     function itOptimisationPageOptions(cycle, snapshot, canWrite) {
         const review = window.NoFriesItReview;
         if (!review || typeof review.mount !== 'function') return null;
@@ -3203,12 +3253,7 @@
             return toolPage(cycle, port, 'Loading your IT review…', 'The IT review could not load. Refresh the page to try again.', function (host, nav, tools, stale) {
                 const holder = document.createElement('div');
                 host.append(holder);
-                const inputs = { support: {}, actions: {} };
-                IT_KINDS.forEach(function (kind) {
-                    inputs[kind] = tools.records.filter(function (row) { return row.kind === kind && !row.archived; })
-                        .map(function (row) { return Object.assign(toolPayload(row.payload, ['rowId']), { id: row.payload.rowId || row.recordId }); });
-                });
-                if (tools.answers) { inputs.support = tools.answers.payload.support || {}; inputs.actions = tools.answers.payload.actions || {}; }
+                const inputs = itReviewInputs(tools);
                 const step = function (result) {
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                 };
