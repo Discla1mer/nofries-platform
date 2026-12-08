@@ -12,11 +12,17 @@ const { tuples } = require('../../api/shared/appLifecycle/paidFrameworkDecisions
 const { createPostgresDashboardRepository } = require('../../api/shared/appLifecycle/postgresDashboardRepository');
 const { ncscFixture, createContext, createClock, createNcscAdapters, initialiseNcsc } = require('../../test/fixtures/ncscAssessmentFixture');
 
+function fixtureUrl(value) {
+    const url = new URL(value);
+    if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.hostname !== '127.0.0.1' ||
+        url.pathname !== '/nofries_ci' || url.search || url.hash) {
+        throw new Error('Use only the disposable loopback nofries_ci database.');
+    }
+    return url.href;
+}
+
 async function main() {
-    const url = new URL(process.env.NOFRIES_TEST_DATABASE_URL);
-    assert.equal(url.hostname, '127.0.0.1');
-    assert.equal(url.pathname, '/nofries_ci');
-    const db = new Client({ connectionString: url.href });
+    const db = new Client({ connectionString: fixtureUrl(process.env.NOFRIES_TEST_DATABASE_URL) });
     await db.connect();
     try {
         await db.query('BEGIN');
@@ -199,4 +205,5 @@ async function main() {
         console.log('Passed restricted queue reads before and on the leap-day calendar anniversary.');
     } finally { try { await db.query('ROLLBACK'); } finally { await db.end(); } }
 }
-main().catch(error => { console.error(error.message); process.exitCode = 1; });
+module.exports = { fixtureUrl };
+if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
