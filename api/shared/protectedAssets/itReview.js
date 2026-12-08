@@ -14,7 +14,7 @@
     // The host passes its active IT rows as {device_group: [], licence: [], subscription: [],
     // support: {}, actions: {[findingId]: {owner, status, dueDate}}}. See inputs for row fields.
     // save(snapshot) may return a promise. The host maps stable row ids to its records.
-    function mount(root, {inputs: initial = {}, canWrite = false, save, requestHelp, layout} = {}) {
+    function mount(root, {inputs: initial = {}, canWrite = false, save, requestHelp, layout, pageHeading} = {}) {
         const state = structuredClone(initial);
         for (const [kind] of groups) state[kind] ??= [];
         state.support ??= {};
@@ -98,14 +98,15 @@
             form.append(submit);
         }
         function view(title, focus) {
-            const heading = node('h2', title);
+            const heading = title === 'IT review' && pageHeading ? pageHeading : node('h2', title);
             heading.tabIndex = -1;
             status.textContent = '';
-            page.replaceChildren(heading);
+            page.replaceChildren();
+            if (heading !== pageHeading) page.append(heading);
             if (focus) heading.focus();
         }
         function entry(focus = true) {
-            view('IT health and cost review', focus);
+            view('IT review', focus);
             page.append(node('p', 'Use your asset list and latest bills. Leave anything you do not know blank.'));
             const form = node('form');
             for (const [kind, title, singular] of groups) {
@@ -144,7 +145,7 @@
             page.append(form, status);
         }
         function results(focus = true) {
-            view('IT review findings', focus);
+            view('Findings', focus);
             const form = node('form');
             const lists = {saving: node('div', null, 'ncsc-result-metrics'), risk: node('div', null, 'ncsc-result-metrics')};
             const list = findings(state);

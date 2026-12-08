@@ -70,6 +70,24 @@ for (const options of [{ role: 'viewer' }, { tier: 'dashboard_score' },
     });
 }
 
+test('both menus, the document title and the focused page heading use the same tool name', async () => {
+    const model = ready();
+    model.modules.push(...registry.readinessChecks.map(({ key }) => ({ key, state: 'ready' })));
+    const dom = mount(model);
+    for (const [key, label] of [['ai_governance', 'AI use check'], ['it_optimisation', 'IT review'],
+        ['essential_eight_ml1', 'Essential Eight check'], ['nz_privacy', 'NZ Privacy check'], ['au_privacy', 'AU Privacy check']]) {
+        for (const menu of menus(dom)) {
+            const routeLabel = linkFor(menu, key).querySelector('.dashboard-route-label');
+            const availability = routeLabel.querySelector('.dashboard-menu-state')?.textContent || '';
+            assert.equal(routeLabel.textContent, label + availability);
+        }
+        await dom.controller.navigate(registry.pages.find(page => page.key === key).route, true);
+        assert.equal(dom.document.activeElement.textContent, label);
+        assert.equal(dom.document.title, label + ' · No Fries Dashboard');
+    }
+    dom.controller.destroy();
+});
+
 test('planned and disabled modules stay in their groups with truthful state labels, including disabled Cyber', () => {
     const model = ready();
     model.modules.find(item => item.key === 'cyber_security').state = 'disabled';

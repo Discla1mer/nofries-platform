@@ -232,6 +232,8 @@ describe('v2 results in the questionnaire', () => {
         expect(panel.textContent).not.toContain('No Fries weights every question equally');
         expect(panel.textContent).toContain(NCSC_V2_CONTEXT.profile.questions[14].prompt);
         expect(panel.textContent).toContain('Limit supplier access');
+        expect(panel.textContent).not.toMatch(/(?:your|our|email or) IT provider/i);
+        expect(panel.textContent).toContain('No Fries');
         expect(panel.textContent).toContain('Saved answer: Text or email code only. Weight: 2.');
         expect(panel.textContent).toContain('Saved answer: Sometimes, but not written down or checked. Weight: 2.');
         const report = require('../api/shared/reporting/questionnaireAnswerPack').buildQuestionnaireAnswerPack(assessment);
@@ -600,6 +602,11 @@ describe('question talking points and a simpler footer', () => {
     const card = ui => ui.root.querySelector('.ncsc-talking-points');
     const byId = (ui, id) => ui.root.querySelectorAll('button').concat(ui.root.querySelectorAll('p')).find(item => item.id === id);
     const visible = (ui, name) => ui.root.querySelectorAll('button').filter(item => item.textContent === name && !item.hidden);
+    function questionForLegend(ui) {
+        const legend = ui.root.querySelector('legend').textContent;
+        return NCSC_V2_CONTEXT.profile.questions.find(item => item.prompt.replace(
+            'including your IT provider and NCSC if needed', 'including technical help and NCSC if needed') === legend);
+    }
     async function open(answers) {
         const h = await backend();
         await h.execute(createCommand());
@@ -615,7 +622,7 @@ describe('question talking points and a simpler footer', () => {
         const nzismText = {};
         const whyText = {};
         for (let index = 0; index < 16; index++) {
-            const question = NCSC_V2_CONTEXT.profile.questions.find(item => item.prompt === ui.root.querySelector('legend').textContent);
+            const question = questionForLegend(ui);
             const section = card(ui);
             expect(section.id).toBe('ncsc-talking-points-' + question.id);
             expect(section.textContent).toContain('Question ' + (index + 1) + ' of 16');
@@ -650,13 +657,14 @@ describe('question talking points and a simpler footer', () => {
         const ui = await open();
         const helpFor = {};
         for (let index = 0; index < 16; index++) {
-            const question = NCSC_V2_CONTEXT.profile.questions.find(item => item.prompt === ui.root.querySelector('legend').textContent);
+            const question = questionForLegend(ui);
             const extra = ui.root.querySelectorAll('p').find(item => item.id === 'ncsc-answer-help-' + question.id);
             if (extra) helpFor[question.id] = { text: extra.textContent, links: ui.root.querySelectorAll('a').map(link => link.href) };
             if (index < 15) visible(ui, 'Next question')[0].click();
         }
         expect(Object.keys(helpFor).sort()).toEqual(['NF-NCSC-MCSS-DR-01-Q1', 'NF-NCSC-MCSS-RP-01-Q1']);
         const plan = helpFor['NF-NCSC-MCSS-RP-01-Q1'];
+        expect(plan.text).toContain('who to call (No Fries, your insurer, a lawyer and NCSC)');
         expect(plan.text).toContain('printed copy');
         expect(plan.text).toContain('Privacy Commissioner');
         expect(plan.text).toContain('ideally within 72 hours');
