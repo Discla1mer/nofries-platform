@@ -177,6 +177,8 @@ function harness(fixtureOptions = {}) {
         if (/FROM nofries\.dashboard_paid_framework_access WHERE tenant_id=\$1 AND organisation_id=\$2 AND product_grant_id=\$3\b/i.test(sql) &&
             params.length === 3) return { rows: [] };
         if (/SELECT octet_length\(\$1::jsonb::text\) AS payload_bytes/i.test(sql)) return { rows: [{ payload_bytes: 1024 }] }; // Synthetic result, not JSONB measurement.
+        // #1419: no organisation in the unit driver has a verified webhook endpoint.
+        if (/FROM nofries\.dashboard_webhook_endpoints\b/i.test(sql) && /count\(\*\)/.test(sql)) return { rows: [{ n: 0 }] };
         if (/FROM nofries\.dashboard_runtime_audit\b/i.test(sql)) return { rows: state.auditRows.has(params[0]) ? [clone(state.auditRows.get(params[0]))] : [] };
         if (/INSERT INTO nofries\.dashboard_runtime_audit\b/i.test(sql)) {
             const columns = /dashboard_runtime_audit\s*\(([^)]+)\)/i.exec(sql)[1].split(',').map(value => value.trim());
@@ -501,6 +503,23 @@ describe('Dashboard request operation ownership and paired audit', () => {
         expect(f.state.released).toBe(before); hold.resolve();
         const result = await pending; expect(result.error).toMatchObject({ code: 'dashboard_unavailable', statusCode: 503 });
         pair.finish(); expect(f.state.borrows).toBe(f.state.released);
+    });
+    test('a receipt-backed NCSC write looks for webhook endpoints once; a replay or a read does not', async () => {
+        const f = harness(), binding = await f.bind(), context = await f.context(binding);
+        const lookups = () => f.state.trace.filter(event => /FROM nofries\.dashboard_webhook_endpoints/.test(event.sql));
+        const write = binding.createOperation('ncsc.execute');
+        await write.database.withTenantTransaction(f.example.scope.tenantId, async () => {
+            // The event goes into the NCSC receipt, never through writeEvent.
+            write.audit.createEvent(context, { action: 'assessment.write', module: 'cyber_security', result: 'succeeded' });
+        });
+        write.finish();
+        expect(lookups().map(event => event.params)).toEqual([[...Object.values(f.example.scope), 'assessment.updated']]);
+        for (const work of [async () => true, async pair => { pair.audit.createEvent(context, { action: 'assessment.read', module: 'cyber_security', result: 'succeeded' }); }]) {
+            const pair = binding.createOperation('ncsc.execute');
+            await pair.database.withTenantTransaction(f.example.scope.tenantId, () => work(pair));
+            pair.finish();
+        }
+        expect(lookups()).toHaveLength(1);
     });
     test('uses one active connection for authentic repeated audit delivery and rejects a copied envelope', async () => {
         const f = harness(), binding = await f.bind(), context = await f.context(binding), pair = binding.createOperation('ncsc.read');
@@ -1571,6 +1590,19 @@ describe('Health proof packs (#1273) use the paid plan, their own switch and a s
         });
         pair.finish();
         expect(lockedFirst).toBe(true);
+    });
+    test('a new confirmation looks for health.updated webhook endpoints; an exact retry does not', async () => {
+        for (const [name, action, expected] of [['health.pack.write', 'assessment.write', 1], ['health.request.write', 'assessment.write', 1],
+            ['health.pack.write', 'assessment.read', 0]]) {
+            const f = paid(), binding = await f.bind(), context = await f.context(binding);
+            const pair = binding.createOperation(name, context);
+            await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => {
+                await pair.audit.writeEvent(pair.audit.createEvent(context, { action, module: 'cyber_security', result: 'succeeded' }));
+            });
+            pair.finish();
+            const lookups = f.state.trace.filter(event => /FROM nofries\.dashboard_webhook_endpoints/.test(event.sql));
+            expect(lookups.map(event => event.params.at(-1))).toEqual(Array(expected).fill('health.updated'));
+        }
     });
     test('supplier requests (#1279) use their own switch, independent of proof packs', async () => {
         await expect(run(paid(), 'health.request.read')).resolves.toMatch(/^[0-9a-f]{64}$/);

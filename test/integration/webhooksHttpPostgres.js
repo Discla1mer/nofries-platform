@@ -61,6 +61,22 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, generati
             expect(await endpoints()).toEqual([expect.objectContaining({ secret_version: 2, disabled_reason: 'owner' })]);
         });
 
+        test('a saved register queues registers.updated for verified endpoints only', async () => {
+            const h = await setup();
+            const made = await h.send({ action: 'create', label: 'Desk', url: 'https://hooks.example.test/in', events: ['registers.updated'] });
+            httpJson(made, 200);
+            const save = (names, expectedCount) => h.post('tools/own-requirements', { action: 'import', source: 'Contract',
+                owner: 'Privacy officer', names, expectedCount }).set(generationHeader, h.generation);
+            httpJson(await save(['Answer access requests'], 0), 200);
+            expect((await queued()).map(row => row.event_type)).toEqual(['webhook.test']);
+            await getOwnerPool().query("UPDATE nofries.dashboard_webhook_endpoints SET verified_at = date_trunc('milliseconds', clock_timestamp())");
+            httpJson(await save(['Keep a breach log'], 1), 200);
+            expect(await queued()).toEqual([expect.objectContaining({ event_type: 'webhook.test' }),
+                { endpoint_id: made.body.created, event_type: 'registers.updated', status: 'pending' }]);
+            expect((await getOwnerPool().query("SELECT module FROM nofries.dashboard_webhook_events WHERE event_type = 'registers.updated'")).rows)
+                .toEqual([{ module: 'own_requirements' }]);
+        });
+
         test('at most three live endpoints, and unsafe addresses are refused', async () => {
             const h = await setup();
             for (let i = 0; i < 3; i++) httpJson(await create(h, 'Endpoint ' + i), 200);

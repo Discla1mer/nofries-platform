@@ -92,6 +92,38 @@ const WRITE_MANAGE_OPERATIONS = ['organisation.profile.write', 'share.link.write
 const { MODULES: TOOL_MODULES, READINESS_MODULES, PAID_WORKFLOW_MODULES, toolEnabled } = require('../dashboardTools/toolModules');
 const TOOL_OPERATIONS = TOOL_MODULES.flatMap(key => ['tool.' + key + '.read', 'tool.' + key + '.write']);
 const toolModuleOf = name => name.split('.')[1];
+// #1419: what a successful write tells the organisation's verified webhook endpoints.
+// Only the type and module leave No Fries; receivers read the detail through API v1.
+function webhookChange(name, action) {
+    if (!['assessment.write', 'improvement.write', 'evidence.link'].includes(action)) return null;
+    if (TOOL_OPERATIONS.includes(name)) return ['registers.updated', toolModuleOf(name)];
+    if (name === 'obligation.write') return ['obligations.reviewed', 'obligations'];
+    if (name === 'framework.write' || name === 'ncsc.execute') return ['assessment.updated', 'cyber_security'];
+    if (name === 'improvement.execute') return ['actions.updated', 'improvement_plan'];
+    // A new Health proof pack or supplier confirmation; an exact retry audits as a read and queues nothing.
+    if (HEALTH_WRITES.includes(name)) return ['health.updated', 'health'];
+    if (name === EVIDENCE_UPLOAD || isReport(name)) return ['evidence.updated', 'evidence'];
+    return null;
+}
+const WEBHOOK_TARGETS = `FROM nofries.dashboard_webhook_endpoints WHERE tenant_id = $1 AND organisation_id = $2
+    AND disabled_at IS NULL AND verified_at IS NOT NULL AND $3 = ANY (events)`;
+const WEBHOOK_COUNT_SQL = `SELECT count(*)::int AS n ${WEBHOOK_TARGETS}`;
+const WEBHOOK_QUEUE_SQL = `INSERT INTO nofries.dashboard_webhook_events (event_id, endpoint_id, tenant_id, organisation_id, event_type, module)
+    SELECT gen_random_uuid(), endpoint_id, tenant_id, organisation_id, $3, $4 ${WEBHOOK_TARGETS}`;
+// Queue in the write's own transaction, only while the organisation keeps the paid plan
+// with both paid profiles and has not switched webhooks off.
+async function queueWebhookEvents(inv, c, authority, change, at) {
+    const pair = [c.scope.tenantId, c.scope.organisationId];
+    const found = rows(inv, await inv.query(c.tx, WEBHOOK_COUNT_SQL, [...pair, change[0]]));
+    if (!found || !Number.isSafeInteger(found.n) || found.n === 0) return;
+    if (!authority || authority.flags.enabled.webhooks === false) return;
+    const paid = await require('../appLifecycle/paidFrameworkDecisions').paidSnapshot(
+        Object.freeze({ query: (sql, params) => inv.query(c.tx, sql, params) }), c.scope, authority, at);
+    const product = currentProductGrant(paid.entitlementState.grants, at);
+    if (!product || !tuples.every(pin => product.frameworks.some(row => sameTuple(row, pin)) &&
+        paid.flags.frameworks.some(row => sameTuple(row, pin)))) return;
+    await inv.query(c.tx, WEBHOOK_QUEUE_SQL, [...pair, ...change]);
+}
 // Supplier reviews and own requirements (#1055) share one paid workflow authority path.
 const supplierReviewOperation = name => PAID_WORKFLOW_MODULES.some(key => name === 'tool.' + key + '.read' || name === 'tool.' + key + '.write');
 const { RepresentativeDetailsError } = require('../customerSignup/deferredRepresentativeDetails');
@@ -838,6 +870,8 @@ async function writeAudit(inv, operation, event) {
         active.failure = new EvidenceMetadataError('evidence_import_conflict', 409);
         throw active.failure;
     }
+    const change = webhookChange(operation.name, action);
+    if (change) { active.webhookQueued = true; await queueWebhookEvents(inv, c, active.authority, change, value.occurredAt); }
     current();
 }
 
@@ -890,7 +924,9 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                 requireTenantRequestContext(context);
                 if (context.requestId !== inv.capture.requestId || !equal(context.scope, routing.scope) ||
                     context.identity.subjectKey !== subjectOf(inv.capture.identityPayload) || context.resolvedAt !== resolvedAt) inv.deny();
-                const event = auditFactory.createEvent(context, action); operation.events.add(event); return event;
+                const event = auditFactory.createEvent(context, action); operation.events.add(event);
+                if (action && action.action === 'assessment.write') operation.active.ncscWrite = true;
+                return event;
             } catch (error) { throw mapped(error, name, operation.denial); }
         },
         writeEvent(event) {
@@ -920,7 +956,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
             }
             if (tenantId !== routing.scope.tenantId) { try { inv.deny(); } catch (error) { throw mapped(error, name, operation.denial); } }
             const active = { phase: 'entering', context: null, pending: new Set(), failure: null,
-                commitNotSent: null, finalAuthority: null, finalFailure: null,
+                commitNotSent: null, finalAuthority: null, finalFailure: null, authority: null, ncscWrite: false, webhookQueued: false,
                 assertCurrentAt: null, assertionFailure: null, asserting: false };
             operation.active = active; operation.quota = null; operation.quotaPending = false; operation.denial = null;
             try {
@@ -932,6 +968,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                     // upgrade. Exact retained membership lineage gates all DATA
                     // work, including quota providers and audit construction.
                     const authority = await loadAuthority(inv, operation, active.context);
+                    active.authority = authority;
                     const at = inv.now();
                     currentInstance(inv, active.context.instance, at); currentGate(inv, active.context.gate, at);
                     currentBinding(inv, active.context.binding, routing.scope, at);
@@ -983,6 +1020,13 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                         if (!failure) failure = privateError(false);
                     }
                     if (failure || active.failure) throw failure || active.failure;
+                    // A receipt-backed NCSC write keeps its audit event inside the receipt, so it never
+                    // reaches writeAudit: queue its webhook events here, once, in the same transaction.
+                    // A receipt replay creates no event, so it queues nothing (#1419).
+                    if (name === 'ncsc.execute' && active.ncscWrite && !active.webhookQueued) {
+                        active.webhookQueued = true;
+                        await queueWebhookEvents(inv, active.context, authority, webhookChange(name, 'assessment.write'), inv.now());
+                    }
                     // Source-derived command/owner predicates join every final
                     // clock sample, including after awaited timeout preparation
                     // immediately before COMMIT and after transaction settlement.
