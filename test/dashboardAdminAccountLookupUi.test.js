@@ -109,11 +109,8 @@ test('the signup list loads after the staff session, shows formed date and organ
     h.nodes.get('accountListResults').querySelectorAll('button')[0].click();
     expect(h.nodes.get('accountLookupEmail').value).toBe('listed@example.test'); expect(form.requestSubmit).toHaveBeenCalled();
     const denied = harness(jest.fn().mockResolvedValueOnce(json(403, { code: 'dashboard_access_denied' })));
-    const deniedEvents = []; denied.window.dispatchEvent = event => deniedEvents.push(event.type);
     await [...denied.nodes.get('accountListLoad').events.click][0]();
     expect(denied.nodes.get('accountListStatus').textContent).toContain('Staff admin access is required');
-    // #1449: the operator shell is told to swap in its single staff sign-in card.
-    expect(deniedEvents).toEqual(['nofries-admin-access-denied']);
 });
 
 test('pagehide aborts a pending signup list and its late response is never rendered', async () => {

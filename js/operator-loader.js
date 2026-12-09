@@ -27,9 +27,6 @@
         window.addEventListener('focus', discoverAdminNavigation);
     }
 
-    // #1449: an account that is signed in but is not staff sees one card, not the admin shell.
-    if (typeof window.addEventListener === 'function') window.addEventListener('nofries-admin-access-denied', showStaffSignIn);
-
     if (RETRY_RETURN) {
         // Sign-in could not start. Never bounce straight back into it.
         showUnavailable('Staff sign-in could not start just now. Nothing was changed. Wait a minute, then try again.');
@@ -54,8 +51,34 @@
             return;
         }
         staffSessionVerified = true;
+        // #1449: the admin scripts are served to staff only, so a signed-in account
+        // that is not staff must be caught here, before the empty shell opens.
+        const access = await requestStaffAccess();
+        if (access === 401 || access === 403) {
+            showStaffSignIn(access);
+            return;
+        }
         discoverAdminNavigation();
         openAdmin();
+    }
+
+    // Returns the entry-capabilities status. Any other failure (timeout, network,
+    // 5xx) opens the shell as before, and each panel reports its own state.
+    function requestStaffAccess() {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = window.setTimeout(function () {
+            if (controller) controller.abort();
+        }, CAPABILITY_TIMEOUT_MS);
+        return fetch('/api/dashboard-admin/entry-capabilities', {
+            credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+            headers: { Accept: 'application/json' }, signal: controller && controller.signal
+        }).then(function (response) {
+            return response && response.status;
+        }).catch(function () {
+            return 0;
+        }).finally(function () {
+            window.clearTimeout(timer);
+        });
     }
 
     // The admin portal is the dashboard's account administration. Each panel
@@ -168,16 +191,18 @@
         if (loadingStatus) loadingStatus.textContent = message;
     }
 
-    function showStaffSignIn() {
+    function showStaffSignIn(status) {
         const loadingPanel = document.getElementById('loadingPanel');
         const overview = document.getElementById('adminOverview');
         document.body.dataset.adminAccess = 'denied';
+        document.body.classList.remove('operator-loading');
         if (overview) overview.hidden = true;
         if (!loadingPanel || !loadingStatus) return;
         loadingPanel.hidden = false;
         const heading = loadingPanel.querySelector('h1');
-        if (heading) heading.textContent = 'Staff account needed';
-        setStatus('This account is not a No Fries staff account, so the admin tools are not available. ');
+        if (heading) heading.textContent = status === 401 ? 'Staff sign-in needed' : 'Staff account needed';
+        setStatus(status === 401 ? 'Your staff sign-in could not be confirmed, so the admin tools are not available. ' :
+            'This account is not a No Fries staff account, so the admin tools are not available. ');
         const signIn = document.createElement('a');
         signIn.href = LOGIN_URL;
         signIn.textContent = 'Sign in with your staff account';

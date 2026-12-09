@@ -430,8 +430,6 @@
                 (value.truncated ? ', capped at 200. Older accounts are not shown.' : '.');
         } catch (error) {
             if (listActive !== controller) return;
-            // #1449: the operator shell swaps itself for one staff sign-in card.
-            if ([401, 403].includes(error.status)) window.dispatchEvent(new Event('nofries-admin-access-denied'));
             listStatus.textContent = error.name === 'AbortError' ? 'Loading accounts timed out. Try again.' :
                 error.status === 429 ? 'Too many requests. Try again in a minute.' :
                 [401, 403].includes(error.status) ? 'Staff admin access is required. Sign in again.' : 'The account list is unavailable.';
