@@ -44,8 +44,8 @@
         panel.hidden = true;
         const intro = make('p', 'Check how many of your Google Workspace accounts use 2-Step Verification and save the counts as ' +
             'evidence. Only whole-company counts are saved, never names or email addresses.');
-        const help = make('p', 'A Google Workspace admin signs in each time. No Fries reads one usage report, then gives the access ' +
-            'back straight away. Google\'s report is one to three days behind.');
+        const help = make('p', 'A Google Workspace admin signs in each time. The counts are for the Google domain that admin signs in to. ' +
+            'No Fries reads one usage report, then gives the access back straight away. Google\'s report is one to three days behind.');
         const saved = make('p'), savedList = make('ul'), fresh = make('ul');
         const summary = make('p');
         summary.setAttribute('role', 'status');
