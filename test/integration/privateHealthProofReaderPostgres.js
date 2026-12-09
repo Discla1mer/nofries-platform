@@ -10,7 +10,7 @@ const { createPostgresDashboardRepository } = require('../../api/shared/appLifec
 const { ncscFixture, createContext, createNcscAdapters, EMPTY_REVISIONS } = require('../fixtures/ncscAssessmentFixture');
 
 module.exports = function privateHealthReader({ connect, asRuntime }) {
-    test('0052 private reader isolates colliding scopes, audits atomically and denies a later paid-plan revocation', async () => {
+    async function withFixture(work) {
         const db = await connect(), reference = { serviceId: randomUUID(), documentId: randomUUID() };
         const clock = { now: () => new Date().toISOString() };
         // A fictional edition is effective across test dates, independent of the host calendar.
@@ -23,7 +23,7 @@ module.exports = function privateHealthReader({ connect, asRuntime }) {
                 expect(tenant).toBe(f.scope.tenantId);
                 await db.query('SAVEPOINT health_operation');
                 try {
-                    const result = await asRuntime(db, f.subjectKey, f.scope, () => work(db));
+                    const result = await asRuntime(db, f.subjectKey, f.scope, () => work(db, 'f'.repeat(64)));
                     await db.query('RELEASE SAVEPOINT health_operation');
                     return result;
                 } catch (error) {
@@ -63,7 +63,7 @@ module.exports = function privateHealthReader({ connect, asRuntime }) {
                     (tenant_id,organisation_id,service_id,document_id,requirement_id,obligation_id,edition,kind,lifetime_days,restore)
                     VALUES ($1,$2,$3,$4,$5,$6,'1','pack',1,$7)`, [...scope,reference.serviceId,reference.documentId,req,rule.id,status]);
             });
-            return { ...f, database, context: await createContext(f.scope, clock) };
+            return { ...f, requirementId: req, database, context: await createContext(f.scope, clock) };
         }
         await db.query('BEGIN');
         try {
@@ -76,6 +76,12 @@ module.exports = function privateHealthReader({ connect, asRuntime }) {
                 await db.query('INSERT INTO pg_temp.reader_audit VALUES ($1)', [event]);
                 if (afterAudit) await afterAudit();
             } });
+            await work({ db, a, b, c, reference, clock, audit, catalogue, rule, setAfterAudit(fn) { afterAudit = fn; } });
+        } finally { await db.query('ROLLBACK'); }
+    }
+    require('./privateHealthProofConfirmationPostgres')(withFixture);
+    test('0052 private reader isolates colliding scopes, audits atomically and denies a later paid-plan revocation',
+        () => withFixture(async ({ db,a,b,c,reference,clock,audit,catalogue,setAfterAudit }) => {
             const read = (f, selected = reference, context = f.context) => readHealthProofPack({
                 database: f.database, clock: clock.now, audit, catalogue
             }, context, selected);
@@ -87,12 +93,12 @@ module.exports = function privateHealthReader({ connect, asRuntime }) {
             // An authentic context for a second subject cannot borrow the editor's database session.
             const foreign = await createContext(a.scope, clock, randomUUID() + ':' + randomUUID());
             await expect(read(a, reference, foreign)).rejects.toMatchObject({ statusCode: 403 });
-            afterAudit = async () => {
+            setAfterAudit(async () => {
                 await db.query("SELECT set_config('nofries.health_revoke_document_id',$1,true)", [reference.documentId]);
                 expect((await db.query('UPDATE nofries.dashboard_health_documents SET revoked_at=statement_timestamp()')).rowCount).toBe(1);
-            };
+            });
             await expect(read(a)).rejects.toMatchObject({ statusCode: 403 });
-            afterAudit = null;
+            setAfterAudit(null);
             const events = (await db.query('SELECT payload FROM pg_temp.reader_audit')).rows;
             expect(events).toHaveLength(3);
             expect(JSON.stringify(events)).not.toContain(reference.documentId);
@@ -103,6 +109,5 @@ module.exports = function privateHealthReader({ connect, asRuntime }) {
             [a.scope.tenantId,a.scope.organisationId,tuples[0].moduleId,tuples[0].profileId,tuples[0].version,randomUUID(),a.subjectKey,'0'.repeat(64)]);
             await expect(read(a)).rejects.toMatchObject({ statusCode: 403 });
             expect((await read(b)).items[0].status).toBe('Follow-up needed');
-        } finally { await db.query('ROLLBACK'); }
-    });
+        }));
 };
