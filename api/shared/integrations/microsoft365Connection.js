@@ -185,8 +185,10 @@ async function connection(pair, context, input, { createClient, secret }) {
                 await pair.audit.writeEvent(pair.audit.createEvent(context, { action: 'evidence.link', module: 'evidence', result: 'succeeded' }));
             }
             // A retried confirmation returns this actor's own receipt; anyone else's stays private.
+            // An operation id already used for other counts is refused rather than answered with the old receipt.
             const receipt = (await tx.query(`SELECT ${READ_COLUMNS} FROM ${READS}
-                WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4`, [...key, context.identity.subjectKey])).rows[0];
+                WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4 AND read_sha256=$5`,
+            [...key, context.identity.subjectKey, sha])).rows[0];
             if (!receipt) throw conflict();
             return { state: 'confirmed', operationId: input.operationId, latest: reading(receipt) };
         });
