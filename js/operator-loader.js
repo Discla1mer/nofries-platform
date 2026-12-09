@@ -27,6 +27,9 @@
         window.addEventListener('focus', discoverAdminNavigation);
     }
 
+    // #1449: an account that is signed in but is not staff sees one card, not the admin shell.
+    if (typeof window.addEventListener === 'function') window.addEventListener('nofries-admin-access-denied', showStaffSignIn);
+
     if (RETRY_RETURN) {
         // Sign-in could not start. Never bounce straight back into it.
         showUnavailable('Staff sign-in could not start just now. Nothing was changed. Wait a minute, then try again.');
@@ -163,6 +166,22 @@
 
     function setStatus(message) {
         if (loadingStatus) loadingStatus.textContent = message;
+    }
+
+    function showStaffSignIn() {
+        const loadingPanel = document.getElementById('loadingPanel');
+        const overview = document.getElementById('adminOverview');
+        document.body.dataset.adminAccess = 'denied';
+        if (overview) overview.hidden = true;
+        if (!loadingPanel || !loadingStatus) return;
+        loadingPanel.hidden = false;
+        const heading = loadingPanel.querySelector('h1');
+        if (heading) heading.textContent = 'Staff account needed';
+        setStatus('This account is not a No Fries staff account, so the admin tools are not available. ');
+        const signIn = document.createElement('a');
+        signIn.href = LOGIN_URL;
+        signIn.textContent = 'Sign in with your staff account';
+        loadingStatus.append(signIn, '.');
     }
 
     function showUnavailable(message) {

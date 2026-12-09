@@ -181,3 +181,33 @@ describe('admin portal shell', () => {
         expect(document.head.append).not.toHaveBeenCalled();
     });
 });
+
+// #1449: a signed-in account that is not staff sees one card instead of the admin shell.
+test('a denied staff read replaces the admin shell with one staff sign-in card', async () => {
+    const listeners = {};
+    const node = extra => ({ hidden: false, textContent: '', ...extra });
+    const heading = node();
+    const loadingStatus = { textContent: '', parts: [], append(...items) { this.parts.push(...items); } };
+    const loadingPanel = node({ hidden: true, querySelector: selector => selector === 'h1' ? heading : null });
+    const overview = node();
+    const elements = { loadingStatus, loadingPanel, adminOverview: overview };
+    const document = {
+        body: { dataset: { page: 'operator' }, classList: { remove() {} } },
+        getElementById: id => elements[id] || null,
+        createElement: tag => ({ tagName: tag.toUpperCase() })
+    };
+    const window = {
+        clearTimeout: jest.fn(), setTimeout: jest.fn(() => 1), location: { replace: jest.fn(), search: '' },
+        addEventListener: (type, fn) => { listeners[type] = fn; }
+    };
+    const fetchImpl = jest.fn(async () => jsonResponse(200, { authenticated: true }));
+    vm.runInNewContext(loaderSource, { AbortController, document, fetch: fetchImpl, window });
+    await flushAsyncWork();
+    expect(overview.hidden).toBe(false);
+    listeners['nofries-admin-access-denied']();
+    expect(document.body.dataset.adminAccess).toBe('denied');
+    expect([overview.hidden, loadingPanel.hidden, heading.textContent]).toEqual([true, false, 'Staff account needed']);
+    expect(loadingStatus.textContent).toBe('This account is not a No Fries staff account, so the admin tools are not available. ');
+    const link = loadingStatus.parts[0];
+    expect([link.href, link.textContent]).toEqual(['/api/auth/login?returnTo=%2Foperator', 'Sign in with your staff account']);
+});
