@@ -1572,6 +1572,11 @@ describe('Health proof packs (#1273) use the paid plan, their own switch and a s
         pair.finish();
         expect(lockedFirst).toBe(true);
     });
+    test('supplier requests (#1279) use their own switch, independent of proof packs', async () => {
+        await expect(run(paid(), 'health.request.read')).resolves.toMatch(/^[0-9a-f]{64}$/);
+        await expect(run(paid({}, { health_proof_pack: false }), 'health.request.write')).resolves.toMatch(/^[0-9a-f]{64}$/);
+        await expect(run(paid({}, { health_supplier_request: false }), 'health.request.read')).rejects.toMatchObject({ code: 'health_proof_denied', statusCode: 403 });
+    });
 });
 
 describe('configured NCSC host presentation remains authority-bound', () => {

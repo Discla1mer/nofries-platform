@@ -5430,6 +5430,7 @@ function registerRealPostgresTests() {
                 require('./obligationReviewHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool,
                     nextId, generationHeader });
                 require('./healthProofPackHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, generationHeader });
+                require('./healthSupplierRequestHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, generationHeader });
                 require('./paidFrameworkStatusPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, loginClean,
                     subject, nextId, exportAll, evidenceSeedDatabase, generationHeader });
                 require('./accountWipeHttpPostgres')({ improvementHttpSetup, httpJson, getOwnerPool: () => ownerPool,
