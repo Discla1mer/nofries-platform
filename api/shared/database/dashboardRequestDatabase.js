@@ -100,6 +100,8 @@ function webhookChange(name, action) {
     if (name === 'obligation.write') return ['obligations.reviewed', 'obligations'];
     if (name === 'framework.write' || name === 'ncsc.execute') return ['assessment.updated', 'cyber_security'];
     if (name === 'improvement.execute') return ['actions.updated', 'improvement_plan'];
+    // A new Health proof pack or supplier confirmation; an exact retry audits as a read and queues nothing.
+    if (HEALTH_WRITES.includes(name)) return ['health.updated', 'health'];
     if (name === EVIDENCE_UPLOAD || isReport(name)) return ['evidence.updated', 'evidence'];
     return null;
 }

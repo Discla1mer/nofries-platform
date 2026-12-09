@@ -1591,6 +1591,19 @@ describe('Health proof packs (#1273) use the paid plan, their own switch and a s
         pair.finish();
         expect(lockedFirst).toBe(true);
     });
+    test('a new confirmation looks for health.updated webhook endpoints; an exact retry does not', async () => {
+        for (const [name, action, expected] of [['health.pack.write', 'assessment.write', 1], ['health.request.write', 'assessment.write', 1],
+            ['health.pack.write', 'assessment.read', 0]]) {
+            const f = paid(), binding = await f.bind(), context = await f.context(binding);
+            const pair = binding.createOperation(name, context);
+            await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => {
+                await pair.audit.writeEvent(pair.audit.createEvent(context, { action, module: 'cyber_security', result: 'succeeded' }));
+            });
+            pair.finish();
+            const lookups = f.state.trace.filter(event => /FROM nofries\.dashboard_webhook_endpoints/.test(event.sql));
+            expect(lookups.map(event => event.params.at(-1))).toEqual(Array(expected).fill('health.updated'));
+        }
+    });
     test('supplier requests (#1279) use their own switch, independent of proof packs', async () => {
         await expect(run(paid(), 'health.request.read')).resolves.toMatch(/^[0-9a-f]{64}$/);
         await expect(run(paid({}, { health_proof_pack: false }), 'health.request.write')).resolves.toMatch(/^[0-9a-f]{64}$/);
