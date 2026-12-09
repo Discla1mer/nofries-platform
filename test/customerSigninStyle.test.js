@@ -82,3 +82,18 @@ test('the real ordered static package retains the recovery policy under the unch
     expect(match(built, '/api/external-customer-auth/logout-extra', 'POST').route)
         .toBe(match(source, '/api/external-customer-auth/logout-extra', 'POST').route);
 });
+
+// #1449: a returning sign-in passes through /signup; its "Set up your dashboard" intro
+// stays hidden while the card is still checking the account.
+test('the signup intro is hidden while the account check is still opening', () => {
+    const fs = require('node:fs'), path = require('node:path');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'home.css'), 'utf8');
+    expect(css).toContain('.signup-opening .signup-intro { visibility: hidden; }');
+    const { buildSignupDocument } = require('../lib/signupDocument');
+    const sourceDir = path.join(__dirname, '..', 'api', 'shared', 'customerSignup');
+    const { runtime } = buildSignupDocument({ customerLogin: true, customerTransport: 'external',
+        clientSource: fs.readFileSync(path.join(sourceDir, 'signupClient.js'), 'utf8'),
+        journeySource: fs.readFileSync(path.join(sourceDir, 'signupJourney.js'), 'utf8') });
+    expect(runtime).toContain("document.body.classList.add('signup-opening')");
+    expect(runtime).toContain("if (first && first.textContent === 'Checking your account') return;");
+});

@@ -402,6 +402,8 @@ test.each(['dynamic', 'hosted'].flatMap(kind => ['login', 'create'].flatMap(inte
             const destination = intent === 'create' && accountType === 'consultant' ? '/dashboard#organisations' : '/dashboard';
             expect(page.replace.mock.calls).toEqual([[destination]]);
             expect(page.assign).not.toHaveBeenCalled();
+            // #1449: the card keeps checking until the dashboard opens; no set-up wording flashes.
+            expect(page.root.textContent).not.toContain('Account setup complete');
         } finally { page.close(); }
     });
 

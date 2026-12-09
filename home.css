@@ -871,6 +871,7 @@ body[data-dashboard-state="ready"] #dashboardMessage, body[data-dashboard-state=
 .access-page .organisation-card [hidden] { display: none !important; }
 .access-page .home-footer { margin-top: auto; }
 @media (width > 620px) { .access-page .home-footer { padding-block: 8px; } }
+.signup-opening .signup-intro { visibility: hidden; }
 .signup-intro h2 { margin: 16px 0 24px; font-family: var(--font-display); font-size: clamp(2.5rem, 5vw, 4.5rem); line-height: 1.03; letter-spacing: -.01em; }
 .signup-intro > p:not(.eyebrow) { color: var(--ink-soft); font-size: 1.1rem; }
 .signup-intro .gateway-steps { margin-top: 36px; gap: 24px; }
