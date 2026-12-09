@@ -87,6 +87,7 @@ require('./integration/providerSiteBindingsPostgres')();
 require('./integration/colleagueInvitationsPostgres')();
 require('./integration/microsoft365MfaStoragePostgres')();
 require('./integration/apiKeysStoragePostgres')();
+require('./integration/webhooksStoragePostgres')();
 require('./integration/dashboardContactRequestsPostgres')();
 require('./integration/organisationProfilesPostgres')();
 require('./integration/shareLinksPostgres')();
