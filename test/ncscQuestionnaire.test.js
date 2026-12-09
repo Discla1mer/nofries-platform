@@ -1407,7 +1407,7 @@ describe('saved-only draft observations', () => {
         control(ui, 'Review and submit').click(); expect(panel(ui)).toBeNull();
         expect(JSON.stringify([...h.versions.values()])).toBe(baselineBefore);
         control(ui, 'Back to questions').click(); expect(panel(ui)).not.toBeNull();
-        submitUi(ui); await until(() => ui.root.textContent.includes('Your results are below'));
+        submitUi(ui); await until(() => ui.root.querySelector('[id="ncsc-sealed"]'));
         expect(panel(ui)).toBeNull(); expect(ui.root.querySelector('.ncsc-results')).not.toBeNull();
         ui.controller.destroy();
     });
@@ -2566,7 +2566,7 @@ describe('questionnaire boundary and navigation regressions', () => {
         expect(byId(ui, `ncsc-rationale-${metadata().questions[0].id}`).value).toBe(rows[0].rationale.text);
         choose(ui, 0, 'not_applicable', 'Shortened first claim.'); choose(ui, 1, 'not_applicable', 'Shortened second claim.');
         control(ui, 'Save progress').click(); await savedRevision(ui, h, 8);
-        submitUi(ui); await until(() => ui.root.textContent.includes('Your results are below, followed by your read-only answers.'));
+        submitUi(ui); await until(() => ui.root.querySelector('[id="ncsc-sealed"]'));
         await until(() => ui.document.activeElement === byId(ui, 'ncsc-sealed'));
         expect(byId(ui, 'ncsc-sealed').textContent).toMatch(/^Submitted .+ NZ time\./);
         // Read-only results drop editing hints.
@@ -3476,8 +3476,7 @@ describe('final submission review step', () => {
             // One plain call to action, not a third copy of the follow-up list in a drop-down.
             expect(ui.root.textContent).not.toContain('Assessment follow-ups (');
             expect(ui.root.querySelector('.ncsc-plan-followup').querySelector('details')).toBeNull();
-            expect(ui.root.textContent).toContain('Your Improvement Plan turns each gap into an action and asks for evidence for your Yes answers.');
-            expect(ui.root.textContent).toContain('Give each action an owner and a due date');
+            expect(ui.root.querySelector('.ncsc-plan-followup').textContent).toContain('Turn these gaps into a plan');
             expect(ui.root.textContent).not.toContain('with an owner and a due date for each item');
             expect(ui.root.textContent).not.toContain('improvement plan was built');
             const panel = ui.root.querySelector('.ncsc-results');
@@ -3797,7 +3796,6 @@ describe('reconciled persona journey', () => {
         try {
             expect(ui.root.querySelector('.ncsc-next-steps').querySelectorAll('li')).toHaveLength(14);
             expect(ui.root.querySelector('.ncsc-verdict').textContent).toBe('You have 14 gaps to fix and 0 answers to check.');
-            expect(ui.root.textContent).toContain('Suggested follow-ups: 14.');
             const followUps = ui.root.querySelector('.ncsc-next-steps');
             // A plain section, not a drop-down; with no top gaps shown it lists every follow-up.
             expect(followUps.tagName.toLowerCase()).toBe('section');
@@ -3992,6 +3990,7 @@ describe('insurer and customer questionnaire answers', () => {
                 expect(answers.querySelectorAll('.picture-print-hide')).toHaveLength(0);
             });
             control(ui, 'Print answers').click(); expect(dom.window.print).toHaveBeenCalledTimes(1);
+            expect(ui.root.querySelector('.ncsc-answer-list').open).toBe(true);
             expect(answers.classList.contains('picture-print-only')).toBe(false);
             expect(ui.root.querySelectorAll('.picture-print-hide')).toHaveLength(0);
             expect(h.calls).toHaveLength(before);
@@ -4413,7 +4412,7 @@ describe('anonymous funnel steps (#151 F4)', () => {
         expect(steps).toEqual(['first_answer']);
         metadata().questions.forEach((_question, index) => choose(ui, index, 'yes'));
         control(ui, 'Save progress').click(); await savedRevision(ui, h, 1);
-        submitUi(ui); await until(() => ui.root.textContent.includes('Your results are below'));
+        submitUi(ui); await until(() => ui.root.querySelector('[id="ncsc-sealed"]'));
         expect(steps).toEqual(['first_answer', 'result_viewed']);
         ui.controller.destroy();
     });
@@ -4422,7 +4421,7 @@ describe('anonymous funnel steps (#151 F4)', () => {
         const h = await backend(), first = await createInUi(h);
         metadata().questions.forEach((_question, index) => choose(first, index, 'yes'));
         control(first, 'Save progress').click(); await savedRevision(first, h, 1);
-        submitUi(first); await until(() => first.root.textContent.includes('Your results are below'));
+        submitUi(first); await until(() => first.root.querySelector('[id="ncsc-sealed"]'));
         first.controller.destroy();
         const sent = new Set(), steps = [];
         const onFunnelStep = step => { if (!sent.has(step)) { sent.add(step); steps.push(step); } };
@@ -4435,7 +4434,7 @@ describe('anonymous funnel steps (#151 F4)', () => {
         expect(steps).toEqual([]);
         unavailable.controller.destroy();
         const shown = await resumeUi(h, { onFunnelStep });
-        await until(() => shown.root.textContent.includes('Your results are below'));
+        await until(() => shown.root.querySelector('[id="ncsc-sealed"]'));
         expect(shown.root.querySelector('.ncsc-results')).not.toBeNull();
         expect(steps).toEqual(['result_viewed']);
         shown.controller.destroy();

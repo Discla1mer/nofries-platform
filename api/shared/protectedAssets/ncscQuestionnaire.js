@@ -880,7 +880,7 @@
                 ' still unknown or to confirm. Confirm ' + (result.unknown === 1 ? 'it' : 'them') + ' to check for gaps.'));
             return section;
         }
-        introduction.append(node('p', 'dashboard-muted', v2
+        if (options.introduction !== false) introduction.append(node('p', 'dashboard-muted', v2
             ? 'Start with the first gap below. Gaps are ordered by how much each question counts and how far your answer is from fully in place. "I don\'t know" counts as a gap. This is a No Fries planning list from your answers, not an official NCSC priority.'
             : 'Start with the first gap below. Account sign-in checks, updates, backups and payment checks come first. The order is a guide based on your answers.'));
         if (help) {
@@ -2148,16 +2148,15 @@
         function correctionOffer() {
             const box = node('section', 'ncsc-correction'); box.id = 'ncsc-correction';
             const source = acknowledged;
-            box.append(node('h3', '', 'Need to correct an answer?'),
-                node('p', '', 'Submitted answers stay as they are. A correction starts a new assessment with the same scope and these answers filled in. Change what is wrong, then submit it.'),
-                node('p', 'dashboard-muted', allowance && allowance.limit !== null ? 'Submitting the correction uses 1 assessment submission. ' + allowanceUsage() : 'Submitting the correction starts a new result; this one stays in your history.'));
+            // Dashboard declutter (Joel, 10 Dec 2026): one button and one short line, no heading.
+            const cost = node('p', 'dashboard-muted', allowance && allowance.limit !== null ? 'Uses 1 submission. ' + allowanceUsage() : 'This result stays in your history.');
             const start = button('Correct answers', function () {
                 if (!editable || busy || pending || !live() || allowanceExhausted()) return;
                 const correction = { from: source.assessmentId, answers: source.responses.map(function (response) { return answer(response); }) };
                 declaration = source.scopePopulation.description; scopeChoices = null; scopeGenerated = '';
                 createAssessment(correction);
             });
-            start.id = 'ncsc-correction-start'; start.dataset.mutation = 'true'; box.append(start);
+            start.id = 'ncsc-correction-start'; start.dataset.mutation = 'true'; box.append(start, cost);
             return box;
         }
         // After the correction's assessment exists: fill in the submitted answers
@@ -2284,7 +2283,7 @@
             content.append(button('Back to assessments', function () { requestLeave(returnToList); }, 'dashboard-text-button'));
             content.append(scopePanel());
             if (sealed) {
-                const sealedNote = node('p', 'ncsc-sealed', 'Submitted ' + localDate(acknowledged.submission.submittedAt) + '. Your results are below, followed by your read-only answers.');
+                const sealedNote = node('p', 'ncsc-sealed', 'Submitted ' + localDate(acknowledged.submission.submittedAt) + '.');
                 sealedNote.id = 'ncsc-sealed'; content.append(sealedNote);
                 if (editable && !allowanceExhausted()) content.append(correctionOffer());
                 renderResults(acknowledged.submission.results);
@@ -2334,8 +2333,16 @@
             progressArc.setAttribute('transform', 'rotate(-90 20 20)');
             questionProgress = node('span'); questionProgress.id = 'ncsc-draft-progress';
             const progress = node('div', 'ncsc-focus-progress'); progress.append(ring, questionProgress);
-            header.append(stepsCaption, functionSteps, progress); content.append(header);
-            questionRegion = node('div', 'ncsc-question'); content.append(questionRegion); renderQuestion();
+            // Dashboard declutter (Joel, 10 Dec 2026): a submitted check already lists every answer
+            // in its results, so the one-at-a-time viewer opens on request below them.
+            let questionHost = content;
+            if (sealed) {
+                questionHost = node('details', 'ncsc-sealed-answers');
+                questionHost.append(node('summary', '', 'Step through your answers one at a time'));
+                content.append(questionHost);
+            }
+            header.append(stepsCaption, functionSteps, progress); questionHost.append(header);
+            questionRegion = node('div', 'ncsc-question'); questionHost.append(questionRegion); renderQuestion();
             controls = node('div', 'ncsc-actions');
             if (editable && !sealed) {
                 // Autosave covers most edits, so the manual Save is secondary. It
@@ -2359,7 +2366,7 @@
                 controlsReview.id = 'ncsc-actions-review'; controlsReview.hidden = !!navigationReview;
                 controls.append(controlsReview);
             } else controlsReview = null;
-            content.append(controls);
+            questionHost.append(controls);
             if (!sealed) renderDraftObservations(observationsOpen);
         }
         // Counts and navigation from acknowledged answers only. Never evaluate a
@@ -2712,7 +2719,7 @@
             if (results) {
                 // #657: one offer block straight after the gaps, not a button on every gap.
                 // The offer straight after the cards says how No Fries helps, so the intro does not say it too.
-                panel.append(rankedGapSection(node, results, metadata, 'ncsc-results-top-gaps', undefined, undefined, showOffer ? '' : gapHelp(doc)));
+                panel.append(rankedGapSection(node, results, metadata, 'ncsc-results-top-gaps', undefined, undefined, showOffer ? '' : gapHelp(doc), { introduction: false }));
                 if (showOffer && !offered) { panel.append(resultHelp('', true)); offered = true; }
             }
             if (results) appendPlanFollowUp(panel);
@@ -2812,8 +2819,9 @@
             // #1127 (persona run, 6 Dec 2026): a check answered all "I don't know" read
             // "0 of 16 answered", as if nothing had been sent. Lead with what was submitted.
             // v2 leaves a non-critical Not applicable answer out of total, so add it back to count what was submitted.
-            metric('Questions submitted', submittedCount(results) + ' submitted' + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
-                results.completed + ' of ' + results.total + ' answered Yes, Partial or No (' + results.completion + '). This measures how much is known, not how much is implemented.');
+            const submittedMetric = metric('Questions submitted', submittedCount(results) + ' submitted' + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
+                results.completed + ' of ' + results.total + ' answered Yes, Partial or No (' + results.completion + ').');
+            submittedMetric.append(answerMix());
             if (results.domains.length) {
                 const functions = node('section', 'ncsc-function-scores');
                 const heading = node('h3', '', 'By NCSC function'); heading.id = 'ncsc-function-scores-heading';
@@ -2828,14 +2836,36 @@
             }
             return card;
         }
+        // Dashboard declutter (Joel, 10 Dec 2026): a bar of the saved answers in place of a paragraph.
+        // The legend carries the same counts as text, so the bar itself is hidden from screen readers.
+        function answerMix() {
+            const groups = [['yes', 'Yes'], ['partial', 'Partial'], ['no', 'No'], ['unknown', 'Unknown'], ['not_applicable', 'Not applicable']];
+            const counts = new Map(groups.map(group => [group[0], 0]));
+            questions.forEach(function (question) {
+                const group = answerGroup(savedAnswer(question.id).optionId);
+                if (counts.has(group)) counts.set(group, counts.get(group) + 1);
+            });
+            const total = Array.from(counts.values()).reduce((sum, count) => sum + count, 0);
+            const wrap = node('div', 'answer-mix');
+            if (!total) return wrap;
+            const bar = node('div', 'answer-mix-bar'); bar.setAttribute('aria-hidden', 'true');
+            const legend = node('ul', 'answer-mix-legend');
+            groups.forEach(function (group) {
+                const count = counts.get(group[0]);
+                if (!count) return;
+                const part = node('span', 'answer-mix-' + group[0]); part.style.flexGrow = String(count); bar.append(part);
+                const key = node('li', 'answer-mix-' + group[0]); key.append(node('strong', '', String(count)), node('span', '', ' ' + group[1])); legend.append(key);
+            });
+            wrap.append(bar, legend);
+            return wrap;
+        }
         // After the gaps and the offer, so the next step is plain: plan the gaps.
         // The link carries this submission, so an older saved plan is not offered in its place.
         function appendPlanFollowUp(panel) {
             const planSource = displayedPlanSource();
             if (typeof options.openImprovement !== 'function' || !planSource) return;
             const follow = node('section', 'ncsc-plan-followup');
-            follow.append(node('h3', '', 'Turn these gaps into a plan'),
-                node('p', '', 'Your Improvement Plan turns each gap into an action and asks for evidence for your Yes answers. Give each action an owner and a due date, then upload evidence as you fix it.'));
+            follow.append(node('h3', '', 'Turn these gaps into a plan'));
             const link = node('a', 'dashboard-button', 'Open improvement plan'); link.href = '#improvement-plan';
             link.addEventListener('click', function (event) {
                 event.preventDefault();
@@ -2876,8 +2906,6 @@
                 const item = node('li'); item.append(node('strong', '', entry.title)); if (entry.owner) item.append(node('p', 'dashboard-muted', entry.owner)); item.append(node('p', '', entry.action)); list.append(item);
             });
             const followUpCount = list.children.length;
-            if (followUpCount) section.append(node('p', 'dashboard-muted', shown.size ? followUpCount + (followUpCount === 1 ? ' more answer' : ' more answers') + ' to fix or check, after your top gaps.'
-                : 'Suggested follow-ups: ' + followUpCount + '. Gaps come first, then answers to check.'));
             if (toCheck && !consultantViewer(doc)) section.append(node('p', 'dashboard-muted', 'Not sure who to ask? No Fries can check these with you.'));
             if (followUpCount > 3) Array.prototype.forEach.call(list.children, function (item, index) { if (index >= 3) item.hidden = true; });
             if (followUpCount) section.append(list);
@@ -2893,7 +2921,6 @@
             }
             if (!summary.items.length) section.append(node('p', '', consultantViewer(doc) ? 'Every answer is Yes. Check these answers and agree when to review them.' : 'You answered Yes throughout. No Fries can check these answers with you and agree when to review them.'));
             else if (!followUpCount) section.append(node('p', '', 'Nothing else to follow up beyond the gaps above.'));
-            const handoffHeading = node('h4', '', 'Share the follow-up list');
             const label = node('label', '', 'Copy this summary into an email or document'); label.htmlFor = 'ncsc-provider-summary';
             const input = node('textarea', 'ncsc-textarea'); input.id = label.htmlFor; input.readOnly = true; input.rows = 8; input.value = summary.text;
             // The text shows only if copying fails, so it can be selected by hand.
@@ -2905,7 +2932,7 @@
             // scope, date and the follow-ups, with no navigation or account details.
             const printed = node('pre', 'picture-summary-print', summary.text); printed.setAttribute('aria-hidden', 'true');
             if (win && typeof win.print === 'function') actions.append(button('Print these results', function () { printOnly(win, printed); }, 'dashboard-button dashboard-button-secondary'));
-            handoff.append(handoffHeading, actions, printed, copied, label, input);
+            handoff.append(actions, printed, copied, label, input);
             section.append(handoff);
             panel.append(section);
         }
@@ -2938,7 +2965,11 @@
                         status.textContent = 'Summary copied.';
                     } catch (_) { selectText(); }
                 }, 'dashboard-button dashboard-button-secondary'));
-                if (win && typeof win.print === 'function') actions.append(button('Print answers', () => printOnly(win, section), 'dashboard-button dashboard-button-secondary'));
+                // The answer list is collapsed on screen; open it so the printout holds every answer.
+                if (win && typeof win.print === 'function') actions.append(button('Print answers', () => {
+                    const list = section.querySelector('.ncsc-answer-list'); if (list) list.open = true;
+                    printOnly(win, section);
+                }, 'dashboard-button dashboard-button-secondary'));
                 const csv = node('a', 'dashboard-button dashboard-button-secondary', 'Download CSV');
                 // Only maintained questionnaire text goes into cells, never free-text assessment fields.
                 const rows = [['Question', 'Draft answer', 'Next step'], ...pack.items.map(item => [item.question, item.answer, item.followUp || ''])];
@@ -2980,7 +3011,12 @@
                 }
                 list.append(row);
             });
-            section.append(list, node('footer', '', pack.attribution));
+            // Dashboard declutter (Joel, 10 Dec 2026): the copy, print and CSV buttons stay in view;
+            // the full list of answers opens on request instead of filling the results page.
+            const all = node('details', 'ncsc-answer-list');
+            all.append(node('summary', '', 'Show all ' + pack.items.length + ' answers'), list);
+            if (first) all.open = true;
+            section.append(all, node('footer', '', pack.attribution));
             if (win.matchMedia?.('(max-width: 480px)').matches) {
                 const disclosure = node('details', 'ncsc-guidance ncsc-mobile-results');
                 disclosure.append(node('summary', '', title.textContent), section);
