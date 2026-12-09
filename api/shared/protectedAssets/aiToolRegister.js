@@ -49,9 +49,24 @@
                 section.append(node('p', 'No AI tools recorded yet.'), message);
                 return;
             }
-            const table = node('table', null, 'ai-register-table');
+            const table = node('table', null, 'ai-register-table dashboard-register-table');
             table.setAttribute('aria-label', 'AI tool register');
             const head = node('thead'), header = node('tr'), body = node('tbody');
+            const filter = node('label', 'Filter tools', 'dashboard-field dashboard-register-filter');
+            const search = node('input');
+            search.type = 'search';
+            search.value = '';
+            filter.append(search);
+            const empty = node('p', 'No matching tools.', 'dashboard-register-filter');
+            empty.setAttribute('role', 'status');
+            function filterRows() {
+                const term = search.value.trim().toLocaleLowerCase('en-NZ');
+                for (const row of body.children) {
+                    row.className = row.textContent.toLocaleLowerCase('en-NZ').includes(term) ? '' : 'dashboard-register-excluded';
+                }
+                empty.hidden = Array.from(body.children).some(row => !row.classList.contains('dashboard-register-excluded'));
+            }
+            search.addEventListener('input', filterRows);
             const headers = new Map();
             const showEdit = canWrite === true && typeof update === 'function' && rows.some(row => row.id);
             function drawRows() {
@@ -87,6 +102,7 @@
                     }
                     body.append(tr);
                 }
+                filterRows();
             }
             for (const [key, label] of fields) {
                 const th = node('th'); th.setAttribute('scope', 'col');
@@ -111,7 +127,7 @@
             }
             head.append(header); table.append(head, body);
             drawRows();
-            section.append(table, message);
+            section.append(filter, table, empty, message);
         }
         function edit(row) {
             const card = node('div', null, 'dashboard-panel improvement-action-card');

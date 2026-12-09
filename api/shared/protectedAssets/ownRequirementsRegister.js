@@ -18,7 +18,7 @@
     function mount(root, { requirements = [], canWrite = false, importRequirements, update, organisationName = '' }) {
         const doc = root.ownerDocument;
         const win = doc.defaultView;
-        let rows = requirements.slice();
+        let rows = requirements.slice(), query = '';
         const content = doc.createElement('section');
         const notice = doc.createElement('p');
         notice.setAttribute('role', 'status');
@@ -88,7 +88,51 @@
                 if (canWrite && update) item.append(button('Edit', () => edit(row)));
                 items.append(item);
             }
-            content.append(items);
+            items.classList.add('dashboard-register-compact');
+            const filter = node('label', 'Filter requirements', 'dashboard-field dashboard-register-filter');
+            const search = node('input');
+            search.type = 'search';
+            search.value = query;
+            filter.append(search);
+            const table = node('table', '', 'picture-trend-table dashboard-register-table dashboard-register-wide');
+            table.setAttribute('aria-label', 'Requirements');
+            const head = node('thead'), header = node('tr'), body = node('tbody');
+            head.append(header);
+            table.append(head, body);
+            const editable = canWrite && update;
+            for (const title of ['Requirement', 'Status', 'Owner', 'Source', ...(editable ? ['Actions'] : [])]) {
+                const th = node('th', title);
+                th.scope = 'col';
+                header.append(th);
+            }
+            for (const row of rows) {
+                const tr = node('tr');
+                body.append(tr);
+                const name = node('th', row.name);
+                name.scope = 'row';
+                tr.append(name);
+                for (const value of [STATUS_LABELS[row.status] || 'Not recorded', row.owner || 'Unassigned', row.source]) {
+                    tr.append(node('td', value));
+                }
+                if (editable) {
+                    const control = button('Edit', () => edit(row));
+                    control.setAttribute('aria-label', 'Edit ' + row.name);
+                    const action = node('td');
+                    action.append(control);
+                    tr.append(action);
+                }
+            }
+            const empty = node('p', 'No matching requirements.', 'dashboard-register-filter');
+            empty.setAttribute('role', 'status');
+            function filterRows() {
+                query = search.value;
+                const term = query.trim().toLocaleLowerCase('en-NZ');
+                for (const row of body.children) row.className = row.textContent.toLocaleLowerCase('en-NZ').includes(term) ? '' : 'dashboard-register-excluded';
+                empty.hidden = Array.from(body.children).some(row => !row.classList.contains('dashboard-register-excluded'));
+            }
+            search.addEventListener('input', filterRows);
+            filterRows();
+            content.append(items, filter, table, empty);
         }
         function compose(draft = { text: '', source: '', owner: '' }) {
             heading('Add requirements', true);

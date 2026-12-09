@@ -241,6 +241,27 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .picture-trend-table caption { text-align: left; font-weight: var(--dashboard-weight-regular); margin-bottom: .4rem; }
 .picture-trend-table :is(th, td) { padding: .45rem .5rem; border-bottom: 1px solid var(--dashboard-control-border); text-align: left; vertical-align: top; }
 .picture-trend-table tbody th { font-weight: var(--dashboard-weight-regular); }
+/* Register lists share the same desktop treatment while compact layouts stay in flow. */
+.nofries-dashboard .dashboard-register-filter, .dashboard-register-wide { display: none; }
+.dashboard-register-scroll { overflow-x: auto; }
+@media screen and (min-width: 1220px) {
+    .nofries-dashboard .dashboard-register-filter:not([hidden]) { display: grid; max-width: 28rem; margin-block: 1rem .5rem; gap: .35rem; }
+    .dashboard-register-wide:not([hidden]) { display: table; }
+    .dashboard-register-compact, .dashboard-register-excluded { display: none; }
+    .dashboard-register-scroll { overflow: visible; }
+    .nofries-dashboard .dashboard-register-table {
+        width: 100%; table-layout: auto; border-collapse: separate; border-spacing: 0;
+        overflow-wrap: anywhere;
+    }
+    .dashboard-register-table thead th {
+        position: sticky; top: 0; z-index: 1;
+        background: var(--dashboard-surface);
+        box-shadow: 0 1px var(--dashboard-line);
+    }
+    .nofries-dashboard:has(.dashboard-topbar) .dashboard-register-table thead th {
+        top: calc(4.5rem + 8px);
+    }
+}
 .evidence-table { table-layout: fixed; overflow-wrap: anywhere; }
 .evidence-table .evidence-cell-label { display: none; }
 .evidence-table .evidence-sort {

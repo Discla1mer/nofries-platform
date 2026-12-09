@@ -119,7 +119,7 @@ test('viewers can inspect entries, but cannot change data or raise a request', (
     expect(getButton('Have No Fries manage this')).toBeUndefined();
     expect(getButton('Save follow-up actions')).toBeUndefined();
     getButton('View entries').click();
-    expect(Array.from(root.querySelectorAll('input')).every(x => x.disabled)).toBe(true);
+    expect(Array.from(root.querySelector('form').querySelectorAll('input')).every(x => x.disabled)).toBe(true);
     fire(root.querySelector('form'), 'submit');
     expect(host.save).not.toHaveBeenCalled();
     getButton('See findings').click();

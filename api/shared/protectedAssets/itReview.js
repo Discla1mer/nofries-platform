@@ -109,6 +109,34 @@
             view('IT review', focus);
             page.append(node('p', 'Use your asset list and latest bills. Leave anything you do not know blank.'));
             const form = node('form');
+            const filter = node('label', 'Filter entries', 'dashboard-field dashboard-register-filter');
+            const search = node('input');
+            search.type = 'search';
+            search.value = '';
+            filter.append(search);
+            const table = node('table', null, 'picture-trend-table dashboard-register-table dashboard-register-wide');
+            table.setAttribute('aria-label', 'IT review entries');
+            const head = node('thead'), header = node('tr'), body = node('tbody');
+            head.append(header);
+            table.append(head, body);
+            for (const title of ['Entry', 'Type', 'Actions']) {
+                const th = node('th', title);
+                th.scope = 'col';
+                header.append(th);
+            }
+            const empty = node('p', 'No matching entries.', 'dashboard-register-filter');
+            empty.setAttribute('role', 'status');
+            function filterEntries() {
+                const term = search.value.trim().toLocaleLowerCase('en-NZ');
+                for (const row of body.children) {
+                    row.className = row.textContent.toLocaleLowerCase('en-NZ').includes(term) ? '' : 'dashboard-register-excluded';
+                }
+                empty.hidden = Array.from(body.children).some(row => !row.classList.contains('dashboard-register-excluded'));
+                table.hidden = filter.hidden = body.children.length === 0;
+                if (table.hidden) empty.hidden = true;
+            }
+            search.addEventListener('input', filterEntries);
+            page.append(filter, table, empty);
             for (const [kind, title, singular] of groups) {
                 const section = node('details', null, 'ncsc-scorecard');
                 const summary = node('summary');
@@ -116,10 +144,35 @@
                 const update = () => { summary.textContent = title + ' (' + state[kind].length + ')'; };
                 function appendRow(row) {
                     const block = node('fieldset');
-                    block.append(node('legend', row.name || singular, 'visually-hidden'), fields(inputs[kind], row));
+                    const summaryRow = node('tr');
+                    body.append(summaryRow);
+                    const name = node('th', row.name || singular);
+                    name.scope = 'row';
+                    summaryRow.append(name, node('td', title));
+                    const legend = node('legend', name.textContent, 'visually-hidden');
+                    const open = button(writable ? 'Edit entry' : 'View entry', () => {
+                        section.open = true;
+                        const target = writable ? block.querySelector('input, select') : block;
+                        target.focus();
+                    });
+                    block.tabIndex = -1;
+                    const action = node('td');
+                    action.append(open);
+                    summaryRow.append(action);
+                    const refreshName = () => {
+                        legend.textContent = name.textContent = row.name || singular;
+                        open.setAttribute('aria-label', (writable ? 'Edit ' : 'View ') + name.textContent);
+                    };
+                    block.append(legend, fields(inputs[kind], row, () => {
+                        refreshName();
+                        filterEntries();
+                    }));
+                    refreshName();
                     if (writable) block.append(button('Remove ' + singular, () => {
                         state[kind].splice(state[kind].indexOf(row), 1);
                         block.remove();
+                        summaryRow.remove();
+                        filterEntries();
                         update();
                         section.querySelector('summary').focus();
                     }));
@@ -133,10 +186,12 @@
                     const row = {id: crypto.randomUUID()};
                     state[kind].push(row);
                     appendRow(row).querySelector('input').focus();
+                    filterEntries();
                     update();
                 }));
                 form.append(section);
             }
+            filterEntries();
             const support = node('details', null, 'ncsc-scorecard');
             support.append(node('summary', 'Support and backups'), fields(inputs.support, state.support));
             form.append(support);
