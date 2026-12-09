@@ -10,6 +10,7 @@ const LOGIN = 'https://login.microsoftonline.com';
 const GRAPH = 'https://graph.microsoft.com';
 const REPORT = '/v1.0/reports/authenticationMethods/userRegistrationDetails';
 const PERMISSION = 'AuditLog.Read.All';
+const REDIRECT_PATH = '/api/dashboard/evidence/microsoft-365/consent';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -36,7 +37,12 @@ function createGraphMfaClient(options = {}) {
     const maxUsers = Number.isSafeInteger(options.maxUsers) ? options.maxUsers : 10000;
     const clientId = typeof env.NOFRIES_M365_CLIENT_ID === 'string' ? env.NOFRIES_M365_CLIENT_ID.trim().toLowerCase() : '';
     const secret = typeof env.NOFRIES_M365_CLIENT_SECRET === 'string' ? env.NOFRIES_M365_CLIENT_SECRET : '';
-    const configured = UUID.test(clientId) && secret.length >= 16 && typeof fetchImpl === 'function';
+    let redirectUri = '';
+    try {
+        const base = new URL(env.NOFRIES_PUBLIC_URL || '');
+        if (base.protocol === 'https:' && !base.username && !base.password) redirectUri = base.origin + REDIRECT_PATH;
+    } catch (_) { redirectUri = ''; }
+    const configured = UUID.test(clientId) && secret.length >= 16 && typeof fetchImpl === 'function' && redirectUri !== '';
 
     function status() { return { provider: 'microsoft_graph', configured, readOnly: true, permission: PERMISSION }; }
 
@@ -49,6 +55,11 @@ function createGraphMfaClient(options = {}) {
         let body = null;
         try { body = text ? JSON.parse(text) : null; } catch (_) { body = null; }
         return { status: response.status, body };
+    }
+
+    // Only ID tokens are read: they are issued to this app for that purpose. Access tokens are not.
+    function claims(token) {
+        try { return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')); } catch (_) { return null; }
     }
 
     // The token comes from the directory's own token endpoint over TLS and is passed to
@@ -109,7 +120,56 @@ function createGraphMfaClient(options = {}) {
         return { directoryId: tenant, readAt: now().toISOString(), ...counts };
     }
 
-    return Object.freeze({ status, readMfaRegistration });
+    // Step 1: the customer's admin grants the app's permission in their directory.
+    function consentUrl(state) {
+        if (!configured) fail('graph_not_configured');
+        const url = new URL(LOGIN + '/organizations/v2.0/adminconsent');
+        url.search = new URLSearchParams({ client_id: clientId, scope: GRAPH + '/.default', redirect_uri: redirectUri, state }).toString();
+        return url.href;
+    }
+    // Step 2: someone in that directory signs in, which proves the directory id. A consent
+    // callback alone cannot: anyone can type a directory id into the return address.
+    function signInUrl(directoryId, state, nonce) {
+        if (!configured) fail('graph_not_configured');
+        const url = new URL(`${LOGIN}/${directory(directoryId)}/oauth2/v2.0/authorize`);
+        url.search = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirectUri,
+            response_mode: 'query', scope: 'openid', state, nonce }).toString();
+        return url.href;
+    }
+    // The code is redeemed server-side with the app's secret, so the ID token comes straight
+    // from Microsoft. Returns only the proven directory id.
+    async function redeemSignIn(directoryId, code, nonce) {
+        if (!configured) fail('graph_not_configured');
+        const tenant = directory(directoryId);
+        if (typeof code !== 'string' || !/^[A-Za-z0-9._-]{16,4096}$/.test(code)) fail('graph_signin_invalid');
+        const body = new URLSearchParams({ client_id: clientId, client_secret: secret, grant_type: 'authorization_code',
+            code, redirect_uri: redirectUri, scope: 'openid' });
+        const result = await send(`${LOGIN}/${tenant}/oauth2/v2.0/token`, { method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: body.toString() });
+        const token = result.body?.id_token;
+        if (result.status !== 200 || typeof token !== 'string' || token.length > 16384) fail('graph_signin_invalid');
+        const payload = claims(token);
+        if (!payload || payload.aud !== clientId || payload.tid !== tenant || payload.nonce !== nonce ||
+            payload.iss !== `${LOGIN}/${tenant}/v2.0`) fail('graph_signin_invalid');
+        return { directoryId: tenant };
+    }
+    // Confirms the admin consent is in place before a connection is saved.
+    async function checkConsent(directoryId) {
+        if (!configured) fail('graph_not_configured');
+        const token = await accessToken(directory(directoryId));
+        // One row proves the grant. A directory without Entra ID P1/P2 still connects; Check MFA says why it cannot read.
+        const result = await send(GRAPH + REPORT + '?$top=1', { method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + token } });
+        if (result.status === 401) fail('graph_not_consented');
+        if (result.status === 403) {
+            if (/premium|license|licence|sku/i.test(String(result.body?.error?.message || ''))) return true;
+            fail('graph_not_consented');
+        }
+        if (result.status === 429) fail('graph_rate_limited');
+        if (result.status !== 200) fail('graph_response_invalid');
+        return true;
+    }
+
+    return Object.freeze({ status, readMfaRegistration, consentUrl, signInUrl, redeemSignIn, checkConsent });
 }
 
-module.exports = { createGraphMfaClient, GraphMfaError, PERMISSION, REPORT };
+module.exports = { createGraphMfaClient, GraphMfaError, PERMISSION, REPORT, REDIRECT_PATH };

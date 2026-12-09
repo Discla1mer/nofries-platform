@@ -5425,6 +5425,8 @@ function registerRealPostgresTests() {
                 require('./supplierReviewHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, generationHeader, evidenceSeedDatabase, subject, nextId });
                 require('./dattoDeviceHealthHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool,
                     nextId, generationHeader });
+                require('./microsoft365ConnectionHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool,
+                    nextId, generationHeader });
                 require('./paidFrameworkStatusPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, loginClean,
                     subject, nextId, exportAll, evidenceSeedDatabase, generationHeader });
                 require('./accountWipeHttpPostgres')({ improvementHttpSetup, httpJson, getOwnerPool: () => ownerPool,

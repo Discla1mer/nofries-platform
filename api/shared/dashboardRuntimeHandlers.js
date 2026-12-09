@@ -663,7 +663,7 @@ function createDashboardRuntimeHandlers(configuration) {
             }
         }
         const methods = { ...(firstPaint ? { overview: ['GET'] } : {}), session: ['GET', 'POST'], organisations: ['GET'], selection: ['POST'], logout: ['POST'], evidence: ['GET'],
-            ...(paidFrameworksEnabled ? { 'evidence/admin-reports': ['POST'], 'evidence/device-health': ['POST'] } : {}),
+            ...(paidFrameworksEnabled ? { 'evidence/admin-reports': ['POST'], 'evidence/device-health': ['POST'], 'evidence/microsoft-365': ['POST'] } : {}),
             ...(evidenceContent ? { 'evidence/upload': ['POST'], 'evidence/content': ['GET'] } : {}) };
         if (!workQueue && !contact && !details && !profile && !toolModule && !shares && !consultants && !activity && !paid && !paidStatusRoute && ncscRoute === null && improvementRoute === null && !own(methods, route)) {
             try { resource = hostResourceForRoute(route); } catch (_) { fail(404, 'dashboard_not_found'); }
@@ -873,6 +873,7 @@ function createDashboardRuntimeHandlers(configuration) {
             else if (route === 'organisation-profile') return normaliseOrganisationProfile(input);
             else if (route === 'evidence/admin-reports') return require('./adminReports/confirmedImport').command(input);
             else if (route === 'evidence/device-health') return require('./integrations/dattoDeviceHealthImport').command(input);
+            else if (route === 'evidence/microsoft-365') return require('./integrations/microsoft365Connection').command(input);
             else if (toolModule) return normaliseToolCommand(toolModule, input);
             else if (route === 'share-links') return normaliseShareLinkCommand(input);
             else if (route === 'consultants') return normaliseConsultantCommand(input);
@@ -945,7 +946,7 @@ function createDashboardRuntimeHandlers(configuration) {
             }
         }
         // An evidence file body is read only after sign-in is checked (#999).
-        const wireLimit = selected.route === 'evidence/admin-reports' ? 2048 : selected.route === 'evidence/device-health' ? 512 : MAX_WIRE;
+        const wireLimit = selected.route === 'evidence/admin-reports' ? 2048 : selected.route === 'evidence/device-health' ? 512 : selected.route === 'evidence/microsoft-365' ? 6144 : MAX_WIRE;
         const input = selected.evidenceUpload ? undefined : await bounded(() => readWire(original, entry, snapshot, wireLimit), 'wire');
         const command = snapshot.method === 'POST' && !selected.evidenceUpload ? commandFor(selected, input) : undefined;
         if (expectedOperator && command?.action) bad();
@@ -988,7 +989,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 next: result.phase === 'prepared' ? 'customer_terms' : 'owner_finalisation' });
         }
         let expectedGeneration = null;
-        if (selected.route === 'overview' || selected.route === 'evidence/admin-reports' || selected.route === 'evidence/device-health' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.toolModule || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
+        if (selected.route === 'overview' || selected.route === 'evidence/admin-reports' || selected.route === 'evidence/device-health' || selected.route === 'evidence/microsoft-365' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.toolModule || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
             const generations = snapshot.headers['x-nofries-dashboard-generation'];
             try { if (generations.length !== 1) throw new Error(); expectedGeneration = digest(generations[0]); }
             catch (_) { fail(403, 'dashboard_access_denied'); }
@@ -1129,11 +1130,11 @@ function createDashboardRuntimeHandlers(configuration) {
             }
             return response(200, result);
         }
-        if (selected.route === 'evidence/admin-reports' || selected.route === 'evidence/device-health') {
+        if (['evidence/admin-reports', 'evidence/device-health', 'evidence/microsoft-365'].includes(selected.route)) {
             const account = await approvedCustomerBinding(privateRequest);
             if (account.accountType !== 'company') fail(403, 'dashboard_access_denied');
             const { bound } = await evidenceBinding(privateRequest, expectedGeneration);
-            const method = selected.route === 'evidence/admin-reports' ? 'adminReport' : 'deviceHealth';
+            const method = { 'evidence/admin-reports': 'adminReport', 'evidence/device-health': 'deviceHealth', 'evidence/microsoft-365': 'microsoft365' }[selected.route];
             const result = await bounded(() => bound[method](account, command, check => { entry.disclosureCheck = check; }));
             if (typeof entry.disclosureCheck !== 'function') throw new EvidenceMetadataError();
             return response(200, result);
