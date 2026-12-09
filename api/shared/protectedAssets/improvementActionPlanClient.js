@@ -716,6 +716,9 @@
         function render() {
             if (!alive || mounted.get(root) !== controller) return;
             renderJobs(); status.textContent = message;
+            // The routine "loaded" line stays for screen readers but is not shown as filler.
+            if (message === 'Saved plan and current action options loaded.') status.classList.add('improvement-status-quiet');
+            else status.classList.remove('improvement-status-quiet');
             if (message === emptyListMessage && !initialSource && !target) status.prepend(planIllustration());
             if (busy && !focusAfterRead) {
                 if (inControls(doc.activeElement)) focusAfterRead = doc.activeElement;

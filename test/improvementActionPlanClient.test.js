@@ -1366,7 +1366,7 @@ describe('scoring v2 (#399): plan wording from the plan\'s own profile', () => {
         const planWording = jest.fn(async () => ({ controlTitles: own, itemFollowUps: followUps }));
         const h = harness({ options: { controlTitles: general, planWording } }); expect(await h.controller.ready).toBe(true);
         expect(planWording.mock.calls).toEqual([[source]]);
-        expect(rowFor(h, actions.find(a => a.rationale.kind === 'implementation').actionId).querySelector('h3').textContent).toBe(view.actionTitle(actions.find(a => a.rationale.kind === 'implementation'), own));
+        expect(rowFor(h, actions.find(a => a.rationale.kind === 'implementation').actionId).querySelector('h3').textContent).toBe(view.actionTitle(actions.find(a => a.rationale.kind === 'implementation'), own).split(' · ')[0]);
         expect(h.root.textContent).not.toContain('General ');
         const gap = actions.findIndex(action => action.rationale.kind === 'implementation');
         expect(rowFor(h, actions[gap].actionId).querySelector('.improvement-action-work').textContent).toBe(followUps[actions[gap].itemId]);
@@ -1377,7 +1377,7 @@ describe('scoring v2 (#399): plan wording from the plan\'s own profile', () => {
         const actions = presentation(seed()).actions;
         const general = Object.fromEntries(actions.map(action => [action.controlId, 'General ' + action.controlId.slice(-5)]));
         const h = harness({ options: { controlTitles: general, planWording } }); expect(await h.controller.ready).toBe(true);
-        expect(rowFor(h, actions.find(a => a.rationale.kind === 'implementation').actionId).querySelector('h3').textContent).toBe(view.actionTitle(actions.find(a => a.rationale.kind === 'implementation'), general));
+        expect(rowFor(h, actions.find(a => a.rationale.kind === 'implementation').actionId).querySelector('h3').textContent).toBe(view.actionTitle(actions.find(a => a.rationale.kind === 'implementation'), general).split(' · ')[0]);
     });
 
     test('malformed per-plan wording falls back to plain names, never the general titles', async () => {

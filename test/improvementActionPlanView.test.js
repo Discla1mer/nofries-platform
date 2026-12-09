@@ -143,11 +143,11 @@ test('workflow completion, blocks and reopened history retain exact global revis
 test('native details/summary history controls preserve default browser keyboard semantics', () => {
     const dom = render();
     // One drop-down per action, holding its history, evidence, assessment details and identifiers.
-    expect(dom.root.querySelectorAll('details').filter(element => element.children[0].textContent.startsWith('Details and history'))).toHaveLength(cards(dom).length);
+    expect(dom.root.querySelectorAll('details').filter(element => element.children[0].textContent.startsWith('Details'))).toHaveLength(cards(dom).length);
     expect(dom.root.querySelectorAll('details')).toHaveLength(cards(dom).length + 5);
     dom.root.querySelectorAll('details').forEach(element => {
         expect(element.children[0].tagName).toBe('SUMMARY');
-        expect(element.children[0].textContent).toMatch(/^(Details and history \(\d+ updates?\)|About this plan|(?:Gaps to fix|Answers to check|Proof to add|Done) \(\d+\))$/);
+        expect(element.children[0].textContent).toMatch(/^(Details|Details and history \(\d+ updates?\)|About this plan|(?:Gaps to fix|Answers to check|Proof to add|Done) \(\d+\))$/);
         expect(element.getAttribute('role')).toBeNull(); expect(element.children[0].getAttribute('role')).toBeNull();
         expect(element.children[0].getAttribute('tabindex')).toBeNull(); expect(element.children[0].events).toEqual({});
     });
@@ -205,14 +205,13 @@ test.each([
 
 test('compact heading leads with action summary while verbose source, counts and identifiers use native disclosures', () => {
     const model = presentation(), dom = render(model), panel = dom.root.children[0];
-    expect(panel.children.slice(0, 6).map(child => child.tagName)).toEqual(['H2', 'P', 'SECTION', 'P', 'P', 'DETAILS']);
+    expect(panel.children.slice(0, 4).map(child => child.tagName)).toEqual(['H2', 'P', 'SECTION', 'DETAILS']);
     expect(panel.children[1].textContent).toBe('From the assessment submitted ' + nzDateTime(model.source.scoreAsOf) +
         ' · Plan last updated ' + nzDateTime(model.updatedAt) + ' (NZ time)');
     expect(panel.children[1].textContent).not.toContain(model.source.assessmentId);
     expect(panel.children[2].className).toBe('improvement-progress');
     expect(panel.children[2].textContent).toContain(model.counts.all.overdue + ' overdue');
     expect(panel.children[2].querySelector('.improvement-progress-bar').getAttribute('aria-hidden')).toBe('true');
-    expect(panel.children[3].textContent).toBe('This plan has 14 actions: 9 gaps to fix, 2 answers to check and 3 answers that need supporting evidence.');
     const details = panel.children.filter(child => child.tagName === 'DETAILS' && !child.classList.contains('improvement-action-group'));
     // Source and counts sit inside About this plan: one drop-down for the plan, not three.
     expect(details.map(child => child.children[0].textContent)).toEqual(['About this plan']);
@@ -462,7 +461,9 @@ describe('plain action names, owners and plan summary', () => {
         const dom = createDom(); mount(dom.root, model, { controlTitles: titles });
         cards(dom).forEach((element, index) => {
             const action = groupedOrder(model.actions)[index];
-            expect(element.querySelector('h3').textContent).toBe(action.rationale.kind === 'evidence' ? 'Add proof for ' + titles[action.controlId] : titles[action.controlId] + ' · ' +
+            // A card in a "Gaps to fix" or "Answers to check" group carries only the topic; Done cards keep the kind.
+            expect(element.querySelector('h3').textContent).toBe(action.rationale.kind === 'evidence' ? 'Add proof for ' + titles[action.controlId]
+                : action.status !== 'completed' ? titles[action.controlId] : titles[action.controlId] + ' · ' +
                 { implementation: 'Gap to fix', assessment: 'Answer to check', applicability: 'Answer to check', evidence: 'Evidence to add' }[action.rationale.kind]);
             expect(element.querySelector('h3').textContent).not.toContain(action.controlId);
             expect(cardFacts(element)['Control ID']).toBe(action.controlId);
@@ -471,8 +472,7 @@ describe('plain action names, owners and plan summary', () => {
 
     test('without titles, codes remain in details rather than the fallback heading', () => {
         const model = presentation(), dom = render(model);
-        expect(cards(dom)[0].querySelector('h3').textContent).toBe('Control to review · ' +
-            'Gap to fix');
+        expect(cards(dom)[0].querySelector('h3').textContent).toBe('Control to review');
     });
 
     test('internal extension labels are removed only from display names', () => {
@@ -511,9 +511,9 @@ describe('plain action names, owners and plan summary', () => {
         expect(other.root.textContent).not.toContain('platform user');
     });
 
-    test('the summary explains how the actions relate, and is left out when a filter hides some', () => {
+    test('the group headings carry the counts, so there is no separate summary sentence (declutter, 10 Dec 2026)', () => {
         const state = mixed(), all = render(presentation(state));
-        expect(all.root.textContent).toContain('This plan has 14 actions: 9 gaps to fix, 2 answers to check and 3 answers that need supporting evidence.');
+        expect(all.root.textContent).not.toContain('This plan has');
         const filtered = render(presentation(state, { filters: { status: 'completed' } }));
         expect(filtered.root.textContent).not.toContain('This plan has');
     });
