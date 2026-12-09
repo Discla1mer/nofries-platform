@@ -42,7 +42,7 @@ async function readHealthProofPack({ database, audit, clock, catalogue = healthC
             const raw = await dataStorage.loadSnapshotForShare(tx, context.scope);
             const start = now(), initial = await paidSnapshot(tx, context.scope, raw, start);
             const grant = access(initial, context, start, 'assessment.read');
-            if (!(await tx.query(BIND, [tenantId,organisationId,serviceId,context.identity.subjectKey])).rowCount) throw denied();
+            if (!(await tx.query(BIND, [tenantId,organisationId,serviceId,context.identity.subjectKey,'pack'])).rowCount) throw denied();
             const read = async () => (await tx.query(READ, [tenantId,organisationId,serviceId,documentId])).rows[0];
             projection(await read(), scope, catalogue, now());
             await audit.writeEvent(audit.createEvent(context, { action: 'assessment.read', module: 'cyber_security', result: 'succeeded' }));

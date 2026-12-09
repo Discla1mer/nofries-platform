@@ -10,11 +10,11 @@ const { createPostgresDashboardRepository } = require('../../api/shared/appLifec
 const { ncscFixture, createContext, createNcscAdapters, EMPTY_REVISIONS } = require('../fixtures/ncscAssessmentFixture');
 
 module.exports = function privateHealthReader({ connect, asRuntime }) {
-    async function withFixture(work) {
+    async function withFixture(work, ruleId = 'fixture.health.proof') {
         const db = await connect(), reference = { serviceId: randomUUID(), documentId: randomUUID() };
         const clock = { now: () => new Date().toISOString() };
         // A fictional edition is effective across test dates, independent of the host calendar.
-        const rule = { ...supplierRule, id: 'fixture.health.proof', effectiveOn: '2000-01-01' };
+        const rule = { ...supplierRule, id: ruleId, effectiveOn: '2000-01-01' };
         const catalogue = createObligationCatalogue({ editions: [rule], controls: [], mappings: [] }, fields);
         const layers = Object.fromEntries(['vendor','settings','outside'].map(layer => [layer,
             Object.fromEntries(['identity','data','sharing','visibility','recovery'].map(k => [k, { result: 'unknown' }]))]));
@@ -80,6 +80,7 @@ module.exports = function privateHealthReader({ connect, asRuntime }) {
         } finally { await db.query('ROLLBACK'); }
     }
     require('./privateHealthProofConfirmationPostgres')(withFixture);
+    require('./privateSupplierRequestPostgres')(withFixture);
     test('0052 private reader isolates colliding scopes, audits atomically and denies a later paid-plan revocation',
         () => withFixture(async ({ db,a,b,c,reference,clock,audit,catalogue,setAfterAudit }) => {
             const read = (f, selected = reference, context = f.context) => readHealthProofPack({
