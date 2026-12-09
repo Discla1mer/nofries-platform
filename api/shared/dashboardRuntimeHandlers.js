@@ -40,6 +40,7 @@ const { RepresentativeDetailsError, normaliseRepresentativeDetails } = require('
 const { OrganisationProfileError, normaliseOrganisationProfile } = require('./organisationProfile/organisationProfileService');
 const { moduleForRoute } = require('./dashboardTools/toolModules');
 const { ToolRecordsError, normaliseToolCommand } = require('./dashboardTools/toolRecordsService');
+const { normaliseOwnRequirementsCommand } = require('./ownRequirements/ownRequirementsService');
 const { ShareLinkError, normaliseShareLinkCommand } = require('./shareLinks/shareLinksService');
 const { ConsultantAssignmentError, normaliseConsultantCommand } = require('./consultantAssignments/consultantAssignmentService');
 
@@ -874,6 +875,7 @@ function createDashboardRuntimeHandlers(configuration) {
             else if (route === 'evidence/admin-reports') return require('./adminReports/confirmedImport').command(input);
             else if (route === 'evidence/device-health') return require('./integrations/dattoDeviceHealthImport').command(input);
             else if (route === 'evidence/microsoft-365') return require('./integrations/microsoft365Connection').command(input);
+            else if (toolModule === 'own_requirements') return normaliseOwnRequirementsCommand(input);
             else if (toolModule) return normaliseToolCommand(toolModule, input);
             else if (route === 'share-links') return normaliseShareLinkCommand(input);
             else if (route === 'consultants') return normaliseConsultantCommand(input);
@@ -1149,7 +1151,7 @@ function createDashboardRuntimeHandlers(configuration) {
                     const denied = error instanceof DashboardPersistenceError && error.code === 'dashboard_access_denied' && error.statusCode === 403;
                     throw new ToolRecordsError(denied ? 'tool_records_access_denied' : 'tool_records_unavailable', denied ? 403 : 503);
                 }
-                if (selected.toolModule === 'supplier_review') {
+                if (selected.toolModule === 'supplier_review' || selected.toolModule === 'own_requirements') {
                     const review = await bound.toolRecords(selected.toolModule, command, check => { entry.disclosureCheck = check; });
                     if (typeof entry.disclosureCheck !== 'function') throw new ToolRecordsError();
                     return review;

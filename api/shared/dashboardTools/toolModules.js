@@ -4,15 +4,18 @@
 // assessment permissions on the cyber module of the selected organisation.
 const READINESS_MODULES = Object.freeze(['essential_eight_ml1', 'nz_privacy', 'au_privacy']);
 const FLAGS = Object.freeze({ ai_governance: 'aiGovernanceEnabled', it_optimisation: 'itOptimisationEnabled' });
-const MODULES = Object.freeze([...Object.keys(FLAGS), ...READINESS_MODULES, 'supplier_review']);
+// Paid workflows (#1263, #1055) share the supplier review access rule: the
+// organisation's NZ$9.90 plan with both paid profiles, revocable per organisation.
+const PAID_WORKFLOW_MODULES = Object.freeze(['supplier_review', 'own_requirements']);
+const MODULES = Object.freeze([...Object.keys(FLAGS), ...READINESS_MODULES, ...PAID_WORKFLOW_MODULES]);
 const ROUTES = new Map(MODULES.map(key => ['tools/' + key.replaceAll('_', '-'), key]));
 
 function toolEnabled(key, options) {
-    return key === 'supplier_review' || READINESS_MODULES.includes(key) || Object.hasOwn(FLAGS, key) && options[FLAGS[key]] === true;
+    return PAID_WORKFLOW_MODULES.includes(key) || READINESS_MODULES.includes(key) || Object.hasOwn(FLAGS, key) && options[FLAGS[key]] === true;
 }
 function moduleForRoute(route, options) {
     const key = ROUTES.get(route);
     return key && toolEnabled(key, options) ? key : null;
 }
 
-module.exports = { READINESS_MODULES, MODULES, toolEnabled, moduleForRoute };
+module.exports = { READINESS_MODULES, PAID_WORKFLOW_MODULES, MODULES, toolEnabled, moduleForRoute };

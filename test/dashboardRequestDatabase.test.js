@@ -1437,6 +1437,39 @@ test('a supplier read response can only advertise a still-current adviser write 
     expect(() => pair.assertReviewDisclosure(canWrite)).toThrow(expect.objectContaining({ code: 'tool_records_access_denied' }));
 });
 
+describe('own requirements (#1055) share the paid supplier review authority', () => {
+    function paid(options = {}, flags = {}) {
+        const f = harness({ role: 'admin', kind: 'customer', ...options });
+        const pins = require('../api/shared/appLifecycle/paidFrameworkDecisions').tuples;
+        f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product').frameworks.push(...pins);
+        f.snapshot.flags.frameworks.push(...pins);
+        Object.assign(f.snapshot.flags.enabled, flags);
+        return f;
+    }
+    async function read(f) {
+        const binding = await f.bind();
+        const pair = binding.createOperation('tool.own_requirements.read', await f.context(binding));
+        try {
+            await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => []);
+            pair.assertReviewDisclosure();
+            return pair.reviewWritable();
+        } finally { pair.finish(); }
+    }
+    test('a paid organisation admin can read and is told they can write', async () => {
+        await expect(read(paid())).resolves.toBe(true);
+    });
+    test('the organisation switch revokes own requirements without touching supplier reviews', async () => {
+        await expect(read(paid({}, { own_requirements: false }))).rejects.toMatchObject({ code: 'tool_records_access_denied' });
+        const f = paid({}, { own_requirements: false }), binding = await f.bind();
+        const pair = binding.createOperation('tool.supplier_review.read', await f.context(binding));
+        await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => []);
+        pair.finish();
+    });
+    test('the free plan cannot read own requirements', async () => {
+        await expect(read(harness({ role: 'admin', kind: 'customer' }))).rejects.toMatchObject({ code: 'tool_records_access_denied' });
+    });
+});
+
 describe('configured NCSC host presentation remains authority-bound', () => {
     function configured(options = {}) { const f = harness(options); f.options.ncscEnabled = true; return f; }
     test.each(['admin', 'editor'])('current %s authority receives accepted metadata and editable module', async role => {
