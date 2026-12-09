@@ -1538,7 +1538,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 
 /* Design review 9 Dec (#1461): Board Reports reads as one pinned board paper with its actions in one row,
    and the detailed report as a smaller taped note beside it. */
-.board-report-layout { grid-template-columns: minmax(0, 1.9fr) minmax(15rem, 1fr); }
+@media (min-width: 70.01rem) { .board-report-layout { grid-template-columns: minmax(0, 1.9fr) minmax(15rem, 1fr); } }
 .board-report-current { display: grid; gap: .75rem; }
 .board-report-current > .ncsc-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
 .board-report-current > .ncsc-actions .dashboard-button { min-height: 2.75rem; padding: .35rem .85rem; font-size: .92rem; }
