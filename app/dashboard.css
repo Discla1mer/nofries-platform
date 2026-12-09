@@ -951,6 +951,9 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .paid-questionnaire-navigation {
         position: sticky; top: 1rem; z-index: 1; align-self: start;
     }
+    .nofries-dashboard:has(.dashboard-topbar) .paid-questionnaire-navigation {
+        top: calc(4.5rem + 8px);
+    }
     .ncsc-draft-question-page .ncsc-function-steps,
     .paid-questionnaire-categories {
         max-height: max(5rem, calc(100dvh - 17rem)); overflow: auto;
