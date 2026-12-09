@@ -3354,6 +3354,7 @@
             host.append(panel);
             const canWrite = tools.canWrite === true;
             return [window.NoFriesOwnRequirementsRegister.mount(panel, { requirements: tools.requirements, canWrite: canWrite,
+                organisationName: typeof cycle.selectedOrganisationName === 'string' ? cycle.selectedOrganisationName : '',
                 importRequirements: canWrite ? function (draft) {
                     return send({ action: 'import', source: draft.source, owner: draft.owner, names: draft.names, expectedCount: shownCount });
                 } : null,

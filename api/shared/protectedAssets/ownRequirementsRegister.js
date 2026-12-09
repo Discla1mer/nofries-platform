@@ -1,8 +1,9 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('../ownRequirements/parseRequirements'));
-    else root.NoFriesOwnRequirementsRegister = factory(root.NoFriesRequirementsParser);
-}(globalThis, function (parser) {
+    if (typeof module === 'object' && module.exports) {
+        module.exports = factory(require('../ownRequirements/parseRequirements'), require('../ownRequirements/requirementsReviewReport'));
+    } else root.NoFriesOwnRequirementsRegister = factory(root.NoFriesRequirementsParser, root.NoFriesRequirementsReviewReport);
+}(globalThis, function (parser, reviewReport) {
     'use strict';
     // "Your requirements" (#1056): a customer's or contract's requirements, who owns
     // each one and where it stands. Statuses are recorded by the organisation and
@@ -12,8 +13,11 @@
 
     // importRequirements({ names, source, owner }) and update(requirementId, expected, next)
     // resolve to { status: 'saved' | 'conflict', requirements }. Anything else throws.
-    function mount(root, { requirements = [], canWrite = false, importRequirements, update }) {
+    // organisationName labels the printable review (#1392). The review details are typed
+    // at print time and are not stored; every row prints as recorded, with no evidence.
+    function mount(root, { requirements = [], canWrite = false, importRequirements, update, organisationName = '' }) {
         const doc = root.ownerDocument;
+        const win = doc.defaultView;
         let rows = requirements.slice();
         const content = doc.createElement('section');
         const notice = doc.createElement('p');
@@ -67,6 +71,7 @@
             const counts = STATUSES.map(key => STATUS_LABELS[key] + ': ' + rows.filter(row => row.status === key).length);
             if (rows.length) content.append(node('p', rows.length + ' requirements. ' + counts.join(', ') + '.'));
             if (canWrite && importRequirements) content.append(button('Add requirements', () => compose(), false));
+            if (rows.length && reviewReport && typeof win?.print === 'function') content.append(button('Prepare a review report', () => prepare()));
             if (!rows.length) {
                 content.append(node('p', canWrite ? 'No requirements yet. Paste a list from a contract or questionnaire to start.' : 'No requirements yet.'));
                 return;
@@ -158,6 +163,66 @@
             }, false);
             form.append(error, save, button('Cancel', () => list(true)));
             content.append(form);
+        }
+        function today() {
+            const now = new Date();
+            return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+        }
+        function prepare(draft) {
+            heading('Prepare a review report', true);
+            content.append(node('p', 'The reviewer fills this in after checking your records. It prints every requirement as recorded here. ' +
+                'Nothing on this form is saved. A Met status prints as self-reported, because no evidence is attached to it.'));
+            const form = node('form');
+            const value = draft || { preparedFor: '', reviewerName: '', reviewerOrganisation: '', reviewedOn: today(),
+                scope: 'The ' + rows.length + ' requirements recorded in No Fries' + (organisationName ? ' for ' + organisationName : '') + '.',
+                method: 'Documentary review of the organisation\u2019s records and statements against each requirement.' };
+            const preparedFor = field(form, 'Prepared for (for example, the customer who asked)', input(value.preparedFor, 200));
+            const reviewerName = field(form, 'Reviewer name', input(value.reviewerName, 200));
+            const reviewerOrganisation = field(form, 'Reviewer organisation (optional)', input(value.reviewerOrganisation, 200));
+            const reviewedOn = field(form, 'Review date', input(value.reviewedOn, 10));
+            reviewedOn.type = 'date';
+            const scope = field(form, 'Scope', node('textarea'));
+            scope.rows = 3; scope.maxLength = 2000; scope.value = value.scope;
+            const method = field(form, 'Method', node('textarea'));
+            method.rows = 3; method.maxLength = 2000; method.value = value.method;
+            const error = node('p', '', 'dashboard-error');
+            error.setAttribute('role', 'alert');
+            form.append(error, button('Show the report', () => {
+                const next = { preparedFor: preparedFor.value.trim(), reviewerName: reviewerName.value.trim(),
+                    reviewerOrganisation: reviewerOrganisation.value.trim(), reviewedOn: reviewedOn.value.trim(),
+                    scope: scope.value.trim(), method: method.value.trim() };
+                if (!next.preparedFor || !next.reviewerName || !next.reviewedOn) {
+                    error.textContent = 'Say who the report is for, who reviewed it and when.';
+                    return;
+                }
+                showReport(next);
+            }, false), button('Cancel', () => list(true)));
+            content.append(form);
+        }
+        function showReport(details) {
+            const report = reviewReport.buildReviewReport({
+                organisationName, preparedFor: details.preparedFor, reviewedOn: details.reviewedOn,
+                reviewer: { name: details.reviewerName, organisation: details.reviewerOrganisation },
+                scope: details.scope, method: details.method,
+                requirements: rows.map((row, index) => ({ requirementId: row.requirementId, displayOrder: index, name: row.name,
+                    source: row.source, owner: row.owner, status: row.status, evidence: [] }))
+            });
+            const paper = reviewReport.renderReviewReport(doc, report);
+            heading('Review report', true);
+            content.append(button('Print review report', () => printPaper(paper), false), button('Change the details', () => prepare(details)),
+                button('Back to the list', () => list(true)), paper);
+        }
+        function printPaper(paper) {
+            // Same A4 approach as the board summary: print a copy alone, then restore the page.
+            const sheet = paper.cloneNode(true);
+            sheet.classList.add('picture-print-only');
+            const siblings = Array.from(doc.body.children).filter(el => !el.classList.contains('picture-print-hide'));
+            siblings.forEach(el => el.classList.add('picture-print-hide'));
+            doc.body.append(sheet);
+            try { win.print(); } finally {
+                sheet.remove();
+                siblings.forEach(el => el.classList.remove('picture-print-hide'));
+            }
         }
         list(false);
         return { destroy() { root.replaceChildren(); } };
