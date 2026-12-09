@@ -111,6 +111,25 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .check-hub-time { color: #4b3a24; font-size: max(15px, .9rem); margin-top: .2rem !important; }
 .check-hub-card > button { grid-column: 1 / -1; justify-self: end; }
 @media print { .check-hub-card::before { display: none; } }
+/* Mockup match (9 Dec, #1474): warm taped paper cards, drawn pictures, a red "Done" tag,
+   a mustard ring, a clock before the time and small rounded buttons with arrows. */
+.dashboard-service-cards .check-hub-card { background: #fbf6ea; border: 1px solid #e3d6b9; border-radius: .6rem;
+    box-shadow: 0 2px 0 rgb(75 58 36 / 8%), 0 8px 18px -12px rgb(75 58 36 / 45%); padding: 1.15rem 1.3rem 1.2rem; overflow: visible; }
+.check-hub-card::before { top: -.5rem; left: -.6rem; width: 4rem; height: 1.1rem; transform: rotate(-32deg); background: rgb(236 222 186 / 85%); border-radius: 0; box-shadow: 0 1px 1px rgb(75 58 36 / 12%); }
+.check-hub-card::after { content: ""; position: absolute; bottom: -.45rem; right: -.6rem; width: 4rem; height: 1.1rem; transform: rotate(-32deg); background: rgb(236 222 186 / 85%); box-shadow: 0 1px 1px rgb(75 58 36 / 12%); }
+.check-hub-card > h2 { font: 600 1.25rem/1.2 Fraunces, Georgia, serif; }
+.check-hub-card > .check-hub-icon { width: 3rem; height: 3rem; stroke: #4b3a24; stroke-width: 1.7; }
+.check-hub-icon .check-hub-wash { fill: #ecc66f; fill-opacity: .55; }
+.check-hub-card > [role="status"] { font-weight: 500; font-size: .95rem; }
+.check-hub-done { display: inline-block; padding: .05rem .45rem; border-radius: .25rem; background: #9b3326; color: #fffaf0; font-size: .85rem; font-weight: 600; }
+.check-hub-ring { flex-basis: 3.6rem; width: 3.6rem; height: 3.6rem; }
+.check-hub-time::before { content: ""; display: inline-block; width: .95rem; height: .95rem; margin-right: .35rem; vertical-align: -.12rem;
+    background: url("/images/dashboard/clock.svg") no-repeat center / contain; }
+.nofries-dashboard .check-hub-card > .dashboard-button { min-height: 2.4rem; padding: .35rem .85rem; border-radius: .45rem; font-size: .93rem; }
+.nofries-dashboard .check-hub-card > .dashboard-button:not(.dashboard-button-secondary) { border-color: #b98a2a; }
+.nofries-dashboard .check-hub-card > .dashboard-button-secondary { border-color: #6b5230; background: #fffaf0; }
+.check-hub-card > .dashboard-button::after { content: " →"; }
+@media print { .check-hub-card::after { display: none; } }
 .dashboard-service-detail { padding-top: .7rem; border-top: 1px solid var(--dashboard-line); }
 .framework-enquiry a { text-decoration: underline; }
 .framework-enquiry .contact-form { display: grid; gap: .5rem; }

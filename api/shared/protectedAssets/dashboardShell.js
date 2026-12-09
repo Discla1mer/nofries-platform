@@ -346,12 +346,24 @@
             ai_governance: ['How your team uses AI tools and the rules around them.', '12 questions · about 10 min'],
             it_optimisation: ['Your devices and software licences, and what is due for renewal.', 'About 15 min']
         };
+        // Mockup match (9 Dec): hub cards carry small drawn pictures, a mustard wash under brown pencil lines.
+        const HUB_ART = {
+            cyber_security: [['M24 4l15 6v11c0 10-7 16-15 22-8-6-15-12-15-22V10z', 1], ['M17 23l5 5 10-11']],
+            essential_eight_ml1: [['M13 22h22v18H13z', 1], ['M17 22v-6a7 7 0 0 1 14 0v6'], ['M24 29v5'], ['M5 14l3 2m35-2l-3 2M8 6l3 3m29-3l-3 3M24 2v3']],
+            nz_privacy: [['M9 4h18l7 7v31H9z', 1], ['M27 4v7h7'], ['M14 16h10m-10 5h8'], ['M30 36a6 6 0 1 0-1-1l7 7']],
+            au_privacy: [['M8 4h24v34H8z', 1], ['M13 11h14m-14 5h14m-14 5h9'], ['M36 30a6 6 0 1 1-12 0 6 6 0 0 1 12 0z', 1], ['M27 35l-2 9 5-3 5 3-2-9']],
+            ai_governance: [['M14 34l20-20 4 4-20 20-6 2z', 1], ['M30 18l4 4'], ['M9 9l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM38 30l1 3 3 1-3 1-1 3-1-3-3-1 3-1z']],
+            it_optimisation: [['M4 8h34v22H4z', 1], ['M21 30v6m-8 0h16'], ['M33 25l9 9a3 3 0 0 1-4 4l-9-9m-1-7a6 6 0 0 0 7 8']]
+        };
         function checkSymbol(key) {
-            if (!menuSymbols[key] || typeof doc.createElementNS !== 'function') return null;
-            const ns = 'http://www.w3.org/2000/svg', svg = doc.createElementNS(ns, 'svg'), path = doc.createElementNS(ns, 'path');
-            svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+            if (!HUB_ART[key] || typeof doc.createElementNS !== 'function') return null;
+            const ns = 'http://www.w3.org/2000/svg', svg = doc.createElementNS(ns, 'svg');
+            svg.setAttribute('viewBox', '0 0 48 48'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
             svg.setAttribute('class', 'check-hub-icon');
-            path.setAttribute('d', menuSymbols[key]); svg.append(path);
+            for (const [d, wash] of HUB_ART[key]) {
+                const path = doc.createElementNS(ns, 'path');
+                path.setAttribute('d', d); if (wash) path.setAttribute('class', 'check-hub-wash'); svg.append(path);
+            }
             return svg;
         }
         // Small progress ring; decorative, the status line carries the figure.
@@ -361,10 +373,10 @@
             svg.setAttribute('viewBox', '0 0 40 40'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
             svg.setAttribute('class', 'check-hub-ring');
             const value = Math.max(0, Math.min(100, Math.round(percent || 0)));
-            for (const [stroke, dash] of [['#e2d9c7', null], ['#65470d', value]]) {
+            for (const [stroke, dash, width] of [['#cbb994', null, 7.5], ['#f1e7d0', null, 6], ['#d29f36', value, 6]]) {
                 if (dash === 0) continue;
                 const ring = doc.createElementNS(ns, 'circle');
-                for (const [k, v] of Object.entries({ cx: 20, cy: 20, r: 15, fill: 'none', stroke, 'stroke-width': 5, pathLength: 100, transform: 'rotate(-90 20 20)' })) ring.setAttribute(k, String(v));
+                for (const [k, v] of Object.entries({ cx: 20, cy: 20, r: 15, fill: 'none', stroke, 'stroke-width': width, pathLength: 100, transform: 'rotate(-90 20 20)' })) ring.setAttribute(k, String(v));
                 if (dash !== null) ring.setAttribute('stroke-dasharray', dash + ' 100');
                 svg.append(ring);
             }
@@ -1486,7 +1498,9 @@
                         label('Continue');
                     } else if (state.state === 'done') {
                         const day = new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', timeZone: 'Pacific/Auckland' });
-                        status.textContent = 'Done ' + day.format(new Date(state.date)) + (state.result?.headline ? ' · ' + state.result.headline : '');
+                        // Mockup match: a small red "Done" tag, then the result.
+                        status.replaceChildren(element('span', 'check-hub-done', 'Done ' + day.format(new Date(state.date))));
+                        if (state.result?.headline) status.append(element('span', '', ' ' + state.result.headline));
                         const percent = headlinePercent(state.result?.headline); if (percent !== null) ring(percent);
                         secondary(true); label('View results');
                     }
