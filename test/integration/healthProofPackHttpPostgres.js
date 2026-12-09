@@ -50,7 +50,9 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, generati
             const h = await setup();
             const selection = await prepared(h);
             const preview = await h.pack({ action: 'prepare', ...selection }); httpJson(preview, 200);
-            expect(preview.body.preview.items.map(item => item.topic + ':' + item.status)).toEqual(['mfa:reviewed', 'logging:reviewed', 'restore:gap', 'offshore:unknown']);
+            expect(preview.body.preview.items).toEqual([{ topic: 'Multi-factor authentication', status: 'Evidence reviewed' },
+                { topic: 'Activity logging', status: 'Evidence reviewed' }, { topic: 'Restore test', status: 'Follow-up needed' },
+                { topic: 'Offshore support', status: 'Evidence not reviewed' }]);
             expect(await documents()).toEqual([]);
             const confirm = { action: 'confirm', ...selection, confirmed: true, review: preview.body.preview.review };
             const done = await h.pack(confirm); httpJson(done, 200);
