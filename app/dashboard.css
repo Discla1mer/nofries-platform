@@ -186,6 +186,12 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 /* Settings → Organisation profile (#608): existing control colours and borders. */
 .dashboard-profile-form { display: grid; gap: .25rem; max-width: 32rem; }
 .dashboard-profile-form .dashboard-field { display: grid; gap: .35rem; margin: 0 0 .75rem; }
+/* #1449: any other labelled field (Your requirements forms, review report details)
+   stacks its label over a full-width control in the dashboard's control style. */
+.nofries-dashboard .dashboard-field { display: grid; gap: .35rem; margin: 0 0 .75rem; max-width: 36rem; font-weight: 600; }
+.nofries-dashboard .dashboard-field :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { box-sizing: border-box; width: 100%; min-height: 2.875rem; padding: .6rem; border: 1px solid var(--dashboard-control-border); border-radius: .5rem; color: var(--dashboard-ink); background: var(--dashboard-surface); font: inherit; font-weight: 400; }
+.nofries-dashboard .dashboard-field textarea { min-height: 6rem; resize: vertical; line-height: 1.5; }
+.obligation-review > .dashboard-panel + .dashboard-panel { margin-block-start: 1rem; }
 /* Monthly obligation review (#1401) on Your requirements. */
 .obligation-review fieldset { min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
 .obligation-review legend { padding: 0 0 .35rem; font-weight: var(--dashboard-weight-emphasis); }

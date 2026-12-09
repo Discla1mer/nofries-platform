@@ -20,6 +20,7 @@
         const win = doc.defaultView;
         let rows = requirements.slice(), query = '';
         const content = doc.createElement('section');
+        content.className = 'dashboard-panel'; // #1449: on a cream card, not the paper texture.
         const notice = doc.createElement('p');
         notice.setAttribute('role', 'status');
         notice.className = 'dashboard-muted';
