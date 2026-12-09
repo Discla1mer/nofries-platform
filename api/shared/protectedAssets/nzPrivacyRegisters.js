@@ -205,8 +205,7 @@
                         sortedBy = key;
                         drawList();
                         list.querySelector('[aria-sort]').querySelector('button').focus();
-                    }, 'ai-register-sort'), node('span', label, 'picture-print-only'));
-                    th.children[0].classList.add('picture-print-hide');
+                    }, 'ai-register-sort'));
                     header.append(th);
                 }
                 if (editable) header.append(node('th', 'Actions', 'picture-print-hide'));
