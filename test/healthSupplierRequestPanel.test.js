@@ -59,3 +59,36 @@ test('a refused request shows the reason and offers no confirm', async () => {
     expect(root.textContent).toContain('Check the choices and try again.');
     expect(button(root, 'Confirm the request')).toBeUndefined();
 });
+
+test('the questions name the supplier, service and requirement before and after confirming', async () => {
+    const confirm = jest.fn(async () => ({ status: 'saved', value: { receipt: { documentId: 'd' } } }));
+    const root = mounted({ link: jest.fn(async () => ({ status: 'saved', value: {} })),
+        prepare: jest.fn(async () => ({ status: 'saved', value: { request } })), confirm });
+    button(root, 'Prepare the questions').click();
+    await flush(); await flush();
+    for (const text of ['Supplier and service: Harbour · Practice Cloud (Main clinic)', 'Requirement it supports: Ask our practice software supplier']) {
+        expect(root.textContent).toContain(text);
+    }
+    button(root, 'Confirm the request').click();
+    await flush();
+    expect(root.textContent).toContain('Supplier and service: Harbour · Practice Cloud (Main clinic)');
+    expect(root.textContent).toContain('Reference d.');
+});
+
+test('an unanswered confirmation keeps the questions so the same request can be confirmed again', async () => {
+    const confirm = jest.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ status: 'refused', message: null })
+        .mockResolvedValueOnce({ status: 'saved', value: { receipt: { documentId: 'd' } } });
+    const root = mounted({ link: jest.fn(async () => ({ status: 'saved', value: {} })),
+        prepare: jest.fn(async () => ({ status: 'saved', value: { request } })), confirm });
+    button(root, 'Prepare the questions').click();
+    await flush(); await flush();
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        button(root, 'Confirm the request').click();
+        await flush();
+        expect(root.textContent).toContain('We could not tell if the request was recorded.');
+    }
+    button(root, 'Confirm the request').click();
+    await flush();
+    expect(confirm.mock.calls.every(([body]) => body.review === review)).toBe(true);
+    expect(root.textContent).toContain('Recorded as asked. Reference d.');
+});

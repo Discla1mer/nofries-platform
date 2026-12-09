@@ -101,26 +101,42 @@
             source.append(cite);
             return [node('p', request.draft.instructions), list, source];
         }
+        // Name the supplier and requirement, so the questions say which service they concern.
+        function about(selection) {
+            const supplier = suppliers.find(row => row.recordId === selection.serviceId);
+            const requirement = requirements.find(row => row.requirementId === selection.requirementId);
+            return [node('p', 'Supplier and service: ' + (supplier ? supplier.label : 'Not shown')),
+                node('p', 'Requirement it supports: ' + (requirement ? requirement.name : 'Not shown'))];
+        }
+        let confirming = false;
         function review(selection, request) {
             heading();
-            section.append(node('h3', 'Check the questions'), ...questions(request),
-                button('Confirm the request', async () => {
-                    notice.textContent = 'Confirming…';
-                    const result = await confirm({ ...selection, confirmed: true, review: request.review }).catch(() => null);
-                    if (!root.isConnected) return;
-                    if (!result || result.status !== 'saved') {
-                        notice.textContent = result?.message || 'Something changed since you prepared it. Prepare it again.';
-                        form();
-                        return;
-                    }
-                    notice.textContent = 'Request recorded.';
-                    done(request, result.value.receipt);
-                }),
-                button('Cancel', () => { notice.textContent = ''; form(); }, true));
+            const confirmButton = button('Confirm the request', async () => {
+                if (confirming) return;
+                confirming = true; confirmButton.disabled = true;
+                notice.textContent = 'Confirming…';
+                // The same questions confirm the same request, so an unanswered confirmation can be retried safely.
+                const result = await confirm({ ...selection, confirmed: true, review: request.review }).catch(() => null);
+                confirming = false; confirmButton.disabled = false;
+                if (!root.isConnected) return;
+                if (result && result.status === 'refused' && result.message) {
+                    notice.textContent = result.message;
+                    form();
+                    return;
+                }
+                if (!result || result.status !== 'saved') {
+                    notice.textContent = 'We could not tell if the request was recorded. Confirm again: it will not record it twice.';
+                    return;
+                }
+                notice.textContent = 'Request recorded.';
+                done(selection, request, result.value.receipt);
+            });
+            section.append(node('h3', 'Check the questions'), ...about(selection), ...questions(request),
+                confirmButton, button('Cancel', () => { notice.textContent = ''; form(); }, true));
         }
-        function done(request, receipt) {
+        function done(selection, request, receipt) {
             heading();
-            section.append(node('h3', 'Questions to send'), ...questions(request),
+            section.append(node('h3', 'Questions to send'), ...about(selection), ...questions(request),
                 node('p', 'Recorded as asked. Reference ' + receipt.documentId + '. When the supplier replies, update their review above.', 'dashboard-muted'));
             if (typeof doc.defaultView?.print === 'function') section.append(button('Print', () => printOnly(section), true));
             section.append(button('Ask another', () => form(), true));
