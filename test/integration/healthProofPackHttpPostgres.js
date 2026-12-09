@@ -25,6 +25,8 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, generati
                 initial.entitlementState.grants[0].frameworks = tuples;
                 initial.flags = { ...initial.flags, enabled: { ...initial.flags.enabled, cyber_security: true, evidence: true, ...flags }, frameworks: tuples };
             } });
+        // The health supplier edition takes effect on 9 December 2026.
+        h.state.now = '2026-12-10T01:00:00.000Z';
         await h.initialize();
         h.generation = (await h.get('session')).body.generation;
         h.call = (path, body) => h.post(path, body).set(generationHeader, h.generation);
