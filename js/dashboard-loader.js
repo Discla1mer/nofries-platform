@@ -2849,6 +2849,7 @@
         const REFUSED = { webhook_limit: 'You already have three endpoints switched on. Switch one off first.',
             webhook_denied: 'Only an organisation admin on the paid plan can manage webhooks.',
             webhook_not_found: 'That endpoint was already switched off.',
+            webhook_test_pending: 'A test is already waiting to be sent to that endpoint. Check its status below.',
             webhook_input_invalid: 'Check the name, the HTTPS address and the events, then try again.' };
         const secretNeeded = function (body) { return body !== undefined && (body.action === 'create' || body.action === 'rotate'); };
         async function send(body) {
