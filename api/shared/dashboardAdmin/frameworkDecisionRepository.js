@@ -6,7 +6,7 @@ const { table, latestDecisions, sameTuple } = require('../appLifecycle/paidFrame
 const { decisionTargets } = require('./frameworkPlan');
 const { equal, hash } = require('../appLifecycle/dashboardRuntimeRecords');
 const { DashboardAdminError } = require('./service');
-const refuse = () => { throw new DashboardAdminError(409, 'dashboard_admin_conflict'); };
+const refuse = (code = 'conflict') => { throw new DashboardAdminError(409, 'dashboard_admin_' + code); };
 
 // The guarded repository holds the native operator-session fences for this entire
 // transaction, and rechecks staff authority immediately before INSERT and COMMIT.
@@ -18,7 +18,9 @@ async function frameworkDecision(tx, command, approved, clock) {
     const scope = { tenantId: selector.tenantId, organisationId: selector.organisationId };
     const snapshot = await dataStorage.loadSnapshotForUpdate(tx, scope);
     const product = currentProductGrant(snapshot.entitlementState.grants, clock());
-    if (!product || !product.modules.includes(tuple.moduleId) || snapshot.tenantAggregate.tenant.recordStatus !== 'active' ||
+    // Named refusals tell staff what to change; every other mismatch stays a plain conflict.
+    if (!product || !product.modules.includes(tuple.moduleId)) refuse('framework_no_plan');
+    if (snapshot.tenantAggregate.tenant.recordStatus !== 'active' ||
         snapshot.tenantAggregate.organisations[0].recordStatus !== 'active' ||
         !snapshot.membershipState.memberships.some(row => row.subjectKey === selector.subjectKey && row.status === 'active') ||
         snapshot.membershipState.revision !== command.expectedMembershipRevision) refuse();
@@ -36,7 +38,8 @@ async function frameworkDecision(tx, command, approved, clock) {
     const witness = { productGrantId: product.grantId, agreementRef: product.agreementRef,
         entitlementRevision: snapshot.entitlementState.revision, flagRevision: snapshot.flags.revision,
         ...(plan ? { states } : { revision, frameworkEnabled, granted }) };
-    if (!changes.length || approved && !equal(approved, witness)) refuse();
+    if (!changes.length) refuse(action === 'grant' ? 'framework_already_granted' : 'framework_not_granted');
+    if (approved && !equal(approved, witness)) refuse();
     if (!approved) return witness;
     const capability = await tx.query("SELECT pg_has_role(session_user,'nofries_framework_operator','SET') AND NOT pg_has_role(session_user,'nofries_framework_operator','USAGE') AS available");
     // Checked before any write in this transaction; the caller audits it as not applied.

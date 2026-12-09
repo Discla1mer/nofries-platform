@@ -26,7 +26,8 @@ function failure(error) {
     const allowed = new Set(['dashboard_admin_authentication_required', 'dashboard_admin_access_denied',
         'dashboard_admin_input_invalid', 'dashboard_admin_request_too_large', 'dashboard_admin_unsupported_media_type',
         'dashboard_admin_method_not_allowed', 'dashboard_admin_not_found', 'dashboard_admin_unavailable',
-        'dashboard_admin_conflict', 'dashboard_admin_not_expired', 'dashboard_admin_revoked']);
+        'dashboard_admin_conflict', 'dashboard_admin_not_expired', 'dashboard_admin_revoked',
+        'dashboard_admin_framework_no_plan', 'dashboard_admin_framework_already_granted', 'dashboard_admin_framework_not_granted']);
     if (allowed.has(error?.code) && [400, 401, 403, 404, 405, 409, 413, 415, 503].includes(error.statusCode)) {
         return response(error.statusCode, { code: error.code });
     }

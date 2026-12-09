@@ -236,6 +236,9 @@ module.exports = function registerDashboardAdminPostgresTests() {
                             expect(await decisions(f)).toEqual(untouched[index].decisions);
                         }
                         await expect(repo.frameworkDecision(command, witness)).rejects.toMatchObject({ statusCode: 409 });
+                        // A repeat that would change nothing is refused with a named reason staff can act on.
+                        await expect(repo.frameworkDecision({ ...command, operationId: nextId() }, null)).rejects.toMatchObject({ statusCode: 409,
+                            code: action === 'grant' ? 'dashboard_admin_framework_already_granted' : 'dashboard_admin_framework_not_granted' });
                     }
                 }
                 expect((await h.repository.readAuthoritySnapshot(h.request, h.selector)).snapshot.entitlementState).toEqual(before.entitlementState);
