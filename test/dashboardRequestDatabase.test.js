@@ -1579,6 +1579,47 @@ describe('Health proof packs (#1273) use the paid plan, their own switch and a s
     });
 });
 
+describe('API v1 keys (#1409) need an admin on the paid plan with the api_access switch', () => {
+    function paid(options = {}, flags = {}) {
+        const f = harness({ role: 'admin', kind: 'customer', ...options });
+        const pins = require('../api/shared/appLifecycle/paidFrameworkDecisions').tuples;
+        f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product').frameworks.push(...pins);
+        f.snapshot.flags.frameworks.push(...pins);
+        Object.assign(f.snapshot.flags.enabled, flags);
+        f.options.paidFrameworksEnabled = true;
+        return f;
+    }
+    async function run(f, name = 'api.key.read') {
+        const binding = await f.bind();
+        const pair = binding.createOperation(name, await f.context(binding));
+        try {
+            await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => []);
+            pair.assertApiKeyDisclosure();
+            return true;
+        } finally { pair.finish(); }
+    }
+    test('a paid organisation admin can list and change keys', async () => {
+        await expect(run(paid())).resolves.toBe(true);
+        await expect(run(paid(), 'api.key.write')).resolves.toBe(true);
+    });
+    test('an editor, the switch and the free plan are refused', async () => {
+        await expect(run(paid({ role: 'editor' }))).rejects.toMatchObject({ code: 'api_key_denied', statusCode: 403 });
+        await expect(run(paid({}, { api_access: false }), 'api.key.write')).rejects.toMatchObject({ code: 'api_key_denied', statusCode: 403 });
+        const f = harness({ role: 'admin', kind: 'customer' }); f.options.paidFrameworksEnabled = true;
+        await expect(run(f)).rejects.toMatchObject({ code: 'api_key_denied' });
+    });
+    test('changing keys takes the exclusive tenant lock', async () => {
+        const f = paid(), binding = await f.bind();
+        const pair = binding.createOperation('api.key.write', await f.context(binding));
+        let lockedFirst = null;
+        await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => {
+            lockedFirst = dataStorage.loadSnapshotForUpdate.mock.calls.length > 0;
+        });
+        pair.finish();
+        expect(lockedFirst).toBe(true);
+    });
+});
+
 describe('configured NCSC host presentation remains authority-bound', () => {
     function configured(options = {}) { const f = harness(options); f.options.ncscEnabled = true; return f; }
     test.each(['admin', 'editor'])('current %s authority receives accepted metadata and editable module', async role => {
