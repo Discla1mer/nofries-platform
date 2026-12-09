@@ -55,13 +55,16 @@
             const filter = node('label', 'Filter tools', 'dashboard-field dashboard-register-filter');
             const search = node('input');
             search.type = 'search';
+            search.value = '';
             filter.append(search);
             const empty = node('p', 'No matching tools.', 'dashboard-register-filter');
             empty.setAttribute('role', 'status');
             function filterRows() {
                 const term = search.value.trim().toLocaleLowerCase('en-NZ');
-                for (const row of body.rows) row.classList.toggle('dashboard-register-excluded', !row.textContent.toLocaleLowerCase('en-NZ').includes(term));
-                empty.hidden = Array.from(body.rows).some(row => !row.classList.contains('dashboard-register-excluded'));
+                for (const row of body.children) {
+                    row.className = row.textContent.toLocaleLowerCase('en-NZ').includes(term) ? '' : 'dashboard-register-excluded';
+                }
+                empty.hidden = Array.from(body.children).some(row => !row.classList.contains('dashboard-register-excluded'));
             }
             search.addEventListener('input', filterRows);
             const headers = new Map();
