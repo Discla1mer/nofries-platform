@@ -5,6 +5,7 @@ const { startMonthlyProofScheduler } = require('./api/shared/monthlyProofSchedul
 const { startLifecycleEmailDispatcher } = require('./api/shared/lifecycleEmail/dispatcher');
 const { startContactRequestRetention } = require('./api/shared/contactRequestRetention');
 const { startMonthlyStatusSweep } = require('./api/shared/lifecycleEmail/monthlyStatusSweep');
+const { startWebhookDispatcher } = require('./api/shared/webhooks/webhookDispatcher');
 const { createProductionApplication } = require('./lib/productionApplication');
 
 try {
@@ -13,6 +14,7 @@ try {
     startLifecycleEmailDispatcher();
     startContactRequestRetention();
     startMonthlyStatusSweep();
+    startWebhookDispatcher();
     startAppServiceHost(hostedApp);
 } catch (error) {
     console.error(error && error.message || 'The No Fries App Service host could not start.');
