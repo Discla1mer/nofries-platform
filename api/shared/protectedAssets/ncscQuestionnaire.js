@@ -2965,7 +2965,11 @@
                         status.textContent = 'Summary copied.';
                     } catch (_) { selectText(); }
                 }, 'dashboard-button dashboard-button-secondary'));
-                if (win && typeof win.print === 'function') actions.append(button('Print answers', () => printOnly(win, section), 'dashboard-button dashboard-button-secondary'));
+                // The answer list is collapsed on screen; open it so the printout holds every answer.
+                if (win && typeof win.print === 'function') actions.append(button('Print answers', () => {
+                    const list = section.querySelector('.ncsc-answer-list'); if (list) list.open = true;
+                    printOnly(win, section);
+                }, 'dashboard-button dashboard-button-secondary'));
                 const csv = node('a', 'dashboard-button dashboard-button-secondary', 'Download CSV');
                 // Only maintained questionnaire text goes into cells, never free-text assessment fields.
                 const rows = [['Question', 'Draft answer', 'Next step'], ...pack.items.map(item => [item.question, item.answer, item.followUp || ''])];

@@ -3990,6 +3990,7 @@ describe('insurer and customer questionnaire answers', () => {
                 expect(answers.querySelectorAll('.picture-print-hide')).toHaveLength(0);
             });
             control(ui, 'Print answers').click(); expect(dom.window.print).toHaveBeenCalledTimes(1);
+            expect(ui.root.querySelector('.ncsc-answer-list').open).toBe(true);
             expect(answers.classList.contains('picture-print-only')).toBe(false);
             expect(ui.root.querySelectorAll('.picture-print-hide')).toHaveLength(0);
             expect(h.calls).toHaveLength(before);
