@@ -76,6 +76,12 @@ test('missing details stay unavailable and customer text stays text', () => {
     expect(button('Share a read-only link')).toBeUndefined();
 });
 
+test('a check with no plan yet says so instead of reading as an error (#1449)', () => {
+    const { root } = setup({ previous: null, plan: null, planMissing: true, openShare: null });
+    expect(root.textContent).toContain('No improvement plan for this check yet.');
+    expect(root.textContent).not.toContain('Plan progress and review dates are unavailable.');
+});
+
 test('empty state supports explicit navigation and tolerates an absent callback', () => {
     const empty = { latest: null, previous: null, submitted: [{ ...sample.latest, status: 'draft' }] };
     const { root, button, openCyber } = setup(empty);
