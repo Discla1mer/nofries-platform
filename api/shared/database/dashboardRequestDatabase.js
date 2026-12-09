@@ -869,7 +869,7 @@ async function writeAudit(inv, operation, event) {
         throw active.failure;
     }
     const change = webhookChange(operation.name, action);
-    if (change) await queueWebhookEvents(inv, c, active.authority, change, value.occurredAt);
+    if (change) { active.webhookQueued = true; await queueWebhookEvents(inv, c, active.authority, change, value.occurredAt); }
     current();
 }
 
@@ -922,7 +922,9 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                 requireTenantRequestContext(context);
                 if (context.requestId !== inv.capture.requestId || !equal(context.scope, routing.scope) ||
                     context.identity.subjectKey !== subjectOf(inv.capture.identityPayload) || context.resolvedAt !== resolvedAt) inv.deny();
-                const event = auditFactory.createEvent(context, action); operation.events.add(event); return event;
+                const event = auditFactory.createEvent(context, action); operation.events.add(event);
+                if (action && action.action === 'assessment.write') operation.active.ncscWrite = true;
+                return event;
             } catch (error) { throw mapped(error, name, operation.denial); }
         },
         writeEvent(event) {
@@ -952,7 +954,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
             }
             if (tenantId !== routing.scope.tenantId) { try { inv.deny(); } catch (error) { throw mapped(error, name, operation.denial); } }
             const active = { phase: 'entering', context: null, pending: new Set(), failure: null,
-                commitNotSent: null, finalAuthority: null, finalFailure: null, authority: null,
+                commitNotSent: null, finalAuthority: null, finalFailure: null, authority: null, ncscWrite: false, webhookQueued: false,
                 assertCurrentAt: null, assertionFailure: null, asserting: false };
             operation.active = active; operation.quota = null; operation.quotaPending = false; operation.denial = null;
             try {
@@ -1016,6 +1018,13 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                         if (!failure) failure = privateError(false);
                     }
                     if (failure || active.failure) throw failure || active.failure;
+                    // A receipt-backed NCSC write keeps its audit event inside the receipt, so it never
+                    // reaches writeAudit: queue its webhook events here, once, in the same transaction.
+                    // A receipt replay creates no event, so it queues nothing (#1419).
+                    if (name === 'ncsc.execute' && active.ncscWrite && !active.webhookQueued) {
+                        active.webhookQueued = true;
+                        await queueWebhookEvents(inv, active.context, authority, webhookChange(name, 'assessment.write'), inv.now());
+                    }
                     // Source-derived command/owner predicates join every final
                     // clock sample, including after awaited timeout preparation
                     // immediately before COMMIT and after transaction settlement.
