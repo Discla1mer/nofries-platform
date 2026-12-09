@@ -73,6 +73,16 @@ test('empty register opens the plan and no-file filter still finds completed wor
     expect(root.textContent).not.toContain(empty);
 });
 
+test('with no completed actions the page shows only the next step on a card (#1449)', () => {
+    const openPlan = jest.fn();
+    const { root } = render([{ title: 'In progress', open: true }], { openPlan });
+    expect(root.textContent).toContain(empty);
+    expect(btn(root, 'No file yet')).toBeUndefined();
+    expect(root.textContent).not.toContain('Files attached');
+    btn(root, 'Open Improvement Plan').click();
+    expect(openPlan).toHaveBeenCalledTimes(1);
+});
+
 test('treats titles, owners and references as text and keeps opaque subject keys out of the UI', () => {
     const reference = 'https://example.invalid/<img>';
     const { root } = render([{ title: '<img src=x>', reference, ownerLabel: 'Alex Example' },
