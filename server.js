@@ -66,6 +66,7 @@ const { requestBodySize } = require('./api/shared/requestLimits');
 const { createFunnelCountReader, createFunnelCountWriter, createServerFunnelCounter, funnelCampaignCountsEnabled, funnelCountsEnabled,
     handleFunnelCountRequest, isAssessmentSubmit, MAX_CAMPAIGN_REQUEST_BYTES } = require('./api/shared/funnelCounts');
 const { PATH: SHARE_PATH, createShareViewReader, handleShareRequest } = require('./api/shared/shareLinks/sharePage');
+const { PATH: API_SUMMARY_PATH, createApiSummaryReader, handleApiSummaryRequest } = require('./api/shared/apiKeys/summaryRoute');
 const { PATH: UNSUBSCRIBE_PATH, MAX_BODY_BYTES: UNSUBSCRIBE_BODY_BYTES, createUnsubscribeWriter, handleUnsubscribeRequest } = require('./api/shared/lifecycleEmail/unsubscribeEndpoint');
 const { PATH: EMAIL_SETTINGS_PAGE, LEGACY_PATH: EMAIL_SETTINGS_LEGACY, REWRITE_PATH: EMAIL_SETTINGS_REWRITE, MAX_BODY_BYTES: EMAIL_SETTINGS_BODY_BYTES, handleEmailSettingsRequest, legacyEmailSettingsRedirect } = require('./api/shared/lifecycleEmail/emailSettings');
 const { createEmailSettingsStore } = require('./api/shared/lifecycleEmail/emailSettingsStore');
@@ -127,7 +128,7 @@ function createNoFriesApp(configuration = {}) {
         return Object.freeze({ request: invocation.request, signal: AbortSignal.any([signal, invocation.signal]) });
     };
     let dashboardAdminSignupListService = null, dashboardAdminAccountActions = null, dashboardAdminAccountLookup = null;
-    let funnelPool = null, shareView = null, dashboard = null, customerSignup = null, externalCustomerSignup = null, authEnvironment = null, retainedTrialRead = null, dashboardAdminService = null, dashboardAdminRequestBudgetMs = 10000;
+    let funnelPool = null, shareView = null, apiSummary = null, dashboard = null, customerSignup = null, externalCustomerSignup = null, authEnvironment = null, retainedTrialRead = null, dashboardAdminService = null, dashboardAdminRequestBudgetMs = 10000;
     try {
         if (!configuration || typeof configuration !== 'object' || isProxy(configuration)) throw new Error();
         const keys = Reflect.ownKeys(configuration);
@@ -155,6 +156,8 @@ function createNoFriesApp(configuration = {}) {
             dashboard = createDashboardRuntimeHandlers(Object.freeze(snapshot));
             // Public share page (#778): only with the same exact-true flag as the share-links route.
             if (snapshot.shareLinksEnabled === true && funnelPool) shareView = createShareViewReader({ pool: funnelPool });
+            // Read-only API v1 (#1409): with paid frameworks, like the key route that issues its keys.
+            if (snapshot.paidFrameworksEnabled === true && funnelPool) apiSummary = createApiSummaryReader({ pool: funnelPool, clock: snapshot.clock });
         }
         if (keys.includes('dashboardAdmin') && configuration.dashboardAdmin !== null) {
             if (!dashboard) throw new Error();
@@ -1017,6 +1020,11 @@ app.post('/api/mcp-oauth-token', express.urlencoded({ extended: false, limit: '3
 // X-Forwarded-For, as the general API limiter does, so the per-client limits hold across connections.
 if (shareView) app.get(SHARE_PATH, asyncRoute(async (req, res) => {
     sendResult(res, await handleShareRequest(req, { view: shareView,
+        clientKey: getClientKeyFromHeaders(req.headers, req.ip || req.socket.remoteAddress), log: console }));
+}));
+// #1409: server-to-server reads with an organisation key in X-NoFries-Key. Before the /api catch-all.
+if (apiSummary) app.all(API_SUMMARY_PATH, asyncRoute(async (req, res) => {
+    sendResult(res, await handleApiSummaryRequest(req, { read: apiSummary,
         clientKey: getClientKeyFromHeaders(req.headers, req.ip || req.socket.remoteAddress), log: console }));
 }));
 app.all('/api/billing/{*splat}', (req, res) => {
