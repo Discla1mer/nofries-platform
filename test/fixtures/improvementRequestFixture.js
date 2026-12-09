@@ -161,6 +161,8 @@ function createImprovementRequestFixture(fixtureOptions = {}) {
             // Synthetic fixed transport response, not a native JSONB measurement.
             return { rows: [{ payload_bytes: Buffer.byteLength(params[0], 'utf8') }] };
         }
+        // #1419: no organisation in this transport has a verified webhook endpoint.
+        if (/FROM nofries\.dashboard_webhook_endpoints\b/i.test(sql) && /count\(\*\)/.test(sql)) return { rows: [{ n: 0 }] };
         if (/FROM nofries\.dashboard_runtime_audit\b/i.test(sql)) {
             return { rows: clone(staged.auditRows.filter(row => row.event_id === params[0])) };
         }

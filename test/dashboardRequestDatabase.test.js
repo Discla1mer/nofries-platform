@@ -177,6 +177,8 @@ function harness(fixtureOptions = {}) {
         if (/FROM nofries\.dashboard_paid_framework_access WHERE tenant_id=\$1 AND organisation_id=\$2 AND product_grant_id=\$3\b/i.test(sql) &&
             params.length === 3) return { rows: [] };
         if (/SELECT octet_length\(\$1::jsonb::text\) AS payload_bytes/i.test(sql)) return { rows: [{ payload_bytes: 1024 }] }; // Synthetic result, not JSONB measurement.
+        // #1419: no organisation in the unit driver has a verified webhook endpoint.
+        if (/FROM nofries\.dashboard_webhook_endpoints\b/i.test(sql) && /count\(\*\)/.test(sql)) return { rows: [{ n: 0 }] };
         if (/FROM nofries\.dashboard_runtime_audit\b/i.test(sql)) return { rows: state.auditRows.has(params[0]) ? [clone(state.auditRows.get(params[0]))] : [] };
         if (/INSERT INTO nofries\.dashboard_runtime_audit\b/i.test(sql)) {
             const columns = /dashboard_runtime_audit\s*\(([^)]+)\)/i.exec(sql)[1].split(',').map(value => value.trim());
