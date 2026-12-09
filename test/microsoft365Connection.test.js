@@ -19,11 +19,13 @@ function harness({ rows = [], configured = true, redeem, consent, read } = {}) {
                     accepted_by: context.identity.subjectKey, users_total: params[5], mfa_registered: params[6], mfa_capable: params[7] });
                 return { rowCount: 1, rows: [{ operation_id: params[2] }] };
             }
-            const mine = params.length > 2 ? reads.filter(r => r.operation_id === params[2] && r.accepted_by === params[3]) : reads;
+            const mine = sql.includes('accepted_by=') ? reads.filter(r => r.operation_id === params[2] && r.accepted_by === params[3])
+                : reads.filter(r => r.accepted_at >= params[2]);
             return { rows: mine.slice(-1) };
         }
-        if (sql.startsWith('SELECT')) return { rows: rows.slice(-1).map(r => ({ revision: r.revision, status: r.status, directory_id: r.directoryId })) };
-        inserts.push(params); rows.push({ revision: params[2], status: params[3], directoryId: params[4] });
+        if (sql.startsWith('SELECT')) return { rows: rows.slice(-1).map(r => ({ revision: r.revision, status: r.status, directory_id: r.directoryId,
+            recorded_at: r.recordedAt || new Date(Date.parse(NOW) - 60000) })) };
+        inserts.push(params); rows.push({ revision: params[2], status: params[3], directoryId: params[4], recordedAt: new Date(NOW) });
         return { rowCount: 1, rows: [{ revision: params[2] }] };
     } };
     const pair = { clock: () => NOW, database: { withTenantTransaction: async (_t, work) => work(tx, 'scope-digest') },
@@ -107,6 +109,15 @@ describe('Microsoft 365 connection', () => {
         expect(h.reads).toHaveLength(1);
         expect(h.events).toHaveLength(1);
         await expect(h.run({ action: 'status' })).resolves.toEqual({ state: 'connected', latest: confirmed.latest });
+    });
+
+    test('a reading saved for an earlier connection is not shown as the latest', async () => {
+        const h = connected();
+        const review = await h.run({ action: 'review' });
+        await h.run({ action: 'confirm', confirmed: true, reviewDigest: review.reviewDigest });
+        await expect(h.run({ action: 'status' })).resolves.toMatchObject({ latest: { usersTotal: 12 } });
+        h.rows.push({ revision: 2, status: 'connected', directoryId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee', recordedAt: new Date(Date.parse(NOW) + 1000) });
+        await expect(h.run({ action: 'status' })).resolves.toEqual({ state: 'connected', latest: null });
     });
 
     test('confirm refuses counts that changed since review, or a directory that changed', async () => {

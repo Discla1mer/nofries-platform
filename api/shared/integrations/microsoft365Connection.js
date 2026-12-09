@@ -73,18 +73,22 @@ function open(secret, state, expected, now) {
 }
 
 async function latest(tx, scope) {
-    const row = (await tx.query(`SELECT revision, status, directory_id FROM ${table}
+    const row = (await tx.query(`SELECT revision, status, directory_id, recorded_at FROM ${table}
         WHERE tenant_id=$1 AND organisation_id=$2 ORDER BY revision DESC LIMIT 1`, [scope.tenantId, scope.organisationId])).rows[0];
-    return row ? { revision: row.revision, status: row.status, directoryId: row.directory_id } : { revision: 0, status: 'disconnected', directoryId: null };
+    return row ? { revision: row.revision, status: row.status, directoryId: row.directory_id, recordedAt: row.recorded_at }
+        : { revision: 0, status: 'disconnected', directoryId: null, recordedAt: null };
 }
 
 function reading(row) {
     return row ? { observedAt: row.observed_at.toISOString(), acceptedAt: row.accepted_at.toISOString(), usersTotal: row.users_total,
         mfaRegistered: row.mfa_registered, mfaCapable: row.mfa_capable } : null;
 }
-async function latestReading(tx, scope) {
+// Only readings saved since the current connection began: a reading from a directory
+// connected earlier is never shown as this connection's latest.
+async function latestReading(tx, scope, current) {
+    if (current.status !== 'connected' || !current.recordedAt) return null;
     return reading((await tx.query(`SELECT ${READ_COLUMNS} FROM ${READS} WHERE tenant_id=$1 AND organisation_id=$2
-        ORDER BY accepted_at DESC, operation_id LIMIT 1`, [scope.tenantId, scope.organisationId])).rows[0]);
+        AND accepted_at >= $3 ORDER BY accepted_at DESC, operation_id LIMIT 1`, [scope.tenantId, scope.organisationId, current.recordedAt])).rows[0]);
 }
 function counts(read, directoryId, at) {
     const whole = n => Number.isSafeInteger(n) && n >= 0;
@@ -115,8 +119,10 @@ async function connection(pair, context, input, { createClient, secret }) {
     const bound = { tenantId: scope.tenantId, organisationId: scope.organisationId, subject: hash({ subject: context.identity.subjectKey }) };
     const now = () => Date.parse(pair.clock());
 
-    const first = await pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) =>
-        ({ scopeDigest, current: await latest(tx, scope), saved: await latestReading(tx, scope) }));
+    const first = await pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) => {
+        const current = await latest(tx, scope);
+        return { scopeDigest, current, saved: await latestReading(tx, scope, current) };
+    });
     const current = first.current;
     const view = state => ({ state });
     if (input.action === 'status') {
