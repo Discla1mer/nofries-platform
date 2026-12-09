@@ -44,6 +44,8 @@ test('preview links the requirement, sends only the selection, then confirm send
     await flush();
     expect(confirm).toHaveBeenCalledWith({ ...selection, confirmed: true, review });
     expect(root.textContent).toContain('Expires 17 Dec 2026. Reference d.');
+    expect(root.textContent).toContain('Supplier: Harbour · Practice Cloud (Main clinic)');
+    expect(root.textContent).toContain('Requirement: Review practice software evidence');
 });
 
 test('a refused preview or changed review shows the reason and keeps nothing', async () => {

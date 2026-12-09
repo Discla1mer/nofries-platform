@@ -94,6 +94,13 @@
                 preview(selection, result.value.preview);
             }));
         }
+        // Name the supplier and requirement, so a printed pack says what it covers.
+        function about(selection) {
+            const supplier = suppliers.find(row => row.recordId === selection.serviceId);
+            const requirement = requirements.find(row => row.requirementId === selection.requirementId);
+            return [node('p', 'Supplier: ' + (supplier ? supplier.label : 'Not shown')),
+                node('p', 'Requirement: ' + (requirement ? requirement.name : 'Not shown'))];
+        }
         function rows(items) {
             const list = node('ul', '', 'dashboard-attention-list');
             for (const item of items) list.append(node('li', item.topic + ': ' + item.status));
@@ -101,7 +108,7 @@
         }
         function preview(selection, value) {
             heading();
-            section.append(node('h3', 'Check before you confirm'), rows(value.items),
+            section.append(node('h3', 'Check before you confirm'), ...about(selection), rows(value.items),
                 node('p', 'This pack will expire ' + value.days + (value.days === 1 ? ' day' : ' days') + ' after you confirm it.', 'dashboard-muted'),
                 button('Confirm the pack', async () => {
                     notice.textContent = 'Confirming…';
@@ -113,13 +120,13 @@
                         return;
                     }
                     notice.textContent = 'Pack confirmed.';
-                    done(result.value.receipt);
+                    done(selection, result.value.receipt);
                 }),
                 button('Cancel', () => { notice.textContent = ''; form(); }, true));
         }
-        function done(receipt) {
+        function done(selection, receipt) {
             heading();
-            section.append(node('h3', 'Confirmed pack'), rows(receipt.items),
+            section.append(node('h3', 'Confirmed pack'), ...about(selection), rows(receipt.items),
                 node('p', 'Expires ' + when(receipt.expiresAt) + '. Reference ' + receipt.documentId + '.', 'dashboard-muted'));
             if (typeof doc.defaultView?.print === 'function') section.append(button('Print', () => printOnly(section), true));
             section.append(button('Prepare another', () => form(), true));
