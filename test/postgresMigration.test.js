@@ -85,6 +85,7 @@ require('./integration/confirmedAdminReportStoragePostgres')();
 require('./integration/deviceHealthStoragePostgres')();
 require('./integration/providerSiteBindingsPostgres')();
 require('./integration/microsoft365MfaStoragePostgres')();
+require('./integration/apiKeysStoragePostgres')();
 require('./integration/dashboardContactRequestsPostgres')();
 require('./integration/organisationProfilesPostgres')();
 require('./integration/shareLinksPostgres')();
