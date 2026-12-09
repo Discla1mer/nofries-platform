@@ -2,6 +2,10 @@
 
 const { tuples, sameTuple, withHealth } = require('../appLifecycle/paidFrameworkDecisions');
 const adminReports = require('../adminReports/confirmedImport');
+const deviceHealth = require('../integrations/dattoDeviceHealthImport');
+// Confirmed evidence imports share one review-then-confirm authority path.
+const REPORTS = Object.freeze({ [adminReports.operation]: adminReports, [deviceHealth.operation]: deviceHealth });
+const isReport = name => Object.hasOwn(REPORTS, name);
 const serverTiming = require('../serverTiming');
 const TIMING_STAGES = Object.freeze({ captureRequest: 'session', readExternalRuntimeEpoch: 'epoch' });
 
@@ -136,7 +140,7 @@ function mapped(error, operation = 'admission.read', denial = null) {
         if (error instanceof ContactRequestError || error instanceof RepresentativeDetailsError) return error;
         return new ContactRequestError();
     }
-    if (operation === 'evidence.read' || operation === EVIDENCE_UPLOAD || operation === adminReports.operation) {
+    if (operation === 'evidence.read' || operation === EVIDENCE_UPLOAD || isReport(operation)) {
         if (isDenied) return new EvidenceMetadataError('evidence_access_denied', 403);
         if (error instanceof EvidenceMetadataError) return error;
         return new EvidenceMetadataError('evidence_unavailable', 503);
@@ -485,9 +489,9 @@ function currentTools(inv, operation, authority, at) {
     } catch (_) { inv.deny(); }
 }
 function currentReport(inv, operation, authority, gate, at) {
-    if (operation.name !== adminReports.operation) return;
+    if (!isReport(operation.name)) return;
     let digest;
-    try { digest = adminReports.reviewScope(authority, operation.context, operation.account, gate, at); }
+    try { digest = REPORTS[operation.name].reviewScope(authority, operation.context, operation.account, gate, at); }
     catch { inv.deny(); }
     if (operation.reviewScope && digest !== operation.reviewScope) inv.deny();
     operation.reviewScope = digest;
@@ -531,10 +535,10 @@ async function businessContext(inv, tx, routing) {
 }
 async function loadAuthority(inv, operation, context, shared = false) {
     try {
-        const snapshot = await (!shared && ['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, adminReports.operation, 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
+        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
         if (supplierReviewOperation(operation.name) ||
-            inv.options.paidFrameworksEnabled === true && ['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD, adminReports.operation].includes(operation.name)) {
+            inv.options.paidFrameworksEnabled === true && (['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD].includes(operation.name) || isReport(operation.name))) {
             const tx = { query: (sql, params) => inv.query(context.tx, sql, params) };
             const at = inv.now();
             if (supplierReviewOperation(operation.name)) {
@@ -543,7 +547,7 @@ async function loadAuthority(inv, operation, context, shared = false) {
                 if (!product || operation.grantId && operation.grantId !== product.grantId) inv.deny();
                 operation.grantId = product.grantId;
             }
-            return await require('../appLifecycle/paidFrameworkDecisions').paidSnapshot(tx, context.scope, snapshot, at, operation.name === adminReports.operation);
+            return await require('../appLifecycle/paidFrameworkDecisions').paidSnapshot(tx, context.scope, snapshot, at, isReport(operation.name));
         }
         return snapshot;
     } catch (error) {
@@ -723,14 +727,14 @@ async function writeAudit(inv, operation, event) {
     const c = active.context, value = inv.inspect(() => fields(copy(event, MAX_SMALL), EVENT_FIELDS));
     if (value.requestId !== inv.capture.requestId || value.actorSubjectKey !== subjectOf(inv.capture.identityPayload) ||
         value.tenantId !== c.scope.tenantId || value.organisationId !== c.scope.organisationId) inv.deny();
-    const evidenceRead = operation.name === 'evidence.read', evidenceUpload = operation.name === EVIDENCE_UPLOAD || operation.name === adminReports.operation;
+    const evidenceRead = operation.name === 'evidence.read', evidenceUpload = operation.name === EVIDENCE_UPLOAD || isReport(operation.name);
     const improvement = IMPROVEMENT_OPERATIONS.includes(operation.name), contact = operation.name === CONTACT_OPERATION, details = operation.name === 'representative.record';
     const profile = WRITE_MANAGE_OPERATIONS.includes(operation.name);
     const toolWrite = TOOL_OPERATIONS.includes(operation.name) && operation.name.endsWith('.write');
     // #948 extras: an NCSC Still true confirmation has no receipt, so it audits here as a write.
     const action = toolWrite || ['framework.write', 'ncsc.execute'].includes(operation.name) ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
         : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : evidenceUpload ? 'evidence.link' : 'assessment.read';
-    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, adminReports.operation, ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) && !toolWrite ||
+    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...Object.keys(REPORTS), ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS].includes(operation.name) && !toolWrite ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||
         value.module !== (toolWrite ? toolModuleOf(operation.name) : improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead || evidenceUpload ? 'evidence' : 'cyber_security') ||
         value.result !== 'succeeded') inv.unavailable();
@@ -743,7 +747,7 @@ async function writeAudit(inv, operation, event) {
     current();
     const projected = inv.inspect(() => auditProjection(inv, c, value));
     inv.inspect(() => copy(projected.envelope, MAX_SMALL));
-    const report = operation.name === adminReports.operation;
+    const report = isReport(operation.name);
     const found = !report && rows(inv, await inv.query(c.tx, `SELECT ${AUDIT_COLUMNS.join(', ')} FROM nofries.dashboard_runtime_audit WHERE event_id = $1`, [value.eventId]));
     current();
     if (found) {
@@ -769,7 +773,7 @@ async function writeAudit(inv, operation, event) {
 
 function operationPair(inv, database, routing, resolvedAt, name, context, target) {
     const paid = PAID_OPERATIONS.includes(name);
-    const report = name === adminReports.operation;
+    const report = isReport(name);
     const supplierReview = supplierReviewOperation(name);
     let disclosureEvidence = null;
     const contact = name === CONTACT_OPERATION;
@@ -803,7 +807,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
         try { available(); return inv.now(); } catch (error) { throw mapped(error, name, operation.denial); }
     };
     const auditFactory = createDashboardAudit({ clock,
-        createEventId: () => inv.inspect(() => report ? adminReports.auditEventId(context.scope, target.operationId) : uuid(inv.options.newId())),
+        createEventId: () => inv.inspect(() => report ? REPORTS[name].auditEventId(context.scope, target.operationId) : uuid(inv.options.newId())),
         writeEvent: event => writeAudit(inv, operation, event)
     });
     const audit = Object.freeze({

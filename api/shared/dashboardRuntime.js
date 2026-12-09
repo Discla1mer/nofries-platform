@@ -250,6 +250,19 @@ function createDashboardResourceRuntime(options) {
                     return result;
                 } finally { pair.finish(); }
             }
+            // #1286: live Datto device health. The client reads its settings per request; without
+            // them, or without a staff site link, the route reports not_connected.
+            async function deviceHealth(account, command, onDisclosure) {
+                const health = require('./integrations/dattoDeviceHealthImport');
+                const createReader = now => require('./integrations/dattoRmmClient').createDattoRmmClient({ now });
+                const pair = binding.createOperation(health.operation, context, { account, operationId: command.operationId });
+                try {
+                    const result = await health.importDeviceHealth(pair, context, command, createReader);
+                    pair.assertReportDisclosure();
+                    onDisclosure(pair.assertReportDisclosure);
+                    return result;
+                } finally { pair.finish(); }
+            }
             async function activity() {
                 let pair;
                 try {
@@ -264,7 +277,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(paidFrameworksEnabled ? { adminReport } : {}),
+                ...(paidFrameworksEnabled ? { adminReport, deviceHealth } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {
