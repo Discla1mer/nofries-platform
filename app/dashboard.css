@@ -98,6 +98,19 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .dashboard-service-cards { margin-top: 1.5rem; }
 .dashboard-service-cards .dashboard-panel { display: flex; flex-direction: column; align-items: start; gap: .4rem; }
 .dashboard-service-cards h2, .dashboard-service-cards p { margin-bottom: .5rem; }
+/* Design review 9 Dec (#1460): taped hub cards with a drawn icon, purpose, time and progress ring. */
+.dashboard-service-cards .check-hub-card { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: .3rem 1rem; }
+.check-hub-card::before { content: ""; position: absolute; top: -.55rem; left: 1.5rem; width: 3.5rem; height: 1rem; transform: rotate(-3deg); background: rgb(229 181 59 / 45%); border-radius: .15rem; }
+.check-hub-card > h2 { grid-column: 1; grid-row: 1; margin: 0; }
+.check-hub-card > .check-hub-icon { grid-column: 2; grid-row: 1 / span 2; width: 2.4rem; height: 2.4rem; fill: none; stroke: #65470d; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.check-hub-card > [role="status"] { grid-column: 1; margin: 0; color: #4b3a24; font-weight: 600; }
+.check-hub-progress { grid-column: 1 / -1; display: flex; align-items: center; gap: .9rem; margin: .3rem 0; }
+.check-hub-ring { flex: 0 0 3.2rem; width: 3.2rem; height: 3.2rem; }
+.check-hub-about p { margin: 0; }
+.check-hub-purpose { color: #261f17; font-size: max(15px, .95rem); }
+.check-hub-time { color: #4b3a24; font-size: max(15px, .9rem); margin-top: .2rem !important; }
+.check-hub-card > button { grid-column: 1 / -1; justify-self: end; }
+@media print { .check-hub-card::before { display: none; } }
 .dashboard-service-detail { padding-top: .7rem; border-top: 1px solid var(--dashboard-line); }
 .framework-enquiry a { text-decoration: underline; }
 .framework-enquiry .contact-form { display: grid; gap: .5rem; }
