@@ -130,7 +130,7 @@ function authorityFixture(options = {}) {
     const seed = { identityPayload: identity, instanceId: fixtureUuid(1), restoreEpoch: fixtureUuid(2), issuedAt: START, expiresAt: options.sessionEndsAt || END };
     const session = domain.applySessionCommand({ predecessor: null, command: { schemaVersion: 1, operationType: 'activateCustomerSession',
         operationId: fixtureUuid(8), sessionSha256: '2'.repeat(64), actorSubjectKey: SUBJECT, payload: { seed, bindingId: binding.bindingId } },
-        facts: { occurredAt: NOW, generationToken: '3'.repeat(64), binding } }).record;
+        facts: { occurredAt: NOW, generationToken: options.generationToken || '3'.repeat(64), binding } }).record;
     const instance = { schemaVersion: 1, instanceId: seed.instanceId, revision: 1, restoreEpoch: seed.restoreEpoch,
         ingressStatus: 'enabled', changedAt: START, evidenceRef: 'synthetic-instance-approval', evidenceSha256: '4'.repeat(64) };
     const rows = {
@@ -1550,6 +1550,12 @@ describe('Health proof packs (#1273) use the paid plan, their own switch and a s
     test('a paid organisation admin can read and confirm, with a session-bound digest', async () => {
         await expect(run(paid())).resolves.toMatch(/^[0-9a-f]{64}$/);
         await expect(run(paid(), 'health.pack.write')).resolves.toMatch(/^[0-9a-f]{64}$/);
+    });
+    test('the digest changes with the selection generation', async () => {
+        const first = await run(paid());
+        expect(await run(paid())).toBe(first);
+        // A new selection generation for the same session, binding and organisation.
+        expect(await run(paid({ generationToken: '4'.repeat(64) }))).not.toBe(first);
     });
     test('the organisation switch and the free plan are refused', async () => {
         await expect(run(paid({}, { health_proof_pack: false }))).rejects.toMatchObject({ code: 'health_proof_denied', statusCode: 403 });

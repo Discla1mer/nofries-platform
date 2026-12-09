@@ -939,9 +939,10 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                     let value, failure;
                     try {
                         if (report) value = await work(client, operation.reviewScope);
-                        // Health confirmations bind their review to this session, binding and organisation.
+                        // Health confirmations bind their review to this session, selection generation, binding and organisation.
                         else if (health) value = await work(client, hash({ purpose: 'health-proof-binding-v1', session: inv.capture.sessionSha256,
-                            bindingId: active.context.binding.bindingId, scope: routing.scope, subject: subjectOf(inv.capture.identityPayload) }));
+                            generation: inv.expectedGeneration, bindingId: active.context.binding.bindingId, scope: routing.scope,
+                            subject: subjectOf(inv.capture.identityPayload) }));
                         else value = paid ? await work(client, authority) : await work(client);
                     } catch (error) { failure = error; }
                     // A callback cannot return a client while its continuation is still pending.
