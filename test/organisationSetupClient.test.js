@@ -125,6 +125,15 @@ test.each([
     h.lifecycle('pagehide');
 });
 
+// #1442: Switch account on a static /login page keeps the account choice once the provider is known.
+test('automatic external selection keeps Switch account\'s account choice', async () => {
+    const h = fixture({ search: '?account=choose' });
+    await h.reply(0, 200, { state: 'start' }, false, { 'x-nofries-customer-entry': 'external' });
+    expect(h.window.location.replace).toHaveBeenCalledWith('/signup?provider=external&account=choose');
+    expect(h.requests).toHaveLength(1);
+    h.lifecycle('pagehide');
+});
+
 test('automatic external selection never forwards a fragment or arbitrary return target', async () => {
     const h = fixture({ search: '?returnTo=https%3A%2F%2Funtrusted.invalid', hash: '#invitation=private-fragment' });
     await h.reply(0, 200, { state: 'start' }, false, { 'x-nofries-customer-entry': 'external' });
