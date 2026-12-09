@@ -214,3 +214,16 @@ test.each([{ plan: [] }, { plan: [{ itemId: 'older-gap', status: 'completed', co
         button('Copy board summary').click();
         expect(copied.mock.calls[0][0]).toContain('Gaps without a plan action\nNew gap from the amendment');
     });
+
+test('design review 9 Dec (#1461): a range score gets the decorative gauge and the top two gaps are marked', () => {
+    const { root } = setup({ latest: { ...sample.latest, score: range(32, 41) } });
+    const paper = root.querySelector('article');
+    const box = paper.querySelector('.board-paper-score');
+    expect(box.children[0].getAttribute('aria-hidden')).toBe('true');
+    expect(box.textContent).toContain(sample.latest.headline?.headline || '32–41%');
+    const top = paper.querySelectorAll('.board-paper-top');
+    expect(top.length).toBe(2);
+    expect(setup({ latest: { ...sample.latest, score: range(32, 41) }, plan: null }).root.querySelectorAll('.board-paper-top').length).toBe(2);
+    const points = setup({ latest: { ...sample.latest, score: { kind: 'points', value: 4, max: 20 } } });
+    expect(points.root.querySelector('.board-paper-score').children.length).toBe(1);
+});

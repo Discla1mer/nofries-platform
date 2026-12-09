@@ -13,9 +13,9 @@
 // Returns { destroy() }. No reads, writes or exports are initiated on mount.
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./ncscQuestionnaire'), require('./evidenceRegister'));
-    else root.NoFriesBoardReports = factory(root.NoFriesNcscQuestionnaire, root.NoFriesEvidenceRegister);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, evidence) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./ncscQuestionnaire'), require('./evidenceRegister'), require('./organisationPicture'));
+    else root.NoFriesBoardReports = factory(root.NoFriesNcscQuestionnaire, root.NoFriesEvidenceRegister, root.NoFriesOrganisationPicture);
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, evidence, picture) {
     'use strict';
     const disclaimer = 'This is a self-assessment that has not been independently verified.';
     const nz = { timeZone: 'Pacific/Auckland' };
@@ -80,6 +80,8 @@ body { margin: 0; background: #fffdf8; color: #261f17; font: 16px/1.45 Georgia, 
 article { max-width: 46rem; margin: auto; padding: clamp(1rem, 3vw, 2rem); overflow-wrap: anywhere; }
 header { border-bottom: 1px solid #4b3a24; } footer { border-top: 1px solid #4b3a24; margin-top: 1.2em; }
 .dashboard-muted { color: #4b3a24; font-size: 15px; } .ncsc-result-value { font-size: 1.5em; font-weight: bold; }
+.board-paper-score { display: flex; align-items: center; gap: 1em; } .board-paper-score > svg { flex: 0 0 9em; width: 9em; height: auto; }
+.board-paper-gaps li.board-paper-top::marker { color: #8a2b21; font-weight: bold; }
 h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
 @page { size: A4; margin: 14mm; }
 @media print { body { background: white; } article { max-width: none; margin: 0; padding: 0; } }
@@ -166,13 +168,21 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
         paper.append(header);
         if (latest) {
             const score = scoreOf(latest);
-            line(paper, 'p', latest.headline?.headline || scoreLabel(score), 'ncsc-result-value');
-            if (latest.headline?.note) line(paper, 'p', latest.headline.note);
+            // Design review 9 Dec (#1461): the same pencil gauge as Results beside the figure. Decorative; the text carries it.
+            const box = node('div', '', 'board-paper-score'), copyText = node('div');
+            if (score?.kind === 'range' && picture?.charts) {
+                const gauge = picture.charts.draw(doc, picture.charts.gaugeSpec(score.lower, score.upper, ''));
+                gauge.removeAttribute('role'); gauge.removeAttribute('aria-label'); gauge.setAttribute('aria-hidden', 'true');
+                box.append(gauge);
+            }
+            box.append(copyText); paper.append(box);
+            line(copyText, 'p', latest.headline?.headline || scoreLabel(score), 'ncsc-result-value');
+            if (latest.headline?.note) line(copyText, 'p', latest.headline.note);
             else if (!latest.headline && score?.kind === 'range') {
-                line(paper, 'p', score.lower === score.upper ? 'Reported in place.' :
+                line(copyText, 'p', score.lower === score.upper ? 'Reported in place.' :
                     'The lower figure is the share reported in place. The upper figure includes answers still to confirm.');
             }
-            line(paper, 'p', change(latest, previous));
+            line(copyText, 'p', change(latest, previous));
         }
         if (savedChecks.length) {
             line(paper, 'h3', 'Saved checks');
@@ -185,11 +195,11 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
         if (options.checksUnavailable) line(paper, 'p', unavailable, 'dashboard-muted');
         if (latest) {
             const gaps = Array.isArray(latest.gaps) && latest.gaps.filter(gap => text(gap?.title));
-            function listLines(heading, tag, values, empty) {
+            function listLines(heading, tag, values, empty, top = 0) {
                 line(paper, 'h3', heading);
                 if (!values.length) return line(paper, 'p', empty);
-                const list = node(tag);
-                for (const value of values) line(list, 'li', value);
+                const list = node(tag, '', top ? 'board-paper-gaps' : '');
+                values.forEach((value, index) => line(list, 'li', value, index < top ? 'board-paper-top' : ''));
                 paper.append(list);
             }
             if (Array.isArray(options.plan)) {
@@ -199,7 +209,7 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
                 const rank = action => ranked.get(action.itemId)?.index ?? Infinity;
                 const open = options.plan.filter(action => action.status !== 'completed').sort((a, b) => rank(a) - rank(b));
                 listLines('What needs attention first', 'ol', open.slice(0, 5).map(action => actionLine(action, title(action))),
-                    'No open actions in this plan.');
+                    'No open actions in this plan.', 2);
                 // An amended check can have new gaps before a new plan is generated.
                 const planned = new Set(options.plan.map(action => action.itemId));
                 const unplanned = (gaps || []).filter(gap => !gap.itemId || !planned.has(gap.itemId));
@@ -215,7 +225,7 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
                 if (earlier.length) listLines('Other completed actions', 'ul', earlier);
             } else {
                 listLines('Priority gaps from this check', 'ol', (gaps || []).slice(0, 5).map(gap => gap.title),
-                    gaps ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.');
+                    gaps ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.', 2);
             }
             line(paper, 'h3', 'Improvement Plan');
             for (const value of planLines(options.plan, options.now, options.planMissing)) line(paper, 'p', value);
@@ -266,11 +276,11 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
         controls.append(button('Copy board summary', copyPaper),
             button('Print board summary', typeof win.print === 'function' && printPaper));
         if (latest && typeof options.openShare === 'function') controls.append(button('Share a read-only link', () => options.openShare(latest.assessmentId)));
-        const current = node('div');
+        const current = node('div', '', 'board-report-current');
         current.append(paper, controls, copy, status);
         page.append(current);
         if (!latest) return controller;
-        const past = node('section', '', 'ncsc-scorecard');
+        const past = node('section', '', 'ncsc-scorecard board-report-detail');
         past.append(node('h2', 'Detailed assessment report'));
         const list = node('ul', '', 'dashboard-attention-list');
         const groupLabel = row => checkDate(row) + ' · ' + (text(row.framework) || 'Framework unavailable');
@@ -308,7 +318,7 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
         }
         past.append(list, button('Download detailed assessment report', typeof options.downloadReport === 'function' &&
             (() => options.downloadReport(selected.assessmentId, issuedLabels.get(selected.assessmentId))), typeof options.downloadSummary !== 'function'));
-        page.classList.add('dashboard-overview-grid');
+        page.classList.add('dashboard-overview-grid', 'board-report-layout');
         page.append(past);
         return controller;
     }
