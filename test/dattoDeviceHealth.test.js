@@ -51,6 +51,17 @@ describe('live Datto device health read', () => {
         expect(JSON.stringify(read)).not.toContain('Example AV');
     });
 
+    test('converts Datto epoch-millisecond audit dates, so fresh devices are not counted as unknown', async () => {
+        const fetch = jest.fn(async () => response({ devices: [
+            device('d-1', 'FullyPatched', 'RunningAndUpToDate', Date.parse(FRESH)),
+            device('d-2', 'FullyPatched', 'RunningAndUpToDate', -5),
+            device('d-3', 'FullyPatched', 'RunningAndUpToDate', 1.5),
+            device('d-4', 'FullyPatched', 'RunningAndUpToDate', { at: FRESH })
+        ], pageDetails: { totalCount: 4 } }));
+        const read = await client(fetch).readSiteDeviceHealth('site-one');
+        expect(read.devices.map(row => row.lastAuditDate)).toEqual([FRESH, null, null, null]);
+    });
+
     test('fails closed on inconsistent counts, loops, oversized sites and bad uids', async () => {
         const changing = jest.fn()
             .mockResolvedValueOnce(response({ devices: [], pageDetails: { totalCount: 1, nextPageUrl: 'https://vidal-api.centrastage.net/api/v2/site/site-one/devices?page=2' } }))
