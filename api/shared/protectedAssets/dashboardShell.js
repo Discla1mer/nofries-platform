@@ -224,6 +224,9 @@
         const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports', 'supplier_review', 'own_requirements'];
         const checkKeys = ['cyber_security', 'essential_eight_ml1', 'nz_privacy', 'au_privacy', 'ai_governance', 'it_optimisation'];
         const showFrameworkComparison = Array.isArray(options.paidFrameworks) && options.paidFrameworks.length === 0;
+        // #1453: a free workspace that staff granted the NZ$9.90 checks is no longer on the free plan.
+        const planName = () => model.subscription === 'Score' && Array.isArray(options.paidFrameworks) && options.paidFrameworks.length
+            ? 'Paid checks plan' : planNames[model.subscription];
         const pictureAvailable = typeof options.mountPicture === 'function' && model.modules.some(function (item) {
             return item.key === 'cyber_security' && item.state === 'ready';
         });
@@ -448,7 +451,7 @@
             const managed = element('a', '', 'Talk to No Fries about Managed IT'); managed.href = '/contact.html?service=managed_it';
             const managedNote = element('p', '', 'Want it done for you? ');
             managedNote.append(managed);
-            subscription.append(element('span', 'dashboard-eyebrow', 'Your plan'), element('strong', '', planNames[model.subscription]), managedNote);
+            subscription.append(element('span', 'dashboard-eyebrow', 'Your plan'), element('strong', '', planName()), managedNote);
             nav.id = 'dashboard-workspace-nav';
             const toggle = button('', function () {
                 const compact = toggle.getAttribute('aria-expanded') === 'true';
@@ -1638,7 +1641,7 @@
             let catalogue = main;
             if (clientName) {
                 const overview = panel('Client service overview');
-                overview.append(element('p', '', 'Dashboard plan: ' + planNames[model.subscription]));
+                overview.append(element('p', '', 'Dashboard plan: ' + planName()));
                 const included = model.services.filter(function (service) { return service.state !== 'not_included'; });
                 if (included.length) {
                     const list = element('ul', 'dashboard-help-list');
@@ -1658,7 +1661,7 @@
                 main.append(overview, catalogue);
             } else {
                 main.append(element('p', 'dashboard-intro', 'What is included, what needs setup and what can be scoped separately?'));
-                const subscription = panel('Your plan: ' + planNames[model.subscription], 'Your dashboard subscription does not automatically include monitoring, support or advisory services.');
+                const subscription = panel('Your plan: ' + planName(), 'Your dashboard subscription does not automatically include monitoring, support or advisory services.');
                 subscription.classList.add('dashboard-subscription-panel'); main.append(subscription);
             }
             // Four everyday services a client can ask No Fries to run, each one click
