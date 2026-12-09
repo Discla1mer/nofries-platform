@@ -8,6 +8,7 @@ module.exports = function supplierReviewStorage({ connect, account, wipeTarget, 
     const table = 'nofries.dashboard_tool_records', key = 'supplier_review';
     const migrationId = '0050_supplier_review_records.sql';
     const inverse = fs.readFileSync(require.resolve('../../database/proposals/0050-supplier-review-records-rollback.sql'), 'utf8');
+    const privacyInverse = fs.readFileSync(require.resolve('../../database/proposals/0059-nz-privacy-register-records-rollback.sql'), 'utf8');
     function review() {
         const layers = {};
         for (const layer of ['vendor', 'settings', 'outside']) {
@@ -94,11 +95,13 @@ module.exports = function supplierReviewStorage({ connect, account, wipeTarget, 
             await db.query(`SELECT payload FROM ${table}`);
         })).rejects.toMatchObject({ code: '42501' });
 
+        // 0059 replaced the same checks after 0050, so its inverse runs first.
+        await tx(db, () => db.query(privacyInverse));
         await tx(db, () => db.query(inverse));
         expect((await ledger()).rowCount).toBe(0);
         expect(await permissions()).toEqual(installedPermissions);
         await expect(run(a, () => insert(a))).rejects.toMatchObject({ code: '23514' });
-        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId]);
+        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0059_nz_privacy_register_records.sql']);
         expect((await ledger()).rows).toEqual(installed);
         expect((await applyMigrations({ client: db })).applied).toEqual([]);
     });
