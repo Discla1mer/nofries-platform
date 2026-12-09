@@ -3,6 +3,8 @@
 const { fields, freeze, hash, uuid } = require('../appLifecycle/dashboardRuntimeRecords');
 const adminReports = require('../adminReports/confirmedImport');
 const { EvidenceMetadataError } = require('../evidenceMetadataService');
+const { resolveEntitlements } = require('../appLifecycle/entitlementDomain');
+const { resolvePortalPermission } = require('../appLifecycle/portalPermissions');
 const { projectDeviceHealth, readSha256, reviewDigest } = require('./dattoDeviceHealth');
 
 // #1286: a customer reviews live Datto RMM device health for their linked site, then
@@ -27,10 +29,19 @@ function command(input) {
     return result;
 }
 
-// Same authority as a confirmed admin report: a company account, an editor of the
-// Cyber Security check, evidence.link, and the paid plan. Bound to its own purpose.
+// Same authority as a confirmed admin report (a company account, an editor of the
+// Cyber Security check, evidence.link, and the paid plan), plus services.read and a
+// live, switched-on managed endpoint service: suspending that service stops live reads.
+// The site itself comes from the staff link, so the grant is checked per organisation.
+// Runs at entry and again before any reading is disclosed. Bound to its own purpose.
 function reviewScope(authority, context, account, gate, at) {
-    return hash({ purpose: 'datto-device-health-review-v1', base: adminReports.reviewScope(authority, context, account, gate, at) });
+    const base = adminReports.reviewScope(authority, context, account, gate, at);
+    const actor = resolvePortalPermission(authority.membershipState, authority.tenantAggregate,
+        { ...context.scope, subjectKey: context.identity.subjectKey, permission: 'services.read', module: 'services' }, null, at);
+    if (!['admin', 'editor'].includes(actor.role)) throw new Error('service_not_entitled');
+    const service = resolveEntitlements(authority.entitlementState, authority.tenantAggregate, context.scope, at, authority.flags).services.managed_endpoint;
+    if (!service || service.enabled !== true) throw new Error('service_not_entitled');
+    return hash({ purpose: 'datto-device-health-review-v1', base });
 }
 
 // The audit table reserves operation_id for runtime control receipts (see confirmedImport).
@@ -91,6 +102,13 @@ async function importDeviceHealth(pair, context, input, createReader) {
     const digestFor = scopeDigest => hash({ scopeDigest, operationId: input.operationId,
         reading: reviewDigest(scope, first.link.revision, health) });
     if (input.action === 'review') {
+        // Staff may re-link or unlink the site while Datto is being read: never show the old site's counts.
+        await pair.database.withTenantTransaction(scope.tenantId, async tx => {
+            const link = await linkedSite(tx, scope);
+            if (!link || link.revision !== first.link.revision || link.siteUid !== first.link.siteUid) {
+                throw new EvidenceMetadataError('evidence_import_conflict', 409);
+            }
+        });
         return { state: 'review', operationId: input.operationId, reviewDigest: digestFor(first.scopeDigest),
             reading: counts(health), latest: first.latest };
     }

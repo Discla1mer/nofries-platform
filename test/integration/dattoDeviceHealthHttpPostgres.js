@@ -13,16 +13,17 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
         NOFRIES_DATTO_RMM_ACCESS_TOKEN: 'synthetic-server-only-token' };
     const stored = async () => (await getOwnerPool().query('SELECT * FROM ' + table)).rows;
     const audits = async () => (await getOwnerPool().query("SELECT payload FROM nofries.dashboard_runtime_audit WHERE payload->>'action'='evidence.link'")).rows;
-    let saved, devices, fetchSpy;
+    let saved, devices, fetchSpy, duringRead;
 
     function install() {
         saved = Object.fromEntries(Object.keys(DATTO).map(key => [key, process.env[key]]));
         Object.assign(process.env, DATTO);
-        devices = null;
+        devices = null; duringRead = null;
         const original = globalThis.fetch;
         fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
             if (!String(url).startsWith('https://vidal-api.centrastage.net/')) return original(url, init);
             if (init.method !== 'GET') throw new Error('Datto writes are not allowed');
+            if (duringRead) { const run = duringRead; duringRead = null; await run(); }
             const site = new URL(url).pathname.split('/')[4];
             const rows = devices.filter(row => row.siteUid === site);
             return new Response(JSON.stringify({ devices: rows, pageDetails: { totalCount: rows.length } }),
@@ -61,7 +62,7 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
         } catch (error) { await db.query('ROLLBACK'); throw error; } finally { db.release(); }
     }
 
-    async function setup({ account = 'company', role = 'editor', pins = tuples, customer = true } = {}) {
+    async function setup({ account = 'company', role = 'editor', pins = tuples, customer = true, service = true, serviceOn = true } = {}) {
         const h = await httpSetup({ customerProvider: customer, customerAccountType: account, paidFrameworksEnabled: true,
             prepareCanonical(initial) {
                 initial.membershipState = { ...initial.membershipState,
@@ -69,7 +70,16 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
                     memberships: initial.membershipState.memberships.map(row => ({ ...row, roles: [role] })) };
                 initial.entitlementState.grants[0].modules = ['cyber_security', 'evidence', 'overview'];
                 initial.entitlementState.grants[0].frameworks = pins;
-                initial.flags = { ...initial.flags, enabled: { ...initial.flags.enabled, cyber_security: true, evidence: true }, frameworks: pins };
+                initial.flags = { ...initial.flags, enabled: { ...initial.flags.enabled, cyber_security: true, evidence: true,
+                    'service:managed_endpoint': serviceOn }, frameworks: pins };
+                // Live device health is part of the managed endpoint (patching and monitoring) service.
+                if (service) {
+                    const { tenantId, organisationId, validFrom, validUntil } = initial.entitlementState.grants[0];
+                    initial.entitlementState.grants = [...initial.entitlementState.grants, { tenantId, organisationId,
+                        grantId: 'synthetic-managed-endpoint', code: 'managed_endpoint', status: 'active', validFrom, validUntil,
+                        agreementRef: 'synthetic-service-order', modules: ['services'], frameworks: [], limits: {},
+                        coverage: ['synthetic-target'], actions: ['view'] }];
+                }
             } });
         await h.initialize();
         h.generation = customer ? (await h.get('session')).body.generation : await h.select();
@@ -163,11 +173,15 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             await link(h, 2, 'synthetic-site-0001');
             httpJson(await h.health(confirm(input, first)), 409, 'evidence_import_conflict');
             expect(await stored()).toEqual([]);
+            // A staff re-link to another site while Datto is being read never shows the old site's counts.
+            duringRead = () => link(h, 3, 'synthetic-site-0002');
+            httpJson(await h.health(review()), 409, 'evidence_import_conflict');
+            devices = fleet(h.state.now, 'synthetic-site-0002');
             input = review(); first = await h.health(input);
             httpJson(await h.health(confirm(input, first)), 200);
             expect(await stored()).toHaveLength(1);
             // Reusing an accepted operation id for different counts is refused, not answered with the old receipt.
-            devices[0].patchManagement.patchStatus = 'FullyPatched';
+            devices[0].patchManagement.patchStatus = 'InstallError';
             const again = await h.health(input);
             httpJson(again, 200);
             httpJson(await h.health(confirm(input, again)), 409, 'evidence_import_conflict');
@@ -185,7 +199,8 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
         test.each([
             ['viewer', { role: 'viewer' }], ['adviser', { role: 'fractional_advisor' }],
             ['consultant', { account: 'consultant' }], ['operator', { customer: false }],
-            ['free', { pins: [freePin] }], ['single paid framework', { pins: [tuples[0]] }]
+            ['free', { pins: [freePin] }], ['single paid framework', { pins: [tuples[0]] }],
+            ['no managed endpoint service', { service: false }], ['managed endpoint switched off', { serviceOn: false }]
         ])('%s cannot read or confirm device health', async (_, options) => {
             const h = await setup(options);
             await link(h, 1);
