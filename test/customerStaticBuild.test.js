@@ -73,14 +73,19 @@ test('the customer entry builds within the SWA limit with API routes and securit
     for (const [file, route] of [['app/dashboard.html', '/dashboard'], ['index.html', '/']]) {
         const html = fs.readFileSync(path.join(ROOT, 'dist', file), 'utf8');
         expect(html.match(/<body\b[^>]*>/)[0]).toContain('data-customer-provider="auto"');
-        expect(html).toContain('id="dashboardSignIn" href="/login"');
+        if (file === 'app/dashboard.html') expect(html).toContain('id="dashboardSignIn" href="/login"');
         if (file === 'index.html') {
+            // #1446: the static homepage is the public page for everyone; js/home.js
+            // swaps Log in for Your dashboard when a session exists.
+            expect(html).not.toMatch(/<script id="dashboardRuntime">|id="dashboardStatusPanel"/);
+            expect(html).toContain('<script src="/js/home.js" defer></script>');
             for (const [intent, label] of [['create', 'Create account'], ['login', 'Log in']]) {
                 const links = [...html.matchAll(new RegExp('<a\\b[^>]*\\bhref="/login\\?intent=' + intent + '">([\\s\\S]*?)</a>', 'g'))];
                 expect(links).toHaveLength(1);
                 expect(links[0][1].replace(/<span aria-hidden="true">[^<]*<\/span>/g, '').trim()).toBe(label);
             }
         }
+        if (file === 'index.html') continue;
         const runtime = html.match(/<script id="dashboardRuntime">([\s\S]*?)<\/script>/)[1];
         const hash = "'sha256-" + crypto.createHash('sha256').update(runtime).digest('base64') + "'";
         expect(built.routes.find(rule => rule.route === route).headers['Content-Security-Policy']).toContain(hash);

@@ -1106,7 +1106,13 @@ describe('consultant client setup', () => {
             execFileSync(process.execPath, ['scripts/build-static.js'], { cwd: path.resolve(__dirname, '..'), stdio: 'pipe' });
             documents = ['app/dashboard.html', 'index.html'].map(file => fs.readFileSync(path.join(__dirname, '../dist', file), 'utf8'));
         });
-        test.each([0, 1])('actual static document %s never sends unknown customer recovery directly to workforce auth', async index => {
+        // #1446: the static homepage is the public page with no dashboard runtime.
+        test('actual static homepage carries no dashboard runtime', () => {
+            expect(documents[1]).not.toMatch(/<script id="dashboardRuntime">/);
+            expect(documents[1]).not.toMatch(/id="dashboardStatusPanel"/);
+            expect(documents[1]).toMatch(/<a class="homepage-login" href="\/login\?intent=login">Log in<\/a>/);
+        });
+        test.each([0])('actual static document %s never sends unknown customer recovery directly to workforce auth', async index => {
             const html = documents[index];
             const h = await portfolio({ documentHtml: html, gateway: index === 1 });
             await h.reply(2, 401, { code: 'starter_reauthentication_required' });

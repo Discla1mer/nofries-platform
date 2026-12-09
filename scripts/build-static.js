@@ -62,7 +62,10 @@ const gatewayDocument = buildGatewayDocument({
     protectedAppSource: protectedDashboardApplication(),
     protectedStyleSource: fs.readFileSync(path.join(rootDir, 'app', 'dashboard.css'), 'utf8')
 });
-fs.writeFileSync(path.join(distDir, 'index.html'), gatewayDocument.html);
+// #1446: the static homepage is the public page for everyone, as the App Service
+// route serves it. Sign-in lands on /dashboard; js/home.js turns Log in into
+// "Your dashboard" for a signed-in visitor.
+fs.writeFileSync(path.join(distDir, 'index.html'), gatewayDocument.publicHtml);
 // Fictional demo (#29), linked from the homepage: noindex, with no assistant or network access.
 const tryDemoDocument = require('../demo/try/document').buildTryDemoDocument();
 fs.writeFileSync(path.join(distDir, 'app', 'try.html'), tryDemoDocument.html);
