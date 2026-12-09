@@ -3126,6 +3126,12 @@
             }
             const side = node('aside', 'ncsc-focus-help'); side.setAttribute('aria-label', 'Question guidance');
             const points = isV2(metadata) && TALKING_POINTS[question.id];
+            const rationale = points?.[0] || question.guidance?.summary;
+            if (rationale) {
+                const context = node('section', 'ncsc-talking-points assessment-desktop-only');
+                context.append(node('h3', '', 'Why this matters'), node('p', '', rationale));
+                side.append(context);
+            }
             if (points) {
                 const examples = node('details', 'ncsc-guidance');
                 examples.append(node('summary', '', 'See examples'), talkingPoints(question, points));

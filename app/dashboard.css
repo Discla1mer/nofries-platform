@@ -943,6 +943,37 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .ncsc-draft-question-page > .ncsc-question { grid-column: 2; }
     .ncsc-draft-question-page > :is(.ncsc-actions, .ncsc-draft-observations) { grid-column: 2; }
 }
+/* Wide questionnaires keep section navigation and question guidance alongside the answer. */
+.assessment-desktop-only { display: none; }
+@media screen and (min-width: 1440px) {
+    .assessment-desktop-only:not([hidden]) { display: block; }
+    .ncsc-draft-question-page > .ncsc-focus-header,
+    .paid-questionnaire-navigation {
+        position: sticky; top: 1rem; z-index: 1; align-self: start;
+    }
+    .ncsc-draft-question-page .ncsc-function-steps,
+    .paid-questionnaire-categories {
+        max-height: max(5rem, calc(100dvh - 17rem)); overflow: auto;
+        scroll-padding-block: .5rem;
+    }
+    .paid-questionnaire {
+        display: grid;
+        grid-template-columns: minmax(12rem, 15rem) minmax(0, 2fr) minmax(14rem, 1fr);
+        align-items: start; gap: 1.25rem;
+    }
+    .paid-questionnaire > :is(h1, details) { grid-column: 1 / -1; }
+    .paid-questionnaire > * { min-width: 0; }
+    .paid-questionnaire-navigation {
+        padding: .75rem; border: 1px solid var(--dashboard-line);
+        border-radius: .625rem; background: var(--dashboard-surface);
+    }
+    .paid-questionnaire-navigation .paid-questionnaire-section-picker { display: none; }
+    .paid-questionnaire-categories ul { list-style: none; padding: 0; }
+    .paid-questionnaire-categories button { width: 100%; margin-block: .2rem; text-align: start; }
+    .paid-questionnaire-categories [aria-current="step"] { border-color: currentColor; font-weight: var(--dashboard-weight-emphasis); }
+    .paid-questionnaire-question .ncsc-question-help { display: none; }
+    .paid-questionnaire:has(> aside[hidden]) .paid-questionnaire-question { grid-column: 2 / -1; }
+}
 /* Compact NCSC draft questions and the final answer review on phones. */
 @media screen and (max-width: 30rem) {
     .ncsc-draft-question-page .ncsc-answer-tiles { gap: .25rem; }
