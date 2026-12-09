@@ -69,7 +69,6 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: clamp(28px, 4vw, 56px)
 .operator-loading-panel { max-width: 760px; margin-top: 10vh; }
 .operator-loading-panel h1, .console-heading h1 { margin: 0 0 16px; font-size: clamp(38px, 5.5vw, 72px); line-height: .98; letter-spacing: -.05em; }
 .operator-loading-panel p:last-child { color: var(--muted); }
-body[data-admin-access="denied"] :is(#adminMenu, #operatorMain > section:not(#loadingPanel)) { display: none; }
 .eyebrow { margin: 0 0 9px; color: var(--teal-dark); font-size: 12px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; }
 .button {
     min-height: 44px;
@@ -261,3 +260,6 @@ input, select, textarea { background: #fff; }
     #accountListResults td[colspan] { grid-column: 1 / -1; }
     #accountListResults .account-actions { display: flex; min-width: 0; }
 }
+/* #1449: with no section menu (loading, or the staff sign-in card) the main column spans the whole shell. */
+body[data-admin-access="denied"] :is(#adminMenu, #operatorMain > section:not(#loadingPanel)) { display: none; }
+.admin-shell:has(> .admin-menu[hidden]), body[data-admin-access="denied"] .admin-shell { grid-template-columns: minmax(0, 1fr); }
