@@ -22,7 +22,7 @@ async function example(role = 'editor') {
         expect(params.slice(0,2)).toEqual([f.scope.tenantId,f.scope.organisationId]);
         if (sql.includes('dashboard_paid_framework_access')) return { rows: h.decisions };
         if (sql.includes('set_config')) {
-            expect(params.slice(2)).toEqual([selected.serviceId,context.identity.subjectKey]);
+            expect(params.slice(2)).toEqual([selected.serviceId,context.identity.subjectKey,'pack']);
             return { rowCount: Number(h.bound) };
         }
         expect(params.slice(2)).toEqual([selected.serviceId,selected.documentId]);

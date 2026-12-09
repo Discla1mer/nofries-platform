@@ -3,17 +3,11 @@
 const { randomUUID } = require('node:crypto');
 const { copy, fields, uuid, digest, hash, equal } = require('../appLifecycle/dashboardRuntimeRecords');
 const { requireTenantRequestContext } = require('../appLifecycle/tenantRequestContext');
-const { paidSnapshot } = require('../appLifecycle/paidFrameworkDecisions');
-const { dataStorage } = require('../appLifecycle/postgresDashboardBootstrap');
-const { BIND, access, applicableRule, denied, HealthProofError, healthCatalogue } = require('./proofPackAccess');
+const { denied, HealthProofError, healthCatalogue, lockHealthReview, uuidFromDigest } = require('./proofPackAccess');
 const { createPack, reviewPack, topics, durations } = require('./proofPack');
 
 const keys = Object.keys(topics);
 const conflict = () => new HealthProofError('health_proof_review_changed', 409);
-const sourceLink = `SELECT l.obligation_id AS id,l.edition AS version,p.revision,p.sector,p.activities,
-    p.data_kinds AS "dataKinds",p.hosting,p.support,p.au_presence AS "auPresence",p.turnover
-    FROM nofries.dashboard_obligation_links l JOIN nofries.dashboard_obligation_profiles p USING (tenant_id,organisation_id)
-    WHERE l.tenant_id=$1 AND l.organisation_id=$2 AND l.requirement_id=$3 AND l.obligation_id=$4 AND l.edition=$5 FOR SHARE OF p`;
 const stored = `SELECT approved_at,approved_by,lifetime_days,requirement_id,obligation_id,edition,${keys.join(',')}
     FROM nofries.dashboard_health_documents WHERE tenant_id=$1 AND organisation_id=$2 AND service_id=$3 AND document_id=$4
     AND kind='pack' AND revoked_at IS NULL AND approved_at <= clock_timestamp()
@@ -47,11 +41,7 @@ function command(input, confirm) {
 function documentId(binding, nonce, stamp, scope, subject, grant, op, rows) {
     const hex = hash({ purpose: 'health-proof-confirm-v1', binding, nonce, stamp, scope, subject, grant,
         requirementId: op.requirementId, id: op.id, version: op.version, days: op.days, rows });
-    return [hex.slice(0,8),hex.slice(8,12),'8'+hex.slice(13,16),'a'+hex.slice(17,20),hex.slice(20,32)].join('-');
-}
-function editorGrant(snapshot, context, at) {
-    access(snapshot, context, at, 'assessment.read');
-    return access(snapshot, context, at, 'assessment.write');
+    return uuidFromDigest(hex);
 }
 async function selectedEvidence(tx, loadEvidence, scope, op) {
     const pin = { requirementId: op.requirementId, id: op.id, version: op.version };
@@ -86,14 +76,8 @@ async function run({ database, audit, clock, loadEvidence, catalogue = healthCat
     try {
         return await database.withTenantTransaction(scope.tenantId, async (tx, binding) => {
             digest(binding); // Server's generation/session binding, as for confirmed admin imports.
-            const load = confirm ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare;
-            const raw = await load(tx, context.scope), at = now();
-            const initial = await paidSnapshot(tx, context.scope, raw, at, true);
-            const grant = editorGrant(initial, context, at);
-            const service = (await tx.query(BIND, [...pair,scope.serviceId,subject])).rows[0];
-            if (!service) throw denied();
-            const link = (await tx.query(sourceLink, [...pair,op.requirementId,op.id,op.version])).rows[0];
-            const rule = applicableRule(link, catalogue, at);
+            const { at, grant, link, rule, service, revisions, recheck } =
+                await lockHealthReview(tx, context, op, 'pack', confirm, catalogue, now);
             const live = async () => (await tx.query(stored, [...pair,scope.serviceId,op.review.documentId])).rows[0];
             const prior = confirm && await live();
             let result;
@@ -103,8 +87,7 @@ async function run({ database, audit, clock, loadEvidence, catalogue = healthCat
                 const nonce = confirm ? op.review.nonce : randomUUID();
                 const stamp = hash({ binding, nonce, scope, subject, grant, days: op.days, rows: pack.rows,
                     requirementId: op.requirementId, serviceRevision: service.service_revision, link, rule, revision: evidence.revision,
-                    paid: initial.paidDecisionRevisions, flags: raw.flags.revision, membership: raw.membershipState.revision,
-                    entitlement: raw.entitlementState.revision });
+                    ...revisions });
                 const id = documentId(binding,nonce,stamp,scope,subject,grant,op,pack.rows);
                 if (confirm) {
                     if (op.review.stamp !== stamp || op.review.documentId !== id) throw conflict();
@@ -118,11 +101,7 @@ async function run({ database, audit, clock, loadEvidence, catalogue = healthCat
             }
             await audit.writeEvent(audit.createEvent(context, { action: confirm && !prior ? 'assessment.write' : 'assessment.read',
                 module: 'cyber_security', result: 'succeeded' }));
-            const current = await paidSnapshot(tx, context.scope, raw, now(), true);
-            const row = confirm && await live(), end = now();
-            if (end < at || editorGrant(current, context, end) !== grant ||
-                !equal(initial.paidDecisionRevisions,current.paidDecisionRevisions)) throw denied();
-            applicableRule(link, catalogue, end);
+            const { row, end } = await recheck(() => confirm && live());
             if (!confirm) return result;
             return confirmedReceipt(row, binding, scope, subject, grant, op, end);
         });
