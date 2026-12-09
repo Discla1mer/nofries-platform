@@ -39,6 +39,11 @@ function createAccountActionsRepository(pool, clock, guard, authoriseAdministrat
             return database.withTenantTransaction(command.selector.tenantId,
                 tx => require('./consultantAssignmentRepository').consultantAssignment(tx, command, approved, clock));
         },
+        siteLink(command, approved) {
+            if (authoriseAdministration(command) !== true) throw new Error('dashboard_admin_access_denied');
+            return database.withTenantTransaction(command.selector.tenantId,
+                tx => require('./siteLinkRepository').siteLink(tx, command, approved));
+        },
         verifyRestore: (selector, snapshot, readTerminal) => database.withTenantTransaction(selector.tenantId,
             tx => verifyRestore(tx, selector, snapshot, { instanceId: context.instanceId, restoreEpoch: context.restoreEpoch }, readTerminal, clock())) };
     return Object.freeze(Object.fromEntries(Object.entries(repository).map(([key, fn]) =>

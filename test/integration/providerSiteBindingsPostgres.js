@@ -106,6 +106,17 @@ module.exports = function registerProviderSiteBindings() {
             expect((await query(`SELECT revision FROM ${table}`)).rows).toEqual([]);
         });
 
+        test('the staff action repository SQL runs under the runtime read and binder append grants', async () => {
+            const { LATEST_SQL, INSERT_SQL } = require('../../api/shared/dashboardAdmin/siteLinkRepository');
+            await as('nofries_runtime', staff);
+            expect((await query(LATEST_SQL, ['synthetic-a', 'shared-org'])).rows).toEqual([]);
+            await as('nofries_provider_binder', staff);
+            await query(INSERT_SQL, ['synthetic-a', 'shared-org', 1, 'linked', 'synthetic-site-0001', randomUUID(), staff, 'managed_it_onboarding']);
+            await query(INSERT_SQL, ['synthetic-a', 'shared-org', 2, 'unlinked', null, randomUUID(), staff, 'offboarding']);
+            await as('nofries_runtime', staff);
+            expect((await query(LATEST_SQL, ['synthetic-a', 'shared-org'])).rows).toEqual([{ revision: 2, status: 'unlinked', site_uid: null }]);
+        });
+
         test('the account wipe deletes only its tenant and cannot read the site', async () => {
             await as('nofries_provider_binder', staff);
             await link();
