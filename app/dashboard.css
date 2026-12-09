@@ -971,7 +971,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .paid-questionnaire-categories ul { list-style: none; padding: 0; }
     .paid-questionnaire-categories button { width: 100%; margin-block: .2rem; text-align: start; }
     .paid-questionnaire-categories [aria-current="step"] { border-color: currentColor; font-weight: var(--dashboard-weight-emphasis); }
-    .paid-questionnaire-question .ncsc-question-help { display: none; }
+    .paid-questionnaire-evidence-disclosure { display: none; }
     .paid-questionnaire:has(> aside[hidden]) .paid-questionnaire-question { grid-column: 2 / -1; }
 }
 /* Compact NCSC draft questions and the final answer review on phones. */

@@ -222,7 +222,7 @@
                 if (appendQuestionHelp) appendQuestionHelp(question, current.id);
                 const examples = current.guidance?.evidenceExamples || [];
                 if (examples.length) {
-                    const details = node('details', undefined, 'ncsc-question-help');
+                    const details = node('details', undefined, 'ncsc-question-help paid-questionnaire-evidence-disclosure');
                     const list = node('ul');
                     examples.forEach(example => list.append(node('li', example)));
                     details.append(node('summary', 'Help with this question'));
