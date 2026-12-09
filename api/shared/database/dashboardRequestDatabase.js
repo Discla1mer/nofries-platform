@@ -1172,13 +1172,16 @@ function baseHostProjectionAt(frame, at, configured = true) {
         frame.normal.cyber_security && modules.some(item => item.key === 'overview' && readable(item))) {
         included.push(...READINESS_MODULES.map(key => ({ key, state: 'ready' })));
     }
-    if (configured && !assets && selected === null && frame.capture.kind === 'customer' && frame.flags.enabled.supplier_review !== false &&
+    // Paid workflows (#1263, #1056) follow the same plan rule; each has its own organisation switch.
+    if (configured && !assets && selected === null && frame.capture.kind === 'customer' &&
         frame.frameworkDecisions?.productGrantId === product.grantId && frame.flags.enabled.cyber_security === true &&
         modules.some(item => item.key === 'cyber_security' && item.entitled && item.permitted) && tuples.every(tuple => {
             if (!frame.flags.frameworks.some(row => sameTuple(row, tuple))) return false;
             const decision = frame.frameworkDecisions.rows.find(row => sameTuple(row, tuple));
             return decision ? decision.granted : product.frameworks.some(row => sameTuple(row, tuple));
-        })) included.push({ key: 'supplier_review', state: 'ready' });
+        })) {
+        included.push(...PAID_WORKFLOW_MODULES.filter(key => frame.flags.enabled[key] !== false).map(key => ({ key, state: 'ready' })));
+    }
     const showServices = !assets && (selected === null || selected === 'services') && modules.some(item => item.key === 'services' && readable(item));
     const services = showServices ? registry.services.map(item => {
         const entitled = service(item.key), enabled = entitled && frame.flags.enabled['service:' + item.key] === true;
@@ -1349,7 +1352,7 @@ async function bufferedHost(inv, operation, facts) {
             if (['cyber_security', 'improvement_plan', 'evidence', 'board_reports', 'ai_governance', 'it_optimisation'].includes(item.key) && expected.state === 'ready') item.state = 'ready';
         }
         if (operation.resource.moduleKey === null) {
-            body.modules.push(...projected.vector.modules.filter(item => READINESS_MODULES.includes(item.key) || item.key === 'supplier_review'));
+            body.modules.push(...projected.vector.modules.filter(item => READINESS_MODULES.includes(item.key) || PAID_WORKFLOW_MODULES.includes(item.key)));
         }
         if (projected.vector.presentationMode !== null) {
             if (projected.vector.nzPrivacyBreachDrill) body.nzPrivacyBreachDrill = true;
@@ -1448,7 +1451,7 @@ async function hostOperation(inv, routing, resource) {
                         const facts = prepareHostFacts(inv, active.context, snapshot, resource, writeAuthority, profile);
                         const paidPicker = inv.options.paidFrameworksEnabled === true && resource.moduleKey === 'cyber_security';
                         const reviewMenu = resource.moduleKey === null && facts.capture.kind === 'customer' &&
-                            facts.flags.enabled.supplier_review !== false &&
+                            PAID_WORKFLOW_MODULES.some(key => facts.flags.enabled[key] !== false) &&
                             tuples.every(tuple => facts.flags.frameworks.some(row => sameTuple(row, tuple)));
                         if (!resource.requiresGeneration || !paidPicker && !reviewMenu) return facts;
                         const product = currentProductGrant(facts.grants, inv.now());

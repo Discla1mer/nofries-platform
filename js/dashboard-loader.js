@@ -47,7 +47,7 @@
     const SIGNIN_RETURN = 'nofries-return-route';
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
     const DIGEST = /^[0-9a-f]{64}$/;
-    const ROUTES = ['overview', 'supplier-review', 'ai-governance', 'cyber-security', 'it-optimisation', 'improvement-plan', 'evidence', 'board-reports', 'services', 'settings',
+    const ROUTES = ['overview', 'supplier-review', 'your-requirements', 'ai-governance', 'cyber-security', 'it-optimisation', 'improvement-plan', 'evidence', 'board-reports', 'services', 'settings',
         'essential-eight-ml1', 'nz-privacy', 'au-privacy'];
     const ids = { entry: 'dashboardEntry', panel: 'dashboardStatusPanel', heading: 'dashboardHeading', message: 'dashboardMessage',
         status: 'dashboardStatus', retry: 'dashboardRetry', signIn: 'dashboardSignIn', signOut: 'dashboardSignOut',
@@ -1155,6 +1155,7 @@
         const aiPage = toolReady('ai_governance') ? aiGovernancePageOptions(cycle, snapshot, toolWrite) : null;
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId, Boolean(aiPage)) : null;
+        const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
             const original = window[tool.component];
@@ -1212,6 +1213,7 @@
                 ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id)) } : {}),
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
             ...(reviewPage ? { mountSupplierReview: reviewPage } : {}),
+            ...(requirementsPage ? { mountOwnRequirements: requirementsPage } : {}),
             readinessMounts, readOverviewCheck: item => readOverviewCheck(cycle, snapshot, item),
             readToolCheckStatus: (key, onPicker) => {
                 if (!(aiPage && key === 'ai_governance' || itPage && key === 'it_optimisation' ||
@@ -3321,6 +3323,44 @@
                 });
                 return [{ destroy() { panel.remove(); } }];
             });
+    }
+    // #1056: "Your requirements" reads and writes the 0046 rows through tools/own-requirements.
+    function ownRequirementsPage(cycle, snapshot) {
+        const PATH = '/api/dashboard/tools/own-requirements';
+        const valid = function (value) {
+            return !!value && value.schemaVersion === 1 && value.module === 'own_requirements' && Array.isArray(value.requirements) &&
+                value.requirements.every(function (row) {
+                    return row && typeof row.requirementId === 'string' && UUID.test(row.requirementId) && typeof row.name === 'string' &&
+                        typeof row.source === 'string' && typeof row.owner === 'string' && ['not_started', 'in_progress', 'met'].includes(row.status);
+                });
+        };
+        const live = function () { return current(cycle) && !cycle.authorityPending && readinessSelectionCurrent(cycle, snapshot); };
+        let shownCount = 0;
+        async function send(body) {
+            if (!live()) throw invalid();
+            const result = await request(cycle, PATH, body, snapshot.generation);
+            if (!live()) throw invalid();
+            if (result.status === 401 || result.status === 403) { const error = invalid(); error.status = result.status; failure(cycle, error); throw error; }
+            if (result.status === 200 && valid(result.value)) { shownCount = result.value.requirements.length; return { status: 'saved', requirements: result.value.requirements, canWrite: result.value.canWrite === true }; }
+            if (result.status === 409 && result.value?.code === 'tool_records_conflict' && valid(result.value.tools)) {
+                shownCount = result.value.tools.requirements.length;
+                return { status: 'conflict', requirements: result.value.tools.requirements };
+            }
+            throw invalid();
+        }
+        const port = { read: async function () { return send(undefined); } };
+        return toolPage(cycle, port, 'Loading your requirements…', 'Your requirements could not load. Refresh to check access.', function (host, nav, tools) {
+            const panel = document.createElement('div');
+            host.append(panel);
+            const canWrite = tools.canWrite === true;
+            return [window.NoFriesOwnRequirementsRegister.mount(panel, { requirements: tools.requirements, canWrite: canWrite,
+                importRequirements: canWrite ? function (draft) {
+                    return send({ action: 'import', source: draft.source, owner: draft.owner, names: draft.names, expectedCount: shownCount });
+                } : null,
+                update: canWrite ? function (requirementId, expected, next) {
+                    return send({ action: 'update', requirementId: requirementId, expected: expected, next: next });
+                } : null })];
+        });
     }
     function aiGovernancePageOptions(cycle, snapshot, canWrite) {
         const check = window.NoFriesAiUseCheck, register = window.NoFriesAiToolRegister;

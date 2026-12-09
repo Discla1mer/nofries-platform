@@ -29,7 +29,10 @@
         route: key.replaceAll('_', '-'), group: 'Assess', order: modules.length + index })));
     const supplierReview = Object.freeze({ key: 'supplier_review', label: 'App and supplier reviews', icon: 'SR',
         route: 'supplier-review', group: 'Assess', order: modules.length + readinessChecks.length });
-    const pages = Object.freeze([...modules, ...readinessChecks, supplierReview]);
+    // #1056: the paid "Your requirements" register shares the supplier review plan rule.
+    const ownRequirements = Object.freeze({ key: 'own_requirements', label: 'Your requirements', icon: 'YR',
+        route: 'your-requirements', group: 'Assess', order: modules.length + readinessChecks.length + 1 });
+    const pages = Object.freeze([...modules, ...readinessChecks, supplierReview, ownRequirements]);
     const services = Object.freeze([
         ['fractional_advisory', 'Fractional CIO, CTO and CISO', 'Direction and decisions within an agreed assignment.'],
         ['managed_endpoint', 'Patching and monitoring (RMM)', 'Updates and monitoring for explicitly covered devices and sites.'],
