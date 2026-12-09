@@ -1558,6 +1558,38 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 }
 .answer-save-bar p[role="status"] { flex-basis: 100%; margin: 0; color: #4b3a24; }
 .answer-save-bar p:empty { display: none; }
+/* Dashboard declutter (Joel, 10 Dec 2026): section map for the long checks (Essential Eight, NZ and AU privacy). */
+.answer-section-map { position: sticky; top: 0; z-index: 2; margin: 0 0 1rem; padding: .6rem; border: 1px solid #e3d6b9; border-radius: .6rem; background: #fbf6ea; }
+.answer-section-map ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.answer-section-chip { display: grid; grid-template-columns: 1fr auto; gap: .3rem .5rem; width: 100%; height: 100%; padding: .45rem .55rem; border: 1px solid #e3d6b9; border-radius: .45rem; background: #fffdf8; color: #261f17; font: inherit; font-size: .875rem; text-align: left; cursor: pointer; }
+.answer-section-chip[aria-current="step"] { border-color: #b98a2a; box-shadow: inset 0 0 0 1px #b98a2a; font-weight: 600; }
+.answer-section-chip-title { grid-column: 1 / -1; line-height: 1.25; }
+.answer-section-bar { align-self: center; height: .4rem; border-radius: .2rem; background: #efe6d2; overflow: hidden; }
+.answer-section-bar > span { display: block; height: 100%; width: 0; background: #dbb157; border-radius: inherit; }
+.answer-section-done .answer-section-bar > span { background: #5b6b2f; }
+.answer-section-chip-count { color: #4b3a24; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 48rem) {
+    .answer-section-map { position: static; }
+    .answer-section-map ol { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+    .answer-section-map li { flex: 0 0 9.5rem; scroll-snap-align: start; }
+}
+.answer-mapped:not([open]) { display: none; }
+.answer-section-next { margin-top: .75rem; }
+.answer-mapped { scroll-margin-top: 14rem; }
+.answer-dot-map { position: sticky; top: 0; z-index: 2; margin: 0 0 1rem; padding: .6rem .75rem; border: 1px solid #e3d6b9; border-radius: .6rem; background: #fbf6ea; }
+.answer-dot-map ol { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.answer-dot { min-width: 3.2rem; padding: .3rem .45rem; border: 1px solid #c9b48a; border-radius: 999px; background: #fffdf8; color: #261f17; font: inherit; font-size: .8125rem; cursor: pointer; }
+.answer-dot[data-answer="yes"], .answer-dot-legend [data-answer="yes"]::before { background: #5b6b2f; border-color: #5b6b2f; color: #fff; }
+.answer-dot:is([data-answer="partly"], [data-answer="partial"]), .answer-dot-legend [data-answer="partly"]::before { background: #dbb157; border-color: #b98a2a; }
+.answer-dot[data-answer="no"], .answer-dot-legend [data-answer="no"]::before { background: #8a2b21; border-color: #8a2b21; color: #fff; }
+.answer-dot[data-answer="unknown"], .answer-dot-legend [data-answer="unknown"]::before { background: #a8977a; border-color: #8c7a5c; color: #fff; }
+.answer-dot-legend { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin: .5rem 0 0; font-size: .8125rem; color: #4b3a24; }
+.answer-dot-legend span::before { content: ""; display: inline-block; width: .65rem; height: .65rem; margin-right: .3rem; border: 1px solid #c9b48a; border-radius: 50%; vertical-align: -.05rem; background: #fffdf8; }
+.readiness-answer-form .answer-compact-card { margin: 0; padding: .9rem 0; border: 0; border-bottom: 1px dashed #d8c9a6; border-radius: 0; background: none; box-shadow: none; }
+.readiness-answer-form .answer-compact-card::before, .readiness-answer-form .answer-compact-card::after { display: none; }
+.readiness-answer-form .answer-column:has(.answer-compact-card) { gap: 0; }
+@media (max-width: 48rem) { .answer-dot-map { position: static; } }
+@media (min-width: 64rem) { .readiness-answer-form .answer-column:has(.answer-compact-card) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; } }
 @media (max-width: 700px) {
     /* Questions flow in the page's own scroll; only the save bar stays pinned (#1337). */
     .answer-save-bar:has(button) {
