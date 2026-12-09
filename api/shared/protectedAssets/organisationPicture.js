@@ -631,9 +631,14 @@
                 summary.report({ headline: message }, null, root);
             } else if (detail) {
                 const saved = detail.status === 'submitted', target = detail.assessmentId;
-                const result = saved ? headlines.ncsc(questionnaire.resultModel(detail, selectedMetadata(), organisationId)) :
+                const model = saved ? questionnaire.resultModel(detail, selectedMetadata(), organisationId) : null;
+                const result = saved ? headlines.ncsc(model) :
                     { headline: 'In progress', note: detail.progress.answered + ' of ' + detail.progress.total + ' answered' };
-                summary.report({ ...(result || { headline: 'Saved result unavailable' }),
+                // Design review 9 Dec: the Overview card shows the same pencil gauge as Results beside the figure.
+                const low = result && /% in place$/.test(result.headline) ? percentNumber(model.lowerDisplay) : null;
+                const figure = low === null ? null : draw(doc, gaugeSpec(low, percentNumber(model.upperDisplay) ?? low,
+                    result.headline + (result.note ? ', ' + result.note.toLowerCase() : '')));
+                summary.report({ ...(result || { headline: 'Saved result unavailable' }), ...(figure ? { figure } : {}),
                     updatedAt: detail.updatedAt, link: saved ? 'View results' : 'Continue saved assessment' },
                 () => { if (live() && !denied && !loading && detail?.assessmentId === target) options.openCyber(target); }, root);
             } else if (loading || selected) summary.report({ headline: 'Loading saved assessment…' }, null, root);

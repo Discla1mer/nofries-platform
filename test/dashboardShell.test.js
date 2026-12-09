@@ -1167,3 +1167,23 @@ test('wide desktop layouts spread cards and long lists across the screen, and on
     // All five NCSC functions share one row only on very wide screens.
     assert.match(wide, /@media screen and \(min-width: 100rem\) \{\s*\/\*[^*]*\*\/\s*\.nofries-dashboard \.picture-live-grid \{ grid-template-columns: minmax\(0, 1\.4fr\) repeat\(5, minmax\(0, 1fr\)\); \}/);
 });
+
+test('design review 9 Dec: the Overview NCSC card leads with the gauge the picture supplies', () => {
+    let figure = null;
+    const picture = (_root, options) => {
+        figure = _root.ownerDocument.createElement('svg');
+        figure.setAttribute('class', 'nf-chart nf-chart-gauge');
+        options.summary.report({ headline: '32% in place', note: 'Up to 41% once 3 answers are confirmed', figure }, () => {});
+        return { destroy() {}, requestLeave(commit) { commit(); return Promise.resolve(true); } };
+    };
+    const dom = mount(readyCyber(), { mountPicture: picture, readOverviewCheck: () => Promise.resolve(null) });
+    const card = dom.root.querySelector('.overview-check');
+    assert.ok(card.classList.contains('has-figure'));
+    assert.equal(card.children[0], figure);
+    assert.equal(card.querySelector('.overview-headline').textContent, '32% in place');
+    const plain = mount(readyCyber(), { mountPicture: (_root, options) => {
+        options.summary.report({ headline: 'In progress', note: '3 of 16 answered' }, () => {});
+        return { destroy() {}, requestLeave(commit) { commit(); return Promise.resolve(true); } };
+    }, readOverviewCheck: () => Promise.resolve(null) });
+    assert.ok(!plain.root.querySelector('.overview-check').classList.contains('has-figure'));
+});

@@ -1533,5 +1533,20 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .overview-checks p, .overview-priorities p { font-size: max(15px, .95rem); color: #4b3a24; margin-block: .4rem; }
 .overview-check a, .overview-priorities a { display: inline-block; padding-block: .35rem; }
 .overview-check select { display: block; max-width: 100%; }
+/* Design review 9 Dec: the NCSC card leads with the pencil gauge, text beside it. */
+.overview-check.has-figure { display: grid; grid-template-columns: minmax(8rem, 11rem) 1fr; column-gap: 1.25rem; align-items: start; }
+.overview-check.has-figure > .nf-chart-gauge { grid-row: 1 / span 8; align-self: center; width: 100%; height: auto; }
+.overview-check.has-figure > :not(.nf-chart-gauge) { grid-column: 2; }
+.overview-check.has-figure .overview-headline { font-size: 2rem; }
+.overview-check.has-figure { position: relative; }
+.overview-check.has-figure::before { content: ""; position: absolute; top: -.6rem; left: 50%; width: 5.5rem; height: 1.2rem; transform: translateX(-50%) rotate(-2deg); background: rgb(229 181 59 / 45%); border-radius: .15rem; }
+.overview-check.has-figure > a { justify-self: start; margin-top: .3rem; padding: .35rem .9rem; border: 1px solid #4b3a24; border-radius: 999px; text-decoration: none; color: #261f17; font-weight: 600; }
+.overview-check.has-figure > a:hover { background: #f2e4bc; }
+@media print { .overview-check.has-figure::before { display: none; } }
+@media (max-width: 30rem) {
+    .overview-check.has-figure { grid-template-columns: 1fr; }
+    .overview-check.has-figure > .nf-chart-gauge { grid-row: auto; max-width: 11rem; }
+    .overview-check.has-figure > :not(.nf-chart-gauge) { grid-column: 1; }
+}
 .overview-check .dashboard-picture-workspace:empty { display: none; }
 .overview-priorities li + li { margin-top: .4rem; }
