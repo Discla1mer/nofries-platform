@@ -260,3 +260,6 @@ input, select, textarea { background: #fff; }
     #accountListResults td[colspan] { grid-column: 1 / -1; }
     #accountListResults .account-actions { display: flex; min-width: 0; }
 }
+/* #1449: with no section menu (loading, or the staff sign-in card) the main column spans the whole shell. */
+body[data-admin-access="denied"] :is(#adminMenu, #operatorMain > section:not(#loadingPanel)) { display: none; }
+.admin-shell:has(> .admin-menu[hidden]), body[data-admin-access="denied"] .admin-shell { grid-template-columns: minmax(0, 1fr); }

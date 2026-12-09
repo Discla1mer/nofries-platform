@@ -46,7 +46,15 @@ function navigationHarness() {
                 headers: { get: () => 'application/json; charset=utf-8' }, json: async () => body, ...extra });
             await flush();
         },
-        async verify() { await this.reply(0, 200, { authenticated: true }); }
+        // #1449: after the session check the loader confirms staff access once before
+        // opening the shell. Answer that check and drop it so the discovery requests
+        // below keep their positions.
+        async verify() {
+            await this.reply(0, 200, { authenticated: true });
+            expect(requests[1].url).toBe('/api/dashboard-admin/entry-capabilities');
+            await this.reply(1, 200, { entry: true });
+            requests.splice(1, 1);
+        }
     };
 }
 

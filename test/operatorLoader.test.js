@@ -181,3 +181,56 @@ describe('admin portal shell', () => {
         expect(document.head.append).not.toHaveBeenCalled();
     });
 });
+
+// #1449: a signed-in account that is not staff sees one card instead of the admin shell.
+// The admin scripts are staff-only (403), so the public loader must detect it itself.
+function deniedHarness(capabilityStatus) {
+    const node = extra => ({ hidden: false, textContent: '', ...extra });
+    const heading = node();
+    const loadingStatus = { textContent: '', parts: [], append(...items) { this.parts.push(...items); } };
+    const loadingPanel = node({ hidden: true, querySelector: selector => selector === 'h1' ? heading : null });
+    const overview = node({ hidden: true });
+    const elements = { loadingStatus, loadingPanel, adminOverview: overview };
+    const document = {
+        body: { dataset: { page: 'operator' }, classList: { remove: jest.fn() } },
+        getElementById: id => elements[id] || null,
+        createElement: tag => ({ tagName: tag.toUpperCase() })
+    };
+    const window = {
+        clearTimeout: jest.fn(), setTimeout: jest.fn(() => 1), location: { replace: jest.fn(), search: '' },
+        addEventListener: jest.fn()
+    };
+    const fetchImpl = jest.fn(async url => url === '/api/auth/session'
+        ? jsonResponse(200, { authenticated: true })
+        : jsonResponse(capabilityStatus, { code: 'dashboard_admin_access_denied' }));
+    vm.runInNewContext(loaderSource, { AbortController, document, fetch: fetchImpl, window });
+    return { document, window, fetchImpl, heading, loadingStatus, loadingPanel, overview };
+}
+
+test('a non-staff account gets one staff sign-in card, never the admin shell', async () => {
+    const h = deniedHarness(403);
+    await flushAsyncWork();
+    expect(h.fetchImpl).toHaveBeenCalledWith('/api/dashboard-admin/entry-capabilities', expect.objectContaining({
+        credentials: 'same-origin', cache: 'no-store', redirect: 'error'
+    }));
+    expect(h.document.body.dataset.adminAccess).toBe('denied');
+    expect([h.overview.hidden, h.loadingPanel.hidden, h.heading.textContent]).toEqual([true, false, 'Staff account needed']);
+    expect(h.loadingStatus.textContent).toBe('This account is not a No Fries staff account, so the admin tools are not available. ');
+    const link = h.loadingStatus.parts[0];
+    expect([link.href, link.textContent]).toEqual(['/api/auth/login?returnTo=%2Foperator', 'Sign in with your staff account']);
+    expect(h.window.location.replace).not.toHaveBeenCalled();
+});
+
+test('an unconfirmed staff sign-in says so instead of "not a staff account"', async () => {
+    const h = deniedHarness(401);
+    await flushAsyncWork();
+    expect([h.overview.hidden, h.heading.textContent]).toEqual([true, 'Staff sign-in needed']);
+    expect(h.loadingStatus.textContent).toBe('Your staff sign-in could not be confirmed, so the admin tools are not available. ');
+});
+
+test('a capability outage still opens the shell so each panel reports itself', async () => {
+    const h = deniedHarness(503);
+    await flushAsyncWork();
+    expect(h.document.body.dataset.adminAccess).toBeUndefined();
+    expect(h.overview.hidden).toBe(false);
+});
