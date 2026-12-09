@@ -97,8 +97,8 @@ const { renderV1Parity } = require('./fixtures/overviewParity');
 // #1182 changes the recommended gap and owner labels in the plan-enabled result.
 // The other five DOMs and all action, request and model digests match 7fc3dcc.
 // #1339 changes the change-over-time sentence in the three single-result DOMs.
-// #1473 redraws the gauge as a crayon arc (outline, gradient, filter, tick) in the two DOMs that
-// draw it; with main's gaugeSpec both digests match. Models, requests and actions are unchanged.
+// #1473 redraws the gauge as a crayon arc (outline, gradient, filter, tick) in the three DOMs that
+// draw it; with main's gaugeSpec all three digests match. Models, requests and actions are unchanged.
 const EXPECTED_V1 = {
     "mixed single result": {"dom": "a4183bbb4c7fd15fe4fcf50a3133472677fd27c4f44fc39cd42482446a333fce", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     "three results and a draft, compared": {"dom": "c38ec2c8d572b00f38794149288b750de2d9efd5ea8def896a3bceaa3b4f3665", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
@@ -106,7 +106,7 @@ const EXPECTED_V1 = {
     "empty organisation": {"dom": "90e39954e3ee18d1c4fe64549e5a90c422fd9f898c2477b38af14a14c222ddb4", "models": "3780390742e7759777266b571cc73e3936831d9932af25d137babd5ca79c5934", "requests": "9d958ad5c85eeed7346a66959c79d22e6c4551a3b2f3a623487e26109fa09d0c", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     // #1333 adds the whole-plan explanation beside Plan this in saved NCSC details.
     "mostly unknown, with actions and plan links": {"dom": "bee56b0e9bd049b5583ef57bd5015153471bd48627b2febe4c9cc26da823c4f0", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "two gaps only": {"dom": "f8c43284c97ff3eae7f348db50a9000441882c403e30463783eb64af589daf21", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "two gaps only": {"dom": "532c428e10c52e20fb47573fe7b2226da895af0b6471b98c884b6eaeb50b47c0", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
 };
 
 test('flag off: v1 Overview, Actions summary, client models and requests match the recorded v1 baseline', async () => {
