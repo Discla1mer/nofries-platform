@@ -20,6 +20,8 @@ const RESET_TABLES = Object.freeze([
     'dashboard_share_links',
     'dashboard_admin_report_imports',
     'dashboard_device_health_reads', 'dashboard_mfa_registration_reads',
+    // API keys (0056) are credentials to the working data, so reset revokes them by deletion.
+    'dashboard_api_keys',
     'dashboard_representative_details',
     'dashboard_improvement_heads', 'dashboard_improvement_revisions',
     'dashboard_iso_report_decisions', 'dashboard_iso_report_artifacts',

@@ -223,7 +223,7 @@ function registerConsultantReaderCompatibility() {
                 '0046_dashboard_own_requirements.sql', '0047_dashboard_tool_records.sql',
                 '0048_readiness_tool_records.sql', '0049_obligation_reviews.sql',
                 '0051_confirmed_admin_report_imports.sql', '0052_health_workflow_documents.sql',
-                '0053_device_health_reads.sql', '0054_provider_site_bindings.sql', '0055_microsoft_365_mfa.sql'
+                '0053_device_health_reads.sql', '0054_provider_site_bindings.sql', '0055_microsoft_365_mfa.sql', '0056_api_keys.sql'
             ]));
         });
         for (const stage of ['before_claim', 'incomplete_claim', 'committed_claim']) api.test(`${stage}: normal enabled reader exposes saved own details and never completes a new-policy lifecycle`, async () => atFixtureTime(async () => {
