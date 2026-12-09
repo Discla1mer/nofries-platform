@@ -58,6 +58,10 @@ const FIND_SQL = `SELECT endpoint_id, secret_version, disabled_at FROM nofries.d
     WHERE tenant_id=$1 AND organisation_id=$2 AND endpoint_id=$3`;
 const INSERT_SQL = `INSERT INTO nofries.dashboard_webhook_endpoints (endpoint_id, tenant_id, organisation_id, url, label, events)
     VALUES ($1, $2, $3, $4, $5, $6::text[])`;
+// One unsent test per endpoint, so repeated clicks (or a stolen session) can't queue a burst.
+const PENDING_TEST_SQL = `SELECT 1 FROM nofries.dashboard_webhook_events
+    WHERE tenant_id=$1 AND organisation_id=$2 AND endpoint_id=$3 AND event_type = 'webhook.test' AND status IN ('pending', 'sending')
+    LIMIT 1`;
 const QUEUE_TEST_SQL = `INSERT INTO nofries.dashboard_webhook_events (event_id, endpoint_id, tenant_id, organisation_id, event_type, module)
     VALUES ($1, $4, $2, $3, 'webhook.test', 'overview')`;
 const ROTATE_SQL = `UPDATE nofries.dashboard_webhook_endpoints SET secret_version = secret_version + 1
@@ -119,6 +123,7 @@ async function webhooks({ database, clock, audit, key, newId = () => crypto.rand
                 extra = { created: endpointId, secret: endpointSecret(key, endpointId, 1) };
             } else if (command?.action === 'test') {
                 await live(command.endpointId);
+                if ((await tx.query(PENDING_TEST_SQL, [...pair, command.endpointId])).rows.length) fail('webhook_test_pending', 409);
                 await queueTest(command.endpointId);
                 extra = { tested: command.endpointId };
             } else if (command?.action === 'rotate') {

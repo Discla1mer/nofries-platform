@@ -205,7 +205,8 @@ function failure(error, category) {
         code = 'api_key_unavailable';
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof WebhookError) {
-        const known = { webhook_input_invalid: 400, webhook_denied: 403, webhook_not_found: 404, webhook_limit: 409, webhook_unavailable: 503 };
+        const known = { webhook_input_invalid: 400, webhook_denied: 403, webhook_not_found: 404, webhook_limit: 409,
+            webhook_test_pending: 409, webhook_unavailable: 503 };
         code = 'webhook_unavailable';
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof ActivityLogError) {

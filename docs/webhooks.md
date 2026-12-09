@@ -13,7 +13,7 @@ An event says what changed, never the content. The body is:
 
 | Type | Sent after |
 |---|---|
-| `webhook.test` | the admin presses Send test (also how an endpoint is verified) |
+| `webhook.test` | the admin presses Send test (also how an endpoint is verified); one unsent test per endpoint at a time, a second is refused with `webhook_test_pending` |
 | `assessment.updated` | a saved NCSC, NIST or ISO answer or confirmation |
 | `evidence.updated` | an evidence upload or review |
 | `actions.updated` | an improvement plan change |

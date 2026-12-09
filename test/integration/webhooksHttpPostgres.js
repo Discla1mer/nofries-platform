@@ -46,6 +46,10 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, generati
                 url: 'https://hooks.example.test/nofries', events: ['assessment.updated'], createdByYou: true })]);
             expect(made.body.events).toEqual([expect.objectContaining({ endpointId: made.body.created, type: 'webhook.test', status: 'pending' })]);
             expect(JSON.stringify((await h.list()).body)).not.toContain(made.body.secret);
+            // One unsent test at a time: the queued test from registering blocks another until it is sent.
+            httpJson(await h.send({ action: 'test', endpointId: made.body.created }), 409, 'webhook_test_pending');
+            expect(await queued()).toHaveLength(1);
+            await getOwnerPool().query(`UPDATE nofries.dashboard_webhook_events SET status = 'failed' WHERE endpoint_id = $1`, [made.body.created]);
             httpJson(await h.send({ action: 'test', endpointId: made.body.created }), 200);
             expect(await queued()).toHaveLength(2);
             const rotated = await h.send({ action: 'rotate', endpointId: made.body.created }); httpJson(rotated, 200);
