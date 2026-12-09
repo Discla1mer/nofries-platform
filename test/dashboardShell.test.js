@@ -1036,6 +1036,15 @@ test('the plan uses a customer-friendly name, not the stored code', () => {
     assert.doesNotMatch(services.root.querySelector('.dashboard-subscription-panel').textContent, /Score/);
 });
 
+test('a free workspace with paid checks granted says so instead of Free plan (#1453)', () => {
+    const free = clone(view()); free.subscription = 'Score';
+    const paid = mount(free, { paidFrameworks: [{ profileId: 'nf-nist-csf-2-0-core', version: '2026-09-08.1' }] });
+    assert.match(paid.root.querySelector('.dashboard-subscription').textContent, /Paid checks plan/);
+    assert.doesNotMatch(paid.root.querySelector('.dashboard-subscription').textContent, /Free plan/);
+    const none = mount(free, { paidFrameworks: [] });
+    assert.match(none.root.querySelector('.dashboard-subscription').textContent, /Free plan/);
+});
+
 test('Checks stays expanded', () => {
     const dom = mount();
     const menu = dom.root.querySelector('.dashboard-menu-other');
