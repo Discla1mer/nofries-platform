@@ -15,7 +15,7 @@
             if (className) el.className = className;
             return el;
         }
-        const view = node('section', undefined, 'ncsc-questionnaire');
+        const view = node('section', undefined, 'ncsc-questionnaire paid-questionnaire');
         const id = record.assessment.assessmentId;
         if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(id) || isCurrent() !== true) {
             throw new Error('assessment_unavailable');
@@ -119,12 +119,25 @@
             const sectionLabel = node('label', 'Section');
             const select = node('select');
             sectionLabel.append(select);
+            const categories = node('nav', undefined, 'assessment-desktop-only paid-questionnaire-categories');
+            categories.setAttribute('aria-label', 'Sections');
+            const categoryList = node('ul');
+            categories.append(categoryList);
+            const categoryButtons = sections.map(s => {
+                const control = button(s.title, () => selectQuestion(s.questions.find(q => !complete(q)) || s.questions[0]));
+                if (s === section) control.setAttribute('aria-current', 'step');
+                const item = node('li');
+                item.append(control);
+                categoryList.append(item);
+                return control;
+            });
             function updateCounts() {
                 sections.forEach((s, i) => {
                     const count = s.questions.filter(complete).length;
                     const option = select.options[i] || select.appendChild(node('option'));
                     const text = count + ' of ' + s.questions.length + ' answered · ' + s.title;
                     if (option.textContent !== text) option.textContent = text;
+                    categoryButtons[i].textContent = text;
                 });
                 select.selectedIndex = sections.indexOf(section);
                 const count = questions.filter(q => saved.has(q.id) && !edits.has(q.id)).length;
@@ -209,7 +222,7 @@
                 if (appendQuestionHelp) appendQuestionHelp(question, current.id);
                 const examples = current.guidance?.evidenceExamples || [];
                 if (examples.length) {
-                    const details = node('details', undefined, 'ncsc-question-help');
+                    const details = node('details', undefined, 'ncsc-question-help paid-questionnaire-evidence-disclosure');
                     const list = node('ul');
                     examples.forEach(example => list.append(node('li', example)));
                     details.append(node('summary', 'Help with this question'));
@@ -222,9 +235,27 @@
             if (index > 0) actions.append(button('Previous', () => selectQuestion(eligible[index - 1])));
             if (index < eligible.length - 1) actions.append(button('Next', () => selectQuestion(eligible[index + 1]), true));
             actions.append(save, submit);
-            view.replaceChildren(header, progress, sectionLabel, filterLabel, jump,
+            const navigation = node('div', undefined, 'paid-questionnaire-navigation');
+            sectionLabel.className = 'paid-questionnaire-section-picker';
+            navigation.append(progress, sectionLabel, categories, filterLabel, jump);
+            const pane = node('div', undefined, 'paid-questionnaire-question');
+            const help = node('aside', undefined, 'assessment-desktop-only ncsc-talking-points');
+            const guidance = current.guidance;
+            help.setAttribute('aria-label', 'Question guidance');
+            if (visible && (guidance?.summary || guidance?.evidenceExamples?.length)) {
+                help.append(node('h3', 'Why this matters'));
+                if (guidance.summary) help.append(node('p', guidance.summary));
+                if (guidance.evidenceExamples?.length) {
+                    const evidence = node('ul');
+                    guidance.evidenceExamples.forEach(example => evidence.append(node('li', example)));
+                    help.append(node('h4', 'Evidence to consider'), evidence);
+                }
+                for (const action of guidance.startingActions || []) help.append(node('p', action));
+            } else help.hidden = true;
+            pane.append(
                 node('p', visible ? section.title + ' · Question ' + (section.questions.indexOf(current) + 1) + ' of ' + section.questions.length :
                     remaining.length + ' unanswered overall', 'dashboard-eyebrow'), question, actions, status);
+            view.replaceChildren(header, navigation, pane, help);
             if (publication.statements?.attribution) {
                 const attribution = node('details');
                 attribution.append(node('summary', 'About this publication'), node('p', publication.statements.attribution));
