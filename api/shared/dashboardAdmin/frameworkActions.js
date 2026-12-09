@@ -50,9 +50,14 @@ function createFrameworkAction(options) {
             const context = await readContext(actor, selector, { ...invocation, signal });
             if (context.operatorSubjectKey !== actor.subjectKey || context.identityPolicySha256 !== hash(identityPolicy)) fail(403, 'access_denied');
             const found = await readActionRecord(authorityContainer, blobName, signal);
+            // The sign-in record is checked against the account's own organisation.
+            // The target may be another workspace it belongs to (a consultant's
+            // client); the repository then requires this subject's active
+            // membership there, at the approved revision, inside the transaction.
+            const own = found.record ? { tenantId: found.record.tenantId, organisationId: found.record.organisationId } : selector;
             const observed = inspectCustomerAuthority({ source, blobName, ...found, observedAt: now() },
-                { sourceSha256: hash(source), subjectKey: selector.subjectKey, tenantId: selector.tenantId, organisationId: selector.organisationId }, now());
-            if (observed.status === 'revoked' || input.confirmationEmail !== found.record.email ||
+                { sourceSha256: hash(source), subjectKey: selector.subjectKey, tenantId: own.tenantId, organisationId: own.organisationId }, now());
+            if (observed.status === 'revoked' || !found.record || input.confirmationEmail !== found.record.email ||
                 selector.provider !== (source.kind === 'external_starter' ? 'external' : 'legacy')) fail(403, 'access_denied');
             const fresh = { context, authoritySha256: hash(found.record), sourceSha256: hash(source),
                 auditPolicySha256: hash(options.auditPolicy), auditContainer: auditContainer.url };

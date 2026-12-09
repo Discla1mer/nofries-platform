@@ -6,6 +6,7 @@ const { AzureStarterAccountStore } = require('../customerSignup/azureStarterAcco
 const { starterAccountKey } = require('../customerSignup/starterAccountAllocation');
 const { hash } = require('../appLifecycle/dashboardRuntimeRecords');
 const MAX_SCANNED_SUBJECTS = 100;
+const CLIENT_PAGES = 2;
 const unavailable = () => { throw new Error('account_lookup_unavailable'); };
 const provider = source => source.kind === 'external_starter' ? 'external' : 'legacy';
 
@@ -19,14 +20,39 @@ function row(email, source, extra) {
 const starterFields = account => ({ plan: account.planId, accountType: account.accountType,
     organisation: account.organisations[0].organisationName, effectiveAt: account.activation?.activatedAt ?? null });
 
+// Every workspace the starter account holds: its own organisation first, then
+// a consultant's client workspaces (legacy slots, then the client store, read
+// to two pages like the signup list). Each carries a selector for the same
+// sign-in subject; staff actions still check an active membership there.
+async function workspaces(store, account, source, subjectKey) {
+    const found = [], selector = slot => ({ provider: provider(source), subjectKey, tenantId: slot.tenantId, organisationId: slot.organisationId });
+    const add = (slot, kind) => {
+        if (typeof slot?.tenantId !== 'string' || typeof slot.organisationId !== 'string' ||
+            found.some(item => item.selector.organisationId === slot.organisationId)) return;
+        found.push({ name: typeof slot.organisationName === 'string' ? slot.organisationName : null, kind, selector: selector(slot) });
+    };
+    account.organisations.forEach((slot, index) => add(slot, index === 0 ? 'own' : 'client'));
+    if (account.accountType !== 'consultant' || !account.activation) return { workspaces: found, workspacesComplete: true };
+    let cursor = null;
+    try {
+        for (let page = 0; page < CLIENT_PAGES; page += 1) {
+            const result = await store.listClients(account.accountId, { cursor, limit: 50 });
+            result.clients.forEach(slot => add(slot, 'client'));
+            if (!result.nextCursor) return { workspaces: found, workspacesComplete: true };
+            cursor = result.nextCursor;
+        }
+    } catch (_) { /* Reported as incomplete below; the own workspace stays usable. */ }
+    return { workspaces: found, workspacesComplete: false };
+}
+
 function createAccountLookupReader(sources, now = Date.now) {
     return async function lookup(email, signal, includeSelector = false) {
         const rows = [];
         let truncated = false;
         for (const { source, container } of sources) {
             signal.throwIfAborted();
-            const account = source.kind === 'legacy_admin' ? null :
-                (await new AzureStarterAccountStore(container).load(starterAccountKey(email)))?.record;
+            const store = source.kind === 'legacy_admin' ? null : new AzureStarterAccountStore(container);
+            const account = store ? (await store.load(starterAccountKey(email)))?.record : null;
             const expectedSubject = account?.identitySubjectKey ?? account?.activation?.subjectKey;
             const slot = account?.organisations[0] ?? null;
             let foundExpected = false, count = 0, capped = false;
@@ -64,6 +90,7 @@ function createAccountLookupReader(sources, now = Date.now) {
                         status: result.status, expiresAt: result.expiresAt, revision: result.revision }, bound ? starterFields(account) : {});
                     if (includeSelector) value.selector = { provider: provider(source), subjectKey: record.subjectKey,
                         tenantId: record.tenantId, organisationId: record.organisationId };
+                    if (includeSelector && bound) Object.assign(value, await workspaces(store, account, source, record.subjectKey));
                 } catch (_) { /* A malformed/misbound record is not usable authority. */ }
                 if (expectedSubject && blob.name === `customer-subjects/${subjectHash(expectedSubject)}.json`) foundExpected = true;
                 rows.push(value);

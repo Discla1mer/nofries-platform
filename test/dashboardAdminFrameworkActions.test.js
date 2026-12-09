@@ -136,3 +136,20 @@ test.each([['on', 'true', 1], ['off', '', 0]])('framework-access failures log ca
         for (const value of [h.input.reason, h.record.email, h.selector.subjectKey, h.selector.organisationId]) expect(logged).not.toContain(value);
     } finally { warn.mockRestore(); }
 });
+
+test('a client workspace of the same sign-in subject is a valid target; the repository receives its scope', async () => {
+    const h = staff(), workspace = { ...h.selector, tenantId: '92000000-0000-4000-8000-000000000001', organisationId: '92000000-0000-4000-8000-000000000002' };
+    const { operationId } = await h.call({ selector: workspace });
+    await expect(h.call({ selector: workspace, step: 'apply', operationId })).resolves.toMatchObject({ outcome: 'succeeded', granted: true });
+    for (const [command] of h.change.mock.calls) expect(command.selector).toEqual(workspace);
+    // The approval binds the workspace: it cannot be applied to the account's own organisation.
+    const other = staff(), second = await other.call({ selector: workspace });
+    await expect(other.call({ step: 'apply', operationId: second.operationId })).rejects.toMatchObject({ statusCode: 403 });
+    expect(other.change).toHaveBeenCalledTimes(1);
+});
+test.each([['another subject', { subjectKey: '93000000-0000-4000-8000-000000000001:93000000-0000-4000-8000-000000000002' }],
+    ['the wrong provider', { provider: 'legacy' }]])('a workspace target for %s is refused before the repository', async (_, patch) => {
+    const h = staff();
+    await expect(h.call({ selector: { ...h.selector, organisationId: '92000000-0000-4000-8000-000000000002', ...patch } })).rejects.toBeDefined();
+    expect(h.change).not.toHaveBeenCalled();
+});
