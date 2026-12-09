@@ -1147,6 +1147,9 @@ app.get(['/scams', '/scam', '/scams.html', '/scam.html'], (req, res) => {
     const query = req.originalUrl.indexOf('?');
     res.redirect(301, '/invoice-scams' + (query < 0 ? '' : req.originalUrl.slice(query)));
 });
+const SIGNED_OUT_HOME_LOGIN = '<a class="homepage-login" href="/login?intent=login">Log in</a>';
+const SIGNED_IN_HOME_LOGIN = '<a class="homepage-login" href="/dashboard">Your dashboard</a>';
+if (!gatewayDocument.publicHtml.includes(SIGNED_OUT_HOME_LOGIN)) throw new Error('homepage_login_link_missing');
 app.get('/', (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     const selected = signupSelection(req, res); if (!selected) return;
@@ -1157,7 +1160,10 @@ app.get('/', (req, res) => {
     // Cookie presence only selects the entry presentation. The dashboard API
     // still verifies the session and independently authorises each request.
     const hasSessionCookie = /(?:^|;)\s*__Host-nofries-(?:customer|external-customer|auth|retained-read)=/.test(req.headers.cookie || '');
-    res.status(200).type('html').send(renderHomeCampaign(hasSessionCookie ? document.html : document.publicHtml, search));
+    // #1446: a signed-in visitor sees the public homepage too (sign-in itself lands
+    // on /dashboard), with the Log in button pointing at their dashboard instead.
+    const html = hasSessionCookie ? document.publicHtml.replace(SIGNED_OUT_HOME_LOGIN, SIGNED_IN_HOME_LOGIN) : document.publicHtml;
+    res.status(200).type('html').send(renderHomeCampaign(html, search));
 });
 // Default-off fictional demo (#29). Only the local demo/try/serve.js sets tryDemo.
 if (configuration.tryDemo === true) {

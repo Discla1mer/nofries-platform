@@ -3,7 +3,6 @@ const request = require('supertest');
 const { createNoFriesApp } = require('../server');
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const app = createNoFriesApp();
 test('dynamic external login preserves the actual body classes and selects the external setup route', async () => {
     const external = createNoFriesApp({ externalOrganisationSetup: { handle: async () => ({ status: 503, body: { code: 'setup_unavailable' } }) } });
@@ -15,19 +14,18 @@ test('dynamic external login preserves the actual body classes and selects the e
     expect(login.text).not.toContain('href="/api/customer-auth/login"');
     expect(login.headers['cache-control']).toContain('no-store');
 });
-test('root serves the hash-bound dashboard loader for a returning account and index canonicalises to root', async () => {
+test('root serves the public homepage to a returning account and index canonicalises to root', async () => {
     const root = await request(app).get('/').set('Cookie', '__Host-nofries-customer=fixture');
     const index = await request(app).get('/index.html');
     expect(root.status).toBe(200); expect(index.status).toBe(308); expect(index.headers.location).toBe('/');
-    const script = root.text.match(/<script id="dashboardRuntime">([\s\S]*?)<\/script>/)[1];
-    const hash = crypto.createHash('sha256').update(script).digest('base64');
-    expect(root.headers['content-security-policy']).toContain("'sha256-" + hash + "'");
+    // #1446: the dashboard runs at /dashboard; the signed-in homepage links to it.
+    expect(root.text).not.toContain('<script id="dashboardRuntime">');
     expect(root.headers['cache-control']).toContain('no-store');
     const accountCard = root.text.match(/<div class="homepage-actions"[\s\S]*?<\/div>/)[0];
     expect([...accountCard.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)]
         .map(match => [match[1], match[2].replace(/<span[\s\S]*?<\/span>/g, '').trim()]))
         .toEqual([['/login?intent=create', 'Create account'], ['/try', 'Try the demo']]);
-    expect(root.text).toContain('class="homepage-login" href="/login?intent=login"');
+    expect(root.text).toContain('<a class="homepage-login" href="/dashboard">Your dashboard</a>');
     expect(root.text).not.toContain('id="organisation-company"');
     const login = await request(app).get('/login');
     expect(login.status).toBe(200); expect(login.headers['cache-control']).toContain('no-store');

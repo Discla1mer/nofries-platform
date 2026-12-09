@@ -221,14 +221,22 @@ test('the invoice scam check is offered in the hero, not only the footer (#1075)
     assert.ok(hero.indexOf('homepage-scam-check') > hero.indexOf('homepageEnquiry'));
 });
 
-test('signed-out home serves the public page without starting the dashboard', async () => {
+test('home serves the public page without starting the dashboard, signed in or not', async () => {
     const request = require('supertest');
     const app = require('../server');
     const guest = await request(app).get('/').expect(200);
     assert.match(guest.text, /id="gatewayPublic"/);
     assert.doesNotMatch(guest.text, /id="dashboard(?:Runtime|Settings|SwitchAccount)"/);
 
-    const returning = await request(app).get('/').set('Cookie', '__Host-nofries-customer=fixture').expect(200);
-    assert.match(returning.text, /id="dashboardRuntime"/);
-    assert.equal(returning.headers['cache-control'], 'private, no-store, max-age=0');
+    assert.match(guest.text, /<a class="homepage-login" href="\/login\?intent=login">Log in<\/a>/);
+
+    // #1446: signed-in visitors get the same homepage, with a way back to their dashboard.
+    for (const cookie of ['__Host-nofries-customer=fixture', '__Host-nofries-external-customer=fixture']) {
+        const returning = await request(app).get('/').set('Cookie', cookie).expect(200);
+        assert.match(returning.text, /id="gatewayPublic"/);
+        assert.doesNotMatch(returning.text, /id="dashboard(?:Runtime|Settings|SwitchAccount)"/);
+        assert.match(returning.text, /<a class="homepage-login" href="\/dashboard">Your dashboard<\/a>/);
+        assert.doesNotMatch(returning.text, /href="\/login\?intent=login">Log in</);
+        assert.equal(returning.headers['cache-control'], 'private, no-store, max-age=0');
+    }
 });
