@@ -738,7 +738,7 @@ test('Switch account clears the readiness, picture and action-plan hints, but a 
 });
 
 test.each([
-    ['auto', '/api/external-customer-auth/login?account=choose'],
+    ['auto', '/login?account=choose'],
     ['external', '/api/external-customer-auth/login?account=choose'],
     ['legacy', '/api/customer-auth/login'],
     ['staff', '/login']

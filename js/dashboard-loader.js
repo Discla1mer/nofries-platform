@@ -91,10 +91,11 @@
         accountToggle.focus();
         controller.navigate('settings');
     });
-    // Production runs 'auto'; its sign-in is the external one too, and without
-    // account=choose Microsoft silently reuses the current account (no picker).
-    if (accountSwitch) accountSwitch.setAttribute('href', externalCustomer || customerProvider === 'auto' ? '/api/external-customer-auth/login?account=choose'
-        : customerProvider === 'legacy' ? '/api/customer-auth/login' : '/login');
+    // #1442: production runs 'auto', which can hold either customer session.
+    // Plain /login silently signed the same account back in, so 'auto' asks the
+    // server to pick the session's own provider and show an account choice.
+    if (accountSwitch) accountSwitch.setAttribute('href', externalCustomer ? '/api/external-customer-auth/login?account=choose'
+        : customerProvider === 'legacy' ? '/api/customer-auth/login' : customerProvider === 'auto' ? '/login?account=choose' : '/login');
     function setAccountMenuOpen(open) {
         if (accountToggle) accountToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
         if (accountActions) accountActions.hidden = !open;
