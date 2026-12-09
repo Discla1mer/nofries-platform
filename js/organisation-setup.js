@@ -65,10 +65,16 @@
         (!intents.length || entryIntent === 'login');
     const externalCustomer = document.body?.dataset?.customerProvider === 'external';
     if (returningEntry && (providers.length === 1 && providers[0] === 'external' || !providers.length && externalCustomer && (entryIntent === 'login' || document.body.dataset.customerEntry === 'signin'))) {
-        document.title = 'Customer sign in | No Fries';
-        byId('organisation-title').textContent = 'Customer sign in';
-        byId('organisation-intro').textContent = "You'll sign in securely with Microsoft and return to your saved work.";
+        document.title = 'Sign in | No Fries';
+        byId('organisation-title').textContent = 'Welcome back';
+        byId('organisation-intro').textContent = 'Sign in securely with Microsoft, using the email you signed up with. You do not need a Microsoft account.';
         byId('organisation-returning-sign-in').href = '/api/external-customer-auth/login';
+        byId('organisation-returning-sign-in').textContent = 'Sign in';
+        // Sign-in-only view: the card already says who it is for, so drop the
+        // returning-user heading and repeat help, and offer new visitors a way in.
+        for (const [id, hidden] of [['organisation-returning-title', true], ['organisation-returning-help', true], ['organisation-new-account', false]]) {
+            const node = byId(id); if (node) node.hidden = hidden;
+        }
         byId('signup-code-notice').hidden = true;
         byId('organisation-returning').hidden = false;
         return;

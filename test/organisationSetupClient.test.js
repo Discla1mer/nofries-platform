@@ -1075,7 +1075,9 @@ describe('anonymous signup_started count (#151 F4)', () => {
 
 test('P-003 P-007 D-047 existing customer entry explains Microsoft and links directly to sign in', () => {
     const h = fixture({ search: '?provider=external' });
-    expect(h.nodes.intro.textContent).toContain("You'll sign in securely with Microsoft");
+    expect(h.nodes.title.textContent).toBe('Welcome back');
+    expect(h.nodes.intro.textContent).toContain('Sign in securely with Microsoft');
+    expect(h.nodes['returning-sign-in'].textContent).toBe('Sign in');
     expect(h.nodes.returning.hidden).toBe(false);
     expect(h.nodes['returning-sign-in'].href).toBe('/api/external-customer-auth/login');
     expect(h.requests).toHaveLength(0);
