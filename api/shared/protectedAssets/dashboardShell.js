@@ -332,8 +332,55 @@
             evidence: 'M2 7V4h7l3 3h10v13H2z M2 9h20',
             board_reports: 'M4 2h11l5 5v15H4z M14 2v6h6 M8 17v-3m4 3v-6m4 6v-4',
             services: 'M2 7h20v14H2z M8 7V3h8v4 M2 11l10 3 10-3',
-            essential_eight_ml1: 'M8 2h8l6 6v8l-6 6H8l-6-6V8z M7 12l3.5 3.5L17 8'
+            essential_eight_ml1: 'M8 2h8l6 6v8l-6 6H8l-6-6V8z M7 12l3.5 3.5L17 8',
+            nz_privacy: 'M5 2h10l4 4v16H5z M9 13h6v6H9z M10 13v-2a2 2 0 0 1 4 0v2',
+            au_privacy: 'M5 2h10l4 4v16H5z M9 13h6v6H9z M10 13v-2a2 2 0 0 1 4 0v2'
         };
+        // Design review 9 Dec (#1460): each hub card says what the check covers and how long it takes.
+        // Question counts are the checks' own; times are rough at about a minute a question.
+        const CHECK_GUIDES = {
+            cyber_security: ['The NCSC’s baseline practices for New Zealand small businesses.', '16 questions · about 15 min'],
+            essential_eight_ml1: ['Australia’s Essential Eight mitigation strategies at Maturity Level 1.', '29 questions · about 20 min'],
+            nz_privacy: ['How you meet the information privacy principles in the Privacy Act 2020.', '16 questions · about 10 min'],
+            au_privacy: ['The Australian Privacy Principles and data breach readiness.', '14 questions · about 10 min'],
+            ai_governance: ['How your team uses AI tools and the rules around them.', '12 questions · about 10 min'],
+            it_optimisation: ['Your devices and software licences, and what is due for renewal.', 'About 15 min']
+        };
+        function checkSymbol(key) {
+            if (!menuSymbols[key] || typeof doc.createElementNS !== 'function') return null;
+            const ns = 'http://www.w3.org/2000/svg', svg = doc.createElementNS(ns, 'svg'), path = doc.createElementNS(ns, 'path');
+            svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+            svg.setAttribute('class', 'check-hub-icon');
+            path.setAttribute('d', menuSymbols[key]); svg.append(path);
+            return svg;
+        }
+        // Small progress ring; decorative, the status line carries the figure.
+        function progressRing(percent) {
+            if (typeof doc.createElementNS !== 'function') return null;
+            const ns = 'http://www.w3.org/2000/svg', svg = doc.createElementNS(ns, 'svg');
+            svg.setAttribute('viewBox', '0 0 40 40'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+            svg.setAttribute('class', 'check-hub-ring');
+            const value = Math.max(0, Math.min(100, Math.round(percent || 0)));
+            for (const [stroke, dash] of [['#e2d9c7', null], ['#65470d', value]]) {
+                if (dash === 0) continue;
+                const ring = doc.createElementNS(ns, 'circle');
+                for (const [k, v] of Object.entries({ cx: 20, cy: 20, r: 15, fill: 'none', stroke, 'stroke-width': 5, pathLength: 100, transform: 'rotate(-90 20 20)' })) ring.setAttribute(k, String(v));
+                if (dash !== null) ring.setAttribute('stroke-dasharray', dash + ' 100');
+                svg.append(ring);
+            }
+            if (value) {
+                const text = doc.createElementNS(ns, 'text');
+                for (const [k, v] of Object.entries({ x: 20, y: 24, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: '#261f17' })) text.setAttribute(k, String(v));
+                text.textContent = value + '%'; svg.append(text);
+            }
+            return svg;
+        }
+        function headlinePercent(headline) {
+            const share = /^(\d+(?:\.\d+)?)% in place/.exec(headline || ''), count = /^(\d+) of (\d+)\b/.exec(headline || '');
+            if (share) return Number(share[1]);
+            if (count && Number(count[2]) > 0) return Number(count[1]) / Number(count[2]) * 100;
+            return null;
+        }
         function menuLink(item, mobile, availability) {
             const link = routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null, availability);
             if (mobile || !menuSymbols[item.key] || typeof doc.createElementNS !== 'function') return link;
@@ -1370,7 +1417,7 @@
             const heading = element('h2', '', 'Choose an assessment');
             const cards = element('div', 'dashboard-service-cards');
             root.replaceChildren(heading, cards);
-            function checkCard(title, read, open, fallback) {
+            function checkCard(title, read, open, fallback, key) {
                 const card = panel(title);
                 const status = element('p', 'dashboard-muted', 'Checking saved progress…');
                 const live = () => active() && main.contains(card);
@@ -1382,7 +1429,24 @@
                 }
                 label(fallback);
                 status.setAttribute('role', 'status');
-                card.append(status, action);
+                const guide = CHECK_GUIDES[key], symbol = key && checkSymbol(key);
+                let ringSlot = null;
+                if (guide) {
+                    card.classList.add('check-hub-card');
+                    if (symbol) card.prepend(symbol);
+                    ringSlot = element('div', 'check-hub-progress');
+                    const about = element('div', 'check-hub-about');
+                    about.append(element('p', 'check-hub-purpose', guide[0]), element('p', 'check-hub-time', guide[1]));
+                    ringSlot.append(about);
+                    card.append(status, ringSlot, action);
+                } else card.append(status, action);
+                const ring = percent => {
+                    if (!ringSlot) return;
+                    ringSlot.querySelectorAll('.check-hub-ring').forEach(node => node.remove());
+                    const drawn = progressRing(percent); if (drawn) ringSlot.prepend(drawn);
+                };
+                const secondary = done => { if (guide) action.className = done ? 'dashboard-button' : 'dashboard-button dashboard-button-secondary'; };
+                ring(0); secondary(false);
                 cards.append(card);
                 Promise.resolve().then(() => live() && read(live)).then(value => {
                     if (!live()) return;
@@ -1396,11 +1460,13 @@
                     } else if (state.state === 'draft') {
                         status.textContent = 'In progress' + (Number.isInteger(state.answered) ?
                             ' · ' + state.answered + ' of ' + state.total : '');
+                        if (Number.isInteger(state.answered) && state.total > 0) ring(state.answered / state.total * 100);
                         label('Continue');
                     } else if (state.state === 'done') {
                         const day = new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', timeZone: 'Pacific/Auckland' });
                         status.textContent = 'Done ' + day.format(new Date(state.date)) + (state.result?.headline ? ' · ' + state.result.headline : '');
-                        label('View results');
+                        const percent = headlinePercent(state.result?.headline); if (percent !== null) ring(percent);
+                        secondary(true); label('View results');
                     }
                 }).catch(() => { if (live()) status.textContent = 'Saved progress unavailable'; });
             }
@@ -1410,7 +1476,7 @@
                 root.replaceChildren(back, workspace);
                 mountFreeCyber(workspace, state?.id || (state?.state === 'empty' && state.editable ? START_NEW_ASSESSMENT : undefined));
                 back.focus();
-            }, 'Open NCSC check');
+            }, 'Open NCSC check', 'cyber_security');
             for (const key of checkKeys) {
                 if (key === 'cyber_security') continue;
                 const item = available.find(page => page.key === key);
@@ -1418,7 +1484,7 @@
                 const availability = menuState(item);
                 if (availability) cards.append(panel(item.label, availability));
                 else checkCard(item.label, live => options.readToolCheckStatus(key, live),
-                    () => navigate(item.route, true), 'Open check');
+                    () => navigate(item.route, true), 'Open check', key);
             }
             const examples = {
                 'nf-nist-csf-2-0-core': { href: '/fictional-nist-example.html', label: 'View a fictional NIST CSF 2.0 example' },

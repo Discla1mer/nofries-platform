@@ -2168,6 +2168,12 @@ describe('ready Cyber composition', () => {
         expect(ncsc).toHaveBeenCalledTimes(1);
         const button = pickButton(h, 'View results');
         expect(button.parentElement.textContent).toContain(' · Shared NCSC headline');
+        // Design review 9 Dec (#1460): the card says what the check covers and how long it takes; done = mustard.
+        expect(button.parentElement.textContent).toContain('16 questions · about 15 min');
+        expect(button.parentElement.classList.contains('check-hub-card')).toBe(true);
+        expect(button.className).toBe('dashboard-button');
+        const start = pickButton(h, 'Start');
+        if (start) expect(start.className).toBe('dashboard-button dashboard-button-secondary');
         button.click(); await flush();
         expect(h.requests[7].url).toBe('/api/dashboard/ncsc/assessments/hub-result');
         expect(h.requests.every(request => request.init.method === 'GET')).toBe(true);
