@@ -21,6 +21,9 @@ const HEADER = 'x-nofries-key';
 const WINDOW_MS = 60 * 1000;
 const CLIENT_MAX = 60, FAILED_MAX = 10, KEY_MAX = 30, MAX_BUCKETS = 2000, MAX_IN_FLIGHT = 4;
 const KEY_SQL = `SELECT key_id, tenant_id, organisation_id, created_by FROM nofries.dashboard_api_keys WHERE token_sha256 = $1`;
+// Explicit liveness, not token RLS: after SCOPE_SQL the organisation policy also admits the row.
+const LIVE_SQL = `SELECT 1 AS live FROM nofries.dashboard_api_keys
+    WHERE key_id = $1 AND token_sha256 = $2 AND revoked_at IS NULL AND expires_at > clock_timestamp()`;
 const ORGANISATION_SQL = `SELECT payload->>'displayName' AS name FROM nofries.dashboard_organisations WHERE tenant_id=$1 AND organisation_id=$2`;
 // At most one use stamp an hour, so reads stay cheap.
 const TOUCH_SQL = `UPDATE nofries.dashboard_api_keys SET last_used_at = date_trunc('milliseconds', clock_timestamp())
@@ -70,6 +73,10 @@ function createApiSummaryReader({ pool, clock = Date.now }) {
                 const at = new Date(clock()).toISOString();
                 const context = Object.freeze({ scope, identity: Object.freeze({ subjectKey: key.created_by }), resolvedAt: at });
                 const raw = await dataStorage.loadSnapshotForShare(client, scope);
+                // Revocation takes the exclusive tenant lock, so a revoke that committed while this read
+                // waited is visible now, and a later one waits for this read to finish.
+                const stillLive = async () => (await client.query(LIVE_SQL, [key.key_id, digest])).rows.length === 1;
+                if (!await stillLive()) { await client.query('ROLLBACK'); return null; }
                 const snapshot = await paidSnapshot(client, scope, raw, at);
                 const grant = apiKeyAccess(snapshot, context, at);
                 const latest = (await client.query(LATEST_SQL, [scope.tenantId, scope.organisationId])).rows;
@@ -83,6 +90,8 @@ function createApiSummaryReader({ pool, clock = Date.now }) {
                 await client.query(TOUCH_SQL, [digest]);
                 const end = new Date(clock()).toISOString();
                 if (end < at || apiKeyAccess(snapshot, context, end) !== grant) throw new ApiKeyError('api_key_denied', 403);
+                // A key that expired during the read answers as unknown.
+                if (!await stillLive()) { await client.query('ROLLBACK'); return null; }
                 await client.query('COMMIT');
                 return { keyId: key.key_id, body: Object.freeze({ schemaVersion: 1, organisationId: scope.organisationId, asOf: end, latestCheck: check }) };
             } catch (error) {
