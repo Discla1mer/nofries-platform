@@ -70,18 +70,23 @@ module.exports = function supplierReviewCases({ httpSetup, httpJson, getOwnerPoo
                 await require('../../scripts/tests/supplier-register-dashboard-browser.cjs')(h, () => revoke(h));
             }, 120000);
         }
-        test('menu and register follow effective staff decisions for this product term', async () => {
-            const { h, generation } = await setup({ purchased: [{ moduleId: 'cyber_security',
+        test.each(['editor', 'fractional_advisor'])('staff-decided profiles respect register and existing dashboard admission for %s', async role => {
+            const { h, generation } = await setup({ role, purchased: [{ moduleId: 'cyber_security',
                 profileId: ACCEPTED_PROFILE_REF.profileId, version: ACCEPTED_PROFILE_REF.profileVersion }] });
-            const menu = async () => (await h.get('bootstrap', generation)).body.modules.some(row => row.key === 'supplier_review');
             for (const [pin, revision, granted] of [[tuples[0], 1, true], [tuples[1], 1, true], [tuples[1], 2, false]]) {
                 await getOwnerPool().query(`INSERT INTO nofries.dashboard_paid_framework_access
                     (tenant_id, organisation_id, product_grant_id, module_id, profile_id, version, revision, granted, operation_id, operator_subject, reason_sha256)
                     VALUES ($1,$2,'synthetic-base-grant',$3,$4,$5,$6,$7,$8,$9,$10)`, [h.binding.scope.tenantId, h.binding.scope.organisationId,
                     pin.moduleId, pin.profileId, pin.version, revision, granted, nextId(), subject(h.principal), 'b'.repeat(64)]);
                 const allowed = pin === tuples[1] && granted;
-                expect(await menu()).toBe(allowed);
                 expect((await h.get(route, generation)).status).toBe(allowed ? 200 : 403);
+                const bootstrap = await h.get('bootstrap', generation);
+                // #1388: this adviser's only raw module lacks an active profile for dashboard admission.
+                if (role === 'fractional_advisor') httpJson(bootstrap, 403, 'dashboard_access_denied');
+                else {
+                    httpJson(bootstrap, 200);
+                    expect(bootstrap.body.modules.some(row => row.key === 'supplier_review')).toBe(allowed);
+                }
             }
         });
         test('paid editor can record one scoped review, with an audit and conflict protection', async () => {
