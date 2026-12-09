@@ -294,6 +294,22 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ReviewQueueError ? error : new ReviewQueueError('obligation_review_unavailable', 503); }
                 finally { if (pair) pair.finish(); }
             }
+            // #1273/#1279: Health proof packs and supplier requests. The services own their checks; the guard pins the
+            // product term, binds the review to this session and rechecks at disclosure.
+            async function healthPacks(command, onDisclosure) {
+                const host = require('./healthPack/reviewHost');
+                const { HealthProofError } = require('./healthPack/proofPackAccess');
+                let pair;
+                try {
+                    pair = binding.createOperation(host.operationName(command), context);
+                    const result = await host.healthProofPack({ database: pair.database, clock: pair.clock, audit: pair.audit }, context, command);
+                    pair.clock();
+                    pair.assertHealthDisclosure();
+                    onDisclosure(pair.assertHealthDisclosure);
+                    return result;
+                } catch (error) { throw error instanceof HealthProofError ? error : new HealthProofError('health_proof_unavailable', 503); }
+                finally { if (pair) pair.finish(); }
+            }
             async function activity() {
                 let pair;
                 try {
@@ -308,7 +324,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, obligations } : {}),
+                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, obligations, healthPacks } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {

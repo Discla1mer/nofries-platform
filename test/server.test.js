@@ -265,7 +265,7 @@ describe('dormant dashboard document', () => {
         expect(first.text).toMatch(/<body data-page="operator-dashboard" data-customer-provider="legacy">/);
         expect(first.text).toContain('id="dashboardSignIn" href="/login?provider=legacy"');
         expect(scripts[0][2]).toBe(loader);
-        const protectedApplication = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'deviceHealthCard.js', 'microsoft365Card.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../supplierReview/record.js', 'supplierReviewRegister.js', '../ownRequirements/parseRequirements.js', '../ownRequirements/requirementsReviewReport.js', 'ownRequirementsRegister.js', '../tools/itReviewContent.js', 'itReview.js',
+        const protectedApplication = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'deviceHealthCard.js', 'microsoft365Card.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../supplierReview/record.js', 'supplierReviewRegister.js', '../ownRequirements/parseRequirements.js', '../ownRequirements/requirementsReviewReport.js', 'ownRequirementsRegister.js', '../healthPack/proofPack.js', 'healthProofPackPanel.js', 'healthSupplierRequestPanel.js', '../tools/itReviewContent.js', 'itReview.js',
         '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js']
             .map(file => fs.readFileSync(path.resolve(__dirname, '../api/shared/protectedAssets', file), 'utf8')).join('\n');
         const protectedStyle = fs.readFileSync(path.resolve(__dirname, '../app/dashboard.css'), 'utf8');
@@ -311,7 +311,9 @@ describe('dormant dashboard document', () => {
             // #1082, #1083 the free AI use check and IT review.
             'tools/*': ['GET', 'POST'],
             // #1290 monthly obligation review on the paid plan.
-            obligations: ['GET', 'POST']
+            obligations: ['GET', 'POST'],
+            // #1273 Health proof packs.
+            'health/proof-packs': ['POST']
         };
         const catchall = config.routes.findIndex(route => route.route === '/api/*');
         expect(catchall).toBeGreaterThan(0);

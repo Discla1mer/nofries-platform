@@ -11,3 +11,15 @@ The confirming transaction inserts the opted-in statuses and writes one success 
 Supply a generation-bound tenant transaction, its transaction-bound audit sink and the server clock. The transaction callback receives the client and a server-derived digest binding the session and selection generation. The host must check its generation fence before commit.
 
 Supply a local `loadEvidence(tx, scope, pin, topics)` implementation that locks the evidence revision until commit. It returns exactly `{ scope, pin, revision, statuses }`, with a SHA-256 revision and one enumerated status per selected topic. Its scope includes tenant, organisation and supplier service. Its pin identifies the linked requirement and exact obligation edition. The command rejects additional fields. The native test supplies this dependency using scoped temporary PostgreSQL records. A reviewed application evidence adapter and an authenticated manual review screen are still required for customer use.
+
+## Signed-in route
+
+`POST /api/dashboard/health/proof-packs` (customer sessions, paid frameworks on, current generation header) hosts the reader and both confirmation steps through `api/shared/healthPack/reviewHost.js`:
+
+- `{ action: 'read', serviceId, documentId }` reads a live pack.
+- `{ action: 'prepare', serviceId, requirementId, id, version, days, topics }` returns the preview and review receipt.
+- `{ action: 'confirm', …the same selection, confirmed: true, review }` stores the pack.
+
+The request guard runs these as `health.pack.read` / `health.pack.write`, pins the product grant, rechecks the paid plan and `health_proof_pack` switch before disclosure, takes the exclusive tenant lock to confirm, and passes a digest of the session, dashboard binding, organisation and person as the review binding.
+
+Statuses come from `supplierEvidence.js`: each topic maps to a supplier review category (MFA and access review → identity; logging and breach contact → visibility; backup and restore test → recovery; offshore support → data). Vendor evidence and reviewed settings count. A current fail or partial in either is a gap; otherwise a current pass is reviewed; anything else stays unknown.

@@ -43,6 +43,8 @@ const { ToolRecordsError, normaliseToolCommand } = require('./dashboardTools/too
 const { normaliseOwnRequirementsCommand } = require('./ownRequirements/ownRequirementsService');
 const { ReviewQueueError } = require('./obligations/reviewAccess');
 const { normaliseObligationCommand } = require('./obligations/reviewHost');
+const { HealthProofError } = require('./healthPack/proofPackAccess');
+const { normaliseHealthCommand } = require('./healthPack/reviewHost');
 const { ShareLinkError, normaliseShareLinkCommand } = require('./shareLinks/shareLinksService');
 const { ConsultantAssignmentError, normaliseConsultantCommand } = require('./consultantAssignments/consultantAssignmentService');
 
@@ -181,6 +183,11 @@ function failure(error, category) {
         const known = { consultant_invalid: 400, consultant_access_denied: 403, consultant_not_found: 404,
             consultant_conflict: 409, consultant_unavailable: 503 };
         code = 'consultant_unavailable';
+        if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
+    } else if (error instanceof HealthProofError) {
+        const known = { health_proof_selection_invalid: 400, health_proof_denied: 403, health_proof_review_changed: 409, health_proof_unavailable: 503,
+            health_supplier_selection_invalid: 400, health_supplier_review_changed: 409, health_supplier_request_unavailable: 503 };
+        code = 'health_proof_unavailable';
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof ReviewQueueError) {
         const known = { obligation_review_input_invalid: 400, obligation_setup_input_invalid: 400, obligation_review_cursor_invalid: 400,
@@ -672,7 +679,7 @@ function createDashboardRuntimeHandlers(configuration) {
             }
         }
         const methods = { ...(firstPaint ? { overview: ['GET'] } : {}), session: ['GET', 'POST'], organisations: ['GET'], selection: ['POST'], logout: ['POST'], evidence: ['GET'],
-            ...(paidFrameworksEnabled ? { 'evidence/admin-reports': ['POST'], 'evidence/device-health': ['POST'], 'evidence/microsoft-365': ['POST'], obligations: ['GET', 'POST'] } : {}),
+            ...(paidFrameworksEnabled ? { 'evidence/admin-reports': ['POST'], 'evidence/device-health': ['POST'], 'evidence/microsoft-365': ['POST'], obligations: ['GET', 'POST'], 'health/proof-packs': ['POST'] } : {}),
             ...(evidenceContent ? { 'evidence/upload': ['POST'], 'evidence/content': ['GET'] } : {}) };
         if (!workQueue && !contact && !details && !profile && !toolModule && !shares && !consultants && !activity && !paid && !paidStatusRoute && ncscRoute === null && improvementRoute === null && !own(methods, route)) {
             try { resource = hostResourceForRoute(route); } catch (_) { fail(404, 'dashboard_not_found'); }
@@ -884,6 +891,7 @@ function createDashboardRuntimeHandlers(configuration) {
             else if (route === 'evidence/device-health') return require('./integrations/dattoDeviceHealthImport').command(input);
             else if (route === 'evidence/microsoft-365') return require('./integrations/microsoft365Connection').command(input);
             else if (route === 'obligations') return normaliseObligationCommand(input);
+            else if (route === 'health/proof-packs') return normaliseHealthCommand(input);
             else if (toolModule === 'own_requirements') return normaliseOwnRequirementsCommand(input);
             else if (toolModule) return normaliseToolCommand(toolModule, input);
             else if (route === 'share-links') return normaliseShareLinkCommand(input);
@@ -1000,7 +1008,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 next: result.phase === 'prepared' ? 'customer_terms' : 'owner_finalisation' });
         }
         let expectedGeneration = null;
-        if (selected.route === 'overview' || selected.route === 'evidence/admin-reports' || selected.route === 'evidence/device-health' || selected.route === 'evidence/microsoft-365' || selected.route === 'obligations' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.toolModule || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
+        if (selected.route === 'overview' || selected.route === 'evidence/admin-reports' || selected.route === 'evidence/device-health' || selected.route === 'evidence/microsoft-365' || selected.route === 'obligations' || selected.route === 'health/proof-packs' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.toolModule || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
             const generations = snapshot.headers['x-nofries-dashboard-generation'];
             try { if (generations.length !== 1) throw new Error(); expectedGeneration = digest(generations[0]); }
             catch (_) { fail(403, 'dashboard_access_denied'); }
@@ -1148,6 +1156,22 @@ function createDashboardRuntimeHandlers(configuration) {
             const method = { 'evidence/admin-reports': 'adminReport', 'evidence/device-health': 'deviceHealth', 'evidence/microsoft-365': 'microsoft365' }[selected.route];
             const result = await bounded(() => bound[method](account, command, check => { entry.disclosureCheck = check; }));
             if (typeof entry.disclosureCheck !== 'function') throw new EvidenceMetadataError();
+            return response(200, result);
+        }
+        if (selected.route === 'health/proof-packs') {
+            // Customer sessions only. Each service re-checks the paid plan, the health switch and assessment permission.
+            if (!isCustomer(privateRequest.headers.cookie)) fail(403, 'dashboard_access_denied');
+            const result = await bounded(async () => {
+                let bound;
+                try { bound = await resources.forRequest(privateRequest, { expectedGeneration }); }
+                catch (error) {
+                    const denied = error instanceof DashboardPersistenceError && error.code === 'dashboard_access_denied' && error.statusCode === 403;
+                    throw new HealthProofError(denied ? 'health_proof_denied' : 'health_proof_unavailable', denied ? 403 : 503);
+                }
+                if (typeof bound.healthPacks !== 'function') throw new HealthProofError('health_proof_unavailable', 503);
+                return bound.healthPacks(command, check => { entry.disclosureCheck = check; });
+            });
+            if (typeof entry.disclosureCheck !== 'function') throw new HealthProofError('health_proof_unavailable', 503);
             return response(200, result);
         }
         if (selected.route === 'obligations') {

@@ -130,7 +130,7 @@ function authorityFixture(options = {}) {
     const seed = { identityPayload: identity, instanceId: fixtureUuid(1), restoreEpoch: fixtureUuid(2), issuedAt: START, expiresAt: options.sessionEndsAt || END };
     const session = domain.applySessionCommand({ predecessor: null, command: { schemaVersion: 1, operationType: 'activateCustomerSession',
         operationId: fixtureUuid(8), sessionSha256: '2'.repeat(64), actorSubjectKey: SUBJECT, payload: { seed, bindingId: binding.bindingId } },
-        facts: { occurredAt: NOW, generationToken: '3'.repeat(64), binding } }).record;
+        facts: { occurredAt: NOW, generationToken: options.generationToken || '3'.repeat(64), binding } }).record;
     const instance = { schemaVersion: 1, instanceId: seed.instanceId, revision: 1, restoreEpoch: seed.restoreEpoch,
         ingressStatus: 'enabled', changedAt: START, evidenceRef: 'synthetic-instance-approval', evidenceSha256: '4'.repeat(64) };
     const rows = {
@@ -1524,6 +1524,58 @@ describe('monthly obligation review (#1290) uses the paid plan and its own switc
         });
         pair.finish();
         expect(lockedFirst).toBe(true);
+    });
+});
+
+describe('Health proof packs (#1273) use the paid plan, their own switch and a session binding', () => {
+    function paid(options = {}, flags = {}) {
+        const f = harness({ role: 'admin', kind: 'customer', ...options });
+        const pins = require('../api/shared/appLifecycle/paidFrameworkDecisions').tuples;
+        f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product').frameworks.push(...pins);
+        f.snapshot.flags.frameworks.push(...pins);
+        Object.assign(f.snapshot.flags.enabled, flags);
+        f.options.paidFrameworksEnabled = true;
+        return f;
+    }
+    async function run(f, name = 'health.pack.read') {
+        const binding = await f.bind();
+        const pair = binding.createOperation(name, await f.context(binding));
+        try {
+            let bound;
+            await pair.database.withTenantTransaction(f.example.scope.tenantId, async (_, digest) => { bound = digest; return []; });
+            pair.assertHealthDisclosure();
+            return bound;
+        } finally { pair.finish(); }
+    }
+    test('a paid organisation admin can read and confirm, with a session-bound digest', async () => {
+        await expect(run(paid())).resolves.toMatch(/^[0-9a-f]{64}$/);
+        await expect(run(paid(), 'health.pack.write')).resolves.toMatch(/^[0-9a-f]{64}$/);
+    });
+    test('the digest changes with the selection generation', async () => {
+        const first = await run(paid());
+        expect(await run(paid())).toBe(first);
+        // A new selection generation for the same session, binding and organisation.
+        expect(await run(paid({ generationToken: '4'.repeat(64) }))).not.toBe(first);
+    });
+    test('the organisation switch and the free plan are refused', async () => {
+        await expect(run(paid({}, { health_proof_pack: false }))).rejects.toMatchObject({ code: 'health_proof_denied', statusCode: 403 });
+        const f = harness({ role: 'admin', kind: 'customer' }); f.options.paidFrameworksEnabled = true;
+        await expect(run(f)).rejects.toMatchObject({ code: 'health_proof_denied' });
+    });
+    test('confirming takes the exclusive tenant lock', async () => {
+        const f = paid(), binding = await f.bind();
+        const pair = binding.createOperation('health.pack.write', await f.context(binding));
+        let lockedFirst = null;
+        await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => {
+            lockedFirst = dataStorage.loadSnapshotForUpdate.mock.calls.length > 0;
+        });
+        pair.finish();
+        expect(lockedFirst).toBe(true);
+    });
+    test('supplier requests (#1279) use their own switch, independent of proof packs', async () => {
+        await expect(run(paid(), 'health.request.read')).resolves.toMatch(/^[0-9a-f]{64}$/);
+        await expect(run(paid({}, { health_proof_pack: false }), 'health.request.write')).resolves.toMatch(/^[0-9a-f]{64}$/);
+        await expect(run(paid({}, { health_supplier_request: false }), 'health.request.read')).rejects.toMatchObject({ code: 'health_proof_denied', statusCode: 403 });
     });
 });
 
