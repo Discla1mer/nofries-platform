@@ -62,7 +62,8 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
         } catch (error) { await db.query('ROLLBACK'); throw error; } finally { db.release(); }
     }
 
-    async function setup({ account = 'company', role = 'editor', pins = tuples, customer = true, service = true, serviceOn = true } = {}) {
+    async function setup({ account = 'company', role = 'editor', pins = tuples, customer = true, service = true, serviceOn = true,
+        coverage = ['datto-rmm-site'], actions = ['view'], modules = ['services'] } = {}) {
         const h = await httpSetup({ customerProvider: customer, customerAccountType: account, paidFrameworksEnabled: true,
             prepareCanonical(initial) {
                 initial.membershipState = { ...initial.membershipState,
@@ -77,8 +78,7 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
                     const { tenantId, organisationId, validFrom, validUntil } = initial.entitlementState.grants[0];
                     initial.entitlementState.grants = [...initial.entitlementState.grants, { tenantId, organisationId,
                         grantId: 'synthetic-managed-endpoint', code: 'managed_endpoint', status: 'active', validFrom, validUntil,
-                        agreementRef: 'synthetic-service-order', modules: ['services'], frameworks: [], limits: {},
-                        coverage: ['synthetic-target'], actions: ['view'] }];
+                        agreementRef: 'synthetic-service-order', modules, frameworks: [], limits: {}, coverage, actions }];
                 }
             } });
         await h.initialize();
@@ -200,7 +200,9 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             ['viewer', { role: 'viewer' }], ['adviser', { role: 'fractional_advisor' }],
             ['consultant', { account: 'consultant' }], ['operator', { customer: false }],
             ['free', { pins: [freePin] }], ['single paid framework', { pins: [tuples[0]] }],
-            ['no managed endpoint service', { service: false }], ['managed endpoint switched off', { serviceOn: false }]
+            ['no managed endpoint service', { service: false }], ['managed endpoint switched off', { serviceOn: false }],
+            ['managed endpoint for another target', { coverage: ['synthetic-target'] }],
+            ['managed endpoint without view', { actions: ['collect'] }], ['managed endpoint without services', { modules: [] }]
         ])('%s cannot read or confirm device health', async (_, options) => {
             const h = await setup(options);
             await link(h, 1);
