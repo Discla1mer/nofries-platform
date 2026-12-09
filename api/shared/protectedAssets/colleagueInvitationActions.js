@@ -1,0 +1,73 @@
+(function () {
+    'use strict';
+    // #1397: add a colleague to the selected company, or cancel an unused invitation.
+    const panel = document.getElementById('colleaguePanel'), form = document.getElementById('colleagueForm');
+    if (!panel || !form || document.body.dataset.page !== 'operator') return;
+    const apply = document.getElementById('colleagueApply'), target = document.getElementById('colleagueTarget');
+    const status = document.getElementById('colleagueStatus');
+    let selection, approval, controller, expiry, generation = 0;
+    function clear() { approval = null; apply.disabled = true; clearTimeout(expiry); }
+    function select() {
+        generation++; controller?.abort(); controller = null; clear(); form.reset(); status.textContent = '';
+        const row = window.nofriesAccountSelection;
+        selection = row?.selector && Number.isSafeInteger(row.membershipRevision) && row.memberships?.some(m => m.status === 'active') ? row : null;
+        form.hidden = !selection;
+        target.textContent = selection ? 'Company: ' + (selection.organisation || selection.selector.organisationId) +
+            ' (' + selection.selector.organisationId + '). Account: ' + selection.email : 'Choose Show dashboard access for the intended company.';
+    }
+    function enable(enabled) {
+        for (const field of form.elements) field.disabled = !enabled;
+        apply.disabled = !enabled || !approval;
+    }
+    function syncRole() { form.elements.role.required = form.elements.action.value === 'add'; }
+    async function run(execute) {
+        syncRole();
+        if (controller || !selection || !form.reportValidity()) return;
+        const prior = approval, cycle = generation, action = form.elements.action.value;
+        if (execute && (!prior || Date.parse(prior.approvalExpiresAt) <= Date.now())) { clear(); return; }
+        const input = { selector: selection.selector, expectedMembershipRevision: selection.membershipRevision, action,
+            colleagueEmail: form.elements.colleagueEmail.value.trim(), ...(action === 'add' ? { role: form.elements.role.value } : {}),
+            reasonCode: form.elements.reasonCode.value, confirmationEmail: form.elements.email.value,
+            step: execute ? 'apply' : 'approve', ...(execute ? { operationId: prior.operationId } : {}) };
+        clear(); enable(false);
+        const active = new AbortController(); controller = active;
+        const timeout = setTimeout(() => active.abort(), 30000);
+        try {
+            status.textContent = execute ? 'Applying change…' : 'Checking the company and recording approval…';
+            const response = await fetch('/api/dashboard-admin/lookup', { method: 'POST', credentials: 'same-origin',
+                cache: 'no-store', redirect: 'error', signal: active.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ colleagueInvitation: input }) });
+            const result = await response.json();
+            if (generation !== cycle) return;
+            if (!response.ok) throw new Error([400, 403, 409].includes(response.status) ? 'refused' : response.status === 503 ? 'unavailable' : 'unconfirmed');
+            if (execute) {
+                if (result.outcome !== 'succeeded' || result.operationId !== prior.operationId) throw new Error();
+                status.textContent = action === 'add'
+                    ? 'Colleague added. Ask them to sign up at nofries.nz with ' + input.colleagueEmail + ' before ' +
+                        new Date(result.expiresAt).toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' }) + '.'
+                    : 'Invitation cancelled.';
+            } else {
+                if (!result.operationId || result.action !== action || !(Date.parse(result.approvalExpiresAt) > Date.now())) throw new Error();
+                approval = result; expiry = setTimeout(clear, Date.parse(result.approvalExpiresAt) - Date.now());
+                const live = Number.isSafeInteger(result.witness?.live) ? result.witness.live : 0;
+                status.textContent = 'Approval recorded. ' + (action === 'add'
+                    ? 'Add ' + input.colleagueEmail + ' as ' + (input.role === 'viewer' ? 'a viewer' : 'an editor') + ' (' + live + ' of 9 places used).'
+                    : 'Cancel the unused invitation for ' + input.colleagueEmail + '.') + ' Apply within 15 minutes.';
+            }
+        } catch (error) {
+            if (generation === cycle) status.textContent = error.message === 'refused'
+                ? 'Request refused. Check the company email, whether this colleague is already added or has joined, and that the company has a free place.'
+                : error.message === 'unavailable' ? 'Not available yet. The colleague tool still needs its database permission.'
+                    : 'Outcome unconfirmed. Check the staff record before retrying.';
+        } finally {
+            clearTimeout(timeout);
+            if (generation === cycle) { controller = null; enable(true); }
+        }
+    }
+    form.addEventListener('input', () => { clear(); syncRole(); });
+    form.addEventListener('submit', event => { event.preventDefault(); run(false); });
+    apply.addEventListener('click', () => run(true));
+    window.addEventListener('nofries-account-selection', () => { select(); enable(true); });
+    window.addEventListener('pagehide', () => { window.nofriesAccountSelection = null; select(); panel.hidden = true; });
+    select(); panel.hidden = false;
+}());

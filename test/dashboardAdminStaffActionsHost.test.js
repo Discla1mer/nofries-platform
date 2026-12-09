@@ -199,3 +199,17 @@ test.each([['https://vidal-api.centrastage.net', true], ['', false]])('the Datto
     expect([result.status, result.body.code]).toEqual(served ? [400, 'dashboard_admin_input_invalid'] : [404, 'dashboard_admin_not_found']);
     expect(h.bucket('syntheticdata', 'account-action-audit').size).toBe(0);
 });
+
+test.each([['true', true], ['false', false], [undefined, false]])('the colleague panel is served only when its flag is %p, and refuses bad input before any audit record', async (flag, served) => {
+    const h = host();
+    if (flag !== undefined) h.env.NOFRIES_OPERATOR_COLLEAGUE_INVITATIONS_ENABLED = flag;
+    const { app, cookie } = await signedIn(h);
+    const capabilities = await h.send('get', '/api/dashboard-admin/entry-capabilities', app).set('Cookie', cookie).expect(200);
+    expect(capabilities.body.colleagueInvitation === true).toBe(served);
+    const script = await h.send('get', '/api/dashboard-admin/entry.js', app).set('Cookie', cookie).expect(200);
+    expect(script.text.includes("getElementById('colleaguePanel')")).toBe(served);
+    if (served) expect(script.text).toContain('JSON.stringify({ colleagueInvitation: input })');
+    const result = await post(h, app, cookie, 'lookup', { colleagueInvitation: { selector: h.selector, step: 'approve', action: 'add' } });
+    expect([result.status, result.body.code]).toEqual(served ? [400, 'dashboard_admin_input_invalid'] : [404, 'dashboard_admin_not_found']);
+    expect(h.bucket('syntheticdata', 'account-action-audit').size).toBe(0);
+});

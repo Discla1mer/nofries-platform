@@ -114,6 +114,10 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
     // Datto API settings; needs account actions and the provider binder bind (0054).
     const siteLinkControl = env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && typeof env.NOFRIES_DATTO_RMM_API_URL === 'string' &&
         env.NOFRIES_DATTO_RMM_API_URL.length > 0 && typeof accountActions?.execute === 'function';
+    // #1397: staff add a colleague to a company. Default off until sign-up can join
+    // the invited company; needs account actions and the colleague inviter bind (0057).
+    const colleagueControl = env.NOFRIES_OPERATOR_COLLEAGUE_INVITATIONS_ENABLED === 'true' &&
+        env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && typeof accountActions?.execute === 'function';
     const mutations = new WeakSet();
     const accountWipe = accountWipeRoute && (async (input, actor, request, signal) => {
         if (input && typeof input === 'object' && input.step === 'execute') { signal.throwIfAborted(); mutations.add(request); }
@@ -184,7 +188,7 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
     }
 
     async function execute(request, route, checked, signal) {
-        let frameworkAccess = false, consultantAccess = false, siteLinkAccess = false;
+        let frameworkAccess = false, consultantAccess = false, siteLinkAccess = false, colleagueAccess = false;
         try {
             if (['accounts/lookup', 'accounts/app.js'].includes(route)) {
                 if (!accountLookup) fail(404, 'dashboard_admin_not_found');
@@ -248,6 +252,16 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
                     mutations.add(request);
                     return response(200, await accountActions.execute(operator, input.siteLink, { request, signal }, 'site-link'));
                 }
+                if (route === 'lookup' && input && Object.hasOwn(input, 'colleagueInvitation')) {
+                    if (!colleagueControl) fail(404, 'dashboard_admin_not_found');
+                    colleagueAccess = true;
+                    if (Object.keys(input).length !== 1) fail(400, 'dashboard_admin_input_invalid');
+                    const target = normaliseSelector(input.colleagueInvitation?.selector);
+                    const operator = await checked(() => principal(request, actor));
+                    await checked(() => permission(operator, 'lookup', target, checked));
+                    mutations.add(request);
+                    return response(200, await accountActions.execute(operator, input.colleagueInvitation, { request, signal }, 'colleague-invitation'));
+                }
                 selector = action ? normaliseSelector(input?.selector) : route === 'lookup' ? normaliseSelector(input) : signupListInput(input);
                 const currentActor = await checked(() => principal(request, actor));
                 if (action) {
@@ -264,6 +278,7 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
                 ...(frameworkControl ? { frameworkAccess: true } : {}),
                 ...(consultantControl ? { consultantAssignment: true } : {}),
                 ...(siteLinkControl ? { siteLink: true } : {}),
+                ...(colleagueControl ? { colleagueInvitation: true } : {}),
                 ...(accountLookup && accountWipe ? { accountWipe: true } : {}) };
             else if (route === 'entry') { body = buildDashboardAdminEntryDocument(); contentType = 'text/html; charset=utf-8'; }
             else if (route === 'entry.js') {
@@ -271,6 +286,7 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
                 if (frameworkControl) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/frameworkActions.js'), 'utf8');
                 if (consultantControl) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/consultantAssignmentActions.js'), 'utf8');
                 if (siteLinkControl) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/siteLinkActions.js'), 'utf8');
+                if (colleagueControl) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/colleagueInvitationActions.js'), 'utf8');
                 if (env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && accountActions?.execute)
                     body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/accountActions.js'), 'utf8');
                 if (accountLookup && accountWipe) body += '\n' + fs.readFileSync(path.join(__dirname, '../protectedAssets/accountWipe.js'), 'utf8');
@@ -297,6 +313,8 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
                 try { console.warn('[dashboard-admin-account-actions] consultant-assignment ' + result.status + ' ' + result.body.code); } catch (_) { /* No logging authority. */ }
             } else if (siteLinkAccess) {
                 try { console.warn('[dashboard-admin-account-actions] site-link ' + result.status + ' ' + result.body.code); } catch (_) { /* No logging authority. */ }
+            } else if (colleagueAccess) {
+                try { console.warn('[dashboard-admin-account-actions] colleague-invitation ' + result.status + ' ' + result.body.code); } catch (_) { /* No logging authority. */ }
             } else if (frameworkAccess) {
                 // Category, status and bounded code only: no selector, email, reason or operation ID.
                 try { console.warn('[dashboard-admin-account-actions] framework-access ' + result.status + ' ' + result.body.code); } catch (_) { /* No logging authority. */ }

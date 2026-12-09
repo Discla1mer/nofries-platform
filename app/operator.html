@@ -147,6 +147,21 @@
                         </form>
                         <p id="siteLinkStatus" role="status" aria-live="polite"></p>
                     </section>
+                    <section id="colleaguePanel" class="admin-card" hidden aria-labelledby="colleagueHeading">
+                        <h3 id="colleagueHeading">Colleagues</h3>
+                        <p id="colleagueTarget">Choose Show dashboard access for the intended company.</p>
+                        <p class="admin-help">Add a colleague to this company's workspace (up to 9). Tell them to sign up at nofries.nz with this exact email within 14 days; they then join this company and share its plan. Cancel removes an invitation they have not used.</p>
+                        <form id="colleagueForm" autocomplete="off">
+                            <label>Action <select name="action" required><option value="">Choose an action</option><option value="add">Add a colleague</option><option value="cancel">Cancel an unused invitation</option></select></label>
+                            <label>Colleague's work email <input name="colleagueEmail" type="email" autocomplete="off" required maxlength="254" spellcheck="false"></label>
+                            <label>Role <select name="role"><option value="">Choose a role</option><option value="editor">Editor (can answer and update)</option><option value="viewer">Viewer (overview and issued reports only)</option></select></label>
+                            <label>Reason <select name="reasonCode" required><option value="">Choose a reason</option><option value="customer_request">The company asked</option><option value="onboarding">Onboarding</option><option value="support">Support</option></select></label>
+                            <label>Type the company account email to confirm <input name="email" type="email" autocomplete="off" required maxlength="254"></label>
+                            <button type="submit">Approve change</button>
+                            <button type="button" id="colleagueApply" disabled>Apply approved change</button>
+                        </form>
+                        <p id="colleagueStatus" role="status" aria-live="polite"></p>
+                    </section>
                     <section id="accountWipePanel" class="admin-card" hidden aria-labelledby="accountWipeHeading">
                         <h3 id="accountWipeHeading">Reset or delete</h3>
                         <p class="admin-help">Reset clears assessments, evidence and improvement plans and keeps the sign-in. Delete removes the account, its email, all its data and its sign-in user. Neither can be undone.</p>

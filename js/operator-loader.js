@@ -69,7 +69,7 @@
         if (typeof MutationObserver === 'function') {
             const observer = new MutationObserver(syncSections);
             ['accountListPanel', 'accountLookupPanel', 'contactRequestsPanel', 'accountActionsPanel',
-                'frameworkAccessPanel', 'consultantAssignmentPanel', 'siteLinkPanel', 'accountWipePanel'].forEach(function (id) {
+                'frameworkAccessPanel', 'consultantAssignmentPanel', 'siteLinkPanel', 'colleaguePanel', 'accountWipePanel'].forEach(function (id) {
                 const panel = document.getElementById(id);
                 if (panel) observer.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
             });
@@ -79,7 +79,7 @@
     function syncSections() {
         const shown = function (id) { const panel = document.getElementById(id); return Boolean(panel && !panel.hidden); };
         const tools = document.getElementById('accountToolsPanel');
-        const anyTool = ['accountActionsPanel', 'frameworkAccessPanel', 'consultantAssignmentPanel', 'siteLinkPanel', 'accountWipePanel'].some(shown);
+        const anyTool = ['accountActionsPanel', 'frameworkAccessPanel', 'consultantAssignmentPanel', 'siteLinkPanel', 'colleaguePanel', 'accountWipePanel'].some(shown);
         if (tools) tools.hidden = !anyTool;
         const menu = document.getElementById('adminMenu');
         if (!menu) return;
