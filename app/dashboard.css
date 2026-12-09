@@ -1721,4 +1721,3 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .board-report-plan-note p { margin: .3rem 0 0; color: #261f17; }
 @media print { .board-report-current::before, .board-report-current::after, .board-report-side { display: none; } }
 @media (max-width: 30rem) { .board-paper-score.has-gauge > svg { flex-basis: auto; width: 12rem; } .board-report-plan-note { padding-right: 1.4rem !important; background-image: none !important; } }
-
