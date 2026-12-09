@@ -791,7 +791,7 @@
             if (!name && !label) account.append(element('p', '', 'You are signed in.'));
             if (model.currentUser.jobTitle) account.append(element('p', '', model.currentUser.jobTitle));
             // #1397: No Fries staff add colleagues; say so where people look for invites.
-            const colleagues = element('p', 'dashboard-muted', 'Want a colleague on this dashboard? No Fries adds them for you. They sign in with their own email and see this organisation. ');
+            const colleagues = element('p', 'dashboard-muted', 'No Fries adds colleagues for you. They sign in with their own email. ');
             const ask = element('a', '', 'Ask No Fries to add a colleague'); ask.href = '/contact.html';
             colleagues.append(ask); account.append(colleagues);
             // #922: show the name and role saved under "Add your details", which the
@@ -819,14 +819,14 @@
             // #734 (D): say how long a sign-in lasts. The server ends a session 4 hours
             // after sign-in (SESSION_ABSOLUTE_TTL_MS) and has no idle timeout.
             const security = panel('Security');
-            security.append(element('p', '', 'You stay signed in for up to 4 hours, even if you\'re not using the dashboard. Sign out when you leave a shared computer.'),
-                element('p', 'dashboard-muted', 'Sign out from the Account menu ends the session in this browser.'));
+            // Dashboard declutter (Joel, 10 Dec 2026): one line instead of two.
+            security.append(element('p', '', 'You stay signed in for up to 4 hours. Sign out from the Account menu on a shared computer.'));
             if (options.accountSecurity && typeof options.accountSecurity.read === 'function') renderAccountSecurity(security, options.accountSecurity);
             const organisation = panel('Organisation profile', model.context.displayName);
             main.append(account, security, notifications, privacy, organisation);
             if (options.organisationProfile && typeof options.organisationProfile.read === 'function') renderOrganisationProfile(organisation, options.organisationProfile);
             if (options.shareLinks && typeof options.shareLinks.read === 'function') {
-                const sharing = panel('Share a read-only summary', 'Send a link to an insurer, client or board member. They see your overall readiness, the five NCSC functions and the controls you have fully in place, but not your answers or notes.');
+                const sharing = panel('Share a read-only summary', 'For an insurer, client or board member. They see your score, the five NCSC functions and the controls fully in place, not your answers or notes.');
                 sharing.id = 'share-links'; main.append(sharing);
                 renderShareLinks(sharing, options.shareLinks);
             }
@@ -912,7 +912,7 @@
         function renderShareLinks(section, port) {
             const status = element('p', 'dashboard-muted', 'Loading your share links…');
             status.setAttribute('role', 'status'); status.id = 'share-links-status'; status.tabIndex = -1;
-            const note = element('p', 'dashboard-muted', 'A reader who knows the NCSC framework can tell which controls are not listed. This is a self-assessment, not a certification.');
+            const note = element('p', 'dashboard-muted', 'Readers can work out which controls are not listed. This is a self-assessment, not a certification.');
             const list = element('ul', 'dashboard-share-links'); list.id = 'share-links-list';
             const created = element('div', 'dashboard-share-created'); created.hidden = true;
             const formSlot = element('div', '');

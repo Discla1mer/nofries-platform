@@ -72,12 +72,52 @@
         }
         function questionnaire(focus) {
             start('AI use check', focus);
-            const grid = node('div', null, 'ncsc-result-metrics');
+            const grid = node('div', null, 'ncsc-result-metrics ai-answer-list');
+            // Dashboard declutter (Joel, 10 Dec 2026): answer chips instead of a drop-down per card,
+            // and one dot per question coloured by the answer, with the count beside it.
+            const tally = node('div', null, 'ai-answer-tally');
+            const dots = node('ol', null, 'ai-answer-dots');
+            dots.setAttribute('aria-hidden', 'true');
+            const count = node('p', '', 'ai-answer-count');
+            tally.append(dots, count);
+            const syncs = [];
+            const refresh = () => {
+                syncs.forEach(sync => sync());
+                const answered = fields.filter(([, el]) => el.value).length;
+                count.textContent = answered + ' of ' + fields.length + ' answered';
+            };
             const fields = questions.map(q => {
-                const card = node('div', null, cardClass + ' dashboard-profile-form');
+                const card = node('div', null, cardClass + ' dashboard-profile-form ai-answer-card');
                 grid.append(card);
-                return [q.id, field(card, q.prompt, record.answers?.[q.id], choices)];
+                const select = field(card, q.prompt, record.answers?.[q.id], choices);
+                select.classList.add('ai-answer-select');
+                const dot = node('li');
+                dots.append(dot);
+                const chips = node('div', null, 'ai-answer-chips');
+                chips.setAttribute('role', 'group');
+                chips.setAttribute('aria-label', q.prompt);
+                const buttons = Object.entries(choices).filter(([key]) => key).map(([key, name]) => {
+                    const chip = node('button', name, 'ai-answer-chip');
+                    chip.type = 'button';
+                    chip.disabled = !writable;
+                    chip.addEventListener('click', () => {
+                        if (!writable || section.inert) return;
+                        select.value = select.value === key ? '' : key;
+                        refresh();
+                    });
+                    chips.append(chip);
+                    return [key, chip];
+                });
+                syncs.push(() => {
+                    for (const [key, chip] of buttons) chip.setAttribute('aria-pressed', String(select.value === key));
+                    dot.dataset.answer = select.value;
+                });
+                select.addEventListener('change', refresh);
+                card.append(chips);
+                return [q.id, select];
             });
+            refresh();
+            section.append(tally);
             const controls = node('div', null, 'ncsc-actions');
             if (writable) controls.append(button('Save answers', () => persist({ ...record,
                 answers: Object.fromEntries(fields.filter(([, el]) => el.value).map(([id, el]) => [id, el.value])),

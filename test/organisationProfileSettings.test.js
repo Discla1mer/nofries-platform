@@ -81,7 +81,7 @@ test('a failed read or save says so without showing stale success', async () => 
 test('Settings says how long a sign-in lasts, matching the server session limit', () => {
     const fs = require('fs'), path = require('path');
     const h = mount();
-    expect(h.dom.root.textContent).toContain('You stay signed in for up to 4 hours, even if you\'re not using the dashboard. Sign out when you leave a shared computer.');
+    expect(h.dom.root.textContent).toContain('You stay signed in for up to 4 hours. Sign out from the Account menu on a shared computer.');
     h.controller.destroy();
     const auth = fs.readFileSync(path.join(__dirname, '../api/shared/browserAuth.js'), 'utf8');
     expect(auth).toContain('const SESSION_ABSOLUTE_TTL_MS = 4 * 60 * 60 * 1000;');
@@ -91,7 +91,7 @@ test('Settings says how long a sign-in lasts, matching the server session limit'
 test('Settings says how to add a colleague', () => {
     const fs = require('fs'), path = require('path');
     const h = mount();
-    expect(h.dom.root.textContent).toContain('Want a colleague on this dashboard? No Fries adds them for you. They sign in with their own email and see this organisation.');
+    expect(h.dom.root.textContent).toContain('No Fries adds colleagues for you. They sign in with their own email. Ask No Fries to add a colleague');
     expect(h.dom.root.textContent).not.toContain('coming soon');
     const ask = [...h.dom.root.querySelectorAll('a')].find(a => a.textContent === 'Ask No Fries to add a colleague');
     expect(ask.href).toBe('/contact.html');
