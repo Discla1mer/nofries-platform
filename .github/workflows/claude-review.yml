@@ -1,8 +1,9 @@
 name: Claude review
 
 # Claude code and security review on every ready pull request from this
-# repository. Fork pull requests never receive the Claude credential: GitHub
-# withholds secrets from them and this job skips them before any secret is read.
+# repository opened by the repository owner. Public contributions never reach
+# this job: it skips pull requests from other authors and from forks before
+# any secret is read, so contributor CI stays secretless and read-only.
 # Authorised by the repository owner on 9 Dec 2026 to replace Codex review.
 
 on:
@@ -18,7 +19,9 @@ concurrency:
 
 jobs:
   claude-review:
-    if: github.event.pull_request.draft == false
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.login == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
