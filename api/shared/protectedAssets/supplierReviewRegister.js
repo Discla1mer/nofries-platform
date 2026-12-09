@@ -46,7 +46,7 @@
             content.replaceChildren(h);
             if (focus) h.focus();
         }
-        let order = 'vendor', ascending = true;
+        let order = 'vendor', ascending = true, query = '';
         function list(focus) {
             heading('App and supplier reviews', focus);
             if (canWrite && save) content.append(button('Add review', () => edit()));
@@ -62,7 +62,7 @@
             }
             if (!rows.length) { content.append(node('p', 'No recorded reviews for this organisation.')); return; }
             const table = node('table');
-            table.className = 'picture-trend-table';
+            table.className = 'picture-trend-table dashboard-register-table';
             table.createCaption().textContent = 'Reviews by vendor, product, plan and instance';
             const header = table.createTHead().insertRow();
             const columns = { vendor: 'Vendor', product: 'Product', plan: 'Plan', instance: 'Instance', decision: 'Decision' };
@@ -87,10 +87,27 @@
                 }
             }
             const scroll = node('div');
-            scroll.style.overflowX = 'auto';
+            scroll.className = 'dashboard-register-scroll';
             scroll.tabIndex = 0;
             scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Review register');
-            scroll.append(table); content.append(scroll);
+            const filter = node('label', 'Filter reviews');
+            filter.className = 'dashboard-field dashboard-register-filter';
+            const search = node('input');
+            search.type = 'search';
+            search.value = query;
+            filter.append(search);
+            const empty = node('p', 'No matching reviews.');
+            empty.className = 'dashboard-register-filter';
+            empty.setAttribute('role', 'status');
+            function filterRows() {
+                query = search.value;
+                const term = query.trim().toLocaleLowerCase('en-NZ');
+                for (const row of body.rows) row.classList.toggle('dashboard-register-excluded', !row.textContent.toLocaleLowerCase('en-NZ').includes(term));
+                empty.hidden = Array.from(body.rows).some(row => !row.classList.contains('dashboard-register-excluded'));
+            }
+            search.addEventListener('input', filterRows);
+            filterRows();
+            scroll.append(table); content.append(filter, scroll, empty);
         }
         function show(row) {
             const { record, scores } = domain.summariseRecord(row.payload, asOf);

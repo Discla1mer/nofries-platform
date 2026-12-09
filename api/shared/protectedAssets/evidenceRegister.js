@@ -120,7 +120,7 @@
             return tr;
         }
         function register(selected) {
-            const table = node('table', undefined, 'picture-trend-table evidence-table');
+            const table = node('table', undefined, 'picture-trend-table evidence-table dashboard-register-table');
             table.setAttribute('aria-label', 'Completed-action evidence');
             const thead = node('thead'), headings = node('tr'), tbody = node('tbody');
             const entries = selected.map(row => ({ row, element: renderRow(row) }));
