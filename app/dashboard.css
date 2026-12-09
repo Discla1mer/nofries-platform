@@ -258,6 +258,9 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
         background: var(--dashboard-surface);
         box-shadow: 0 1px var(--dashboard-line);
     }
+    .nofries-dashboard:has(.dashboard-topbar) .dashboard-register-table thead th {
+        top: calc(4.5rem + 8px);
+    }
 }
 .evidence-table { table-layout: fixed; overflow-wrap: anywhere; }
 .evidence-table .evidence-cell-label { display: none; }
