@@ -13,7 +13,10 @@
     const dayKey = new Intl.DateTimeFormat('sv-SE', { timeZone: nz, year: 'numeric', month: '2-digit', day: '2-digit' });
     const dateLabel = new Intl.DateTimeFormat('en-NZ', { timeZone: nz, dateStyle: 'medium' });
     const calendarLabel = new Intl.DateTimeFormat('en-NZ', { timeZone: 'UTC', dateStyle: 'medium' });
-    const empty = 'No evidence yet. When you complete an action in the Improvement Plan, enter where the proof is kept, for example a ticket number. This is free. With paid NIST or ISO access, you can also attach a file.';
+    // Dashboard declutter (Joel, 10 Dec 2026): the empty page shows how proof arrives as three steps, not a paragraph.
+    const empty = 'No evidence yet.';
+    const emptySteps = ['Finish an action in the Improvement Plan', 'Note where the proof is kept, such as a ticket number', 'It is listed here'];
+    const emptyNote = 'Free. With NIST or ISO access you can also attach a file.';
 
     // Count civil days in Auckland, including today and day 30 across DST changes.
     function reviewWindow(now) {
@@ -32,6 +35,11 @@
             if (text !== undefined) el.textContent = text;
             if (className) el.className = className;
             return el;
+        }
+        function emptyState() {
+            const steps = node('ol', undefined, 'evidence-flow');
+            emptySteps.forEach(text => steps.append(node('li', text)));
+            return [node('p', empty, 'evidence-empty-title'), steps, node('p', emptyNote, 'work-queue-checked')];
         }
         const section = node('section', undefined, 'work-queue-blocked-reason');
         section.setAttribute('aria-label', 'Evidence');
@@ -171,7 +179,7 @@
             if (selected.length) results.replaceChildren(register(selected),
                 node('p', 'An attached file does not independently verify a control.', 'work-queue-checked'));
             else if (label === 'All') {
-                results.replaceChildren(node('p', empty), button('Open Improvement Plan', typeof openPlan === 'function' && (() => openPlan())));
+                results.replaceChildren(...emptyState(), button('Open Improvement Plan', typeof openPlan === 'function' && (() => openPlan())));
             } else {
                 const message = node('p', 'No completed actions match this filter.');
                 message.setAttribute('role', 'status');
@@ -188,7 +196,7 @@
         if (!rows.length) {
             // #1449: no completed actions, so nothing to count or filter yet; so show only the next step, on a card.
             const card = node('div', undefined, 'dashboard-panel');
-            card.append(node('p', empty), button('Open Improvement Plan', typeof openPlan === 'function' && (() => openPlan())));
+            card.append(...emptyState(), button('Open Improvement Plan', typeof openPlan === 'function' && (() => openPlan())));
             section.append(card);
             root.append(section);
             return handle;

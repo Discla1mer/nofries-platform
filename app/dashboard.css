@@ -1529,6 +1529,34 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .check-headline:focus-visible { outline: 3px solid #4b3a24; outline-offset: 3px; }
 
 .readiness-answer-form { --dashboard-ink: #261f17; --dashboard-muted: #4b3a24; --dashboard-blue: #4b3a24; color: #261f17; }
+/* Dashboard declutter (Joel, 10 Dec 2026): the empty Evidence page as a three-step flow. */
+.evidence-empty-title { margin: 0 0 .75rem; font-family: var(--dashboard-heading-font, Fraunces, Georgia, serif); font-size: 1.25rem; color: #261f17; }
+.evidence-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem; margin: 0 0 .75rem; padding: 0; list-style: none; counter-reset: flow; }
+.evidence-flow li { position: relative; padding: .75rem .8rem .75rem 3rem; border: 1px solid #e3d6b9; border-radius: .6rem; background: #fffdf8; color: #261f17; counter-increment: flow; }
+.evidence-flow li::before { content: counter(flow); position: absolute; left: .7rem; top: .7rem; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border: 2px solid #b98a2a; border-radius: 50%; background: #f2e4bc; font-weight: 700; }
+.evidence-flow li:not(:last-child)::after { content: "→"; position: absolute; right: -1.3rem; top: 50%; transform: translateY(-50%); color: #7a5711; font-size: 1.2rem; }
+@media (max-width: 40rem) {
+    .evidence-flow { grid-template-columns: 1fr; gap: 1rem; }
+    .evidence-flow li:not(:last-child)::after { content: "↓"; right: auto; left: 1.3rem; top: auto; bottom: -1.15rem; transform: none; }
+}
+/* Dashboard declutter (Joel, 10 Dec 2026): AI use check answers as chips, with a dot per question. */
+.ai-answer-tally { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 1rem; padding: .6rem .75rem; border: 1px solid #e3d6b9; border-radius: .6rem; background: #fbf6ea; }
+.ai-answer-dots { display: flex; gap: .3rem; margin: 0; padding: 0; list-style: none; }
+.ai-answer-dots li { width: .9rem; height: .9rem; border: 1px solid #c9b48a; border-radius: 50%; background: #fffdf8; }
+.ai-answer-dots li[data-answer="yes"] { background: #5b6b2f; border-color: #5b6b2f; }
+.ai-answer-dots li[data-answer="partly"] { background: #dbb157; border-color: #b98a2a; }
+.ai-answer-dots li[data-answer="no"] { background: #8a2b21; border-color: #8a2b21; }
+.ai-answer-dots li[data-answer="not_sure"] { background: #a8977a; border-color: #8c7a5c; }
+.ai-answer-count { margin: 0; color: #261f17; font-weight: 600; }
+.ai-answer-list.ncsc-result-metrics { gap: 0 2rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+.nofries-dashboard .ai-answer-list .ai-answer-card { align-content: start; margin: 0; padding: .9rem 0; border: 0; border-bottom: 1px dashed #d8c9a6; border-radius: 0; background: none; box-shadow: none; color: #261f17; }
+.ai-answer-list .ai-answer-card::before, .ai-answer-list .ai-answer-card::after { display: none; }
+.ai-answer-card .ai-answer-select { display: none; }
+.ai-answer-card .dashboard-field { font-weight: 600; }
+.ai-answer-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .45rem; }
+.ai-answer-chip { min-height: 2.4rem; padding: .35rem .75rem; border: 1px solid #7d7262; border-radius: .45rem; background: #fffdf8; color: #261f17; font: inherit; cursor: pointer; }
+.ai-answer-chip[aria-pressed="true"] { border-color: #4b3a24; background: var(--dashboard-navy, #f2e4bc); font-weight: 600; }
+.ai-answer-chip:disabled { cursor: default; opacity: .7; }
 .readiness-answer-form .answer-column { display: grid; grid-template-columns: 1fr; }
 .readiness-answer-form .dashboard-profile-form { display: block; max-width: none; }
 .answer-question { min-width: 0; margin: 1rem 0 .4rem; padding: 0; border: 0; }
