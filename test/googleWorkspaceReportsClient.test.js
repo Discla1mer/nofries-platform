@@ -11,7 +11,7 @@ const report = (date, values = { num_users: '12', num_users_2sv_enrolled: '9', n
     usageReports: [{ date, kind: 'admin#reports#usageReport', entity: { type: 'CUSTOMER', customerId: 'C0synthetic' },
         parameters: Object.entries(values).map(([name, intValue]) => ({ name: 'accounts:' + name, intValue })) }] });
 
-function google({ days = {}, tokenStatus = 200, tokenBody, reportStatus = 200 } = {}) {
+function google({ days = {}, tokenStatus = 200, tokenBody, reportStatus = 200, unpublished = [] } = {}) {
     const calls = [];
     const fetch = jest.fn(async (url, init) => {
         const parsed = new URL(url);
@@ -31,6 +31,7 @@ function google({ days = {}, tokenStatus = 200, tokenBody, reportStatus = 200 } 
         expect(init.headers.Authorization).toBe('Bearer ya29.synthetic-token');
         if (reportStatus !== 200) return json({ error: { code: reportStatus } }, reportStatus);
         const date = parsed.pathname.split('/').pop();
+        if (unpublished.includes(date)) return json({ error: { code: 400, message: 'Data for dates later than 2026-12-06 is not yet available. Please check back later' } }, 400);
         return json(days[date] || { warnings: [{ code: 'DATA_NOT_AVAILABLE', message: 'Data for dates later than x is not yet available.' }] });
     });
     return { fetch, calls };
@@ -63,6 +64,13 @@ describe('Google Workspace 2-Step Verification reader', () => {
             usersTotal: 12, mfaRegistered: 9, mfaCapable: 8, mfaEnforced: 7 });
         expect(g.calls.filter(url => url.includes('/usage/dates/')).map(url => url.slice(-10))).toEqual(['2026-12-08', '2026-12-07', '2026-12-06']);
         expect(g.calls.at(-1)).toBe('https://oauth2.googleapis.com/revoke');
+    });
+
+    test('a day Google refuses as not yet published is skipped, but any other 400 is not', async () => {
+        const g = google({ unpublished: ['2026-12-08', '2026-12-07'], days: { '2026-12-06': report('2026-12-06') } });
+        await expect(client(g.fetch).readTwoStep(CODE)).resolves.toMatchObject({ reportDate: '2026-12-06', usersTotal: 12 });
+        const bad = google({ reportStatus: 400 });
+        await expect(client(bad.fetch).readTwoStep(CODE)).rejects.toMatchObject({ code: 'google_response_invalid' });
     });
 
     test('a day with partial data is skipped, and a week without data is not a reading', async () => {

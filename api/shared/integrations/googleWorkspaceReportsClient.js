@@ -102,6 +102,8 @@ function createGoogleReportsClient(options = {}) {
             const result = await send(url.href, { method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + token } });
             if (result.status === 401 || result.status === 403) fail('google_admin_required');
             if (result.status === 429) fail('google_rate_limited');
+            // Google may refuse a day it has not published yet with a 400 instead of a warning.
+            if (result.status === 400 && /not yet available|later than/i.test(String(result.body?.error?.message || ''))) continue;
             if (result.status !== 200 || !result.body || typeof result.body !== 'object') fail('google_response_invalid');
             const reports = result.body.usageReports, warnings = result.body.warnings;
             if (warnings !== undefined && !Array.isArray(warnings) || reports !== undefined && !Array.isArray(reports)) fail('google_response_invalid');
