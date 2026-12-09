@@ -1,6 +1,6 @@
 'use strict';
 
-const { normaliseHealthCommand, isWrite } = require('../api/shared/healthPack/reviewHost');
+const { normaliseHealthCommand, isWrite, operationName } = require('../api/shared/healthPack/reviewHost');
 const { CATEGORY, statusFor, loadSupplierEvidence } = require('../api/shared/healthPack/supplierEvidence');
 const { topics } = require('../api/shared/healthPack/proofPack');
 
@@ -38,5 +38,12 @@ describe('Health proof pack host (#1273)', () => {
         for (const input of [undefined, null, [], { action: 'revoke' }, { ...prepare, statuses: {} }, { action: 'read', serviceId: 's' }]) {
             expect(() => normaliseHealthCommand(input)).toThrow(expect.objectContaining({ code: 'health_proof_selection_invalid', statusCode: 400 }));
         }
+    });
+    test('supplier requests (#1279) have their own operations', () => {
+        const prepare = { action: 'prepareRequest', serviceId: 's', requirementId: 'r', id: 'x', version: '1', topics: ['mfa'] };
+        expect(operationName(normaliseHealthCommand(prepare))).toBe('health.request.read');
+        expect(operationName(normaliseHealthCommand({ ...prepare, action: 'confirmRequest', confirmed: true, review: {} }))).toBe('health.request.write');
+        expect(operationName(normaliseHealthCommand({ action: 'read', serviceId: 's', documentId: 'd' }))).toBe('health.pack.read');
+        expect(() => normaliseHealthCommand({ ...prepare, days: 7 })).toThrow(expect.objectContaining({ code: 'health_proof_selection_invalid' }));
     });
 });

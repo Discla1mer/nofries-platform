@@ -3346,14 +3346,16 @@
             return result;
         }
         const REFUSED = { health_proof_denied: 'A health pack needs this supplier and requirement in scope on your plan. Check your Monthly review answers.',
-            health_proof_review_changed: 'Something changed since the preview. Prepare it again.', health_proof_selection_invalid: 'Check the choices and try again.' };
+            health_proof_review_changed: 'Something changed since the preview. Prepare it again.', health_proof_selection_invalid: 'Check the choices and try again.',
+            health_supplier_review_changed: 'Something changed since you prepared it. Prepare it again.', health_supplier_selection_invalid: 'Check the choices and try again.' };
         const outcome = function (result) {
             const code = result.value && result.value.code;
             if (result.status === 200 && result.value && result.value.schemaVersion === 1) return { status: 'saved', value: result.value };
             return { status: 'refused', message: Object.prototype.hasOwnProperty.call(REFUSED, code) ? REFUSED[code] : null };
         };
         const health = function (body) { return call('/api/dashboard/health/proof-packs', body).then(outcome); };
-        let alive = true, handle = null, show = null;
+        let alive = true, show = null;
+        const handles = [];
         const suppliersOf = function (rows) {
             return rows.filter(function (row) { return !row.archived; }).map(function (row) {
                 const review = supplier.normaliseRecord(row.payload);
@@ -3365,17 +3367,25 @@
             const own = await call('/api/dashboard/tools/own-requirements', undefined);
             if (!alive || !live() || scope.status !== 200 || own.status !== 200 || !scope.value?.scope?.profile || !Array.isArray(own.value?.requirements)) return;
             show = function (rows) {
-                if (handle) handle.destroy();
-                handle = panel.mount(root, { suppliers: suppliersOf(rows), requirements: own.value.requirements, profile: scope.value.scope.profile,
+                handles.splice(0).forEach(function (handle) { handle.destroy(); });
+                const shared = { suppliers: suppliersOf(rows), requirements: own.value.requirements, profile: scope.value.scope.profile,
                     link: function (requirementId) {
                         return call('/api/dashboard/obligations', { action: 'link', id: panel.EDITION.id, version: panel.EDITION.version, requirementId: requirementId }).then(outcome);
-                    },
+                    } };
+                const packRoot = document.createElement('div'), requestRoot = document.createElement('div');
+                root.replaceChildren(packRoot, requestRoot);
+                handles.push(panel.mount(packRoot, Object.assign({}, shared, {
                     prepare: function (selection) { return health(Object.assign({ action: 'prepare' }, selection)); },
-                    confirm: function (confirmation) { return health(Object.assign({ action: 'confirm' }, confirmation)); } });
+                    confirm: function (confirmation) { return health(Object.assign({ action: 'confirm' }, confirmation)); } })));
+                // #1279: supplier proof requests share the scope, suppliers and requirement link.
+                const ask = window.NoFriesHealthSupplierRequestPanel;
+                if (ask && typeof ask.mount === 'function') handles.push(ask.mount(requestRoot, Object.assign({}, shared, {
+                    prepare: function (selection) { return health(Object.assign({ action: 'prepareRequest' }, selection)); },
+                    confirm: function (confirmation) { return health(Object.assign({ action: 'confirmRequest' }, confirmation)); } })));
             };
             show(records);
         })().catch(function () { if (alive) root.replaceChildren(); });
-        return { destroy: function () { alive = false; if (handle) handle.destroy(); },
+        return { destroy: function () { alive = false; handles.forEach(function (handle) { handle.destroy(); }); },
             setRecords: function (rows) { records = rows; if (alive && show && live()) show(rows); } };
     }
     // #1056: "Your requirements" reads and writes the 0046 rows through tools/own-requirements.

@@ -77,7 +77,9 @@ const ACTIVITY_OPERATIONS = ['activity.read'];
 const OBLIGATION_OPERATIONS = ['obligation.read', 'obligation.write'];
 const { checkAccess: obligationAccess, ReviewQueueError } = require('../obligations/reviewAccess');
 // Health proof packs (#1273): read, preview and confirm on the paid plan with the health_proof_pack switch.
-const HEALTH_OPERATIONS = ['health.pack.read', 'health.pack.write'];
+// Supplier proof requests (#1279) are editor-only and use the health_supplier_request switch.
+const HEALTH_OPERATIONS = ['health.pack.read', 'health.pack.write', 'health.request.read', 'health.request.write'];
+const HEALTH_WRITES = ['health.pack.write', 'health.request.write'];
 const { access: healthAccess, HealthProofError } = require('../healthPack/proofPackAccess');
 const WRITE_MANAGE_OPERATIONS = ['organisation.profile.write', 'share.link.write', 'consultant.remove'];
 const { MODULES: TOOL_MODULES, READINESS_MODULES, PAID_WORKFLOW_MODULES, toolEnabled } = require('../dashboardTools/toolModules');
@@ -471,8 +473,11 @@ function currentHealth(inv, operation, authority, at) {
     if (inv.capture.kind !== 'customer') inv.deny();
     let grant;
     try {
-        grant = healthAccess(authority, operation.context, at, 'assessment.read');
-        if (operation.name === 'health.pack.write' && healthAccess(authority, operation.context, at, 'assessment.write') !== grant) throw new Error();
+        const request = operation.name.startsWith('health.request.');
+        const feature = request ? 'health_supplier_request' : undefined;
+        grant = healthAccess(authority, operation.context, at, 'assessment.read', feature);
+        if ((request || operation.name === 'health.pack.write') &&
+            healthAccess(authority, operation.context, at, 'assessment.write', feature) !== grant) throw new Error();
     } catch { inv.deny(); }
     if (grant !== operation.grantId) inv.deny();
 }
@@ -572,7 +577,7 @@ async function businessContext(inv, tx, routing) {
 // Own requirement imports take the exclusive tenant lock so overlapping imports see each other's rows (#1394).
 async function loadAuthority(inv, operation, context, shared = false) {
     try {
-        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', 'obligation.write', 'health.pack.write', ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
+        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', 'obligation.write', ...HEALTH_WRITES, ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
         if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name) || HEALTH_OPERATIONS.includes(operation.name) ||
             inv.options.paidFrameworksEnabled === true && (['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD].includes(operation.name) || isReport(operation.name))) {
@@ -773,7 +778,7 @@ async function writeAudit(inv, operation, event) {
     // #948 extras: an NCSC Still true confirmation has no receipt, so it audits here as a write.
     // An exact health confirmation retry discloses the original receipt and audits as a read.
     const action = toolWrite || ['framework.write', 'ncsc.execute', 'obligation.write'].includes(operation.name) ||
-        operation.name === 'health.pack.write' && value.action !== 'assessment.read' ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
+        HEALTH_WRITES.includes(operation.name) && value.action !== 'assessment.read' ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
         : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : evidenceUpload ? 'evidence.link' : 'assessment.read';
     if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...Object.keys(REPORTS), ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS, ...OBLIGATION_OPERATIONS, ...HEALTH_OPERATIONS].includes(operation.name) && !toolWrite ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||

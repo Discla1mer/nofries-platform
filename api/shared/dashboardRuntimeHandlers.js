@@ -185,7 +185,8 @@ function failure(error, category) {
         code = 'consultant_unavailable';
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof HealthProofError) {
-        const known = { health_proof_selection_invalid: 400, health_proof_denied: 403, health_proof_review_changed: 409, health_proof_unavailable: 503 };
+        const known = { health_proof_selection_invalid: 400, health_proof_denied: 403, health_proof_review_changed: 409, health_proof_unavailable: 503,
+            health_supplier_selection_invalid: 400, health_supplier_review_changed: 409, health_supplier_request_unavailable: 503 };
         code = 'health_proof_unavailable';
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof ReviewQueueError) {
