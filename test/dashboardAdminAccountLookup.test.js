@@ -213,7 +213,10 @@ test('starter metadata binds plan, effective date and organisation name to the m
     const starter = { ...base, kind: 'legacy_starter' };
     expect(await reader([record], {}, 'legacy_starter')(email, signal(), true)).toEqual({ truncated: false, rows: [{ ...starter, schemaVersion: 1,
         plan: 'synthetic-plan', accountType: 'consultant', organisation: 'Synthetic organisation', status: 'active', effectiveAt: '2026-02-01T00:00:00.000Z',
-        expiresAt: new Date(record.expiresAt).toISOString(), revision: 7, selector: { provider: 'legacy', subjectKey: subject, tenantId: uid(3), organisationId: uid(4) } }] });
+        expiresAt: new Date(record.expiresAt).toISOString(), revision: 7, selector: { provider: 'legacy', subjectKey: subject, tenantId: uid(3), organisationId: uid(4) },
+        // No account ID, so the client store cannot be read: the own workspace is still listed, marked incomplete.
+        workspaces: [{ name: 'Synthetic organisation', kind: 'own', selector: { provider: 'legacy', subjectKey: subject, tenantId: uid(3), organisationId: uid(4) } }],
+        workspacesComplete: false }] });
     // A starter account whose subject record is absent is shown without sign-in authority.
     expect(await reader([], {}, 'legacy_starter')(email, signal())).toEqual({ truncated: false, rows: [{ ...starter, plan: 'synthetic-plan',
         accountType: 'consultant', organisation: 'Synthetic organisation', effectiveAt: '2026-02-01T00:00:00.000Z' }] });
@@ -222,6 +225,29 @@ test('starter metadata binds plan, effective date and organisation name to the m
     expect(load).toHaveBeenCalledTimes(3);
     load.mockRejectedValue(Object.assign(new Error('private-store'), { code: 'starter_store_unavailable' }));
     await expect(reader([], {}, 'legacy_starter')(email, signal())).rejects.toThrow();
+});
+test('a consultant lookup lists each client workspace with a selector for the same sign-in subject', async () => {
+    const { AzureStarterAccountStore } = require('../api/shared/customerSignup/azureStarterAccountStore');
+    const account = { accountId: uid(9), identitySubjectKey: subject, planId: 'synthetic-plan', accountType: 'consultant', createdAt: '2026-01-01T00:00:00.000Z',
+        activation: { subjectKey: subject, activatedAt: '2026-02-01T00:00:00.000Z' },
+        organisations: [{ tenantId: uid(3), organisationId: uid(4), organisationName: 'Synthetic organisation' },
+            { tenantId: uid(5), organisationId: uid(6), organisationName: 'Legacy client', kind: 'client' }] };
+    jest.spyOn(AzureStarterAccountStore.prototype, 'load').mockResolvedValue({ record: account });
+    const clients = jest.spyOn(AzureStarterAccountStore.prototype, 'listClients')
+        .mockResolvedValueOnce({ clients: [{ tenantId: uid(7), organisationId: uid(8), organisationName: 'Synthetic Client' },
+            { tenantId: uid(5), organisationId: uid(6), organisationName: 'Legacy client' }], nextCursor: null });
+    const selector = n => ({ provider: 'legacy', subjectKey: subject, tenantId: uid(n), organisationId: uid(n + 1) });
+    const [row] = (await reader([record], {}, 'legacy_starter')(email, signal(), true)).rows;
+    expect(row.workspaces).toEqual([{ name: 'Synthetic organisation', kind: 'own', selector: selector(3) },
+        { name: 'Legacy client', kind: 'client', selector: selector(5) }, { name: 'Synthetic Client', kind: 'client', selector: selector(7) }]);
+    expect(row.workspacesComplete).toBe(true);
+    expect(clients).toHaveBeenCalledWith(uid(9), { cursor: null, limit: 50 });
+    // Without the actions flag no selector, and so no workspace, leaves the reader.
+    const plain = (await reader([record], {}, 'legacy_starter')(email, signal())).rows[0];
+    expect(plain).not.toHaveProperty('workspaces');
+    // A subject record bound elsewhere gets no workspace list.
+    const other = (await reader([{ ...record, organisationId: uid(5) }], {}, 'legacy_starter')(email, signal(), true)).rows[0];
+    expect(other).not.toHaveProperty('workspaces');
 });
 test('host routes stay default-off including method and trailing-path variants', async () => {
     const request = require('supertest'), { createNoFriesApp } = require('../server');
