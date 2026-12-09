@@ -77,6 +77,29 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, generati
                 .toEqual([{ module: 'own_requirements' }]);
         });
 
+        test('the dispatcher delivers the signed test as its own role, verifies the endpoint and backs off failures', async () => {
+            const { createWebhookDispatcher } = require('../../api/shared/webhooks/webhookDispatcher');
+            const { verify } = require('../../api/shared/webhooks/webhookSigning');
+            const h = await setup();
+            const made = await h.send({ action: 'create', label: 'Desk', url: 'https://hooks.example.test/in', events: ['registers.updated'] });
+            httpJson(made, 200);
+            const sent = [];
+            const run = status => createWebhookDispatcher({ pool: getOwnerPool(), key, log: () => {},
+                deliver: async request => { sent.push(request); return { status }; } }).runOnce();
+            await expect(run(204)).resolves.toEqual({ claimed: 1 });
+            expect(verify(made.body.secret, sent[0].headers, sent[0].body)).toBe(true);
+            expect(await queued()).toEqual([{ endpoint_id: made.body.created, event_type: 'webhook.test', status: 'delivered' }]);
+            const listed = await h.list(); httpJson(listed, 200);
+            expect(listed.body.endpoints[0]).toMatchObject({ status: 'live', lastStatus: 204, failures: 0 });
+            httpJson(await h.send({ action: 'test', endpointId: made.body.created }), 200);
+            await expect(run(500)).resolves.toEqual({ claimed: 1 });
+            const retried = (await getOwnerPool().query(`SELECT status, attempts, last_status, last_error_code, not_before > clock_timestamp() AS later
+                FROM nofries.dashboard_webhook_events WHERE status <> 'delivered'`)).rows;
+            expect(retried).toEqual([{ status: 'pending', attempts: 1, last_status: 500, last_error_code: 'http_500', later: true }]);
+            expect((await h.list()).body.endpoints[0]).toMatchObject({ status: 'live', failures: 1, lastStatus: 500 });
+            await expect(run(204)).resolves.toEqual({ claimed: 0 });
+        });
+
         test('at most three live endpoints, and unsafe addresses are refused', async () => {
             const h = await setup();
             for (let i = 0; i < 3; i++) httpJson(await create(h, 'Endpoint ' + i), 200);
