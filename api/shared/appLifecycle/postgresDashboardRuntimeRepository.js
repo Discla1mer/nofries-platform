@@ -1621,8 +1621,15 @@ async function maintenanceMutation(inv) {
 
 function directoryInput(value) {
     const snapshot = copy(value, MAX_SMALL);
-    const input = fields(snapshot, ['limit', 'afterBindingId', ...(own(snapshot, 'bindingId') ? ['bindingId'] : [])]);
+    const input = fields(snapshot, ['limit', 'afterBindingId', ...(own(snapshot, 'bindingId') ? ['bindingId'] : []),
+        ...(own(snapshot, 'bindingIds') ? ['bindingIds'] : [])]);
     if (own(input, 'bindingId')) uuid(input.bindingId);
+    // #1397: a company account sees its own binding plus the companies it joined, filtered before LIMIT so
+    // the page cursor is always the last row returned.
+    if (own(input, 'bindingIds')) {
+        if (own(input, 'bindingId') || !Array.isArray(input.bindingIds) || !input.bindingIds.length || input.bindingIds.length > 101) invalid();
+        input.bindingIds.forEach(uuid); if (new Set(input.bindingIds).size !== input.bindingIds.length) invalid();
+    }
     if (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 100) invalid();
     if (input.afterBindingId !== null) uuid(input.afterBindingId); return freeze(input);
 }
@@ -1765,15 +1772,15 @@ async function discoverBindings(inv) {
     const result = await rawTransaction(inv, async tx => {
         const context = await readContext(inv, tx, null); inv.routeGate = context.gate;
         await inv.query(tx, 'SET LOCAL ROLE nofries_dashboard_subject_reader');
-        const restricted = own(inv.command, 'bindingId');
+        const restricted = own(inv.command, 'bindingId'), listed = own(inv.command, 'bindingIds') ? new Set(inv.command.bindingIds) : null;
         const query = await inv.query(tx, 'SELECT binding_id, organisation_label FROM nofries.dashboard_identity_bindings WHERE identity_sha256 = $1 AND subject_key = $2 AND status = \'active\' AND ($3::uuid IS NULL OR binding_id > $3::uuid)' +
-            (restricted ? ' AND binding_id = $5::uuid' : '') + ' ORDER BY binding_id LIMIT $4',
+            (restricted ? ' AND binding_id = $5::uuid' : listed ? ' AND binding_id = ANY($5::uuid[])' : '') + ' ORDER BY binding_id LIMIT $4',
             [hash(inv.capture.identityPayload), subjectOf(inv.capture.identityPayload), inv.command.afterBindingId, inv.command.limit + 1,
-                ...(restricted ? [inv.command.bindingId] : [])]);
+                ...(restricted ? [inv.command.bindingId] : listed ? [[...listed]] : [])]);
         if (query.rows.length > inv.command.limit + 1) bad();
         const rows = retained(() => query.rows.map(raw => {
             const row = fields(copy(raw, MAX_SMALL), ['binding_id', 'organisation_label']); uuid(row.binding_id); if (typeof row.organisation_label !== 'string' || !row.organisation_label || row.organisation_label.length > 200) bad(); unicode(row.organisation_label);
-            if (restricted && row.binding_id !== inv.command.bindingId) bad();
+            if (restricted && row.binding_id !== inv.command.bindingId || listed && !listed.has(row.binding_id)) bad();
             return { bindingId: row.binding_id, organisationLabel: row.organisation_label };
         }));
         for (let i = 0; i < rows.length; i++) if (i && rows[i - 1].bindingId >= rows[i].bindingId || inv.command.afterBindingId && rows[i].bindingId <= inv.command.afterBindingId) bad();
@@ -2205,6 +2212,19 @@ async function colleagueActivations(options, request, deadline, email) {
     }
     return freeze({ activated, failed: freeze(failed) });
 }
+// The bindings this customer subject holds through joined, unrevoked colleague rows.
+// Company accounts may list and select these besides their own binding (#1397).
+async function colleagueBindingIds(options, request) {
+    const probe = newInvocation(options, request, 'readSession', freeze({}));
+    await capture(probe); if (probe.capture.kind !== 'customer') denied();
+    const subjectKey = subjectOf(probe.capture.identityPayload);
+    return transaction(probe, null, async tx => {
+        await enter(probe, tx, null);
+        const rows = await probe.query(tx, `SELECT binding_id FROM nofries.dashboard_colleague_invitations
+            WHERE subject_key=$1 AND activation IS NOT NULL AND revoked_at IS NULL ORDER BY binding_id LIMIT 100`, [subjectKey]);
+        return freeze(rows.rows.map(row => uuid(row.binding_id)));
+    });
+}
 async function activateColleague(options, request, { target, colleagueId }, within, email) {
     uuid(colleagueId);
     const operationId = colleagueIds.derivedId(colleagueId, 'publication');
@@ -2436,6 +2456,10 @@ function createPostgresDashboardRuntimeRepository(input) {
     // #1397: only rows staff added (behind their own flag) can match, so this is a no-op until then.
     api.activateColleagueInvitations = async (request, { deadline, email } = {}) => {
         try { return await colleagueActivations(options, request, deadline, email); }
+        catch (error) { throw errorResult(error); }
+    };
+    api.colleagueBindings = async request => {
+        try { return await colleagueBindingIds(options, request); }
         catch (error) { throw errorResult(error); }
     };
     if (options.readStarterProvisioning) api.starterProvisioning = async (request, input) => {

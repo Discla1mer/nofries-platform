@@ -869,3 +869,33 @@ test.each([true, false].flatMap(enabled => ['consultant', 'company'].map(account
     }
     for (const response of statuses) expect(response.body).not.toHaveProperty('rows');
 });
+
+test.each([[[id(91)], true], [[], false]])('#1397: a company account lists its own and joined companies, filtered in the query before paging (joined %p)', async (joined, filtered) => {
+    const h = fixture();
+    h.options.customer.resolveActivationBinding = h.options.externalCustomer.resolveActivationBinding = jest.fn(async () => ({
+        accountLabel: 'synthetic@example.test', accountName: 'Synthetic Customer', bindingId: id(90), accountType: 'company',
+        scope: { tenantId: 'synthetic-tenant', organisationId: 'synthetic-org' } }));
+    const page = { schemaVersion: 1, bindings: [{ bindingId: id(90), organisationLabel: 'Own company' }], nextAfterBindingId: id(90) };
+    const fake = { readSession: jest.fn(async () => ({ purpose: 'customer', expiresAt: new Date(now + 3600000).toISOString(), generation: 'a'.repeat(64), selectedBindingId: id(90) })),
+        activateColleagueInvitations: jest.fn(async () => ({ activated: 0, failed: [] })),
+        colleagueBindings: jest.fn(async () => joined), discoverBindings: jest.fn(async () => page) };
+    let host;
+    jest.isolateModules(() => {
+        const runtime = require('../api/shared/appLifecycle/postgresDashboardRuntimeRepository');
+        const replacement = jest.spyOn(runtime, 'createPostgresDashboardRuntimeRepository').mockReturnValue(fake);
+        try { host = require('../api/shared/dashboardRuntimeHandlers').createDashboardRuntimeHandlers(h.options); }
+        finally { replacement.mockRestore(); }
+    });
+    const issued = await login(host.authServices.externalCustomer);
+    const req = new (require('node:http').IncomingMessage)(new (require('node:net').Socket)());
+    req.method = 'GET'; req.url = '/api/dashboard/organisations?limit=1';
+    req.headers = { cookie: issued.cookie }; req.rawHeaders = ['cookie', issued.cookie];
+    req.complete = true; req.push(null);
+    const response = await host.handleRequest(req);
+    expect(response.status).toBe(200);
+    // The page and its cursor come straight from the query, so the cursor is always the last row listed.
+    expect(response.body).toEqual(page);
+    expect(fake.discoverBindings).toHaveBeenCalledTimes(1);
+    expect(fake.discoverBindings.mock.calls[0][1]).toEqual(filtered ? { limit: 1, afterBindingId: null, bindingIds: [id(90), id(91)] }
+        : { limit: 1, afterBindingId: null, bindingId: id(90) });
+});
