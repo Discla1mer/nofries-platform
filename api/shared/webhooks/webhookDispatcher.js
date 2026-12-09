@@ -34,9 +34,14 @@ const CLAIM_SQL = `UPDATE nofries.dashboard_webhook_events ev SET status = 'send
     WHERE ev.event_id = c.event_id
     RETURNING ev.event_id, ev.endpoint_id, ev.organisation_id, ev.event_type, ev.module, ev.occurred_at, ev.attempts,
         extract(epoch FROM ev.locked_until)::text AS lease`;
-const ENDPOINTS_SQL = `SELECT endpoint_id, url, secret_version, disabled_at FROM nofries.dashboard_webhook_endpoints
-    WHERE endpoint_id = ANY ($1::uuid[])`;
 const FENCE = `WHERE event_id = $1 AND status = 'sending' AND extract(epoch FROM locked_until) = $2::numeric`;
+// Just before each send: a fresh two-minute lease (longer than one delivery's limit), so a
+// slow batch never sends an event another dispatcher could have reclaimed, and the
+// endpoint as it is now, so one switched off during the batch gets nothing more.
+const RENEW_SQL = `UPDATE nofries.dashboard_webhook_events SET locked_until = clock_timestamp() + interval '2 minutes' ${FENCE}
+    RETURNING extract(epoch FROM locked_until)::text AS lease`;
+const ENDPOINT_SQL = `SELECT endpoint_id, url, secret_version, disabled_at FROM nofries.dashboard_webhook_endpoints
+    WHERE endpoint_id = $1`;
 const FINISH_SQL = Object.freeze({
     delivered: `UPDATE nofries.dashboard_webhook_events SET status = 'delivered', delivered_at = ${NOW}, locked_until = NULL,
         last_status = $3, last_error_code = NULL ${FENCE}`,
@@ -114,18 +119,26 @@ function createWebhookDispatcher({ pool, key, deliver = createWebhookDelivery(),
         if (row.attempts >= MAX_ATTEMPTS) return finish(row, 'failed', { code, httpStatus });
         return finish(row, 'pending', { code, httpStatus, delayMs: BACKOFF_MS[row.attempts - 1] });
     }
+    async function prepare(row) {
+        return asDispatcher(pool, async client => {
+            const renewed = await client.query(RENEW_SQL, [row.event_id, row.lease]);
+            if (renewed.rowCount !== 1 || !renewed.rows || renewed.rows.length !== 1) return null;
+            const found = (await client.query(ENDPOINT_SQL, [row.endpoint_id])).rows;
+            return { lease: renewed.rows[0].lease, endpoint: found.length === 1 ? found[0] : null };
+        });
+    }
     async function runOnce() {
-        const { rows, endpoints } = await asDispatcher(pool, async client => {
+        const rows = await asDispatcher(pool, async client => {
             await client.query(CANCEL_SQL);
             await client.query(PRUNE_SQL);
-            const claimed = (await client.query(CLAIM_SQL, [batchSize])).rows;
-            const ids = [...new Set(claimed.map(row => row.endpoint_id))];
-            const found = ids.length ? (await client.query(ENDPOINTS_SQL, [ids])).rows : [];
-            return { rows: claimed, endpoints: new Map(found.map(row => [row.endpoint_id, row])) };
+            return (await client.query(CLAIM_SQL, [batchSize])).rows;
         });
-        for (const row of rows) {
-            try { await send({ ...row }, endpoints.get(row.endpoint_id)); }
-            catch (_) { log({ eventId: row.event_id, type: row.event_type, status: 'sending', code: 'dispatch_error', httpStatus: null }); }
+        for (const claimed of rows) {
+            try {
+                const fresh = await prepare(claimed);
+                if (!fresh) { log({ eventId: claimed.event_id, type: claimed.event_type, status: null, code: 'lease_lost', httpStatus: null }); continue; }
+                await send({ ...claimed, lease: fresh.lease }, fresh.endpoint);
+            } catch (_) { log({ eventId: claimed.event_id, type: claimed.event_type, status: 'sending', code: 'dispatch_error', httpStatus: null }); }
         }
         return { claimed: rows.length };
     }
