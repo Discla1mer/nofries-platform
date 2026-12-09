@@ -1497,10 +1497,9 @@ function createDashboardRuntimeHandlers(configuration) {
             // #1397: a company account also lists the companies it joined as a staff-added colleague.
             const joined = directory.bindingId ? await colleagueBindingsOf(privateRequest) : [];
             if (joined.length) {
-                const { bindingId: ownBinding, ...open } = directory, allowed = new Set([ownBinding, ...joined]);
-                const value = await bounded(() => runtime.discoverBindings(privateRequest, open), 'runtime');
-                return response(200, { schemaVersion: 1, bindings: value.bindings.filter(row => allowed.has(row.bindingId)),
-                    nextAfterBindingId: value.nextAfterBindingId });
+                // Filtered in the query, before LIMIT, so nextAfterBindingId is always the last listed row.
+                const { bindingId: ownBinding, ...open } = directory;
+                directory = { ...open, bindingIds: [...new Set([ownBinding, ...joined])] };
             }
             const value = await bounded(() => runtime.discoverBindings(privateRequest, directory), 'runtime');
             return response(200, { schemaVersion: 1, bindings: value.bindings, nextAfterBindingId: value.nextAfterBindingId });

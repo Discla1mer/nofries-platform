@@ -1000,6 +1000,18 @@ function registerRealPostgresTests() {
             const listed = await runtime.discoverBindings(f.request(colleague.seed), { limit: 10, afterBindingId: null });
             expect(listed.bindings.map(b => b.bindingId).sort()).toEqual([colleague.bindingId, ids.bindingId].sort());
             expect(await runtime.colleagueBindings(f.request(colleague.seed))).toEqual([ids.bindingId]);
+            // Filtered before LIMIT: each page's cursor is its last row, and a binding outside the list never shows.
+            const both = [colleague.bindingId, ids.bindingId].sort(), only = { limit: 1, bindingIds: both };
+            const page1 = await runtime.discoverBindings(f.request(colleague.seed), { ...only, afterBindingId: null });
+            expect([page1.bindings.map(b => b.bindingId), page1.nextAfterBindingId]).toEqual([[both[0]], both[0]]);
+            const page2 = await runtime.discoverBindings(f.request(colleague.seed), { ...only, afterBindingId: both[0] });
+            expect([page2.bindings.map(b => b.bindingId), page2.nextAfterBindingId]).toEqual([[both[1]], null]);
+            expect((await runtime.discoverBindings(f.request(colleague.seed), { limit: 10, afterBindingId: null, bindingIds: [colleague.bindingId] }))
+                .bindings.map(b => b.bindingId)).toEqual([colleague.bindingId]);
+            for (const bad of [[], [colleague.bindingId, colleague.bindingId], 'x'])
+                await expect(runtime.discoverBindings(f.request(colleague.seed), { limit: 10, afterBindingId: null, bindingIds: bad })).rejects.toBeTruthy();
+            await expect(runtime.discoverBindings(f.request(colleague.seed), { limit: 10, afterBindingId: null, bindingId: colleague.bindingId,
+                bindingIds: [colleague.bindingId] })).rejects.toBeTruthy();
             expect(await runtime.colleagueBindings(f.request(company.seed))).toEqual([]);
             // The company's own directory is unchanged.
             expect((await runtime.discoverBindings(f.request(company.seed), { limit: 10, afterBindingId: null })).bindings.map(b => b.bindingId))
