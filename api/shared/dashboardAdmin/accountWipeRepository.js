@@ -22,6 +22,9 @@ const RESET_TABLES = Object.freeze([
     'dashboard_device_health_reads', 'dashboard_mfa_registration_reads',
     // API keys (0056) are credentials to the working data, so reset revokes them by deletion.
     'dashboard_api_keys',
+    // Webhook endpoints (0058) send the working data's changes out, so reset removes them
+    // with their queued events (events first: they reference the endpoint).
+    'dashboard_webhook_events', 'dashboard_webhook_endpoints',
     'dashboard_representative_details',
     'dashboard_improvement_heads', 'dashboard_improvement_revisions',
     'dashboard_iso_report_decisions', 'dashboard_iso_report_artifacts',

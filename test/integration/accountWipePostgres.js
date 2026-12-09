@@ -260,6 +260,15 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
                     crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]);
             } finally { await db.query('RESET ROLE').catch(() => {}); }
         });
+        // Webhook endpoints and their queued events (0058) are cleared on reset.
+        await tx(db, () => asRuntime(db, c.actor, first.scope, async () => {
+            const endpointId = crypto.randomUUID();
+            await db.query(`INSERT INTO nofries.dashboard_webhook_endpoints (endpoint_id, tenant_id, organisation_id, url, label, events)
+                VALUES ($1, $2, $3, 'https://hooks.example.test/nofries', 'Synthetic receiver', ARRAY['webhook.test'])`,
+            [endpointId, first.scope.tenantId, first.scope.organisationId]);
+            await db.query(`INSERT INTO nofries.dashboard_webhook_events (event_id, endpoint_id, tenant_id, organisation_id, event_type, module)
+                VALUES ($1, $2, $3, $4, 'webhook.test', 'overview')`, [crypto.randomUUID(), endpointId, first.scope.tenantId, first.scope.organisationId]);
+        }));
         return { c, scope: first.scope, source, root, assigned, ncsc, tenants: [first.scope.tenantId, second.scope.tenantId] };
     }
     // Row counts per table for one account, read by the CI owner (superuser).
@@ -449,6 +458,8 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_m365_connections).toBe(1); expect(sentinelBefore.dashboard_m365_connections).toBe(1);
         expect(before.dashboard_mfa_registration_reads).toBe(1); expect(sentinelBefore.dashboard_mfa_registration_reads).toBe(1);
         expect(before.dashboard_api_keys).toBe(1); expect(sentinelBefore.dashboard_api_keys).toBe(1);
+        expect(before.dashboard_webhook_endpoints).toBe(1); expect(sentinelBefore.dashboard_webhook_endpoints).toBe(1);
+        expect(before.dashboard_webhook_events).toBe(1); expect(sentinelBefore.dashboard_webhook_events).toBe(1);
         expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
@@ -479,6 +490,8 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_m365_connections).toBe(1); expect(sentinelBefore.dashboard_m365_connections).toBe(1);
         expect(before.dashboard_mfa_registration_reads).toBe(1); expect(sentinelBefore.dashboard_mfa_registration_reads).toBe(1);
         expect(before.dashboard_api_keys).toBe(1); expect(sentinelBefore.dashboard_api_keys).toBe(1);
+        expect(before.dashboard_webhook_endpoints).toBe(1); expect(sentinelBefore.dashboard_webhook_endpoints).toBe(1);
+        expect(before.dashboard_webhook_events).toBe(1); expect(sentinelBefore.dashboard_webhook_events).toBe(1);
         expect(before.dashboard_tool_records).toBe(1); expect(sentinelBefore.dashboard_tool_records).toBe(1);
         const controlBinding = await boundStart(db, sentinel);
         expect(controlBinding).toHaveLength(1);
