@@ -44,6 +44,24 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, generati
             expect((await stored())[0].revoked).toBe(true);
         });
 
+        test('a key reads the live summary until it is revoked (#1409 read route)', async () => {
+            const http = require('supertest');
+            require('../../api/shared/apiKeys/summaryRoute').resetApiRateLimitForTests();
+            const h = await setup();
+            const made = await h.send({ action: 'create', label: 'Reporting', expiresInDays: 30 }); httpJson(made, 200);
+            const read = (key = made.body.token) => http(h.app).get('/api/v1/summary').set('X-NoFries-Key', key);
+            const first = await read();
+            expect(first.status).toBe(200);
+            expect(first.headers['cache-control']).toMatch(/no-store/);
+            expect(first.body).toEqual({ schemaVersion: 1, organisationId: h.binding.scope.organisationId, asOf: expect.any(String), latestCheck: null });
+            expect((await getOwnerPool().query('SELECT last_used_at IS NOT NULL AS used FROM nofries.dashboard_api_keys')).rows).toEqual([{ used: true }]);
+            expect((await read('nfk_' + 'A'.repeat(43))).status).toBe(401);
+            expect((await http(h.app).get('/api/v1/summary').set('Authorization', 'Bearer ' + made.body.token)).status).toBe(401);
+            expect((await http(h.app).post('/api/v1/summary').set('X-NoFries-Key', made.body.token)).status).toBe(405);
+            httpJson(await h.send({ action: 'revoke', keyId: made.body.created }), 200);
+            expect((await read()).status).toBe(401);
+        });
+
         test('at most five live keys', async () => {
             const h = await setup();
             for (let i = 0; i < 5; i++) httpJson(await h.send({ action: 'create', label: 'Key ' + i, expiresInDays: 30 }), 200);
