@@ -1157,7 +1157,9 @@
                     checks.set(label, result === null ? 'empty' : result ? 'saved' : 'loading');
                     slot.hidden = !result;
                     slot.replaceChildren();
+                    slot.classList[result?.figure ? 'add' : 'remove']('has-figure');
                     if (result) {
+                        if (result.figure) slot.append(result.figure);
                         slot.append(element('h3', '', label), element('strong', 'overview-headline', result.headline));
                         if (result.note) slot.append(element('p', '', result.note));
                         if (result.updatedAt) slot.append(element('p', '', 'Saved ' + new Intl.DateTimeFormat('en-NZ',
