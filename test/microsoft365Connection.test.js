@@ -15,10 +15,12 @@ function harness({ rows = [], configured = true, redeem, consent, read } = {}) {
         if (sql.includes('dashboard_mfa_registration_reads')) {
             if (sql.startsWith('INSERT')) {
                 if (reads.some(r => r.operation_id === params[2] || r.read_sha256 === params[3])) return { rowCount: 0, rows: [] };
-                reads.push({ operation_id: params[2], read_sha256: params[3], observed_at: new Date(params[4]), accepted_at: new Date(NOW),
+                reads.push({ source: 'microsoft_graph', operation_id: params[2], read_sha256: params[3], observed_at: new Date(params[4]), accepted_at: new Date(NOW),
                     accepted_by: context.identity.subjectKey, users_total: params[5], mfa_registered: params[6], mfa_capable: params[7] });
                 return { rowCount: 1, rows: [{ operation_id: params[2] }] };
             }
+            // Both queries must ask for Microsoft Graph rows only (#1438 shares the table with Google Workspace).
+            expect(sql).toContain("source='microsoft_graph'");
             const mine = sql.includes('accepted_by=') ? reads.filter(r => r.operation_id === params[2] && r.accepted_by === params[3] && r.accepted_at >= params[4])
                 : reads.filter(r => r.accepted_at >= params[2]);
             return { rows: mine.slice(-1) };

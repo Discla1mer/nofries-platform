@@ -13,3 +13,7 @@ Rollback: stop connections, MFA reads and account wipes, then run `database/prop
 ## The Evidence card
 
 The Microsoft 365 MFA card shows on Evidence for company editors and admins on the paid plan, and only when `NOFRIES_M365_CLIENT_ID`, `NOFRIES_M365_CLIENT_SECRET` and `NOFRIES_PUBLIC_URL` are set. Connect opens Microsoft admin consent. Microsoft returns to `/api/dashboard/evidence/microsoft-365/consent`, which passes the result to `/dashboard/#microsoft-365=…`; the dashboard reads that once, removes it from the address bar and opens Evidence. The card then asks for one sign-in to prove the directory, and connects. Check MFA reads the counts; Save reads them again on the server and saves them only if they still match. Microsoft shares these counts only for directories with Microsoft Entra ID P1 or P2.
+
+## Google Workspace readings (migration 0060)
+
+Migration 0060 (issue #1438) lets the same readings table hold Google Workspace 2-Step Verification counts (`source = 'google_workspace'`) and adds `mfa_enforced`, which only Google readings carry. The Microsoft 365 reader filters on `source = 'microsoft_graph'`, so it never shows a Google reading. Rollback: revert the application, stop MFA readers and account wipes, then run `database/proposals/0060-google-workspace-2sv-reads-rollback.sql` in one transaction. It refuses while any Google reading remains or if the forward checksum has changed.

@@ -9,6 +9,8 @@ const connections = 'nofries.dashboard_m365_connections';
 const reads = 'nofries.dashboard_mfa_registration_reads';
 const migration = '0055_microsoft_365_mfa.sql';
 const inverse = readFileSync(path.join(__dirname, '../../database/proposals/0055-microsoft-365-mfa-rollback.sql'), 'utf8');
+const googleMigration = '0060_google_workspace_2sv_reads.sql';
+const googleInverse = readFileSync(path.join(__dirname, '../../database/proposals/0060-google-workspace-2sv-reads-rollback.sql'), 'utf8');
 const admin = randomUUID() + ':' + randomUUID();
 const other = randomUUID() + ':' + randomUUID();
 const target = process.env.NOFRIES_TEST_DATABASE_URL;
@@ -116,6 +118,30 @@ module.exports = function registerMicrosoft365MfaStorage() {
             }
             await as('nofries_runtime', admin, 'synthetic-a', 'other-org');
             expect((await query(`SELECT users_total FROM ${reads}`)).rows).toEqual([]);
+        });
+
+        // #1438: Google Workspace readings share the table and also count enforced 2-Step Verification.
+        test('0060 Google Workspace readings need an enforced count that Microsoft readings never carry', async () => {
+            await as('nofries_runtime', admin);
+            await reading({ extra: { source: 'google_workspace', mfa_enforced: 2 } });
+            await reading();
+            expect((await query(`SELECT source, mfa_enforced FROM ${reads} ORDER BY source`)).rows)
+                .toEqual([{ source: 'google_workspace', mfa_enforced: 2 }, { source: 'microsoft_graph', mfa_enforced: null }]);
+            for (const extra of [{ source: 'google_workspace' }, { source: 'google_workspace', mfa_enforced: 6 },
+                { source: 'google_workspace', mfa_enforced: -1 }, { mfa_enforced: 1 }]) {
+                await rejectsDb({ code: '23514' }, () => reading({ extra }));
+            }
+            await query('RESET ROLE');
+            await rejectsDb({ message: 'google_workspace_reads_not_empty' }, () => query(googleInverse));
+            await query(`DELETE FROM ${reads} WHERE source='google_workspace'`);
+            await query('SAVEPOINT known_checksum');
+            await query('UPDATE nofries.schema_migrations SET checksum_sha256=$1 WHERE migration_id=$2', ['f'.repeat(64), googleMigration]);
+            await rejectsDb({ message: 'google_workspace_migration_mismatch' }, () => query(googleInverse));
+            await query('ROLLBACK TO SAVEPOINT known_checksum');
+            await query(googleInverse);
+            expect((await query(`SELECT count(*)::int AS n FROM ${reads}`)).rows).toEqual([{ n: 1 }]);
+            await rejectsDb({ code: '23514' }, () => reading({ extra: { source: 'google_workspace' } }));
+            expect((await query('SELECT 1 FROM nofries.schema_migrations WHERE migration_id=$1', [googleMigration])).rows).toEqual([]);
         });
 
         test('the account wipe deletes only its tenant and cannot read the directory', async () => {

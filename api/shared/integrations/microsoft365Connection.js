@@ -88,7 +88,7 @@ function reading(row) {
 async function latestReading(tx, scope, current) {
     if (current.status !== 'connected' || !current.recordedAt) return null;
     return reading((await tx.query(`SELECT ${READ_COLUMNS} FROM ${READS} WHERE tenant_id=$1 AND organisation_id=$2
-        AND accepted_at >= $3 ORDER BY accepted_at DESC, operation_id LIMIT 1`, [scope.tenantId, scope.organisationId, current.recordedAt])).rows[0]);
+        AND source='microsoft_graph' AND accepted_at >= $3 ORDER BY accepted_at DESC, operation_id LIMIT 1`, [scope.tenantId, scope.organisationId, current.recordedAt])).rows[0]);
 }
 function counts(read, directoryId, at) {
     const whole = n => Number.isSafeInteger(n) && n >= 0;
@@ -195,7 +195,8 @@ async function connection(pair, context, input, { createClient, secret }) {
             // (a fresh read has a new time, so the time is not compared). An operation id already used
             // for other counts is refused rather than answered with the old receipt.
             const receipt = (await tx.query(`SELECT ${READ_COLUMNS} FROM ${READS}
-                WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4 AND accepted_at >= $5`,
+                WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4 AND accepted_at >= $5
+                AND source='microsoft_graph'`,
             [...key, context.identity.subjectKey, now2.recordedAt])).rows[0];
             if (!receipt || receipt.users_total !== health.usersTotal || receipt.mfa_registered !== health.mfaRegistered ||
                 receipt.mfa_capable !== health.mfaCapable) throw conflict();
