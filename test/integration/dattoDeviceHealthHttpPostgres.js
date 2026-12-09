@@ -159,6 +159,12 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             input = review(); first = await h.health(input);
             httpJson(await h.health(confirm(input, first)), 200);
             expect(await stored()).toHaveLength(1);
+            // Reusing an accepted operation id for different counts is refused, not answered with the old receipt.
+            devices[0].patchManagement.patchStatus = 'FullyPatched';
+            const again = await h.health(input);
+            httpJson(again, 200);
+            httpJson(await h.health(confirm(input, again)), 409, 'evidence_import_conflict');
+            expect(await stored()).toHaveLength(1);
         });
 
         test('Datto failures are unavailable and store nothing', async () => {

@@ -95,18 +95,21 @@ async function importDeviceHealth(pair, context, input, createReader) {
         if (!link || link.revision !== first.link.revision || link.siteUid !== first.link.siteUid ||
             digestFor(scopeDigest) !== input.reviewDigest) throw new EvidenceMetadataError('evidence_import_conflict', 409);
         const key = [scope.tenantId, scope.organisationId, input.operationId];
+        const sha = readSha256(scope, link.revision, health);
         const saved = await tx.query(`INSERT INTO ${table} (tenant_id, organisation_id, operation_id, read_sha256, source, observed_at,
             devices_total, patch_current, patch_attention, patch_unknown, antivirus_current, antivirus_attention, antivirus_unknown)
             VALUES ($1,$2,$3,$4,'datto_rmm',$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING RETURNING operation_id`,
-        [...key, readSha256(scope, link.revision, health), health.observedAt, health.devicesTotal,
+        [...key, sha, health.observedAt, health.devicesTotal,
             health.patch.current, health.patch.attention, health.patch.unknown,
             health.antivirus.current, health.antivirus.attention, health.antivirus.unknown]);
         if (saved.rowCount === 1) {
             await pair.audit.writeEvent(pair.audit.createEvent(context, { action: 'evidence.link', module: 'evidence', result: 'succeeded' }));
         }
-        // A retried confirmation returns this actor's own receipt; anyone else's stays private.
+        // A retried confirmation returns this actor's own receipt for this same reading; anyone
+        // else's stays private, and an operation id already used for other counts is refused.
         const receipt = (await tx.query(`SELECT ${READ_COLUMNS} FROM ${table}
-            WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4`, [...key, context.identity.subjectKey])).rows[0];
+            WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4 AND read_sha256=$5`,
+        [...key, context.identity.subjectKey, sha])).rows[0];
         if (!receipt) throw new EvidenceMetadataError('evidence_import_conflict', 409);
         return { state: 'confirmed', operationId: receipt.operation_id, latest: reading(receipt) };
     });
