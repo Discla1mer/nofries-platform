@@ -18,7 +18,14 @@ test.each(['/dashboard', '/'])('external dashboard entry %s retains provider nav
     const page = await http(app).get(path).set('Cookie', '__Host-nofries-external-customer=' + 'x'.repeat(43));
     expect(page.status).toBe(200);
     expect(page.text).toContain('data-customer-provider="external"');
-    expect(page.text).toContain('href="/login?provider=external"');
+    if (path === '/') {
+        // #1446: a signed-in visitor gets the public homepage; its dashboard button
+        // opens /dashboard, which keeps the external provider navigation below.
+        expect(page.text).not.toContain('id="dashboardRuntime"');
+        expect(page.text).toContain('<a class="homepage-login" href="/dashboard">Your dashboard</a>');
+    } else {
+        expect(page.text).toContain('href="/login?provider=external"');
+    }
     const legacy = await http(app).get(path);
     expect(legacy.status).toBe(200); expect(legacy.text).not.toContain('data-customer-provider="external"');
     const ambiguous = await http(app).get(path).set('Cookie', '__Host-nofries-customer=y; __Host-nofries-external-customer=x');
