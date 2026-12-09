@@ -761,6 +761,12 @@
                 sharing.id = 'share-links'; main.append(sharing);
                 renderShareLinks(sharing, options.shareLinks);
             }
+            // #1409: read-only API keys. The panel removes itself unless the server allows this admin.
+            if (options.apiKeys && typeof options.apiKeys.mount === 'function') {
+                const access = panel('API access');
+                access.id = 'api-keys'; main.append(access);
+                options.apiKeys.mount(access);
+            }
             if (options.consultants && typeof options.consultants.read === 'function') {
                 const consultants = panel('Your No Fries consultant');
                 consultants.id = 'consultants'; main.append(consultants);
