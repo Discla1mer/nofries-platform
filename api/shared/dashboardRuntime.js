@@ -294,14 +294,14 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ReviewQueueError ? error : new ReviewQueueError('obligation_review_unavailable', 503); }
                 finally { if (pair) pair.finish(); }
             }
-            // #1273: Health proof packs. The services own their checks; the guard pins the
+            // #1273/#1279: Health proof packs and supplier requests. The services own their checks; the guard pins the
             // product term, binds the review to this session and rechecks at disclosure.
             async function healthPacks(command, onDisclosure) {
                 const host = require('./healthPack/reviewHost');
                 const { HealthProofError } = require('./healthPack/proofPackAccess');
                 let pair;
                 try {
-                    pair = binding.createOperation(host.isWrite(command) ? 'health.pack.write' : 'health.pack.read', context);
+                    pair = binding.createOperation(host.operationName(command), context);
                     const result = await host.healthProofPack({ database: pair.database, clock: pair.clock, audit: pair.audit }, context, command);
                     pair.clock();
                     pair.assertHealthDisclosure();
