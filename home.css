@@ -1658,9 +1658,9 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
 .homepage-mark:is(:hover, :focus-visible, :focus) span { display: block; }
 /* A 44px hit area around the smaller visible dot (WCAG 2.5.8). */
 .homepage-mark::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); border-radius: 50%; }
-.homepage-m1 { left: calc(31% - 20px); top: calc(6.5% - 13px); }
-.homepage-m2 { left: calc(61.3% - 20px); top: calc(10.5% - 13px); }
-.homepage-m3 { left: calc(98.5% - 20px); top: calc(4.6% - 13px); }
+.homepage-m1 { left: calc(31.6% - 20px); top: calc(2.5% - 13px); }
+.homepage-m2 { left: calc(64.6% - 20px); top: calc(19.8% - 13px); }
+.homepage-m3 { left: calc(97.4% - 20px); top: calc(38.6% - 13px); }
 .homepage-m1 span { left: -10px; transform: none; }
 .homepage-m3 span { left: auto; right: -10px; transform: none; }
 @media (max-width: 760px) { .homepage-mark span { max-width: min(220px, calc(100vw - 48px)); } }
@@ -1739,3 +1739,8 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
 @media (max-width: 980px) {
     #gatewayPublic #main-content .homepage-intro > .homepage-scam-check { width: auto; margin-right: 0; }
 }
+/* Mockup match (9 Dec, #1476): the two notes are small cream tags side by side, each with a drawn icon. */
+#gatewayPublic .homepage-intro > .homepage-scam-check { width: min(100%, 25ch); padding: 12px 12px 11px 48px; font-size: .9rem;
+    background: #fffaf0 url("/images/home/tag-lock.svg") no-repeat 13px 14px / 24px 24px; }
+#gatewayPublic .homepage-intro > .homepage-health-link { background-image: url("/images/home/tag-health.svg"); }
+#gatewayPublic .homepage-intro > .homepage-scam-check::before { background: rgb(236 222 186 / 85%); }
