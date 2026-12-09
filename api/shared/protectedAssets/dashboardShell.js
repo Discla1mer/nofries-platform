@@ -1435,7 +1435,7 @@
             else showPicker();
         }
         function appendFrameworkComparison(root) {
-            const line = element('p', '', 'NIST CSF 2.0 shows gaps across six functions, and the ISO 27001 readiness self-assessment shows which controls apply. ');
+            const line = element('p', 'framework-compare-line', 'Want more depth? ');
             const link = element('a', '', 'Compare assessment options');
             link.href = '/dashboard#cyber-security';
             link.addEventListener('click', function (event) {

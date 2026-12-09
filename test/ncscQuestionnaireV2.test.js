@@ -136,7 +136,7 @@ describe('v2 results in the questionnaire', () => {
         const ui = mountUi(h, { autosaveIdleMs: 5 }); await until(() => listButton(ui)); listButton(ui).click();
         const correct = () => ui.root.querySelectorAll('button').find(b => b.textContent === 'Correct answers');
         await until(() => correct());
-        expect(ui.root.querySelector('.ncsc-correction').textContent).toContain('Submitted answers stay as they are.');
+        expect(ui.root.querySelector('.ncsc-correction').textContent).toContain('This result stays in your history.');
         correct().click();
         await until(() => h.versions.size === 2);
         const id = [...h.versions.keys()].find(key => key !== 'assessment-first');

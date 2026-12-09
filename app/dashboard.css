@@ -1689,3 +1689,21 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .board-report-plan-note p { margin: .3rem 0 0; color: #261f17; }
 @media print { .board-report-current::before, .board-report-current::after, .board-report-side { display: none; } }
 @media (max-width: 30rem) { .board-paper-score.has-gauge > svg { flex-basis: auto; width: 12rem; } .board-report-plan-note { padding-right: 1.4rem !important; background-image: none !important; } }
+
+/* Dashboard declutter (Joel, 10 Dec 2026): small shared diagrams that replace explanatory text. */
+.answer-mix { margin-top: .5rem; }
+.answer-mix-bar { display: flex; gap: 2px; height: .8rem; border-radius: .4rem; overflow: hidden; background: #efe6d2; }
+.answer-mix-bar > span { flex-basis: 0; min-width: 4px; }
+.answer-mix-legend { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .9375rem; color: #261f17; }
+.answer-mix-legend li::before { content: ""; display: inline-block; width: .7rem; height: .7rem; margin-right: .35rem; border-radius: .15rem; vertical-align: -.05rem; background: var(--mix); }
+.answer-mix-yes { --mix: #5b6b2f; background: var(--mix); }
+.answer-mix-partial { --mix: #dbb157; background: var(--mix); }
+.answer-mix-no { --mix: #8a2b21; background: var(--mix); }
+.answer-mix-unknown { --mix: #a8977a; background: var(--mix); }
+.answer-mix-not_applicable { --mix: #e3d6b9; background: var(--mix); }
+.answer-mix-legend li { background: none; }
+.ncsc-correction { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .5rem 0 1rem; }
+.ncsc-correction p { margin: 0; }
+.ncsc-answer-list > summary { cursor: pointer; font-weight: 600; margin: .75rem 0; }
+.ncsc-sealed-answers { margin-top: 1.5rem; }
+.ncsc-sealed-answers > summary { cursor: pointer; font-weight: 600; padding: .75rem 0; }
