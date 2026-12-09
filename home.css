@@ -1716,3 +1716,26 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
 }
 /* #1117: the signed-in app uses the same paper texture as the public pages; its cards keep solid surfaces. */
 @media screen { body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]) .nofries-dashboard { background-image: var(--paper-texture); background-repeat: repeat; } }
+
+/* Design review 9 Dec (#1462, Nano Banana 3): bigger paper cards that reach down beside the headline,
+   a darker, larger lead line, and the invoice-scam and Health notes as two small taped paper tags. */
+#gatewayPublic .homepage-lead { color: #261f17; font-weight: 500; font-size: 1.18rem; line-height: 1.6; max-width: 42ch; }
+#gatewayPublic .homepage-intro > .homepage-scam-check {
+    position: relative; display: inline-block; vertical-align: top; width: min(100%, 24ch); max-width: none;
+    margin: 22px 12px 0 0; padding: 14px 14px 12px; font-size: .95rem; line-height: 1.45;
+    border: 1px solid var(--line); border-radius: 6px; background: #fffdf8; box-shadow: 0 2px 6px rgba(38, 31, 23, .1);
+}
+#gatewayPublic .homepage-intro > .homepage-scam-check::before {
+    content: ""; position: absolute; top: -8px; left: 50%; width: 3.2rem; height: .9rem; transform: translateX(-50%) rotate(-3deg);
+    background: rgb(229 181 59 / 45%); border-radius: 2px;
+}
+#gatewayPublic .homepage-intro > .homepage-health-link { margin-right: 0; }
+#gatewayPublic .homepage-intro > .homepage-health-link::before { transform: translateX(-50%) rotate(2deg); }
+@media (min-width: 1181px) {
+    /* Grow the cards from their top edge so they stay beside the logo (6 Dec) and reach down beside the headline. */
+    #gatewayPublic .homepage-shot-frame { transform: scale(1.1); transform-origin: 100% 0; }
+}
+@media (min-width: 1440px) { #gatewayPublic .homepage-shot-frame { transform: scale(1.2); transform-origin: 40% 0; } }
+@media (max-width: 980px) {
+    #gatewayPublic #main-content .homepage-intro > .homepage-scam-check { width: auto; margin-right: 0; }
+}
