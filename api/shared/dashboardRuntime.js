@@ -312,6 +312,22 @@ function createDashboardResourceRuntime(options) {
             }
             // #1409: read-only API v1 keys. The service owns its authority checks; the
             // operation pins the product term and repeats the admin rule at disclosure.
+            // #1419: signed webhooks, the same pattern with its own switch and the deployment signing key.
+            async function webhooks(command, onDisclosure) {
+                const { webhooks: manage } = require('./webhooks/webhooksService');
+                const { WebhookError } = require('./webhooks/webhookAccess');
+                const { signingKey } = require('./webhooks/webhookSigning');
+                let pair;
+                try {
+                    pair = binding.createOperation(command ? 'webhook.write' : 'webhook.read', context);
+                    const result = await manage({ database: pair.database, clock: pair.clock, audit: pair.audit, key: signingKey() }, context, command);
+                    pair.clock();
+                    pair.assertWebhookDisclosure();
+                    onDisclosure(pair.assertWebhookDisclosure);
+                    return result;
+                } catch (error) { throw error instanceof WebhookError ? error : new WebhookError(); }
+                finally { if (pair) pair.finish(); }
+            }
             async function apiKeys(command, onDisclosure) {
                 const { apiKeys: manage } = require('./apiKeys/apiKeysService');
                 const { ApiKeyError } = require('./apiKeys/apiKeyAccess');
@@ -340,7 +356,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, obligations, healthPacks, apiKeys } : {}),
+                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, obligations, healthPacks, apiKeys, webhooks } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {

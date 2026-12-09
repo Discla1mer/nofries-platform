@@ -84,6 +84,10 @@ const { access: healthAccess, HealthProofError } = require('../healthPack/proofP
 // Read-only API v1 keys (#1409): organisation admins on the paid plan list, create and revoke.
 const API_KEY_OPERATIONS = ['api.key.read', 'api.key.write'];
 const { ApiKeyError, apiKeyAccess } = require('../apiKeys/apiKeyAccess');
+// Signed webhooks (#1419): the same admin and paid-plan rule, with its own switch.
+const WEBHOOK_OPERATIONS = ['webhook.read', 'webhook.write'];
+const INTEGRATION_OPERATIONS = [...API_KEY_OPERATIONS, ...WEBHOOK_OPERATIONS];
+const { WebhookError, webhookAccess } = require('../webhooks/webhookAccess');
 const WRITE_MANAGE_OPERATIONS = ['organisation.profile.write', 'share.link.write', 'consultant.remove'];
 const { MODULES: TOOL_MODULES, READINESS_MODULES, PAID_WORKFLOW_MODULES, toolEnabled } = require('../dashboardTools/toolModules');
 const TOOL_OPERATIONS = TOOL_MODULES.flatMap(key => ['tool.' + key + '.read', 'tool.' + key + '.write']);
@@ -160,6 +164,10 @@ function mapped(error, operation = 'admission.read', denial = null) {
     if (API_KEY_OPERATIONS.includes(operation)) {
         if (isDenied) return new ApiKeyError('api_key_denied', 403);
         return error instanceof ApiKeyError ? error : new ApiKeyError();
+    }
+    if (WEBHOOK_OPERATIONS.includes(operation)) {
+        if (isDenied) return new WebhookError('webhook_denied', 403);
+        return error instanceof WebhookError ? error : new WebhookError();
     }
     if (operation === CONTACT_OPERATION) {
         if (isDenied) return new ContactRequestError('contact_request_access_denied', 403);
@@ -490,10 +498,10 @@ function currentHealth(inv, operation, authority, at) {
 }
 // The same admin, paid-plan and switch rule the key service applies, pinned to one product term.
 function currentApiKeys(inv, operation, authority, at) {
-    if (!API_KEY_OPERATIONS.includes(operation.name)) return;
+    if (!INTEGRATION_OPERATIONS.includes(operation.name)) return;
     if (inv.capture.kind !== 'customer') inv.deny();
     let grant;
-    try { grant = apiKeyAccess(authority, operation.context, at); } catch { inv.deny(); }
+    try { grant = (WEBHOOK_OPERATIONS.includes(operation.name) ? webhookAccess : apiKeyAccess)(authority, operation.context, at); } catch { inv.deny(); }
     if (grant !== operation.grantId) inv.deny();
 }
 function currentContact(inv, operation, authority, at) {
@@ -592,13 +600,13 @@ async function businessContext(inv, tx, routing) {
 // Own requirement imports take the exclusive tenant lock so overlapping imports see each other's rows (#1394).
 async function loadAuthority(inv, operation, context, shared = false) {
     try {
-        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', 'obligation.write', 'api.key.write', ...HEALTH_WRITES, ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
+        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', 'obligation.write', 'api.key.write', 'webhook.write', ...HEALTH_WRITES, ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
-        if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name) || HEALTH_OPERATIONS.includes(operation.name) || API_KEY_OPERATIONS.includes(operation.name) ||
+        if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name) || HEALTH_OPERATIONS.includes(operation.name) || INTEGRATION_OPERATIONS.includes(operation.name) ||
             inv.options.paidFrameworksEnabled === true && (['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD].includes(operation.name) || isReport(operation.name))) {
             const tx = { query: (sql, params) => inv.query(context.tx, sql, params) };
             const at = inv.now();
-            if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name) || HEALTH_OPERATIONS.includes(operation.name) || API_KEY_OPERATIONS.includes(operation.name)) {
+            if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name) || HEALTH_OPERATIONS.includes(operation.name) || INTEGRATION_OPERATIONS.includes(operation.name)) {
                 // The staff decisions loaded below belong to exactly this product term.
                 const product = currentProductGrant(snapshot.entitlementState.grants, at);
                 if (!product || operation.grantId && operation.grantId !== product.grantId) inv.deny();
@@ -789,14 +797,14 @@ async function writeAudit(inv, operation, event) {
         value.tenantId !== c.scope.tenantId || value.organisationId !== c.scope.organisationId) inv.deny();
     const evidenceRead = operation.name === 'evidence.read', evidenceUpload = operation.name === EVIDENCE_UPLOAD || isReport(operation.name);
     const improvement = IMPROVEMENT_OPERATIONS.includes(operation.name), contact = operation.name === CONTACT_OPERATION, details = operation.name === 'representative.record';
-    const profile = WRITE_MANAGE_OPERATIONS.includes(operation.name) || operation.name === 'api.key.write';
+    const profile = WRITE_MANAGE_OPERATIONS.includes(operation.name) || operation.name === 'api.key.write' || operation.name === 'webhook.write';
     const toolWrite = TOOL_OPERATIONS.includes(operation.name) && operation.name.endsWith('.write');
     // #948 extras: an NCSC Still true confirmation has no receipt, so it audits here as a write.
     // An exact health confirmation retry discloses the original receipt and audits as a read.
     const action = toolWrite || ['framework.write', 'ncsc.execute', 'obligation.write'].includes(operation.name) ||
         HEALTH_WRITES.includes(operation.name) && value.action !== 'assessment.read' ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
         : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : evidenceUpload ? 'evidence.link' : 'assessment.read';
-    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...Object.keys(REPORTS), ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS, ...OBLIGATION_OPERATIONS, ...HEALTH_OPERATIONS, 'api.key.write'].includes(operation.name) && !toolWrite ||
+    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...Object.keys(REPORTS), ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS, ...OBLIGATION_OPERATIONS, ...HEALTH_OPERATIONS, 'api.key.write', 'webhook.write'].includes(operation.name) && !toolWrite ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||
         value.module !== (toolWrite ? toolModuleOf(operation.name) : improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead || evidenceUpload ? 'evidence' : 'cyber_security') ||
         value.result !== 'succeeded') inv.unavailable();
@@ -844,7 +852,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
     const profile = PROFILE_OPERATIONS.includes(name) || share || consultant || activity;
     const tool = TOOL_OPERATIONS.includes(name);
     const obligation = OBLIGATION_OPERATIONS.includes(name), health = HEALTH_OPERATIONS.includes(name);
-    const apiKey = API_KEY_OPERATIONS.includes(name);
+    const apiKey = INTEGRATION_OPERATIONS.includes(name);
     const known = report || OPERATIONS.includes(name) || name === EVIDENCE_UPLOAD || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool || obligation || health || apiKey;
     if (!known || (paid || report || obligation || health || apiKey) && inv.options.paidFrameworksEnabled !== true || IMPROVEMENT_OPERATIONS.includes(name) && inv.options.improvementEnabled !== true ||
         contact && inv.options.contactRequestsEnabled !== true || details && inv.options.representativeDetailsEnabled !== true || profile && !share && !consultant && !activity && inv.options.organisationProfileEnabled !== true || share && inv.options.shareLinksEnabled !== true ||
@@ -1070,7 +1078,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
         ...(supplierReview ? { assertReviewDisclosure: assertDisclosure } : {}),
         ...(obligation ? { assertObligationDisclosure: assertDisclosure } : {}),
         ...(health ? { assertHealthDisclosure: assertDisclosure } : {}),
-        ...(apiKey ? { assertApiKeyDisclosure: assertDisclosure } : {}),
+        ...(apiKey ? WEBHOOK_OPERATIONS.includes(name) ? { assertWebhookDisclosure: assertDisclosure } : { assertApiKeyDisclosure: assertDisclosure } : {}),
         ...(supplierReview && name.endsWith('.read') ? { reviewWritable: () => operation.supplierReviewCanWrite === true } : {}),
         ...(paid ? { assertPaidDisclosure: assertDisclosure } : {}), ...(report ? { assertReportDisclosure: assertDisclosure } : {}) });
 }

@@ -315,7 +315,9 @@ describe('dormant dashboard document', () => {
             // #1273 Health proof packs.
             'health/proof-packs': ['POST'],
             // #1409 read-only API v1 keys on the paid plan.
-            'api-keys': ['GET', 'POST']
+            'api-keys': ['GET', 'POST'],
+            // #1419 signed webhooks on the paid plan.
+            webhooks: ['GET', 'POST']
         };
         const catchall = config.routes.findIndex(route => route.route === '/api/*');
         expect(catchall).toBeGreaterThan(0);
