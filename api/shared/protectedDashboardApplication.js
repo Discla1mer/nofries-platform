@@ -21,7 +21,7 @@ function protectedDashboardApplication() {
         'tools/aiUseCheckContent.js', 'protectedAssets/aiUseCheck.js', 'protectedAssets/aiToolRegister.js',
         'supplierReview/record.js', 'protectedAssets/supplierReviewRegister.js',
         // #1056: Your requirements, used only while that paid module is ready.
-        'ownRequirements/parseRequirements.js', 'ownRequirements/requirementsReviewReport.js', 'protectedAssets/ownRequirementsRegister.js',
+        'ownRequirements/parseRequirements.js', 'ownRequirements/requirementsReviewReport.js', 'protectedAssets/ownRequirementsRegister.js', 'healthPack/proofPack.js', 'protectedAssets/healthProofPackPanel.js',
         'tools/itReviewContent.js', 'protectedAssets/itReview.js',
         'tools/essentialEightMl1Content.js', 'protectedAssets/essentialEightCheck.js',
         'tools/nzPrivacyContent.js', 'protectedAssets/nzPrivacy.js',

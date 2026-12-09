@@ -3321,8 +3321,49 @@
                         return result.record;
                     }
                 });
-                return [{ destroy() { panel.remove(); } }];
+                const packRoot = document.createElement('div');
+                host.append(packRoot);
+                const pack = canWrite ? healthProofPackSection(cycle, snapshot, packRoot, tools.records) : null;
+                return [pack, { destroy() { panel.remove(); } }];
             });
+    }
+    // #1273: Health proof pack below the supplier register, for editors whose plan includes it.
+    function healthProofPackSection(cycle, snapshot, root, records) {
+        const panel = window.NoFriesHealthProofPackPanel, supplier = window.NoFriesSupplierReviewRecord;
+        if (!panel || typeof panel.mount !== 'function' || !supplier) return null;
+        const live = function () { return current(cycle) && !cycle.authorityPending && readinessSelectionCurrent(cycle, snapshot); };
+        async function call(path, body) {
+            if (!live()) throw invalid();
+            const result = await request(cycle, path, body, snapshot.generation);
+            if (!live()) throw invalid();
+            if (result.status === 401) { const error = invalid(); error.status = 401; failure(cycle, error); throw error; }
+            return result;
+        }
+        const REFUSED = { health_proof_denied: 'A health pack needs this supplier and requirement in scope on your plan. Check your Monthly review answers.',
+            health_proof_review_changed: 'Something changed since the preview. Prepare it again.', health_proof_selection_invalid: 'Check the choices and try again.' };
+        const outcome = function (result) {
+            const code = result.value && result.value.code;
+            if (result.status === 200 && result.value && result.value.schemaVersion === 1) return { status: 'saved', value: result.value };
+            return { status: 'refused', message: Object.prototype.hasOwnProperty.call(REFUSED, code) ? REFUSED[code] : null };
+        };
+        const health = function (body) { return call('/api/dashboard/health/proof-packs', body).then(outcome); };
+        let alive = true, handle = null;
+        (async function () {
+            const scope = await call('/api/dashboard/obligations', undefined);
+            const own = await call('/api/dashboard/tools/own-requirements', undefined);
+            if (!alive || !live() || scope.status !== 200 || own.status !== 200 || !scope.value?.scope?.profile || !Array.isArray(own.value?.requirements)) return;
+            const suppliers = records.filter(function (row) { return !row.archived; }).map(function (row) {
+                const review = supplier.normaliseRecord(row.payload);
+                return { recordId: row.recordId, label: review.vendor + ' · ' + review.product + ' (' + review.instance + ')' };
+            });
+            handle = panel.mount(root, { suppliers: suppliers, requirements: own.value.requirements, profile: scope.value.scope.profile,
+                link: function (requirementId) {
+                    return call('/api/dashboard/obligations', { action: 'link', id: panel.EDITION.id, version: panel.EDITION.version, requirementId: requirementId }).then(outcome);
+                },
+                prepare: function (selection) { return health(Object.assign({ action: 'prepare' }, selection)); },
+                confirm: function (confirmation) { return health(Object.assign({ action: 'confirm' }, confirmation)); } });
+        })().catch(function () { if (alive) root.replaceChildren(); });
+        return { destroy: function () { alive = false; if (handle) handle.destroy(); } };
     }
     // #1056: "Your requirements" reads and writes the 0046 rows through tools/own-requirements.
     function ownRequirementsPage(cycle, snapshot) {

@@ -1,0 +1,56 @@
+'use strict';
+// Health proof pack panel on Supplier reviews (#1273) against the minimal test DOM.
+const panel = require('../api/shared/protectedAssets/healthProofPackPanel');
+const { createDom } = require('./fixtures/dashboardDom');
+
+const all = (root, tag) => Array.from(root.querySelectorAll(tag));
+const button = (root, text) => all(root, 'button').find(el => el.textContent === text);
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const S = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000001', R = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001';
+const base = { suppliers: [{ recordId: S, label: 'Harbour · Practice Cloud (Main clinic)' }],
+    requirements: [{ requirementId: R, name: 'Review practice software evidence' }],
+    profile: { sector: 'health', activities: ['supplier-management'] } };
+const review = { nonce: 'n', stamp: 's', documentId: 'd' };
+function mounted(options) {
+    const { root } = createDom();
+    root.isConnected = true;
+    panel.mount(root, { ...base, link: jest.fn(), prepare: jest.fn(), confirm: jest.fn(), ...options });
+    return root;
+}
+
+test('out of scope it explains how to bring the pack into scope, with no controls', () => {
+    const root = mounted({ profile: { sector: 'retail' } });
+    expect(root.textContent).toContain('set Sector to Health');
+    expect(all(root, 'button')).toEqual([]);
+});
+
+test('preview links the requirement, sends only the selection, then confirm sends the receipt back', async () => {
+    const link = jest.fn(async () => ({ status: 'saved', value: {} }));
+    const prepare = jest.fn(async () => ({ status: 'saved', value: { preview: { days: 7, review,
+        items: [{ topic: 'Multi-factor authentication', status: 'Evidence reviewed' }] } } }));
+    const confirm = jest.fn(async () => ({ status: 'saved', value: { receipt: { documentId: 'd', expiresAt: '2026-12-17T01:00:00.000Z',
+        items: [{ topic: 'Multi-factor authentication', status: 'Evidence reviewed' }] } } }));
+    const root = mounted({ link, prepare, confirm });
+    const boxes = all(root, 'input').filter(el => el.type === 'checkbox');
+    boxes.slice(1).forEach(box => { box.checked = false; });
+    all(root, 'select')[2].value = '7';
+    button(root, 'Preview the pack').click();
+    await flush(); await flush();
+    expect(link).toHaveBeenCalledWith(R);
+    const selection = { serviceId: S, requirementId: R, id: 'nz.health.supplier-proof-review', version: '1', days: 7, topics: ['mfa'] };
+    expect(prepare).toHaveBeenCalledWith(selection);
+    expect(root.textContent).toContain('Multi-factor authentication: Evidence reviewed');
+    button(root, 'Confirm the pack').click();
+    await flush();
+    expect(confirm).toHaveBeenCalledWith({ ...selection, confirmed: true, review });
+    expect(root.textContent).toContain('Expires 17 Dec 2026. Reference d.');
+});
+
+test('a refused preview or changed review shows the reason and keeps nothing', async () => {
+    const root = mounted({ link: jest.fn(async () => ({ status: 'saved', value: {} })),
+        prepare: jest.fn(async () => ({ status: 'refused', message: 'Check your Monthly review answers.' })) });
+    button(root, 'Preview the pack').click();
+    await flush(); await flush();
+    expect(root.textContent).toContain('Check your Monthly review answers.');
+    expect(button(root, 'Confirm the pack')).toBeUndefined();
+});
