@@ -4,7 +4,7 @@
 // The address must be HTTPS on the default port to a DNS name. Every DNS answer must
 // be a public unicast address; the request then connects only to the checked address
 // (no second lookup), with TLS verified against the name, no redirects, a 10 second
-// limit and at most 4 KB of the answer read. Only the status code is returned.
+// limit for the lookup and request together, and at most 4 KB of the answer read. Only the status code is returned.
 const dns = require('node:dns');
 const https = require('node:https');
 const net = require('node:net');
@@ -62,7 +62,15 @@ function createWebhookDelivery({ lookup = dns.promises.lookup, request = https.r
         const href = endpointUrl(url);
         if (typeof body !== 'string' || !headers || typeof headers !== 'object') fail('webhook_event_invalid');
         const target = new URL(href);
-        const pinned = await resolve(target.hostname);
+        // One deadline for the whole attempt: the lookup spends from the same budget as the request.
+        const started = performance.now();
+        const timedOut = () => Object.assign(new Error('webhook_timeout'), { code: 'webhook_timeout' });
+        let lookupTimer;
+        const pinned = await Promise.race([resolve(target.hostname),
+            new Promise((_, reject) => { lookupTimer = setTimeout(() => reject(timedOut()), timeoutMs); })])
+            .finally(() => clearTimeout(lookupTimer));
+        const remaining = timeoutMs - (performance.now() - started);
+        if (remaining <= 0) throw timedOut();
         return new Promise((done, reject) => {
             let settled = false;
             const finish = (error, value) => {
@@ -89,7 +97,7 @@ function createWebhookDelivery({ lookup = dns.promises.lookup, request = https.r
                 response.on('close', () => finish(null, { status: response.statusCode }));
                 response.on('end', () => finish(null, { status: response.statusCode }));
             });
-            const timer = setTimeout(() => { outgoing.destroy(); finish(Object.assign(new Error('webhook_timeout'), { code: 'webhook_timeout' })); }, timeoutMs);
+            const timer = setTimeout(() => { outgoing.destroy(); finish(timedOut()); }, remaining);
             outgoing.on('error', () => finish(Object.assign(new Error('webhook_connection_failed'), { code: 'webhook_connection_failed' })));
             outgoing.end(body);
         });

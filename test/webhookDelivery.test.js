@@ -81,6 +81,11 @@ describe('webhook delivery', () => {
         const slow = fakeRequest({ hang: true });
         await expect(send(createWebhookDelivery({ lookup, request: slow.request, timeoutMs: 20 }))).rejects.toMatchObject({ code: 'webhook_timeout' });
         expect(slow.calls[0].outgoing.destroyed).toBe(true);
+        // A lookup that stalls spends the same deadline, and nothing is sent.
+        const stalled = fakeRequest({ status: 200 });
+        await expect(send(createWebhookDelivery({ lookup: () => new Promise(() => {}), request: stalled.request, timeoutMs: 20 })))
+            .rejects.toMatchObject({ code: 'webhook_timeout' });
+        expect(stalled.calls).toEqual([]);
         const broken = fakeRequest({ error: 'connect ECONNREFUSED 93.184.216.34:443' });
         await expect(send(createWebhookDelivery({ lookup, request: broken.request }))).rejects.toThrow(/^webhook_connection_failed$/);
     });
