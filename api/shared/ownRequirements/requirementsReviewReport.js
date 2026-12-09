@@ -14,6 +14,17 @@
         'audit opinion or certification. It does not test operating effectiveness except where evidence is marked “System observed”.';
     const independence = 'The named reviewer is responsible for declaring any relationship or interest that could affect their judgement.';
     const text = value => typeof value === 'string' ? value.trim() : '';
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+        'October', 'November', 'December'];
+    // #1453: print a calendar date as "9 December 2026"; anything else the reviewer typed stays as typed.
+    function longDate(value) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+        if (!match) return value;
+        const [year, month, day] = match.slice(1).map(Number);
+        const date = new Date(Date.UTC(year, month - 1, day));
+        if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return value;
+        return day + ' ' + months[month - 1] + ' ' + year;
+    }
 
     // The caller supplies the review context, notes and evidence alongside the register rows.
     function buildReviewReport(input = {}) {
@@ -57,7 +68,7 @@
         for (const [label, value] of [
             ['Organisation', report.organisationName], ['Prepared for', report.preparedFor],
             ['Reviewer', [report.reviewer.name, report.reviewer.organisation].filter(Boolean).join(', ')],
-            ['Review date', report.reviewedOn]
+            ['Review date', longDate(report.reviewedOn)]
         ]) details.append(el('dt', label), el('dd', value || 'Not recorded'));
         cover.append(el('h1', report.title), details);
         paper.append(cover);
@@ -94,7 +105,7 @@
             if (row.evidence.length) {
                 const list = el('ul');
                 for (const item of row.evidence) {
-                    list.append(el('li', [item.label, kinds[item.kind], item.reviewedOn].filter(Boolean).join(' · ')));
+                    list.append(el('li', [item.label, kinds[item.kind], longDate(item.reviewedOn)].filter(Boolean).join(' · ')));
                 }
                 review.append(list);
             } else review.append(el('p', 'No evidence reviewed'));
