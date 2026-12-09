@@ -38,7 +38,7 @@ const DETAILS_CAPABILITIES = CONTACT_CAPABILITIES + ' starter-details-v1';
 const QUESTIONNAIRE_CAPABILITIES = DETAILS_CAPABILITIES + ' questionnaire-details-v1';
 const { RepresentativeDetailsError, normaliseRepresentativeDetails } = require('./customerSignup/deferredRepresentativeDetails');
 const { OrganisationProfileError, normaliseOrganisationProfile } = require('./organisationProfile/organisationProfileService');
-const { moduleForRoute } = require('./dashboardTools/toolModules');
+const { moduleForRoute, PAID_WORKFLOW_MODULES } = require('./dashboardTools/toolModules');
 const { ToolRecordsError, normaliseToolCommand } = require('./dashboardTools/toolRecordsService');
 const { normaliseOwnRequirementsCommand } = require('./ownRequirements/ownRequirementsService');
 const { ReviewQueueError } = require('./obligations/reviewAccess');
@@ -1255,7 +1255,7 @@ function createDashboardRuntimeHandlers(configuration) {
                     const denied = error instanceof DashboardPersistenceError && error.code === 'dashboard_access_denied' && error.statusCode === 403;
                     throw new ToolRecordsError(denied ? 'tool_records_access_denied' : 'tool_records_unavailable', denied ? 403 : 503);
                 }
-                if (selected.toolModule === 'supplier_review' || selected.toolModule === 'own_requirements') {
+                if (PAID_WORKFLOW_MODULES.includes(selected.toolModule)) {
                     const review = await bound.toolRecords(selected.toolModule, command, check => { entry.disclosureCheck = check; });
                     if (typeof entry.disclosureCheck !== 'function') throw new ToolRecordsError();
                     return review;

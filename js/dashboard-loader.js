@@ -1162,6 +1162,7 @@
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId, Boolean(aiPage)) : null;
         const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot) : null;
+        const privacyPage = toolReady('nz_privacy_register') && window.NoFriesNzPrivacyRegisters ? privacyRegistersPage(cycle, snapshot) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
             const original = window[tool.component];
@@ -1220,6 +1221,7 @@
             ...(boardPage ? { mountBoardReports: boardPage } : {}),
             ...(reviewPage ? { mountSupplierReview: reviewPage } : {}),
             ...(requirementsPage ? { mountOwnRequirements: requirementsPage } : {}),
+            ...(privacyPage ? { mountPrivacyRegisters: privacyPage } : {}),
             readinessMounts, readOverviewCheck: item => readOverviewCheck(cycle, snapshot, item),
             readToolCheckStatus: (key, onPicker) => {
                 if (!(aiPage && key === 'ai_governance' || itPage && key === 'it_optimisation' ||
@@ -3123,7 +3125,7 @@
             if (!live()) throw invalid();
             const result = await request(cycle, PATH, body, snapshot.generation);
             if (!live()) throw invalid();
-            if (result.status === 401 || result.status === 403 && (slug === 'supplier-review' || readinessKey || result.value?.code === 'dashboard_access_denied')) {
+            if (result.status === 401 || result.status === 403 && (slug === 'supplier-review' || slug === 'nz-privacy-register' || readinessKey || result.value?.code === 'dashboard_access_denied')) {
                 const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
             }
             if (result.status === 200 && valid(result.value)) return { status: 'saved', tools: result.value };
@@ -3518,6 +3520,39 @@
         show();
         return { destroy: function () { alive = false; if (handle) handle.destroy(); },
             setRequirements: function (next) { if (alive && Array.isArray(next)) { shown = next; show(); } } };
+    }
+    // #1417: the personal information map and privacy request log read and write tools/nz-privacy-register.
+    function privacyRegistersPage(cycle, snapshot) {
+        const port = toolPort(cycle, snapshot, 'nz-privacy-register');
+        return toolPage(cycle, port, 'Loading your privacy registers…', 'The privacy registers could not load. Refresh to check access.',
+            function (host, nav, tools, stale) {
+                if (tools.module !== 'nz_privacy_register' || tools.answers !== null || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                const panel = document.createElement('div');
+                host.append(panel);
+                const canWrite = tools.canWrite === true;
+                const rows = function (kind) {
+                    return tools.records.filter(function (row) { return row.kind === kind; })
+                        .map(function (row) { return { id: row.recordId, payload: row.payload, archived: row.archived }; });
+                };
+                const done = function (result) {
+                    if (!panel.isConnected || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                    if (result.status === 'conflict') { stale(); throw invalid(); }
+                    return { id: result.record.recordId, payload: result.record.payload };
+                };
+                const live = function () {
+                    if (!canWrite || !panel.isConnected || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                };
+                window.NoFriesNzPrivacyRegisters.mount(panel, { systems: rows('privacy_system'), requests: rows('privacy_request'), canWrite: canWrite,
+                    add: canWrite ? async function (kind, payload) {
+                        live();
+                        return done(await port.add(kind, payload, function (item) { return toolSame(item.payload, payload); }));
+                    } : null,
+                    update: canWrite ? async function (id, payload, archived) {
+                        live();
+                        return done(await port.update(id, payload, archived));
+                    } : null });
+                return [{ destroy: function () { panel.remove(); } }];
+            });
     }
     function aiGovernancePageOptions(cycle, snapshot, canWrite) {
         const check = window.NoFriesAiUseCheck, register = window.NoFriesAiToolRegister;

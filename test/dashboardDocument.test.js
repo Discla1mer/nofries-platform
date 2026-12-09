@@ -14,7 +14,7 @@ function inputs() {
         template: read('app/dashboard.html'),
         loaderSource: read('js/dashboard-loader.js'),
         protectedAppSource: ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'deviceHealthCard.js', 'microsoft365Card.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../supplierReview/record.js', 'supplierReviewRegister.js', '../ownRequirements/parseRequirements.js', '../ownRequirements/requirementsReviewReport.js', 'ownRequirementsRegister.js', 'obligationReview.js', '../healthPack/proofPack.js', 'healthProofPackPanel.js', 'healthSupplierRequestPanel.js', 'apiKeysPanel.js', '../tools/itReviewContent.js', 'itReview.js',
-        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js']
+        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', 'nzPrivacyRegisters.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js']
             .map(file => read('api/shared/protectedAssets/' + file)).join('\n'),
         protectedStyleSource: read('app/dashboard.css')
     };
@@ -104,7 +104,7 @@ test('protected application ordering and joining LF are part of the application 
     const improvementView = read('api/shared/protectedAssets/improvementActionPlanView.js');
     const improvementClient = read('api/shared/protectedAssets/improvementActionPlanClient.js');
     const tools = ['evidenceRegister.js', 'adminReportPreview.js', 'deviceHealthCard.js', 'microsoft365Card.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../supplierReview/record.js', 'supplierReviewRegister.js', '../ownRequirements/parseRequirements.js', '../ownRequirements/requirementsReviewReport.js', 'ownRequirementsRegister.js', 'obligationReview.js', '../healthPack/proofPack.js', 'healthProofPackPanel.js', 'healthSupplierRequestPanel.js', 'apiKeysPanel.js', '../tools/itReviewContent.js', 'itReview.js',
-        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js'].map(file => read('api/shared/protectedAssets/' + file));
+        '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', 'nzPrivacyRegisters.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js'].map(file => read('api/shared/protectedAssets/' + file));
     const built = buildDashboardDocument(options);
     assert.equal(built.appIntegrity, digest([registry, shell, client, pack, headlines, questionnaire, explanation, ...live, picture, improvementView, improvementClient, ...tools].join('\n')));
     assert.notEqual(built.appIntegrity, digest([registry, shell, client, pack, headlines, questionnaire, explanation, ...live, picture, improvementView, improvementClient, ...tools].join('')));

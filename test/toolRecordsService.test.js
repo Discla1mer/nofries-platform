@@ -202,3 +202,58 @@ test.each([
     const h = harness([row(1, { module, record_kind: 'answers', display_order: 0, payload: command.payload })]);
     await expect(h.run(module)).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });
 });
+
+// #1417: NZ privacy registers keep the page's field rules and migration 0059's limits.
+describe('NZ privacy registers', () => {
+    const system = { name: ' Xero ', informationKinds: 'Payroll', people: 'Staff', source: 'direct', noticeOrException: '',
+        storage: 'australia', storageCountry: '', overseasDisclosure: 'yes', disclosureBasis: 'IPP 12(1)(b) comparable safeguards',
+        owner: 'Finance lead', reviewDate: '2027-03-01' };
+    const request = { receivedOn: '2026-12-01', type: 'access', reference: 'PR-12', extensionDays: 0, extensionReason: '',
+        status: 'open', closedOn: '' };
+    const add = (kind, payload) => ({ action: 'add', kind, payload });
+
+    test('map rows and request rows are saved in the page\'s normalised form', async () => {
+        const h = harness();
+        const first = await h.run('nz_privacy_register', add('privacy_system', system));
+        expect(first.records[0]).toMatchObject({ kind: 'privacy_system', displayOrder: 1,
+            payload: { ...system, name: 'Xero', noticeOrException: null, storageCountry: null } });
+        const second = await h.run('nz_privacy_register', add('privacy_request', request));
+        expect(second.records[1]).toMatchObject({ kind: 'privacy_request',
+            payload: { ...request, extensionReason: null, closedOn: null } });
+        expect(second.kinds).toEqual(['privacy_system', 'privacy_request']);
+        expect(h.events).toEqual(Array(2).fill({ action: 'assessment.write', module: 'nz_privacy_register', result: 'succeeded' }));
+    });
+
+    test.each([
+        ['a request under the map kind', add('privacy_system', request)],
+        ['a map row under the request kind', add('privacy_request', system)],
+        ['an extra field', add('privacy_system', { ...system, notes: 'x' })],
+        ['a missing field', add('privacy_request', (({ closedOn, ...rest }) => rest)(request))],
+        ['a line break', add('privacy_system', { ...system, people: 'Staff\nand contractors' })],
+        ['a tab', add('privacy_request', { ...request, extensionDays: 5, extensionReason: 'Consultation\tneeded' })],
+        ['an extension past 365 working days', add('privacy_request', { ...request, extensionDays: 366, extensionReason: 'Long' })],
+        ['an extension with no reason', add('privacy_request', { ...request, extensionDays: 5 })],
+        ['a named reference', add('privacy_request', { ...request, reference: 'Jane' })],
+        ['a closed request with no date', add('privacy_request', { ...request, status: 'closed' })],
+        ['overseas disclosure with no basis', add('privacy_system', { ...system, disclosureBasis: ' ' })],
+        ['answers', { action: 'answers', expectedUpdatedAt: null, payload: { answers: {} } }]
+    ])('%s is refused', (_, command) => {
+        expect(() => normaliseToolCommand('nz_privacy_register', command)).toThrow(expect.objectContaining({ code: 'tool_records_invalid' }));
+    });
+
+    test('an update keeps the row\'s kind and can archive it', async () => {
+        const h = harness();
+        const { records: [saved] } = await h.run('nz_privacy_register', add('privacy_request', request));
+        const update = (payload, archived = false) => ({ action: 'update', recordId: saved.recordId, expectedUpdatedAt: saved.updatedAt, payload, archived });
+        await expect(h.run('nz_privacy_register', update(system))).rejects.toMatchObject({ code: 'tool_records_invalid' });
+        const closed = { ...request, status: 'closed', closedOn: '2026-12-05' };
+        const done = await h.run('nz_privacy_register', update(closed, true));
+        expect(done.records[0]).toMatchObject({ archived: true, payload: { status: 'closed', closedOn: '2026-12-05' } });
+    });
+
+    test('a stored row whose fields do not match its kind fails closed', async () => {
+        const h = harness([row(1, { module: 'nz_privacy_register', record_kind: 'privacy_system',
+            payload: { ...request, extensionReason: null, closedOn: null } })]);
+        await expect(h.run('nz_privacy_register')).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });
+    });
+});

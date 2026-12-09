@@ -13,7 +13,7 @@ function requireReviewAccess(authority, contextInput, permission, at, flagKey = 
     const decision = resolveAssessmentAccess(authority, context, permission, at,
         profiles => tuples.every(required => profiles.some(profile => sameTuple(profile, required))));
     // Existing paid organisations inherit the feature. One organisation-level switch may revoke it.
-    if (!['supplier_review', 'own_requirements'].includes(flagKey) || authority.flags.enabled[flagKey] === false) throw new Error('supplier_review_access_denied');
+    if (!['supplier_review', 'own_requirements', 'nz_privacy_register'].includes(flagKey) || authority.flags.enabled[flagKey] === false) throw new Error('supplier_review_access_denied');
     return decision;
 }
 
