@@ -1199,9 +1199,14 @@
                     card.append(element('h3', '', 'No checks started yet.'), start, steps); missing.append(card);
                     return;
                 }
-                const line = element('p', '', empty ? 'No checks started yet. ' : 'Not started yet: ' + absent.join(', ') + '. ');
+                const line = element('p', '', empty ? 'No checks started yet. ' : '');
+                if (!empty) line.append(element('strong', '', 'Not started yet: '), absent.join(', ') + '. ');
                 if (pictureAvailable) line.append(route('Start one from All checks', 'cyber-security'));
-                missing.append(line);
+                // Mockup match: beside the gauge card, the list is a side note inside it.
+                const host = Array.from(grid.children).find(slot => slot.classList.contains('has-figure') && !slot.hidden);
+                for (const slot of Array.from(grid.children)) Array.from(slot.children).filter(child => child.classList.contains('overview-check-aside')).forEach(child => child.remove());
+                if (host && !empty) { const aside = element('aside', 'overview-check-aside'); aside.append(line); host.append(aside); }
+                else missing.append(line);
             }
             function check(label, destination) {
                 checks.set(label, 'loading');
@@ -1214,17 +1219,23 @@
                     slot.replaceChildren();
                     slot.classList[result?.figure ? 'add' : 'remove']('has-figure');
                     if (result) {
-                        if (result.figure) slot.append(result.figure);
-                        slot.append(element('h3', '', label), element('strong', 'overview-headline', result.headline));
-                        if (result.note) slot.append(element('p', '', result.note));
-                        if (result.updatedAt) slot.append(element('p', '', 'Saved ' + new Intl.DateTimeFormat('en-NZ',
+                        // Mockup match (9 Dec): title on top, then the gauge (number inside), the notes and a
+                        // small "View results →" button, and the "Not started yet" list as a side note.
+                        const body = result.figure ? element('div', 'overview-check-body') : slot;
+                        if (result.figure) {
+                            result.figure.setAttribute('aria-hidden', 'true'); result.figure.removeAttribute('role');
+                            slot.append(element('h3', '', label), result.figure, body);
+                            body.append(element('strong', 'overview-headline visually-hidden', result.headline));
+                        } else slot.append(element('h3', '', label), element('strong', 'overview-headline', result.headline));
+                        if (result.note) body.append(element('p', '', result.note));
+                        if (result.updatedAt) body.append(element('p', '', 'Saved ' + new Intl.DateTimeFormat('en-NZ',
                             { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(result.updatedAt))));
                         if (open) {
-                            const action = link(result.link || 'View results', destination, open);
-                            action.setAttribute('aria-label', action.textContent + ' — ' + label);
-                            slot.append(action);
+                            const action = link((result.link || 'View results') + (result.figure ? ' →' : ''), destination, open);
+                            action.setAttribute('aria-label', (result.link || 'View results') + ' — ' + label);
+                            body.append(action);
                         }
-                        if (controls) { controls.remove(); slot.append(controls); }
+                        if (controls) { controls.remove(); body.append(controls); }
                     }
                     updateMissing();
                 };
@@ -1254,8 +1265,11 @@
             }
             if (!checks.size) missing.textContent = 'No checks are available in this view.';
             const help = panel('Want this done for you?');
-            const contact = element('a', '', 'Talk to No Fries about Managed IT');
-            contact.href = '/contact.html?service=managed_it'; help.append(contact); main.append(help);
+            help.classList.add('overview-managed');
+            const contact = element('a', 'dashboard-button', 'Talk to Managed IT →');
+            contact.setAttribute('aria-label', 'Talk to No Fries about Managed IT');
+            contact.href = '/contact.html?service=managed_it';
+            help.append(element('p', '', 'Talk to No Fries about Managed IT.'), contact); main.append(help);
             if (model.summary.state === 'stale') main.append(panel('This snapshot needs a refresh',
                 'These figures are historical. Reopen through the authenticated dashboard before relying on them.'));
         }

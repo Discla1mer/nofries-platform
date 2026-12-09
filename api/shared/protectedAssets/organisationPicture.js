@@ -175,20 +175,39 @@
     const clampPercent = value => { const number = Number(value); return Number.isFinite(number) ? Math.min(100, Math.max(0, number)) : 0; };
     const svgNode = (tag, attrs, children) => ({ tag, attrs: attrs || {}, children: children || [] });
     // Half-circle gauge: the reported figure is solid; the "up to" figure adds a hatched band.
-    function gaugeSpec(lower, upper, label) {
-        const low = clampPercent(lower), high = Math.max(low, clampPercent(upper)), id = 'nf-chart-hatch';
-        const arc = 'M24 120 A96 96 0 0 1 216 120', angle = Math.PI * (1 - low / 100);
-        const tip = [120 + 70 * Math.cos(angle), 120 - 70 * Math.sin(angle)].map(value => Math.round(value * 10) / 10);
-        return svgNode('svg', { viewBox: '0 0 240 132', class: 'nf-chart nf-chart-gauge', role: 'img', 'aria-label': label }, [
-            svgNode('defs', {}, [svgNode('pattern', { id, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
-                [svgNode('rect', { width: 3, height: 6, fill: CHART_TONES.partial })])]),
-            svgNode('path', { d: arc, fill: 'none', stroke: CHART_TONES.track, 'stroke-width': 20, 'stroke-linecap': 'round', pathLength: 100 }),
-            svgNode('path', { d: arc, fill: 'none', stroke: 'url(#' + id + ')', 'stroke-width': 20, pathLength: 100,
-                'stroke-dasharray': (high - low) + ' 100', 'stroke-dashoffset': String(-low), 'data-band': 'upper' }),
-            svgNode('path', { d: arc, fill: 'none', stroke: CHART_TONES.solid, 'stroke-width': 20, pathLength: 100,
-                'stroke-dasharray': low + ' 100', 'data-band': 'lower' }),
+    // Paper look (mockup match, 9 Dec): a thick crayon arc with a pencil outline and a tick at the
+    // reported figure. With centre text the big number sits inside the arc instead of a needle.
+    function gaugeSpec(lower, upper, label, centre) {
+        const low = clampPercent(lower), high = Math.max(low, clampPercent(upper)), id = 'nf-chart-hatch', rough = 'nf-chart-crayon';
+        const arc = 'M24 120 A96 96 0 0 1 216 120', angle = Math.PI * (1 - low / 100), round = value => Math.round(value * 10) / 10;
+        const at = radius => [round(120 + radius * Math.cos(angle)), round(120 - radius * Math.sin(angle))];
+        const tip = at(70), [tickOuter, tickInner] = [at(113), at(79)];
+        const band = { d: arc, fill: 'none', 'stroke-width': 28, pathLength: 100, filter: 'url(#' + rough + ')' };
+        const figure = centre ? String(centre.value).replace(/\.0%$/, '%') : '';
+        const pointer = centre ? [
+            svgNode('text', { x: 120, y: 104, 'text-anchor': 'middle', 'font-family': 'Fraunces, Georgia, serif', 'font-size': figure.length > 4 ? 36 : 44, 'font-weight': 650, fill: CHART_TONES.ink, 'data-centre': 'value' }, [figure]),
+            svgNode('text', { x: 120, y: 126, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 500, fill: '#4b3a24' }, [String(centre.note || '')])
+        ] : [
             svgNode('line', { x1: 120, y1: 120, x2: tip[0], y2: tip[1], stroke: CHART_TONES.ink, 'stroke-width': 4, 'stroke-linecap': 'round' }),
             svgNode('circle', { cx: 120, cy: 120, r: 8, fill: CHART_TONES.ink })
+        ];
+        return svgNode('svg', { viewBox: '0 0 240 134', class: 'nf-chart nf-chart-gauge', role: 'img', 'aria-label': label }, [
+            svgNode('defs', {}, [
+                svgNode('pattern', { id, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
+                    [svgNode('rect', { width: 6, height: 6, fill: '#efe2c2' }), svgNode('rect', { width: 3, height: 6, fill: CHART_TONES.partial })]),
+                svgNode('linearGradient', { id: 'nf-chart-crayon-fill', x1: 0, y1: 1, x2: 1, y2: 0 },
+                    [svgNode('stop', { offset: '0', 'stop-color': '#c48d2a' }), svgNode('stop', { offset: '1', 'stop-color': '#e2b552' })]),
+                svgNode('filter', { id: rough, filterUnits: 'userSpaceOnUse', x: 0, y: 0, width: 240, height: 134 }, [
+                    svgNode('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.9', numOctaves: 2, seed: 4, result: 'grain' }),
+                    svgNode('feDisplacementMap', { in: 'SourceGraphic', in2: 'grain', scale: 2.6 })
+                ])
+            ]),
+            svgNode('path', { d: arc, fill: 'none', stroke: '#6b5230', 'stroke-width': 31, 'stroke-linecap': 'butt', filter: 'url(#' + rough + ')', 'data-band': 'outline' }),
+            svgNode('path', Object.assign({}, band, { stroke: '#efe2c2' })),
+            svgNode('path', Object.assign({}, band, { stroke: 'url(#' + id + ')', 'stroke-dasharray': (high - low) + ' 100', 'stroke-dashoffset': String(-low), 'data-band': 'upper' })),
+            svgNode('path', Object.assign({}, band, { stroke: 'url(#nf-chart-crayon-fill)', 'stroke-dasharray': low + ' 100', 'data-band': 'lower' })),
+            svgNode('line', { x1: tickOuter[0], y1: tickOuter[1], x2: tickInner[0], y2: tickInner[1], stroke: '#3b2c18', 'stroke-width': 3, 'stroke-linecap': 'round' }),
+            ...pointer
         ]);
     }
     // "14 of 16" is wider than the hole, so the count sits large over a small "of 16" (6 Dec design review).
@@ -636,8 +655,9 @@
                     { headline: 'In progress', note: detail.progress.answered + ' of ' + detail.progress.total + ' answered' };
                 // Design review 9 Dec: the Overview card shows the same pencil gauge as Results beside the figure.
                 const low = result && /% in place$/.test(result.headline) ? percentNumber(model.lowerDisplay) : null;
+                // Mockup match: the figure sits inside the arc, so the gauge carries the number.
                 const figure = low === null ? null : draw(doc, gaugeSpec(low, percentNumber(model.upperDisplay) ?? low,
-                    result.headline + (result.note ? ', ' + result.note.toLowerCase() : '')));
+                    result.headline + (result.note ? ', ' + result.note.toLowerCase() : ''), { value: model.lowerDisplay, note: 'in place' }));
                 summary.report({ ...(result || { headline: 'Saved result unavailable' }), ...(figure ? { figure } : {}),
                     updatedAt: detail.updatedAt, link: saved ? 'View results' : 'Continue saved assessment' },
                 () => { if (live() && !denied && !loading && detail?.assessmentId === target) options.openCyber(target); }, root);
