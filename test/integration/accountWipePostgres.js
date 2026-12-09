@@ -246,7 +246,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         await tx(db, () => asRuntime(db, c.actor, first.scope, () => db.query(
             `INSERT INTO nofries.dashboard_api_keys (key_id, tenant_id, organisation_id, token_sha256, label, scope, expires_at)
              VALUES ($1, $2, $3, $4, 'Synthetic reporting', 'summary.read', date_trunc('milliseconds', clock_timestamp()) + interval '30 days')`,
-            [crypto.randomUUID(), first.scope.tenantId, first.scope.organisationId, 'd'.repeat(64)])));
+            [crypto.randomUUID(), first.scope.tenantId, first.scope.organisationId, crypto.randomBytes(32).toString('hex')])));
         return { c, scope: first.scope, source, root, assigned, ncsc, tenants: [first.scope.tenantId, second.scope.tenantId] };
     }
     // Row counts per table for one account, read by the CI owner (superuser).
