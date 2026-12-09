@@ -25,6 +25,8 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             } });
         // The published review editions take effect on 9 December 2026.
         h.state.now = REVIEW_DAY;
+        // Sign in again at that time: the setup sign-in session belongs to the earlier fixture clock.
+        await h.login();
         await h.initialize();
         h.generation = (await h.get('session')).body.generation;
         h.read = () => h.get('obligations').set(generationHeader, h.generation);
