@@ -1511,6 +1511,8 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .answer-segments input[type="radio"] { width: 1rem; height: 1rem; min-height: 0; margin: 0; padding: 0; accent-color: #4b3a24; }
 .answer-segments label:has(:checked) { border-color: #4b3a24; background: var(--dashboard-navy); }
 .answer-segments label:has(:focus-visible) { outline: 3px solid #261f17; outline-offset: 2px; }
+.answer-segments label[hidden] { display: none; }
+.answer-segments .answer-clear { border-style: dashed; }
 .answer-guidance, .answer-section-count { color: #4b3a24; font-size: max(15px, 1rem); }
 .answer-guidance { margin-bottom: 1rem; }
 .answer-guidance summary { width: fit-content; }

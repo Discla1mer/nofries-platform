@@ -16,26 +16,35 @@
         field.append(make('legend', question.prompt), choices);
         field.disabled = select.disabled;
         const name = 'readiness-answer-' + (++nextGroup);
-        // Keep Unanswered last and selectable so an editor can clear a saved value.
+        // #1449: an unanswered question shows no chip as chosen. "Clear answer" comes
+        // last and appears only once there is a saved value, so an editor can still clear it.
         const options = Array.from(select.options);
         options.sort((a, b) => Number(a.value === '') - Number(b.value === ''));
         for (const option of options) {
-            const item = make('label');
+            const item = make('label', undefined, option.value === '' ? 'answer-clear' : undefined);
             const input = make('input');
             input.type = 'radio';
             input.name = name;
             input.value = option.value;
-            input.checked = select.value === option.value;
-            item.append(input, make('span', option.textContent));
+            item.append(input, make('span', option.value === '' ? 'Clear answer' : option.textContent));
             choices.append(item);
         }
+        sync(field, select);
         choices.addEventListener('change', event => {
             if (select.disabled || !event.target.checked) return;
             select.value = event.target.value;
             select.dispatchEvent(new Event('change'));
+            const cleared = select.value === '';
+            sync(field, select);
+            if (cleared) choices.querySelector('input')?.focus();
         });
         label.replaceWith(field);
         return field;
+    }
+    function sync(field, select) {
+        for (const radio of field.querySelectorAll('input')) radio.checked = radio.value !== '' && radio.value === select.value;
+        const clear = field.querySelector('.answer-clear');
+        if (clear) clear.hidden = select.value === '';
     }
     function explain(field, nodes) {
         const details = make('details', undefined, 'answer-guidance');
@@ -111,9 +120,7 @@
         }
         function refresh() {
             // Changing turnover can clear the transient exception choice in the coverage guide.
-            for (const { select, field } of scopeHelpers) {
-                for (const radio of field.querySelectorAll('input')) radio.checked = radio.value === select.value;
-            }
+            for (const { select, field } of scopeHelpers) sync(field, select);
             for (const { fields, count } of groups.values()) count.textContent = progress(fields);
             total.textContent = progress(rows);
         }
