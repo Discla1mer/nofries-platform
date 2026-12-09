@@ -38,7 +38,7 @@ Each delivery carries `webhook-id` (the event id), `webhook-timestamp` (seconds)
 
 ## Delivery
 
-The dispatcher runs in the app every minute when `NOFRIES_WEBHOOKS_ENABLED` is `true` and the signing key is set. For each due event it:
+The dispatcher runs in the app every minute when `NOFRIES_WEBHOOKS_ENABLED` is `true` and the signing key is set. It starts only after the app login is confirmed to hold the dispatcher role; if the database can't be reached for that check at startup, it tries again after 5, 15, 30 and 60 seconds, then every 5 minutes. For each due event it:
 
 1. resolves the host, refuses any private, loopback, link-local, shared, multicast, documentation or reserved IPv4 or IPv6 answer, and connects only to the checked address (no second lookup);
 2. sends one HTTPS POST with a 10 second timeout, no redirects and no cookies, and reads at most 4 KB of the answer;

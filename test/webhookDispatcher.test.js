@@ -1,7 +1,7 @@
 'use strict';
 
 const { randomBytes, randomUUID } = require('node:crypto');
-const { createWebhookDispatcher, startWebhookDispatcher, deliveryEnabled, BACKOFF_MS, MAX_ATTEMPTS } = require('../api/shared/webhooks/webhookDispatcher');
+const { createWebhookDispatcher, startWebhookDispatcher, deliveryEnabled, BACKOFF_MS, MAX_ATTEMPTS, INTERVAL_MS, PROBE_RETRY_MS } = require('../api/shared/webhooks/webhookDispatcher');
 const { endpointSecret, verify } = require('../api/shared/webhooks/webhookSigning');
 
 const key = randomBytes(32);
@@ -134,6 +134,41 @@ test('an endpoint switched off during a batch gets no more of it', async () => {
     expect(statuses).toEqual([[ids[0], 'pending'], [ids[1], 'cancelled'], [ids[2], 'cancelled']]);
 });
 
+test('start retries a probe that cannot reach the database, then runs once the role is there', async () => {
+    const env = { NOFRIES_WEBHOOKS_ENABLED: 'true', NOFRIES_WEBHOOK_SIGNING_KEY: key.toString('base64') };
+    const logs = [];
+    const delays = [];
+    const intervals = [];
+    const results = [() => { throw new Error('connect ECONNREFUSED'); }, () => { throw new Error('token unavailable'); }, () => ({ rows: [{ ok: true }] })];
+    const pool = { connect: jest.fn(), query: jest.fn(async () => results.shift()()) };
+    const handle = startWebhookDispatcher({ env, log: entry => logs.push(entry),
+        setTimeoutImpl: (resolve, ms) => { delays.push(ms); resolve(); return null; },
+        setIntervalImpl: (fn, ms) => { intervals.push(ms); return null; },
+        dependencies: { createPostgresPool: () => pool, ManagedIdentityCredential: function Credential() {} } });
+    await expect(handle.ready).resolves.toBe(true);
+    expect(pool.query).toHaveBeenCalledTimes(3);
+    expect(delays).toEqual(PROBE_RETRY_MS.slice(0, 2));
+    expect(intervals).toEqual([INTERVAL_MS]);
+    expect(logs.map(entry => entry.code)).toEqual(['dispatcher_probe_failed', 'dispatcher_probe_failed']);
+    handle.stop();
+});
+
+test('a stopped start does not keep retrying the probe', async () => {
+    const env = { NOFRIES_WEBHOOKS_ENABLED: 'true', NOFRIES_WEBHOOK_SIGNING_KEY: key.toString('base64') };
+    let wake;
+    const pool = { connect: jest.fn(), query: jest.fn(async () => { throw new Error('down'); }) };
+    const intervals = [];
+    const handle = startWebhookDispatcher({ env, log: () => {},
+        setTimeoutImpl: resolve => { wake = resolve; return null; }, setIntervalImpl: fn => { intervals.push(fn); return null; },
+        dependencies: { createPostgresPool: () => pool, ManagedIdentityCredential: function Credential() {} } });
+    await new Promise(resolve => setImmediate(resolve));
+    handle.stop();
+    wake();
+    await expect(handle.ready).resolves.toBe(false);
+    expect(pool.query).toHaveBeenCalledTimes(1);
+    expect(intervals).toEqual([]);
+});
+
 test('start waits for the role and never throws', async () => {
     const env = { NOFRIES_WEBHOOKS_ENABLED: 'true', NOFRIES_WEBHOOK_SIGNING_KEY: key.toString('base64') };
     const logs = [];
@@ -142,6 +177,10 @@ test('start waits for the role and never throws', async () => {
         dependencies: { createPostgresPool: () => pool, ManagedIdentityCredential: function Credential() {} } });
     await expect(handle.ready).resolves.toBe(false);
     expect(logs).toEqual([expect.objectContaining({ code: 'dispatcher_role_unavailable' })]);
+    // A login without the role releases the slot, so a later start can check again.
+    const again = startWebhookDispatcher({ env, log: () => {}, dependencies: { createPostgresPool: () => pool, ManagedIdentityCredential: function Credential() {} } });
+    expect(again).not.toBe(handle);
+    await again.ready;
     handle.stop();
     expect(startWebhookDispatcher({ env, log: entry => logs.push(entry), dependencies: { createPostgresPool: () => { throw new Error('x'); },
         ManagedIdentityCredential: function Credential() {} } })).toBeNull();

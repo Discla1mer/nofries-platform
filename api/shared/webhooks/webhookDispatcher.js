@@ -156,11 +156,15 @@ function createProductionPool(env, dependencies = {}) {
 
 // Never throws: a configuration, setup or probe failure logs one fixed code and leaves the
 // host running without delivery. Runs start only once the login can SET ROLE the dispatcher.
+// A probe that cannot reach the database (a startup outage) is tried again with backoff;
+// a login that definitely lacks the role stops, and a later start may try again.
+const PROBE_RETRY_MS = Object.freeze([5000, 15000, 30000, 60000, 300000]);
 let active = null;
-function startWebhookDispatcher({ env = process.env, dependencies, setIntervalImpl = setInterval, log = defaultLog } = {}) {
+function startWebhookDispatcher({ env = process.env, dependencies, setIntervalImpl = setInterval,
+    setTimeoutImpl = setTimeout, log = defaultLog } = {}) {
     if (!deliveryEnabled(env)) return null;
     if (active) return active;
-    let dispatcher, pool, timer = null, running = false;
+    let dispatcher, pool, timer = null, retry = null, stopped = false, running = false;
     try {
         pool = createProductionPool(env, dependencies);
         dispatcher = createWebhookDispatcher({ pool, key: signingKey(env), log, ...(dependencies?.deliver ? { deliver: dependencies.deliver } : {}) });
@@ -175,16 +179,30 @@ function startWebhookDispatcher({ env = process.env, dependencies, setIntervalIm
         catch (_) { log({ eventId: null, type: null, status: null, code: 'run_failed', httpStatus: null }); }
         finally { running = false; }
     }
-    const handle = { tick, stop() { if (timer) clearInterval(timer); if (active === handle) active = null; } };
+    const handle = { tick, stop() {
+        stopped = true;
+        if (timer) clearInterval(timer);
+        if (retry) clearTimeout(retry);
+        if (active === handle) active = null;
+    } };
+    const wait = ms => new Promise(resolve => { retry = setTimeoutImpl(resolve, ms); retry?.unref?.(); });
     handle.ready = (async () => {
-        let allowed = false;
-        try { allowed = (await pool.query(`SELECT pg_has_role(current_user, '${ROLE}', 'SET') AS ok`)).rows[0]?.ok === true; }
-        catch (_) { /* treated as unavailable */ }
-        if (!allowed) {
-            log({ eventId: null, type: null, status: null, code: 'dispatcher_role_unavailable', httpStatus: null });
-            return false;
+        for (let attempt = 0; ; attempt += 1) {
+            let allowed;
+            try { allowed = (await pool.query(`SELECT pg_has_role(current_user, '${ROLE}', 'SET') AS ok`)).rows[0]?.ok === true; }
+            catch (_) { allowed = null; }
+            if (stopped || active !== handle) return false;
+            if (allowed === false) {
+                log({ eventId: null, type: null, status: null, code: 'dispatcher_role_unavailable', httpStatus: null });
+                active = null;
+                return false;
+            }
+            if (allowed === true) break;
+            log({ eventId: null, type: null, status: null, code: 'dispatcher_probe_failed', httpStatus: null });
+            await wait(PROBE_RETRY_MS[Math.min(attempt, PROBE_RETRY_MS.length - 1)]);
+            retry = null;
+            if (stopped || active !== handle) return false;
         }
-        if (active !== handle) return false;
         timer = setIntervalImpl(tick, INTERVAL_MS); timer?.unref?.();
         return true;
     })();
@@ -197,4 +215,4 @@ function defaultLog({ eventId, type, status, code, httpStatus }) {
 }
 
 module.exports = { createWebhookDispatcher, startWebhookDispatcher, deliveryEnabled, BACKOFF_MS, MAX_ATTEMPTS, DISABLE_AFTER,
-    INTERVAL_MS, CLAIM_SQL, FAILURE_SQL };
+    INTERVAL_MS, PROBE_RETRY_MS, CLAIM_SQL, FAILURE_SQL };
