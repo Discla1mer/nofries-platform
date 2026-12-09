@@ -278,6 +278,18 @@ function createDashboardResourceRuntime(options) {
                     return result;
                 } finally { pair.finish(); }
             }
+            // #1438: Google Workspace 2-Step Verification counts. One sign-in per reading; no Google token is kept.
+            async function googleWorkspace(account, command, onDisclosure) {
+                const google = require('./integrations/googleWorkspaceConnection');
+                const createClient = now => require('./integrations/googleWorkspaceReportsClient').createGoogleReportsClient({ now });
+                const pair = binding.createOperation(google.operation, context, { account, operationId: command.operationId });
+                try {
+                    const result = await google.connection(pair, context, command, { createClient, secret: process.env.NOFRIES_GOOGLE_CLIENT_SECRET });
+                    pair.assertReportDisclosure();
+                    onDisclosure(pair.assertReportDisclosure);
+                    return result;
+                } finally { pair.finish(); }
+            }
             // #1290: monthly obligation review. The services own their authority checks;
             // the operation pins the product term and repeats the paid rule at disclosure.
             async function obligations(command, onDisclosure) {
@@ -356,7 +368,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, obligations, healthPacks, apiKeys, webhooks } : {}),
+                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, googleWorkspace, obligations, healthPacks, apiKeys, webhooks } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {
