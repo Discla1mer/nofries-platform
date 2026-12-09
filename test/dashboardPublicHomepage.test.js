@@ -205,7 +205,7 @@ test('screenshot marks keep tooltips on screen, show on tap and have a 44px hit 
     assert.match(css, /\.homepage-mark::before \{[^}]*width: 44px; height: 44px;/);
     assert.match(css, /\.homepage-m1 span \{ left: -10px; transform: none; \}/);
     // The demo dashboard is drawn as paper cards, not a bright UI screenshot in a frame.
-    assert.match(html, /<img src="\/images\/home\/overview\.webp" width="1320" height="721" alt="Sketch of the demo dashboard on three paper cards: 38\.6% reported implementation, 14 of 16 questions answered/);
+    assert.match(html, /<img src="\/images\/home\/overview\.webp" width="1320" height="916" alt="Sketch of the demo dashboard on three paper cards: the NCSC cyber security check at 38\.6% in place, 1 of 6 checks done/);
     assert.match(css, /\.homepage-shot-frame \{ position: relative; overflow: visible; \}/);
 });
 
