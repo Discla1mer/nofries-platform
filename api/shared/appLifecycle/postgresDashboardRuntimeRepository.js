@@ -2179,7 +2179,9 @@ async function activateAssignment(options, request, { target, assignmentId }, wi
 
 // #1397: a staff-added colleague's own session joins the company (0057). The verified
 // sign-in email comes from the server's customer authority, never from the browser;
-// at most three live, unclaimed rows for it are claimed and activated per call.
+// at most three live, unclaimed rows for it are tried per call, in random order, so
+// rows that keep failing (for example an organisation the subject already belongs
+// to) cannot hold back the others for good.
 const MAX_COLLEAGUE_ACTIVATIONS = 3;
 async function colleagueActivations(options, request, deadline, email) {
     if (colleagueIds.colleagueEmail(email) !== email) bad();
@@ -2191,7 +2193,7 @@ async function colleagueActivations(options, request, deadline, email) {
         await probe.query(tx, "SELECT set_config('nofries.colleague_email', $1, true)", [email]);
         const rows = await probe.query(tx, `SELECT tenant_id,organisation_id,colleague_id FROM nofries.dashboard_colleague_invitations
             WHERE email=$1 AND subject_key IS NULL AND revoked_at IS NULL AND expires_at > transaction_timestamp()
-            ORDER BY created_at,colleague_id LIMIT $2`, [email, MAX_COLLEAGUE_ACTIVATIONS]);
+            ORDER BY random() LIMIT $2`, [email, MAX_COLLEAGUE_ACTIVATIONS]);
         return rows.rows.map(row => freeze({ target: freeze({ tenantId: row.tenant_id, organisationId: row.organisation_id }), colleagueId: row.colleague_id }));
     });
     // One row that cannot activate (for example the colleague is already a member there)
