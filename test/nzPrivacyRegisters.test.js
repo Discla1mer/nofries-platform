@@ -69,6 +69,7 @@ function render(options = {}) {
             return { root: window.document.querySelector('main'), window };
         })()
         : createDom();
+    root.ownerDocument.body ||= root;
     mount(root, { asOf: '2027-02-10', ...options });
     return { root, window, map: root.children[0], log: root.children[1] };
 }
@@ -161,7 +162,8 @@ test('sorts read-only records, shows due badges, exports CSV and prints', async 
     expect(csv.indexOf('Zeta')).toBeLessThan(csv.indexOf('=Example'));
     expect(csv).not.toContain('Hidden record');
     expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('#csv');
-    window.print = jest.fn();
+    window.print = jest.fn(() => expect(map.ownerDocument.body.querySelector('article').textContent)
+        .toContain('Personal information map'));
     button(map, 'Print').click();
     expect(window.print).toHaveBeenCalledTimes(1);
 });

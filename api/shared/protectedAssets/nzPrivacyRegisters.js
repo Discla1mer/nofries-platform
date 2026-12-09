@@ -172,7 +172,19 @@
                         link.remove();
                         win.setTimeout(() => win.URL.revokeObjectURL(url), 0);
                     }
-                }), button('Print', () => win.print()));
+                }), button('Print', () => {
+                    const sheet = node('article', '', 'picture-print-only');
+                    sheet.append(node('h1', title));
+                    for (const { values } of data) {
+                        const entry = node('dl');
+                        for (const [key, label] of columns) entry.append(node('dt', label), node('dd', display(values, key) || '—'));
+                        sheet.append(entry);
+                    }
+                    const siblings = Array.from(doc.body.children).filter(el => !el.classList.contains('picture-print-hide'));
+                    siblings.forEach(el => el.classList.add('picture-print-hide'));
+                    doc.body.append(sheet);
+                    try { win.print(); } finally { sheet.remove(); siblings.forEach(el => el.classList.remove('picture-print-hide')); }
+                }));
                 list.replaceChildren(controls);
                 if (!data.length) {
                     list.append(node('p', 'No records yet.'));
