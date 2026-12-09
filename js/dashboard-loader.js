@@ -91,7 +91,9 @@
         accountToggle.focus();
         controller.navigate('settings');
     });
-    if (accountSwitch) accountSwitch.setAttribute('href', externalCustomer ? '/api/external-customer-auth/login?account=choose'
+    // Production runs 'auto'; its sign-in is the external one too, and without
+    // account=choose Microsoft silently reuses the current account (no picker).
+    if (accountSwitch) accountSwitch.setAttribute('href', externalCustomer || customerProvider === 'auto' ? '/api/external-customer-auth/login?account=choose'
         : customerProvider === 'legacy' ? '/api/customer-auth/login' : '/login');
     function setAccountMenuOpen(open) {
         if (accountToggle) accountToggle.setAttribute('aria-expanded', open ? 'true' : 'false');

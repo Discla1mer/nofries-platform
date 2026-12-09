@@ -737,6 +737,16 @@ test('Switch account clears the readiness, picture and action-plan hints, but a 
     expect(local.values.size).toBe(0);
 });
 
+test.each([
+    ['auto', '/api/external-customer-auth/login?account=choose'],
+    ['external', '/api/external-customer-auth/login?account=choose'],
+    ['legacy', '/api/customer-auth/login'],
+    ['staff', '/login']
+])('Switch account under the %s provider goes to %s', (provider, href) => {
+    const h = harness('#organisations', undefined, provider);
+    expect(h.switchAccount.getAttribute('href')).toBe(href);
+});
+
 // Consultant paid status (docs/design/consultant-paid-framework-status.md).
 const paidRow = (bindingId, profileId, version, status) => ({ bindingId, moduleId: 'cyber_security', profileId, version, status });
 const NIST_ROW = (bindingId, status) => paidRow(bindingId, 'nf-nist-csf-2-0-core', '2026-09-08.1', status);
