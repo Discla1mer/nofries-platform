@@ -46,12 +46,35 @@ function createGoogleReportsClient(options = {}) {
 
     function status() { return { provider: 'google_workspace', configured, readOnly: true, scope: SCOPE }; }
 
+    // Stops reading once the cap is passed, so an oversized reply is never held in memory whole.
+    async function readCapped(response) {
+        const reader = response.body && typeof response.body.getReader === 'function' ? response.body.getReader() : null;
+        const chunks = [];
+        let size = 0;
+        try {
+            if (!reader) chunks.push(Buffer.from(await response.text(), 'utf8'));
+            else {
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    size += value.byteLength;
+                    if (size > MAX_BYTES) {
+                        await reader.cancel().catch(() => {});
+                        break;
+                    }
+                    chunks.push(Buffer.from(value));
+                }
+            }
+        } catch (error) { fail(error && error.name === 'TimeoutError' ? 'google_timeout' : 'google_unreachable'); }
+        const bytes = Buffer.concat(chunks);
+        if (size > MAX_BYTES || bytes.length > MAX_BYTES) fail('google_response_too_large');
+        return bytes.toString('utf8');
+    }
     async function send(url, init) {
         let response;
         try { response = await fetchImpl(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) }); }
         catch (error) { fail(error && error.name === 'TimeoutError' ? 'google_timeout' : 'google_unreachable'); }
-        const text = await response.text();
-        if (Buffer.byteLength(text, 'utf8') > MAX_BYTES) fail('google_response_too_large');
+        const text = await readCapped(response);
         let body = null;
         try { body = text ? JSON.parse(text) : null; } catch (_) { body = null; }
         return { status: response.status, body };
@@ -72,7 +95,8 @@ function createGoogleReportsClient(options = {}) {
         if (typeof code !== 'string' || !CODE.test(code)) fail('google_signin_invalid');
         const result = await send(TOKEN, form({ client_id: clientId, client_secret: secret, code, redirect_uri: redirectUri,
             grant_type: 'authorization_code' }));
-        if (result.status === 400 || result.status === 401) fail('google_signin_invalid');
+        // A refused code is the person's to retry. A 401 means No Fries' own client is wrong: a temporary failure.
+        if (result.status === 400) fail('google_signin_invalid');
         const token = result.body?.access_token, granted = result.body?.scope;
         if (result.status !== 200 || typeof token !== 'string' || !token || token.length > 4096 || /\s/.test(token)) fail('google_auth_failed');
         // Google lets the person untick a scope on the consent screen.

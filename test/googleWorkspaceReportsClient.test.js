@@ -97,6 +97,20 @@ describe('Google Workspace 2-Step Verification reader', () => {
         if (code !== 'google_signin_invalid') expect(g.calls.at(-1)).toBe('https://oauth2.googleapis.com/revoke');
     });
 
+    test('a client the token endpoint does not accept is a temporary failure, not a refused sign-in', async () => {
+        const g = google({ tokenStatus: 401, tokenBody: { error: 'invalid_client' } });
+        await expect(client(g.fetch).readTwoStep(CODE)).rejects.toMatchObject({ code: 'google_auth_failed' });
+    });
+
+    test('an oversized reply is refused without being read whole', async () => {
+        let pulled = 0;
+        const chunk = new Uint8Array(64 * 1024);
+        const stream = new ReadableStream({ pull(controller) { pulled += 1; controller.enqueue(chunk); } });
+        const fetch = jest.fn(async () => new Response(stream, { status: 200 }));
+        await expect(client(fetch).readTwoStep(CODE)).rejects.toMatchObject({ code: 'google_response_too_large' });
+        expect(pulled).toBeLessThan(10);
+    });
+
     test('a domain over the user cap is refused', async () => {
         const g = google({ days: { '2026-12-08': report('2026-12-08', { num_users: '10001', num_users_2sv_enrolled: '0',
             num_users_2sv_enforced: '0', num_users_2sv_protected: '0' }) } });
