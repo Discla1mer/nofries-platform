@@ -1342,6 +1342,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .dashboard-improvement-workspace { --dashboard-ink: #261f17; --dashboard-muted: #4b3a24; color: var(--dashboard-ink); }
 .dashboard-improvement-workspace > p { color: var(--dashboard-muted); font-size: max(1rem, 15px); }
 .improvement-action-group { margin: .65rem 0; border-top: 1px solid var(--dashboard-line); }
+.improvement-status-quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .improvement-action-group > summary, .improvement-jobs > summary { padding-block: .7rem; font-weight: var(--dashboard-weight-emphasis); cursor: pointer; }
 .improvement-action-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .8rem; padding: .7rem 0; border-top: 1px dashed var(--dashboard-line); overflow-wrap: anywhere; }
 .improvement-action-row > h3 { margin: 0; color: #261f17; font-size: 1.05rem; }

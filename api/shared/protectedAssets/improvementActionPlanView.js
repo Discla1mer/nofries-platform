@@ -291,10 +291,6 @@
     function gapHandoffSummary(actions) {
         return 'Your plan includes ' + planWorkList(actions, ['proof job', 'proof jobs']) + '. Start with this one.';
     }
-    function planSummary(actions) {
-        const list = planWorkList(actions, ['answer that needs supporting evidence', 'answers that need supporting evidence']);
-        return 'This plan has ' + actions.length + (actions.length === 1 ? ' action' : ' actions') + (list ? ': ' + list + '.' : '.');
-    }
 
     // A trusted host supplies a current authorised presentation. This component
     // grants no access, reads no clock and performs no requests or commands.
@@ -369,12 +365,9 @@
                 ' · Plan last updated ' + nzDateTime(model.updatedAt) + ' (NZ time)'));
             const unfiltered = model.filters.status === 'all' && model.filters.owner === 'all' && model.filters.overdueOnly === false;
             if (unfiltered && model.counts.all.total) panel.append(progress(model.counts.all));
-            if (unfiltered && model.actions.length) panel.append(node('p', '', planSummary(model.actions)));
             // The progress strip already counts a whole plan, so this line shows only when a filter hides some actions.
             if (model.counts.visible.total !== model.counts.all.total || !model.counts.all.total) panel.append(node('p', '', 'Showing ' + model.counts.visible.total + ' of ' + model.counts.all.total + ' actions. ' +
                 'Visible overdue: ' + model.counts.visible.overdue + ' · Unassigned: ' + model.counts.visible.unassigned + '.'));
-            panel.append(node('p', 'dashboard-muted',
-                'Self-reported progress: completing actions does not verify controls or change your score.'));
             const guidance = options && options.updateButton ?
                 'Open a group to see its actions. Choose Update to make changes, or Details and history to review the record.' :
                 'Read-only plan. Review each action’s next step, owner and due date. ' +
@@ -385,7 +378,8 @@
                 model.counts.all.total === model.actions.length;
             const ordered = whole ? gapOrder(model.actions) : null;
             const about = disclosure('About this plan');
-            about.append(node('p', '', guidance),
+            about.append(node('p', '', 'Self-reported progress: completing actions does not verify controls or change your score.'),
+                node('p', '', guidance),
                 node('p', '', ordered ? GAP_ORDER_NOTICE : model.notices.priority + ' ' + model.notices.order),
                 node('p', '', model.notices.evidence + ' ' + model.notices.owner));
             panel.append(about);
@@ -457,9 +451,12 @@
                 const card = node('article', 'improvement-action-row improvement-status-' + action.status);
                 card.setAttribute('tabindex', '-1'); actionCards.set(action.actionId, card);
                 const work = actionWork(action, followUps);
-                const heading = kind === 'evidence' ? 'Add proof for ' + controlName(action, titles) : actionTitle(action, titles);
+                // Dashboard declutter (Joel, 10 Dec 2026): the group heading already says "Gaps to fix" or
+                // "Answers to check", so a card in that group carries only the control name.
+                const inKindGroup = action !== selectedGap && action.status !== 'completed';
+                const heading = kind === 'evidence' ? 'Add proof for ' + controlName(action, titles) : inKindGroup ? controlName(action, titles) : actionTitle(action, titles);
                 card.append(node('h3', '', heading), node('span', 'dashboard-badge', action.labels.status));
-                const extra = disclosure('Details and history (' + action.history.length + (action.history.length === 1 ? ' update)' : ' updates)'));
+                const extra = disclosure(action.history.length ? 'Details and history (' + action.history.length + (action.history.length === 1 ? ' update)' : ' updates)') : 'Details');
                 extra.className = 'improvement-action-more';
                 const detailFacts = node('dl');
                 // Owner and due date lead, so they can be scanned down the plan;
