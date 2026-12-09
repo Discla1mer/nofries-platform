@@ -1573,6 +1573,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 }
 .answer-mapped:not([open]) { display: none; }
 .answer-section-next { margin-top: .75rem; }
+.answer-mapped { scroll-margin-top: 14rem; }
 .answer-dot-map { position: sticky; top: 0; z-index: 2; margin: 0 0 1rem; padding: .6rem .75rem; border: 1px solid #e3d6b9; border-radius: .6rem; background: #fbf6ea; }
 .answer-dot-map ol { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
 .answer-dot { min-width: 3.2rem; padding: .3rem .45rem; border: 1px solid #c9b48a; border-radius: 999px; background: #fffdf8; color: #261f17; font: inherit; font-size: .8125rem; cursor: pointer; }
