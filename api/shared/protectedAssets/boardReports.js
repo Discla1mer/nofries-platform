@@ -6,6 +6,7 @@
 // The host passes a range only when there are enough answers to estimate it. Nothing is rescored.
 // plan: current actions [{ itemId, ownerLabel?, ownerSubjectKey?, dueDate?, status: 'completed'|'in_progress'|'blocked'|'open', isOverdue,
 //   completion?: { nextReviewDate: 'YYYY-MM-DD' } }], or null when unavailable.
+// planMissing: optional true when the read worked but the latest check has no plan yet.
 // savedChecks: eligible saved tool results { label, headline, updatedAt }; checksUnavailable: optional partial-read notice.
 // now: optional ISO timestamp or Date for NZ review dates. organisationName: optional display text.
 // Host actions: optional downloadSummary(html), downloadReport(assessmentId, issuedLabel), optional openShare(assessmentId) and openCyber().
@@ -52,8 +53,9 @@
         const movement = delta === 0 ? ' is unchanged' : (delta > 0 ? ' rose by ' : ' fell by ') + Math.abs(delta) + ' ' + unit;
         return subject + movement + ' since the previous check (' + scoreLabel(prior) + ').';
     }
-    function planLines(plan, now) {
-        if (!Array.isArray(plan)) return ['Plan progress and review dates are unavailable.'];
+    function planLines(plan, now, missing) {
+        // #1449: a check with no plan yet is normal, not an error.
+        if (!Array.isArray(plan)) return [missing === true ? 'No improvement plan for this check yet.' : 'Plan progress and review dates are unavailable.'];
         const delays = plan.filter(action => action.status !== 'completed' && action.isOverdue === true).length;
         const labels = [['completed', 'done'], ['in_progress', 'in progress'], ['open', 'not started'], ['blocked', 'blocked']];
         const counts = labels.map(([status, label]) => [plan.filter(action => action.status === status).length, label]);
@@ -216,7 +218,7 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
                     gaps ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.');
             }
             line(paper, 'h3', 'Improvement Plan');
-            for (const value of planLines(options.plan, options.now)) line(paper, 'p', value);
+            for (const value of planLines(options.plan, options.now, options.planMissing)) line(paper, 'p', value);
         }
         const footer = node('footer');
         line(footer, 'p', disclaimer, 'dashboard-muted');

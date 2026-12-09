@@ -3070,14 +3070,15 @@
                         return boardToolResult(tool, tools);
                     }))]);
                     if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return;
-                    let plan = null;
+                    let plan = null, planMissing = false;
                     if (improvement && planClient && typeof planClient.readApplicableActions === 'function' && checks.latest) {
-                        try { plan = await cyber.readToolActions(read, checks.context); }
+                        try { plan = await cyber.readToolActions(read, checks.context); planMissing = plan === null; }
                         catch (_) { plan = null; /* The summary says plan progress is unavailable. */ }
                     }
                     if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return;
                     root.replaceChildren();
                     handle = reports.mount(root, { latest: checks.latest, previous: checks.previous, submitted: checks.submitted, plan: plan,
+                        ...(planMissing ? { planMissing: true } : {}),
                         savedChecks: results.flatMap(result => result.value ? [result.value] : []),
                         checksUnavailable: results.some(result => result.status === 'rejected'),
                         now: new Date(), organisationName: cycle.selectedOrganisationName || '',
