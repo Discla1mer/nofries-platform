@@ -54,3 +54,25 @@ test('a refused preview or changed review shows the reason and keeps nothing', a
     expect(root.textContent).toContain('Check your Monthly review answers.');
     expect(button(root, 'Confirm the pack')).toBeUndefined();
 });
+
+test('Print shows only the confirmed pack, then restores the page', async () => {
+    const { root, document } = createDom();
+    root.isConnected = true;
+    const register = document.createElement('div');
+    const host = document.createElement('div');
+    host.append(register, root);
+    let hiddenDuringPrint = null;
+    document.defaultView = { print: jest.fn(() => { hiddenDuringPrint = register.getAttribute('data-print-hidden'); }) };
+    root.ownerDocument = document;
+    panel.mount(root, { ...base, link: jest.fn(async () => ({ status: 'saved', value: {} })),
+        prepare: jest.fn(async () => ({ status: 'saved', value: { preview: { days: 1, review, items: [] } } })),
+        confirm: jest.fn(async () => ({ status: 'saved', value: { receipt: { documentId: 'd', expiresAt: '2026-12-11T01:00:00.000Z', items: [] } } })) });
+    button(root, 'Preview the pack').click();
+    await flush(); await flush();
+    button(root, 'Confirm the pack').click();
+    await flush();
+    button(root, 'Print').click();
+    expect(document.defaultView.print).toHaveBeenCalled();
+    expect(hiddenDuringPrint).toBe('');
+    expect(register.getAttribute('data-print-hidden')).toBeNull();
+});

@@ -365,6 +365,8 @@ a.picture-action-title { font-weight: 600; text-decoration: underline; text-unde
 }
 @media (max-width: 25rem) { .dashboard-metrics { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .nofries-dashboard { scroll-behavior: auto; } }
+/* Print one section on its own, such as a Health proof pack (#1273). */
+@media print { [data-print-hidden] { display: none !important; } }
 @media print {
     .dashboard-layout { display: block; } .dashboard-rail, .dashboard-mobile-nav, .dashboard-skip, .dashboard-button, .dashboard-text-button { display: none; }
     .dashboard-main { padding: 0; } .dashboard-panel { break-inside: avoid; }

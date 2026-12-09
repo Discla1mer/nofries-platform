@@ -3298,6 +3298,8 @@
                 const panel = document.createElement('div');
                 host.append(panel);
                 const canWrite = tools.canWrite === true;
+                // The Health proof pack below follows register saves, so a first supplier can be used without a reload.
+                let records = tools.records.slice(), pack = null;
                 window.NoFriesSupplierReviewRegister.mount(panel, {
                     records: tools.records, canWrite, showAiRegister, asOf: new Date().toISOString().slice(0, 10),
                     async download() {
@@ -3318,12 +3320,16 @@
                             await port.add('supplier_review', payload, item => toolSame(item.payload, payload));
                         if (!panel.isConnected || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
                         if (result.status === 'conflict') { stale(); throw invalid(); }
+                        if (result.tools && Array.isArray(result.tools.records)) {
+                            records = result.tools.records;
+                            if (pack) pack.setRecords(records);
+                        }
                         return result.record;
                     }
                 });
                 const packRoot = document.createElement('div');
                 host.append(packRoot);
-                const pack = canWrite ? healthProofPackSection(cycle, snapshot, packRoot, tools.records) : null;
+                pack = canWrite ? healthProofPackSection(cycle, snapshot, packRoot, records) : null;
                 return [pack, { destroy() { panel.remove(); } }];
             });
     }
@@ -3347,23 +3353,30 @@
             return { status: 'refused', message: Object.prototype.hasOwnProperty.call(REFUSED, code) ? REFUSED[code] : null };
         };
         const health = function (body) { return call('/api/dashboard/health/proof-packs', body).then(outcome); };
-        let alive = true, handle = null;
+        let alive = true, handle = null, show = null;
+        const suppliersOf = function (rows) {
+            return rows.filter(function (row) { return !row.archived; }).map(function (row) {
+                const review = supplier.normaliseRecord(row.payload);
+                return { recordId: row.recordId, label: review.vendor + ' · ' + review.product + ' (' + review.instance + ')' };
+            });
+        };
         (async function () {
             const scope = await call('/api/dashboard/obligations', undefined);
             const own = await call('/api/dashboard/tools/own-requirements', undefined);
             if (!alive || !live() || scope.status !== 200 || own.status !== 200 || !scope.value?.scope?.profile || !Array.isArray(own.value?.requirements)) return;
-            const suppliers = records.filter(function (row) { return !row.archived; }).map(function (row) {
-                const review = supplier.normaliseRecord(row.payload);
-                return { recordId: row.recordId, label: review.vendor + ' · ' + review.product + ' (' + review.instance + ')' };
-            });
-            handle = panel.mount(root, { suppliers: suppliers, requirements: own.value.requirements, profile: scope.value.scope.profile,
-                link: function (requirementId) {
-                    return call('/api/dashboard/obligations', { action: 'link', id: panel.EDITION.id, version: panel.EDITION.version, requirementId: requirementId }).then(outcome);
-                },
-                prepare: function (selection) { return health(Object.assign({ action: 'prepare' }, selection)); },
-                confirm: function (confirmation) { return health(Object.assign({ action: 'confirm' }, confirmation)); } });
+            show = function (rows) {
+                if (handle) handle.destroy();
+                handle = panel.mount(root, { suppliers: suppliersOf(rows), requirements: own.value.requirements, profile: scope.value.scope.profile,
+                    link: function (requirementId) {
+                        return call('/api/dashboard/obligations', { action: 'link', id: panel.EDITION.id, version: panel.EDITION.version, requirementId: requirementId }).then(outcome);
+                    },
+                    prepare: function (selection) { return health(Object.assign({ action: 'prepare' }, selection)); },
+                    confirm: function (confirmation) { return health(Object.assign({ action: 'confirm' }, confirmation)); } });
+            };
+            show(records);
         })().catch(function () { if (alive) root.replaceChildren(); });
-        return { destroy: function () { alive = false; if (handle) handle.destroy(); } };
+        return { destroy: function () { alive = false; if (handle) handle.destroy(); },
+            setRecords: function (rows) { records = rows; if (alive && show && live()) show(rows); } };
     }
     // #1056: "Your requirements" reads and writes the 0046 rows through tools/own-requirements.
     function ownRequirementsPage(cycle, snapshot) {

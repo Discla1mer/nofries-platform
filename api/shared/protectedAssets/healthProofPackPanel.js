@@ -43,6 +43,16 @@
             const wrap = node('label', label, 'dashboard-field'); wrap.append(select); parent.append(wrap);
             return select;
         }
+        // Print only this section: every sibling on the way up to <body> is hidden for the print.
+        function printOnly(target) {
+            const hidden = [];
+            for (let el = target; el && el.parentElement && el !== doc.body; el = el.parentElement) {
+                for (const sibling of Array.from(el.parentElement.children)) {
+                    if (sibling !== el && sibling.getAttribute('data-print-hidden') === null) { sibling.setAttribute('data-print-hidden', ''); hidden.push(sibling); }
+                }
+            }
+            try { doc.defaultView.print(); } finally { hidden.forEach(el => el.removeAttribute('data-print-hidden')); }
+        }
         function heading() {
             section.replaceChildren(node('h2', 'Health proof pack'), node('p',
                 'Share a short summary of what you have checked for one health supplier: MFA, access reviews, logging, backups, restore tests, offshore support and breach contact. ' +
@@ -111,7 +121,7 @@
             heading();
             section.append(node('h3', 'Confirmed pack'), rows(receipt.items),
                 node('p', 'Expires ' + when(receipt.expiresAt) + '. Reference ' + receipt.documentId + '.', 'dashboard-muted'));
-            if (typeof doc.defaultView?.print === 'function') section.append(button('Print', () => doc.defaultView.print(), true));
+            if (typeof doc.defaultView?.print === 'function') section.append(button('Print', () => printOnly(section), true));
             section.append(button('Prepare another', () => form(), true));
         }
         form();
