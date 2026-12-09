@@ -185,11 +185,14 @@ async function connection(pair, context, input, { createClient, secret }) {
                 await pair.audit.writeEvent(pair.audit.createEvent(context, { action: 'evidence.link', module: 'evidence', result: 'succeeded' }));
             }
             // A retried confirmation returns this actor's own receipt; anyone else's stays private.
-            // An operation id already used for other counts is refused rather than answered with the old receipt.
+            // A retry returns this actor's receipt when it holds the same counts under this connection
+            // (a fresh read has a new time, so the time is not compared). An operation id already used
+            // for other counts is refused rather than answered with the old receipt.
             const receipt = (await tx.query(`SELECT ${READ_COLUMNS} FROM ${READS}
-                WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4 AND read_sha256=$5`,
-            [...key, context.identity.subjectKey, sha])).rows[0];
-            if (!receipt) throw conflict();
+                WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4 AND accepted_at >= $5`,
+            [...key, context.identity.subjectKey, now2.recordedAt])).rows[0];
+            if (!receipt || receipt.users_total !== health.usersTotal || receipt.mfa_registered !== health.mfaRegistered ||
+                receipt.mfa_capable !== health.mfaCapable) throw conflict();
             return { state: 'confirmed', operationId: input.operationId, latest: reading(receipt) };
         });
     }

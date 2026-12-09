@@ -19,7 +19,7 @@ function harness({ rows = [], configured = true, redeem, consent, read } = {}) {
                     accepted_by: context.identity.subjectKey, users_total: params[5], mfa_registered: params[6], mfa_capable: params[7] });
                 return { rowCount: 1, rows: [{ operation_id: params[2] }] };
             }
-            const mine = sql.includes('accepted_by=') ? reads.filter(r => r.operation_id === params[2] && r.accepted_by === params[3] && r.read_sha256 === params[4])
+            const mine = sql.includes('accepted_by=') ? reads.filter(r => r.operation_id === params[2] && r.accepted_by === params[3] && r.accepted_at >= params[4])
                 : reads.filter(r => r.accepted_at >= params[2]);
             return { rows: mine.slice(-1) };
         }
@@ -109,6 +109,17 @@ describe('Microsoft 365 connection', () => {
         expect(h.reads).toHaveLength(1);
         expect(h.events).toHaveLength(1);
         await expect(h.run({ action: 'status' })).resolves.toEqual({ state: 'connected', latest: confirmed.latest });
+    });
+
+    test('a later retry of the same confirmation re-reads at a new time and returns the same receipt', async () => {
+        let at = '2026-12-09T00:59:00.000Z';
+        const h = connected({ read: async dir => ({ directoryId: dir, readAt: at, usersTotal: 12, mfaRegistered: 10, mfaCapable: 11 }) });
+        const review = await h.run({ action: 'review' });
+        const first = await h.run({ action: 'confirm', confirmed: true, reviewDigest: review.reviewDigest });
+        at = '2026-12-09T00:59:30.000Z';
+        await expect(h.run({ action: 'confirm', confirmed: true, reviewDigest: review.reviewDigest })).resolves.toEqual(first);
+        expect(h.reads).toHaveLength(1);
+        expect(h.events).toHaveLength(1);
     });
 
     test('reusing a confirmed operation id for different counts is refused', async () => {
