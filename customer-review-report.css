@@ -1,0 +1,34 @@
+@import url("./board-paper.css");
+
+/* The board paper supplies the type scale, paper colours and heading spacing. */
+.customer-review-report dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: .15em 1em;
+}
+.customer-review-report table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.customer-review-report th, .customer-review-report td {
+    padding: .5em;
+    border-block-end: 1px solid currentColor;
+    text-align: start;
+    vertical-align: top;
+}
+.customer-review-report th[scope="row"] { font-weight: normal; }
+.customer-review-report th:nth-child(2) { width: 23%; }
+.customer-review-report ul { margin: 0; padding-inline-start: 1.1em; }
+.customer-review-report p { white-space: pre-line; }
+
+@page customer-review { size: A4 portrait; margin: 14mm; }
+@media print {
+    .customer-review-report {
+        page: customer-review;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        font-size: 10pt;
+        line-height: 1.35;
+    }
+    .customer-review-report thead { display: table-header-group; }
+    .customer-review-report tr { break-inside: avoid; }
+}
