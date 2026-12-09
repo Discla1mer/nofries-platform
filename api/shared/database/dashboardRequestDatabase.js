@@ -4,9 +4,10 @@ const { tuples, sameTuple, withHealth } = require('../appLifecycle/paidFramework
 const adminReports = require('../adminReports/confirmedImport');
 const deviceHealth = require('../integrations/dattoDeviceHealthImport');
 const microsoft365 = require('../integrations/microsoft365Connection');
+const googleWorkspace = require('../integrations/googleWorkspaceConnection');
 // Confirmed evidence imports share one review-then-confirm authority path.
 const REPORTS = Object.freeze({ [adminReports.operation]: adminReports, [deviceHealth.operation]: deviceHealth,
-    [microsoft365.operation]: microsoft365 });
+    [microsoft365.operation]: microsoft365, [googleWorkspace.operation]: googleWorkspace });
 const isReport = name => Object.hasOwn(REPORTS, name);
 const serverTiming = require('../serverTiming');
 const TIMING_STAGES = Object.freeze({ captureRequest: 'session', readExternalRuntimeEpoch: 'epoch' });

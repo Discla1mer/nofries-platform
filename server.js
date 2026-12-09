@@ -396,6 +396,26 @@ app.get('/api/dashboard/evidence/microsoft-365/consent', (req, res) => {
     }
     res.redirect(303, '/dashboard/#microsoft-365=' + encodeURIComponent(out.toString()));
 });
+// #1438: Google returns here after sign-in. As above, nothing is read or written here: the state
+// and the code (or error) move into the dashboard address's fragment; scope, hd and authuser are dropped.
+app.get('/api/dashboard/evidence/google-workspace/consent', (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    const one = key => typeof req.query[key] === 'string' ? req.query[key] : undefined;
+    const state = one('state'), code = one('code'), error = one('error');
+    const out = new URLSearchParams();
+    if (state !== undefined && /^[A-Za-z0-9_-]{16,2048}\.[A-Za-z0-9_-]{43}$/.test(state)) out.set('state', state);
+    if (error !== undefined) out.set('error', /^[a-z_]{1,64}$/.test(error) ? error : 'invalid_request');
+    else if (code !== undefined && /^[A-Za-z0-9/._-]{16,2048}$/.test(code)) out.set('code', code);
+    if (!out.has('state') || out.size !== 2) {
+        const valid = out.get('state');
+        for (const key of [...out.keys()]) out.delete(key);
+        if (valid) out.set('state', valid);
+        out.set('error', 'invalid_request');
+    }
+    res.redirect(303, '/dashboard/#google-workspace=' + encodeURIComponent(out.toString()));
+});
 app.get('/login', (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');

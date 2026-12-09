@@ -66,6 +66,15 @@
         } catch (_) { microsoft365Return = { error: 'invalid_request' }; }
         window.history.replaceState(null, '', '#evidence');
     }
+    // #1438: Google's sign-in returns to /dashboard/#google-workspace=... the same way.
+    let googleWorkspaceReturn = null;
+    if (String(window.location.hash).startsWith('#google-workspace=')) {
+        try {
+            const params = new URLSearchParams(decodeURIComponent(window.location.hash.slice('#google-workspace='.length)));
+            googleWorkspaceReturn = { state: params.get('state'), code: params.get('code'), error: params.get('error') };
+        } catch (_) { googleWorkspaceReturn = { error: 'invalid_request' }; }
+        window.history.replaceState(null, '', '#evidence');
+    }
     // Fixed public return targets contain no client, session or assessment data.
     const exampleReturns = { '#cyber-security/nist-example': 'nist', '#cyber-security/iso-example': 'iso' };
     const exampleReturn = exampleReturns[window.location.hash];
@@ -2977,7 +2986,7 @@
         };
         return function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
-            let alive = true, handle = null, preview = null, devices = null, microsoft365 = null;
+            let alive = true, handle = null, preview = null, devices = null, microsoft365 = null, google = null;
             const isCurrent = () => alive && current(cycle) && !cycle.authorityPending &&
                 cycle.session?.selectedBindingId === snapshot.selectedBindingId && cycle.session.generation === snapshot.generation &&
                 Date.parse(cycle.session.expiresAt) > Date.now();
@@ -3011,6 +3020,13 @@
                             send: evidencePost('/api/dashboard/evidence/microsoft-365'),
                             navigate: function (url) { if (isCurrent()) window.location.assign(url); } });
                     }
+                    // #1438: Google Workspace 2-Step Verification counts; hidden unless the Google client settings exist.
+                    if (adminReportPreview && isCurrent() && window.NoFriesGoogleWorkspaceCard) {
+                        const returned = googleWorkspaceReturn; googleWorkspaceReturn = null;
+                        google = window.NoFriesGoogleWorkspaceCard.mount(root, isCurrent, { newId: secureId, returned,
+                            send: evidencePost('/api/dashboard/evidence/google-workspace'),
+                            navigate: function (url) { if (isCurrent()) window.location.assign(url); } });
+                    }
                     if (adminReportPreview && isCurrent()) preview = window.NoFriesAdminReportPreview.mount(root, isCurrent, {
                         organisation: cycle.selectedOrganisationName, newId: secureId, send: evidencePost('/api/dashboard/evidence/admin-reports')
                     });
@@ -3019,7 +3035,7 @@
                     if (alive && current(cycle)) loading.textContent = 'Evidence could not load. Refresh the page to try again.';
                 }
             })();
-            return { destroy: function () { alive = false; devices?.destroy(); microsoft365?.destroy(); preview?.destroy(); if (handle) handle.destroy(); } };
+            return { destroy: function () { alive = false; devices?.destroy(); microsoft365?.destroy(); google?.destroy(); preview?.destroy(); if (handle) handle.destroy(); } };
         };
     }
     function readinessQuestions(key) {

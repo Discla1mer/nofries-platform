@@ -123,3 +123,26 @@ describe('Google Workspace 2-Step Verification evidence', () => {
         expect(command({ action: 'status', operationId: id(9) })).toMatchObject({ action: 'status' });
     });
 });
+
+describe('Google Workspace return address', () => {
+    const request = require('supertest');
+    const app = require('../server').createNoFriesApp();
+    const state = 'a'.repeat(20) + '.' + 'b'.repeat(43);
+    const fragment = response => {
+        expect(response.status).toBe(303);
+        expect(response.headers['referrer-policy']).toBe('no-referrer');
+        const location = response.headers.location;
+        expect(location.startsWith('/dashboard/#google-workspace=')).toBe(true);
+        return Object.fromEntries(new URLSearchParams(decodeURIComponent(location.split('=').slice(1).join('='))));
+    };
+    test.each([
+        [{ code: CODE, state, scope: 'https://www.googleapis.com/auth/admin.reports.usage.readonly', authuser: '0', hd: 'example.invalid', prompt: 'consent' },
+            { state, code: CODE }],
+        [{ error: 'access_denied', state }, { state, error: 'access_denied' }],
+        [{ error: '<script>', state }, { state, error: 'invalid_request' }],
+        [{ code: 'short', state }, { state, error: 'invalid_request' }],
+        [{ code: CODE }, { error: 'invalid_request' }]
+    ])('moves only checked values into the dashboard fragment %#', async (query, expected) => {
+        expect(fragment(await request(app).get('/api/dashboard/evidence/google-workspace/consent').query(query))).toEqual(expected);
+    });
+});
