@@ -63,7 +63,7 @@ test('account creation and login have distinct entries and availability is expli
     assert.equal((html.match(/href="\/login\?intent=create"/g) || []).length, 1);
     assert.match(html, /id="dashboard-benefits"/);
     assert.doesNotMatch(accountCard, /Create \/ Login/);
-    assert.doesNotMatch(accountCard, /Start here\. Return here\.|Personal and work email|Already signed up\?/);
+    assert.doesNotMatch(accountCard, /Start here\. Return here\.|Start here\.<br>|Personal and work email|Already signed up\?/);
     assert.doesNotMatch(html, /one-time code sent to your inbox/);
     assert.doesNotMatch(html, /Choose Company for your own organisation, or Consultant to manage clients/);
     assert.doesNotMatch(html, /Confirm access and applicable terms before opening your dashboard/);

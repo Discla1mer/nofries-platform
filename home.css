@@ -1040,9 +1040,22 @@ body[data-dashboard-gateway="true"] .site-header nav :is(a, button) {
 }
 .gateway-welcome > .organisation-card { grid-column: 2; grid-row: 1; }
 .gateway-welcome > .home-intro { grid-column: 1; grid-row: 1; }
-.login-page .access-layout { padding-block: 24px 48px; }
+.login-page .access-layout { align-items: center; padding-block: clamp(24px, 6vh, 64px) 64px; }
 .login-page .signup-intro h2 { font-size: clamp(2rem, 3.6vw, 3rem); margin-block: 12px 18px; }
-.login-page .signup-intro > p:not(.eyebrow) { font-size: 1rem; }
+/* Log-in page (Dec 2026): a taped paper note of what is inside, and a plain way in for new visitors.
+   Text on the texture stays deep brown, never grey (site paper rules). */
+.login-page .signup-intro > p:not(.eyebrow) { color: #261f17; font-size: 1.05rem; font-weight: 500; }
+.login-inside { position: relative; max-width: 30rem; margin: 28px 0 0; padding: 24px 22px 8px; list-style: none; border: 1px solid var(--result-card-line); border-radius: 12px; background: var(--paper); box-shadow: var(--result-card-shadow); transform: rotate(-.6deg); }
+.login-inside::before { content: ""; position: absolute; top: -.55rem; left: 1.5rem; width: 3.5rem; height: 1rem; transform: rotate(-3deg); background: rgb(229 181 59 / 45%); border-radius: .15rem; }
+.login-inside li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; padding-bottom: 16px; }
+.login-inside li::before { content: ""; grid-row: span 2; width: .5em; height: .95em; margin: .1em 0 0 .4em; border-right: 3px solid var(--green); border-bottom: 3px solid var(--green); border-radius: 1px; transform: rotate(40deg); }
+.login-inside strong { color: #261f17; font-weight: 700; }
+.login-inside span { color: #4b3a24; font-size: .95rem; font-weight: 500; }
+.login-card-new a { color: var(--green); font-weight: 700; text-underline-offset: 4px; }
+.login-card-new { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); color: #261f17; font-size: .95rem; font-weight: 500; }
+@media print { .login-inside { transform: none; box-shadow: none; } .login-inside::before { display: none; } }
+/* Phones: keep the brand and Back to home on one row on the log-in and setup pages; the narrowest phones still stack. */
+@media (min-width: 361px) and (max-width: 620px) { .access-page:is(.login-page, .signup-page) .site-header { grid-template-columns: minmax(0, 1fr) auto; } }
 /* Sign-up step indicator: wraps to two lines at narrow widths. */
 .signup-progress { list-style: none; counter-reset: signup-step; display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 20px; padding: 0; font-size: .85rem; color: var(--muted); }
 .signup-progress li { counter-increment: signup-step; display: inline-flex; align-items: center; gap: 6px; }
