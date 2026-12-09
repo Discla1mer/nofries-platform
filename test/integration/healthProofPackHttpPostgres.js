@@ -73,7 +73,7 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, generati
             const preview = await h.pack({ action: 'prepare', ...selection }); httpJson(preview, 200);
             httpJson(await h.pack({ action: 'confirm', ...selection, days: 30, confirmed: true, review: preview.body.preview.review }), 409, 'health_proof_review_changed');
             httpJson(await h.pack({ action: 'confirm', ...selection, confirmed: true, review: { ...preview.body.preview.review, stamp: '0'.repeat(64) } }), 409, 'health_proof_review_changed');
-            httpJson(await h.pack({ action: 'prepare', ...selection, statuses: { mfa: 'reviewed' } }), 400, 'health_proof_selection_invalid');
+            httpJson(await h.pack({ action: 'prepare', ...selection, statuses: { mfa: 'reviewed' } }), 400, 'dashboard_input_invalid');
             expect(await documents()).toEqual([]);
         });
 
