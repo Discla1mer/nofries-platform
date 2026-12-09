@@ -45,14 +45,15 @@
                 status.textContent = action === 'add'
                     ? 'Colleague added. Ask them to sign up at nofries.nz with ' + input.colleagueEmail + ' before ' +
                         new Date(result.expiresAt).toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' }) + '.'
-                    : 'Invitation cancelled.';
+                    : action === 'remove' ? 'Colleague removed. They can no longer open this company.' : 'Invitation cancelled.';
             } else {
                 if (!result.operationId || result.action !== action || !(Date.parse(result.approvalExpiresAt) > Date.now())) throw new Error();
                 approval = result; expiry = setTimeout(clear, Date.parse(result.approvalExpiresAt) - Date.now());
                 const live = Number.isSafeInteger(result.witness?.live) ? result.witness.live : 0;
                 status.textContent = 'Approval recorded. ' + (action === 'add'
                     ? 'Add ' + input.colleagueEmail + ' as ' + (input.role === 'viewer' ? 'a viewer' : 'an editor') + ' (' + live + ' of 9 places used).'
-                    : 'Cancel the unused invitation for ' + input.colleagueEmail + '.') + ' Apply within 15 minutes.';
+                    : action === 'remove' ? 'Remove ' + input.colleagueEmail + ' from this company.'
+                        : 'Cancel the unused invitation for ' + input.colleagueEmail + '.') + ' Apply within 15 minutes.';
             }
         } catch (error) {
             if (generation === cycle) status.textContent = error.message === 'refused'

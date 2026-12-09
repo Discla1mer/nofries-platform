@@ -47,7 +47,7 @@ function createAccountActionsRepository(pool, clock, guard, authoriseAdministrat
         colleagueInvitation(command, approved) {
             if (authoriseAdministration(command) !== true) throw new Error('dashboard_admin_access_denied');
             return database.withTenantTransaction(command.selector.tenantId,
-                tx => require('./colleagueInvitationRepository').colleagueInvitation(tx, command, approved));
+                tx => require('./colleagueInvitationRepository').colleagueInvitation(tx, command, approved, clock));
         },
         verifyRestore: (selector, snapshot, readTerminal) => database.withTenantTransaction(selector.tenantId,
             tx => verifyRestore(tx, selector, snapshot, { instanceId: context.instanceId, restoreEpoch: context.restoreEpoch }, readTerminal, clock())) };

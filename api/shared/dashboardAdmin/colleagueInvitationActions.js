@@ -1,6 +1,7 @@
 'use strict';
 
-// /operator: add a colleague to a company, or cancel an unused invitation (#1397).
+// /operator: add a colleague to a company, cancel an unused invitation or remove a
+// colleague who has joined (#1397).
 // Same two steps as the Datto site link: "approve" computes a witness and records a
 // 15-minute approval; "apply" consumes that approval once and writes the row. Audit
 // records hold a digest of the colleague's email, never the address.
@@ -30,7 +31,7 @@ function createColleagueInvitationAction(options) {
             input = fields(copy(raw, 2048), ['selector', 'expectedMembershipRevision', 'confirmationEmail', 'colleagueEmail', 'reasonCode',
                 'action', 'step', ...(raw?.action === 'add' ? ['role'] : []), ...(raw?.step === 'apply' ? ['operationId'] : [])]);
             input.colleagueEmail = colleagueEmail(input.colleagueEmail);
-            if (!['add', 'cancel'].includes(input.action) || !['approve', 'apply'].includes(input.step) || !REASONS.includes(input.reasonCode) ||
+            if (!['add', 'cancel', 'remove'].includes(input.action) || !['approve', 'apply'].includes(input.step) || !REASONS.includes(input.reasonCode) ||
                 !emailOk(input.confirmationEmail) || !input.colleagueEmail || input.action === 'add' && !ROLES.includes(input.role)) throw new Error();
             input.selector = normaliseSelector(input.selector);
             input.expectedMembershipRevision = revision(input.expectedMembershipRevision);

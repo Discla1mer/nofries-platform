@@ -6,8 +6,15 @@ jest.mock('../api/shared/appLifecycle/postgresDashboardBootstrap', () => {
     const actual = jest.requireActual('../api/shared/appLifecycle/postgresDashboardBootstrap');
     return { ...actual, dataStorage: { ...actual.dataStorage, loadSnapshotForUpdate: jest.fn() } };
 });
+const executed = [];
+jest.mock('../api/shared/appLifecycle/postgresDashboardRepository', () => ({
+    createPostgresDashboardRepository: ({ authoriseAdministration }) => ({ async executeAuthorityCommand(command) {
+        if (authoriseAdministration(command) !== true) throw new Error('not authorised');
+        executed.push(command);
+    } })
+}));
 const { createColleagueInvitationAction } = require('../api/shared/dashboardAdmin/colleagueInvitationActions');
-const { colleagueInvitation, CAPABILITY_SQL, LIVE_SQL, INSERT_SQL, CANCEL_SQL } = require('../api/shared/dashboardAdmin/colleagueInvitationRepository');
+const { colleagueInvitation, CAPABILITY_SQL, LIVE_SQL, INSERT_SQL, CANCEL_SQL, REMOVE_SQL } = require('../api/shared/dashboardAdmin/colleagueInvitationRepository');
 const { colleagueIds, colleagueEmail } = require('../api/shared/colleagueInvitations/colleagueIds');
 const { fixture, actor } = require('./fixtures/dashboardAdminMembershipActions');
 const { DashboardAdminError } = require('../api/shared/dashboardAdmin/service');
@@ -51,11 +58,11 @@ describe('colleague invitation action', () => {
         await expect(h.call({ step: 'apply', operationId, role: 'viewer' })).rejects.toMatchObject({ statusCode: 403 });
         expect(h.change).toHaveBeenCalledTimes(1);
     });
-    test('cancel takes no role', async () => {
+    test.each(['cancel', 'remove'])('%s takes no role', async action => {
         const h = staff();
         h.change.mockResolvedValueOnce({ membershipRevision: 2, live: 1, target: { colleagueId: uid(1), role: 'editor' } });
-        await expect(h.call({ action: 'cancel', role: undefined })).resolves.toMatchObject({ action: 'cancel' });
-        expect(h.change.mock.calls[0][0]).toMatchObject({ action: 'cancel', colleague: { email: EMAIL } });
+        await expect(h.call({ action, role: undefined })).resolves.toMatchObject({ action });
+        expect(h.change.mock.calls[0][0]).toMatchObject({ action, colleague: { email: EMAIL } });
         expect(h.change.mock.calls[0][0].colleague).not.toHaveProperty('role');
     });
     test('the company account email itself cannot be added as a colleague', async () => {
@@ -95,7 +102,8 @@ describe('colleague invitation repository', () => {
             if (sql === LIVE_SQL) return { rows: live };
             if (sql === CAPABILITY_SQL) return { rows: [{ available: capability }] };
             if (sql === INSERT_SQL) { calls.params = params; return { rowCount: 1, rows: [{ expires_at: new Date('2026-12-23T01:02:03.004Z') }] }; }
-            if (sql === CANCEL_SQL) { calls.params = params; return { rows: [{ colleague_id: params[0] }] }; }
+            if (sql === CANCEL_SQL || sql === REMOVE_SQL) { calls.params = params; return { rows: [{ colleague_id: params[0] }] }; }
+            if (sql.includes('clock_timestamp()')) return { rows: [{ at: '2026-12-09T01:00:00.000Z' }] };
             return { rows: [] };
         } };
     }
@@ -121,6 +129,29 @@ describe('colleague invitation repository', () => {
         await expect(colleagueInvitation(t, command({ action: 'cancel', colleague: { email: EMAIL } }), witness))
             .resolves.toEqual({ colleagueId: uid(101), status: 'cancelled' });
         expect(t.calls.params).toEqual([uid(101), STAFF]);
+    });
+    test('remove ends the joined colleague\'s membership as the runtime, then revokes the row as the inviter', async () => {
+        executed.length = 0;
+        const MEMBER = uid(40);
+        bootstrap.dataStorage.loadSnapshotForUpdate.mockImplementation(async () => ({ ...snapshot(), membershipState: { revision: 2,
+            memberships: [{ subjectKey: CUSTOMER, status: 'active' }, { membershipId: MEMBER, subjectKey: uid(41) + ':' + uid(42), status: 'active' }] },
+        tenantAggregate: { tenant: { recordStatus: 'active', revision: 0 }, organisations: [{ recordStatus: 'active', revision: 0 }] },
+        entitlementState: { revision: 1 }, flags: { revision: 1 }, advisorAssignments: [], usage: [] }));
+        const t = tx({ live: [row(1, { email: EMAIL, joined: true, membership_id: MEMBER })] });
+        const witness = { membershipRevision: 2, live: 1, target: { colleagueId: uid(101), role: 'viewer' } };
+        await expect(colleagueInvitation(t, command({ action: 'remove', colleague: { email: EMAIL } }), witness, () => '2026-12-09T00:00:00.000Z'))
+            .resolves.toEqual({ colleagueId: uid(101), status: 'removed' });
+        expect(executed).toHaveLength(1);
+        expect(executed[0]).toMatchObject({ type: 'membership.command', actorSubjectKey: STAFF, payload: { action: 'remove', payload: { membershipId: MEMBER } } });
+        const order = t.calls.map(sql => sql.startsWith('SET LOCAL ROLE') ? sql : sql.startsWith('UPDATE') ? 'revoke' : null).filter(Boolean);
+        expect(order).toEqual(['SET LOCAL ROLE nofries_colleague_inviter', 'revoke']);
+        expect(t.calls.params).toEqual([uid(101), STAFF]);
+    });
+    test('remove refuses a colleague who has not joined, and cancel refuses one who has', async () => {
+        await expect(colleagueInvitation(tx({ live: [row(1, { email: EMAIL })] }), command({ action: 'remove', colleague: { email: EMAIL } }), null))
+            .rejects.toMatchObject({ statusCode: 409 });
+        await expect(colleagueInvitation(tx({ live: [row(1, { email: EMAIL, joined: true })] }), command({ action: 'cancel', colleague: { email: EMAIL } }), null))
+            .rejects.toMatchObject({ statusCode: 409 });
     });
     test('an unbound capability is refused before any write', async () => {
         const t = tx({ capability: false });
