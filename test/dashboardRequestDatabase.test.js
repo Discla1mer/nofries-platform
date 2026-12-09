@@ -1620,6 +1620,49 @@ describe('API v1 keys (#1409) need an admin on the paid plan with the api_access
     });
 });
 
+describe('signed webhooks (#1419) need an admin on the paid plan with the webhooks switch', () => {
+    function paid(options = {}, flags = {}) {
+        const f = harness({ role: 'admin', kind: 'customer', ...options });
+        const pins = require('../api/shared/appLifecycle/paidFrameworkDecisions').tuples;
+        f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product').frameworks.push(...pins);
+        f.snapshot.flags.frameworks.push(...pins);
+        Object.assign(f.snapshot.flags.enabled, flags);
+        f.options.paidFrameworksEnabled = true;
+        return f;
+    }
+    async function run(f, name = 'webhook.read') {
+        const binding = await f.bind();
+        const pair = binding.createOperation(name, await f.context(binding));
+        try {
+            await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => []);
+            pair.assertWebhookDisclosure();
+            return true;
+        } finally { pair.finish(); }
+    }
+    test('a paid organisation admin can list and change endpoints', async () => {
+        await expect(run(paid())).resolves.toBe(true);
+        await expect(run(paid(), 'webhook.write')).resolves.toBe(true);
+    });
+    test('an editor, the switch and the free plan are refused', async () => {
+        await expect(run(paid({ role: 'editor' }))).rejects.toMatchObject({ code: 'webhook_denied', statusCode: 403 });
+        await expect(run(paid({}, { webhooks: false }), 'webhook.write')).rejects.toMatchObject({ code: 'webhook_denied', statusCode: 403 });
+        const f = harness({ role: 'admin', kind: 'customer' }); f.options.paidFrameworksEnabled = true;
+        await expect(run(f)).rejects.toMatchObject({ code: 'webhook_denied' });
+        // Each switch covers only its own feature.
+        await expect(run(paid({}, { api_access: false }))).resolves.toBe(true);
+    });
+    test('changing endpoints takes the exclusive tenant lock', async () => {
+        const f = paid(), binding = await f.bind();
+        const pair = binding.createOperation('webhook.write', await f.context(binding));
+        let lockedFirst = null;
+        await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => {
+            lockedFirst = dataStorage.loadSnapshotForUpdate.mock.calls.length > 0;
+        });
+        pair.finish();
+        expect(lockedFirst).toBe(true);
+    });
+});
+
 describe('configured NCSC host presentation remains authority-bound', () => {
     function configured(options = {}) { const f = harness(options); f.options.ncscEnabled = true; return f; }
     test.each(['admin', 'editor'])('current %s authority receives accepted metadata and editable module', async role => {

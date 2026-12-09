@@ -48,6 +48,8 @@ const { normaliseHealthCommand } = require('./healthPack/reviewHost');
 const { ShareLinkError, normaliseShareLinkCommand } = require('./shareLinks/shareLinksService');
 const { ApiKeyError } = require('./apiKeys/apiKeyAccess');
 const { normaliseApiKeyCommand } = require('./apiKeys/apiKeysService');
+const { WebhookError } = require('./webhooks/webhookAccess');
+const { normaliseWebhookCommand } = require('./webhooks/webhooksService');
 const { ConsultantAssignmentError, normaliseConsultantCommand } = require('./consultantAssignments/consultantAssignmentService');
 const { colleagueEmail } = require('./colleagueInvitations/colleagueIds');
 
@@ -201,6 +203,11 @@ function failure(error, category) {
     } else if (error instanceof ApiKeyError) {
         const known = { api_key_input_invalid: 400, api_key_denied: 403, api_key_not_found: 404, api_key_limit: 409, api_key_unavailable: 503 };
         code = 'api_key_unavailable';
+        if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
+    } else if (error instanceof WebhookError) {
+        const known = { webhook_input_invalid: 400, webhook_denied: 403, webhook_not_found: 404, webhook_limit: 409,
+            webhook_test_pending: 409, webhook_unavailable: 503 };
+        code = 'webhook_unavailable';
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof ActivityLogError) {
         const known = { activity_access_denied: 403, activity_unavailable: 503 };
@@ -686,7 +693,7 @@ function createDashboardRuntimeHandlers(configuration) {
             }
         }
         const methods = { ...(firstPaint ? { overview: ['GET'] } : {}), session: ['GET', 'POST'], organisations: ['GET'], selection: ['POST'], logout: ['POST'], evidence: ['GET'],
-            ...(paidFrameworksEnabled ? { 'evidence/admin-reports': ['POST'], 'evidence/device-health': ['POST'], 'evidence/microsoft-365': ['POST'], obligations: ['GET', 'POST'], 'health/proof-packs': ['POST'], 'api-keys': ['GET', 'POST'] } : {}),
+            ...(paidFrameworksEnabled ? { 'evidence/admin-reports': ['POST'], 'evidence/device-health': ['POST'], 'evidence/microsoft-365': ['POST'], obligations: ['GET', 'POST'], 'health/proof-packs': ['POST'], 'api-keys': ['GET', 'POST'], webhooks: ['GET', 'POST'] } : {}),
             ...(evidenceContent ? { 'evidence/upload': ['POST'], 'evidence/content': ['GET'] } : {}) };
         if (!workQueue && !contact && !details && !profile && !toolModule && !shares && !consultants && !activity && !paid && !paidStatusRoute && ncscRoute === null && improvementRoute === null && !own(methods, route)) {
             try { resource = hostResourceForRoute(route); } catch (_) { fail(404, 'dashboard_not_found'); }
@@ -900,6 +907,7 @@ function createDashboardRuntimeHandlers(configuration) {
             else if (route === 'obligations') return normaliseObligationCommand(input);
             else if (route === 'health/proof-packs') return normaliseHealthCommand(input);
             else if (route === 'api-keys') return normaliseApiKeyCommand(input);
+            else if (route === 'webhooks') return normaliseWebhookCommand(input);
             else if (toolModule === 'own_requirements') return normaliseOwnRequirementsCommand(input);
             else if (toolModule) return normaliseToolCommand(toolModule, input);
             else if (route === 'share-links') return normaliseShareLinkCommand(input);
@@ -1023,7 +1031,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 next: result.phase === 'prepared' ? 'customer_terms' : 'owner_finalisation' });
         }
         let expectedGeneration = null;
-        if (selected.route === 'overview' || selected.route === 'evidence/admin-reports' || selected.route === 'evidence/device-health' || selected.route === 'evidence/microsoft-365' || selected.route === 'obligations' || selected.route === 'health/proof-packs' || selected.route === 'api-keys' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.toolModule || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
+        if (selected.route === 'overview' || selected.route === 'evidence/admin-reports' || selected.route === 'evidence/device-health' || selected.route === 'evidence/microsoft-365' || selected.route === 'obligations' || selected.route === 'health/proof-packs' || selected.route === 'api-keys' || selected.route === 'webhooks' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.toolModule || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
             const generations = snapshot.headers['x-nofries-dashboard-generation'];
             try { if (generations.length !== 1) throw new Error(); expectedGeneration = digest(generations[0]); }
             catch (_) { fail(403, 'dashboard_access_denied'); }
@@ -1219,6 +1227,22 @@ function createDashboardRuntimeHandlers(configuration) {
                 return bound.apiKeys(command === undefined ? null : command, check => { entry.disclosureCheck = check; });
             });
             if (typeof entry.disclosureCheck !== 'function') throw new ApiKeyError();
+            return response(200, result);
+        }
+        if (selected.route === 'webhooks') {
+            // Customer sessions only. The service re-checks the admin role, the paid plan and the webhooks switch.
+            if (!isCustomer(privateRequest.headers.cookie)) fail(403, 'dashboard_access_denied');
+            const result = await bounded(async () => {
+                let bound;
+                try { bound = await resources.forRequest(privateRequest, { expectedGeneration }); }
+                catch (error) {
+                    const denied = error instanceof DashboardPersistenceError && error.code === 'dashboard_access_denied' && error.statusCode === 403;
+                    throw new WebhookError(denied ? 'webhook_denied' : 'webhook_unavailable', denied ? 403 : 503);
+                }
+                if (typeof bound.webhooks !== 'function') throw new WebhookError();
+                return bound.webhooks(command === undefined ? null : command, check => { entry.disclosureCheck = check; });
+            });
+            if (typeof entry.disclosureCheck !== 'function') throw new WebhookError();
             return response(200, result);
         }
         if (selected.toolModule) {

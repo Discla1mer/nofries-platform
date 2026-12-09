@@ -1,0 +1,81 @@
+'use strict';
+
+const { randomBytes } = require('node:crypto');
+const { tuples } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
+const { endpointSecret } = require('../../api/shared/webhooks/webhookSigning');
+
+// #1419: an organisation admin registers, tests, rotates and switches off signed webhook
+// endpoints through the signed-in route. Nothing is delivered here: there is no dispatcher.
+module.exports = function register({ httpSetup, httpJson, getOwnerPool, generationHeader }) {
+    const endpoints = async () => (await getOwnerPool().query(`SELECT endpoint_id, url, label, events, secret_version,
+        disabled_reason FROM nofries.dashboard_webhook_endpoints ORDER BY created_at`)).rows;
+    const queued = async () => (await getOwnerPool().query(`SELECT endpoint_id, event_type, status
+        FROM nofries.dashboard_webhook_events ORDER BY occurred_at, event_id`)).rows;
+    const key = randomBytes(32);
+    let saved;
+    beforeAll(() => { saved = process.env.NOFRIES_WEBHOOK_SIGNING_KEY; process.env.NOFRIES_WEBHOOK_SIGNING_KEY = key.toString('base64'); });
+    afterAll(() => { if (saved === undefined) delete process.env.NOFRIES_WEBHOOK_SIGNING_KEY; else process.env.NOFRIES_WEBHOOK_SIGNING_KEY = saved; });
+
+    async function setup({ role = 'admin', flags = {}, paid = true } = {}) {
+        const h = await httpSetup({ customerProvider: true, customerAccountType: 'company', paidFrameworksEnabled: true,
+            prepareCanonical(initial) {
+                initial.membershipState = { ...initial.membershipState,
+                    invitations: initial.membershipState.invitations.map(row => ({ ...row, roles: [role] })),
+                    memberships: initial.membershipState.memberships.map(row => ({ ...row, roles: [role] })) };
+                initial.entitlementState.grants[0].modules = ['cyber_security', 'evidence', 'overview'];
+                const frameworks = paid ? tuples : tuples.slice(0, 1);
+                initial.entitlementState.grants[0].frameworks = frameworks;
+                initial.flags = { ...initial.flags, enabled: { ...initial.flags.enabled, cyber_security: true, evidence: true, ...flags }, frameworks };
+            } });
+        await h.initialize();
+        h.generation = (await h.get('session')).body.generation;
+        h.list = () => h.get('webhooks').set(generationHeader, h.generation);
+        h.send = body => h.post('webhooks', body).set(generationHeader, h.generation);
+        return h;
+    }
+    const create = (h, label = 'Service desk') => h.send({ action: 'create', label, url: 'https://hooks.example.test/nofries', events: ['assessment.updated'] });
+
+    describe('HTTP signed webhooks', () => {
+        test('an admin registers an endpoint, sees its secret once and a queued test, rotates and switches it off', async () => {
+            const h = await setup();
+            const empty = await h.list(); httpJson(empty, 200);
+            expect(empty.body).toMatchObject({ schemaVersion: 1, endpoints: [], events: [], maxLive: 3 });
+            const made = await create(h); httpJson(made, 200);
+            expect(made.body.secret).toBe(endpointSecret(key, made.body.created, 1));
+            expect(made.body.endpoints).toEqual([expect.objectContaining({ endpointId: made.body.created, status: 'waiting',
+                url: 'https://hooks.example.test/nofries', events: ['assessment.updated'], createdByYou: true })]);
+            expect(made.body.events).toEqual([expect.objectContaining({ endpointId: made.body.created, type: 'webhook.test', status: 'pending' })]);
+            expect(JSON.stringify((await h.list()).body)).not.toContain(made.body.secret);
+            // One unsent test at a time: the queued test from registering blocks another until it is sent.
+            httpJson(await h.send({ action: 'test', endpointId: made.body.created }), 409, 'webhook_test_pending');
+            expect(await queued()).toHaveLength(1);
+            await getOwnerPool().query(`UPDATE nofries.dashboard_webhook_events SET status = 'failed' WHERE endpoint_id = $1`, [made.body.created]);
+            httpJson(await h.send({ action: 'test', endpointId: made.body.created }), 200);
+            expect(await queued()).toHaveLength(2);
+            const rotated = await h.send({ action: 'rotate', endpointId: made.body.created }); httpJson(rotated, 200);
+            expect(rotated.body.secret).toBe(endpointSecret(key, made.body.created, 2));
+            httpJson(await h.send({ action: 'disable', endpointId: made.body.created }), 200);
+            for (const action of ['test', 'rotate', 'disable']) {
+                httpJson(await h.send({ action, endpointId: made.body.created }), 404, 'webhook_not_found');
+            }
+            expect(await endpoints()).toEqual([expect.objectContaining({ secret_version: 2, disabled_reason: 'owner' })]);
+        });
+
+        test('at most three live endpoints, and unsafe addresses are refused', async () => {
+            const h = await setup();
+            for (let i = 0; i < 3; i++) httpJson(await create(h, 'Endpoint ' + i), 200);
+            httpJson(await create(h, 'One more'), 409, 'webhook_limit');
+            httpJson(await h.send({ action: 'create', label: 'Local', url: 'https://127.0.0.1/', events: ['assessment.updated'] }), 400, 'dashboard_input_invalid');
+            expect(await endpoints()).toHaveLength(3);
+        });
+
+        test('an editor, a single paid profile and the switch are refused', async () => {
+            for (const options of [{ role: 'editor' }, { paid: false }, { flags: { webhooks: false } }]) {
+                const h = await setup(options);
+                httpJson(await h.list(), 403, 'webhook_denied');
+                httpJson(await create(h), 403, 'webhook_denied');
+            }
+            expect(await endpoints()).toEqual([]);
+        });
+    });
+};
