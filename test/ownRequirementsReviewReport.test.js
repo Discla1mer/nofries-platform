@@ -51,7 +51,7 @@ test('records an absent evidence list explicitly and preserves the fixed limitat
     expect(paper.textContent).toContain('No evidence reviewed');
     expect(paper.textContent).toContain(limitations);
     for (const value of [context.organisationName, context.preparedFor, context.reviewer.name, context.reviewer.organisation,
-        context.reviewedOn, context.scope, context.method, requirement.name, requirement.source, requirement.owner]) {
+        '30 November 2026', context.scope, context.method, requirement.name, requirement.source, requirement.owner]) {
         expect(paper.textContent).toContain(value);
     }
     expect(paper.querySelector('h1').textContent).toBe('Independent review of security requirements');
@@ -67,8 +67,16 @@ test('renders literal markup in cover, requirement, evidence and note as text', 
     });
     const paper = render(report);
     expect(paper.textContent.split(literal)).toHaveLength(5);
-    expect(paper.querySelector('li').textContent).toBe(literal + ' · Document reviewed · 2026-11-29');
+    expect(paper.querySelector('li').textContent).toBe(literal + ' · Document reviewed · 29 November 2026');
     expect(paper.querySelectorAll('script')).toHaveLength(0);
+});
+
+test.each([
+    ['2026-12-09', '9 December 2026'], ['2026-02-30', '2026-02-30'], ['next Tuesday', 'next Tuesday']
+])('prints the review date %j as %j', (reviewedOn, expected) => {
+    const paper = render(buildReviewReport({ ...context, reviewedOn, requirements: [requirement] }));
+    const labels = [...paper.querySelectorAll('dt')].map(dt => dt.textContent);
+    expect(paper.querySelectorAll('dd')[labels.indexOf('Review date')].textContent).toBe(expected);
 });
 
 test('bounds a reviewer note at 2000 characters without splitting a Unicode character', () => {
