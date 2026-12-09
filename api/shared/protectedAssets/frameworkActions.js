@@ -52,8 +52,10 @@
     }
     function select() {
         const row = window.nofriesAccountSelection?.selector ? window.nofriesAccountSelection : null;
-        // A repeat event for the same account (its access was re-read) keeps the chosen workspace.
-        if (row && row === account) return;
+        // A repeat event for the same account (re-selected, or its access re-read)
+        // keeps the chosen workspace but reads it again, so a failed read can be
+        // retried and the membership revision stays current.
+        if (row && row === account) { choose(); return; }
         account = row;
         workspaces = !row ? [] : Array.isArray(row.workspaces) && row.workspaces.length ? row.workspaces
             : [{ name: row.organisation, kind: 'own', selector: row.selector }];

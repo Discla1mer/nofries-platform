@@ -85,3 +85,15 @@ test('switching workspace drops an approval made for the previous one', async ()
     expect(f.elements.frameworkAccessApply.disabled).toBe(true);
     expect(JSON.parse(f.fetch.mock.calls.at(-1)[1].body)).toEqual(client);
 });
+test('re-selecting the same account re-reads the chosen workspace, so a failed read can be retried', async () => {
+    const reads = { 'org-client': { status: 'unavailable' } }, f = fixture(reads), selected = row();
+    await f.pick(selected, 1);
+    expect(f.elements.frameworkAccessForm.hidden).toBe(true);
+    reads['org-client'] = found({ revisions: { membership: 11 } });
+    await f.pick(selected);
+    expect(f.elements.frameworkAccessWorkspace.value).toBe('1');
+    expect(JSON.parse(f.fetch.mock.calls.at(-1)[1].body)).toEqual(client);
+    expect(f.elements.frameworkAccessForm.hidden).toBe(false);
+    await f.submit();
+    expect(JSON.parse(f.fetch.mock.calls.at(-1)[1].body).frameworkAccess).toMatchObject({ selector: client, expectedMembershipRevision: 11 });
+});
