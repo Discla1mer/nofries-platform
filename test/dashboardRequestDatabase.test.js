@@ -1465,6 +1465,16 @@ describe('own requirements (#1055) share the paid supplier review authority', ()
         await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => []);
         pair.finish();
     });
+    test('saving takes the exclusive tenant lock before the list is read', async () => {
+        const f = paid(), binding = await f.bind();
+        const pair = binding.createOperation('tool.own_requirements.write', await f.context(binding));
+        let lockedFirst = null;
+        await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => {
+            lockedFirst = dataStorage.loadSnapshotForUpdate.mock.calls.length > 0;
+        });
+        pair.finish();
+        expect(lockedFirst).toBe(true);
+    });
     test('the free plan cannot read own requirements', async () => {
         await expect(read(harness({ role: 'admin', kind: 'customer' }))).rejects.toMatchObject({ code: 'tool_records_access_denied' });
     });

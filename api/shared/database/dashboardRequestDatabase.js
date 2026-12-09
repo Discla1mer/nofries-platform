@@ -536,9 +536,10 @@ async function businessContext(inv, tx, routing) {
     const at = inv.now(); currentBinding(inv, binding, routing.scope, at); currentAdmission(inv, admissions, routing.scope, binding, at);
     return { tx, gate, instance, binding, admissions, scope: routing.scope };
 }
+// Own requirement imports take the exclusive tenant lock so overlapping imports see each other's rows (#1394).
 async function loadAuthority(inv, operation, context, shared = false) {
     try {
-        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
+        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
         if (supplierReviewOperation(operation.name) ||
             inv.options.paidFrameworksEnabled === true && (['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD].includes(operation.name) || isReport(operation.name))) {
