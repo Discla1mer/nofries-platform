@@ -311,7 +311,9 @@ describe('dormant dashboard document', () => {
             // #1082, #1083 the free AI use check and IT review.
             'tools/*': ['GET', 'POST'],
             // #1290 monthly obligation review on the paid plan.
-            obligations: ['GET', 'POST']
+            obligations: ['GET', 'POST'],
+            // #1273 Health proof packs.
+            'health/proof-packs': ['POST']
         };
         const catchall = config.routes.findIndex(route => route.route === '/api/*');
         expect(catchall).toBeGreaterThan(0);

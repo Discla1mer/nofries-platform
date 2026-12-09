@@ -1527,6 +1527,47 @@ describe('monthly obligation review (#1290) uses the paid plan and its own switc
     });
 });
 
+describe('Health proof packs (#1273) use the paid plan, their own switch and a session binding', () => {
+    function paid(options = {}, flags = {}) {
+        const f = harness({ role: 'admin', kind: 'customer', ...options });
+        const pins = require('../api/shared/appLifecycle/paidFrameworkDecisions').tuples;
+        f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product').frameworks.push(...pins);
+        f.snapshot.flags.frameworks.push(...pins);
+        Object.assign(f.snapshot.flags.enabled, flags);
+        f.options.paidFrameworksEnabled = true;
+        return f;
+    }
+    async function run(f, name = 'health.pack.read') {
+        const binding = await f.bind();
+        const pair = binding.createOperation(name, await f.context(binding));
+        try {
+            let bound;
+            await pair.database.withTenantTransaction(f.example.scope.tenantId, async (_, digest) => { bound = digest; return []; });
+            pair.assertHealthDisclosure();
+            return bound;
+        } finally { pair.finish(); }
+    }
+    test('a paid organisation admin can read and confirm, with a session-bound digest', async () => {
+        await expect(run(paid())).resolves.toMatch(/^[0-9a-f]{64}$/);
+        await expect(run(paid(), 'health.pack.write')).resolves.toMatch(/^[0-9a-f]{64}$/);
+    });
+    test('the organisation switch and the free plan are refused', async () => {
+        await expect(run(paid({}, { health_proof_pack: false }))).rejects.toMatchObject({ code: 'health_proof_denied', statusCode: 403 });
+        const f = harness({ role: 'admin', kind: 'customer' }); f.options.paidFrameworksEnabled = true;
+        await expect(run(f)).rejects.toMatchObject({ code: 'health_proof_denied' });
+    });
+    test('confirming takes the exclusive tenant lock', async () => {
+        const f = paid(), binding = await f.bind();
+        const pair = binding.createOperation('health.pack.write', await f.context(binding));
+        let lockedFirst = null;
+        await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => {
+            lockedFirst = dataStorage.loadSnapshotForUpdate.mock.calls.length > 0;
+        });
+        pair.finish();
+        expect(lockedFirst).toBe(true);
+    });
+});
+
 describe('configured NCSC host presentation remains authority-bound', () => {
     function configured(options = {}) { const f = harness(options); f.options.ncscEnabled = true; return f; }
     test.each(['admin', 'editor'])('current %s authority receives accepted metadata and editable module', async role => {

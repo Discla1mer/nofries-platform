@@ -76,6 +76,9 @@ const ACTIVITY_OPERATIONS = ['activity.read'];
 // Monthly obligation review (#1290): reads and self-reported reviews on the paid plan.
 const OBLIGATION_OPERATIONS = ['obligation.read', 'obligation.write'];
 const { checkAccess: obligationAccess, ReviewQueueError } = require('../obligations/reviewAccess');
+// Health proof packs (#1273): read, preview and confirm on the paid plan with the health_proof_pack switch.
+const HEALTH_OPERATIONS = ['health.pack.read', 'health.pack.write'];
+const { access: healthAccess, HealthProofError } = require('../healthPack/proofPackAccess');
 const WRITE_MANAGE_OPERATIONS = ['organisation.profile.write', 'share.link.write', 'consultant.remove'];
 const { MODULES: TOOL_MODULES, READINESS_MODULES, PAID_WORKFLOW_MODULES, toolEnabled } = require('../dashboardTools/toolModules');
 const TOOL_OPERATIONS = TOOL_MODULES.flatMap(key => ['tool.' + key + '.read', 'tool.' + key + '.write']);
@@ -140,6 +143,10 @@ function mapped(error, operation = 'admission.read', denial = null) {
     if (CONSULTANT_OPERATIONS.includes(operation)) {
         if (isDenied) return new ConsultantAssignmentError('consultant_access_denied', 403);
         return error instanceof ConsultantAssignmentError ? error : new ConsultantAssignmentError();
+    }
+    if (HEALTH_OPERATIONS.includes(operation)) {
+        if (isDenied) return new HealthProofError('health_proof_denied', 403);
+        return error instanceof HealthProofError ? error : new HealthProofError('health_proof_unavailable', 503);
     }
     if (OBLIGATION_OPERATIONS.includes(operation)) {
         if (isDenied) return new ReviewQueueError('obligation_review_denied', 403);
@@ -459,6 +466,16 @@ function currentObligation(inv, operation, authority, at) {
     catch { inv.deny(); }
     if (decision.product.grantId !== operation.grantId) inv.deny();
 }
+function currentHealth(inv, operation, authority, at) {
+    if (!HEALTH_OPERATIONS.includes(operation.name)) return;
+    if (inv.capture.kind !== 'customer') inv.deny();
+    let grant;
+    try {
+        grant = healthAccess(authority, operation.context, at, 'assessment.read');
+        if (operation.name === 'health.pack.write' && healthAccess(authority, operation.context, at, 'assessment.write') !== grant) throw new Error();
+    } catch { inv.deny(); }
+    if (grant !== operation.grantId) inv.deny();
+}
 function currentContact(inv, operation, authority, at) {
     if (operation.name !== CONTACT_OPERATION && !DETAILS_OPERATIONS.includes(operation.name)) return;
     try {
@@ -555,13 +572,13 @@ async function businessContext(inv, tx, routing) {
 // Own requirement imports take the exclusive tenant lock so overlapping imports see each other's rows (#1394).
 async function loadAuthority(inv, operation, context, shared = false) {
     try {
-        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', 'obligation.write', ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
+        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', 'obligation.write', 'health.pack.write', ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
-        if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name) ||
+        if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name) || HEALTH_OPERATIONS.includes(operation.name) ||
             inv.options.paidFrameworksEnabled === true && (['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD].includes(operation.name) || isReport(operation.name))) {
             const tx = { query: (sql, params) => inv.query(context.tx, sql, params) };
             const at = inv.now();
-            if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name)) {
+            if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name) || HEALTH_OPERATIONS.includes(operation.name)) {
                 // The staff decisions loaded below belong to exactly this product term.
                 const product = currentProductGrant(snapshot.entitlementState.grants, at);
                 if (!product || operation.grantId && operation.grantId !== product.grantId) inv.deny();
@@ -606,6 +623,7 @@ function currentAuthorityAt(inv, operation, evidence, at) {
     currentProfile(inv, operation, authority, at);
     currentTools(inv, operation, authority, at);
     currentObligation(inv, operation, authority, at);
+    currentHealth(inv, operation, authority, at);
     currentPaidAccess(inv, operation, authority, at);
     currentPaidStatus(inv, operation, authority, at);
     currentReport(inv, operation, authority, gate, at);
@@ -753,9 +771,11 @@ async function writeAudit(inv, operation, event) {
     const profile = WRITE_MANAGE_OPERATIONS.includes(operation.name);
     const toolWrite = TOOL_OPERATIONS.includes(operation.name) && operation.name.endsWith('.write');
     // #948 extras: an NCSC Still true confirmation has no receipt, so it audits here as a write.
-    const action = toolWrite || ['framework.write', 'ncsc.execute', 'obligation.write'].includes(operation.name) ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
+    // An exact health confirmation retry discloses the original receipt and audits as a read.
+    const action = toolWrite || ['framework.write', 'ncsc.execute', 'obligation.write'].includes(operation.name) ||
+        operation.name === 'health.pack.write' && value.action !== 'assessment.read' ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
         : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : evidenceUpload ? 'evidence.link' : 'assessment.read';
-    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...Object.keys(REPORTS), ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS, ...OBLIGATION_OPERATIONS].includes(operation.name) && !toolWrite ||
+    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...Object.keys(REPORTS), ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS, ...OBLIGATION_OPERATIONS, ...HEALTH_OPERATIONS].includes(operation.name) && !toolWrite ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||
         value.module !== (toolWrite ? toolModuleOf(operation.name) : improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead || evidenceUpload ? 'evidence' : 'cyber_security') ||
         value.result !== 'succeeded') inv.unavailable();
@@ -802,9 +822,9 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
     const share = SHARE_OPERATIONS.includes(name), consultant = CONSULTANT_OPERATIONS.includes(name), activity = ACTIVITY_OPERATIONS.includes(name);
     const profile = PROFILE_OPERATIONS.includes(name) || share || consultant || activity;
     const tool = TOOL_OPERATIONS.includes(name);
-    const obligation = OBLIGATION_OPERATIONS.includes(name);
-    const known = report || OPERATIONS.includes(name) || name === EVIDENCE_UPLOAD || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool || obligation;
-    if (!known || (paid || report || obligation) && inv.options.paidFrameworksEnabled !== true || IMPROVEMENT_OPERATIONS.includes(name) && inv.options.improvementEnabled !== true ||
+    const obligation = OBLIGATION_OPERATIONS.includes(name), health = HEALTH_OPERATIONS.includes(name);
+    const known = report || OPERATIONS.includes(name) || name === EVIDENCE_UPLOAD || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool || obligation || health;
+    if (!known || (paid || report || obligation || health) && inv.options.paidFrameworksEnabled !== true || IMPROVEMENT_OPERATIONS.includes(name) && inv.options.improvementEnabled !== true ||
         contact && inv.options.contactRequestsEnabled !== true || details && inv.options.representativeDetailsEnabled !== true || profile && !share && !consultant && !activity && inv.options.organisationProfileEnabled !== true || share && inv.options.shareLinksEnabled !== true ||
         consultant && inv.options.consultantAssignmentsEnabled !== true || tool && !toolEnabled(toolModuleOf(name), inv.options) || activity && inv.options.activityLogEnabled !== true ||
         name === EVIDENCE_UPLOAD && inv.options.evidenceUploadsEnabled !== true || inv.owner ||
@@ -812,7 +832,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
         throw mapped(privateError(false), known ? name : 'admission.read');
     }
     try { inv.now(); } catch (error) { throw mapped(error, name); }
-    if (IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool || report || obligation) {
+    if (IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool || report || obligation || health) {
         try {
             requireTenantRequestContext(context);
             if (context.requestId !== inv.capture.requestId || !equal(context.scope, routing.scope) ||
@@ -892,6 +912,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                     currentProfile(inv, operation, authority, at);
                     currentTools(inv, operation, authority, at);
                     currentObligation(inv, operation, authority, at);
+                    currentHealth(inv, operation, authority, at);
                     currentReport(inv, operation, authority, active.context.gate, at);
                     currentPaidAccess(inv, operation, authority, at);
                     // #1103: refuse before the callback can store a file; finalCheck repeats it.
@@ -918,6 +939,9 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                     let value, failure;
                     try {
                         if (report) value = await work(client, operation.reviewScope);
+                        // Health confirmations bind their review to this session, binding and organisation.
+                        else if (health) value = await work(client, hash({ purpose: 'health-proof-binding-v1', session: inv.capture.sessionSha256,
+                            bindingId: active.context.binding.bindingId, scope: routing.scope, subject: subjectOf(inv.capture.identityPayload) }));
                         else value = paid ? await work(client, authority) : await work(client);
                     } catch (error) { failure = error; }
                     // A callback cannot return a client while its continuation is still pending.
@@ -935,7 +959,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                     inv.now(); return value;
                 });
                 inv.now();
-                if (paid || report || supplierReview || obligation) disclosureEvidence = active.finalAuthority;
+                if (paid || report || supplierReview || obligation || health) disclosureEvidence = active.finalAuthority;
                 if (routing.portfolio) routing.readContext = context;
                 return result;
             } catch (error) {
@@ -1021,6 +1045,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
     return Object.freeze({ database: guardedDatabase, audit, clock, resolveSubmissionQuota, finish,
         ...(supplierReview ? { assertReviewDisclosure: assertDisclosure } : {}),
         ...(obligation ? { assertObligationDisclosure: assertDisclosure } : {}),
+        ...(health ? { assertHealthDisclosure: assertDisclosure } : {}),
         ...(supplierReview && name.endsWith('.read') ? { reviewWritable: () => operation.supplierReviewCanWrite === true } : {}),
         ...(paid ? { assertPaidDisclosure: assertDisclosure } : {}), ...(report ? { assertReportDisclosure: assertDisclosure } : {}) });
 }
