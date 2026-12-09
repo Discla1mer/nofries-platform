@@ -3,6 +3,8 @@
 const { tuples } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
 
 // #1290: the monthly obligation review through the signed-in dashboard route.
+const REVIEW_DAY = '2026-12-10T01:00:00.000Z';
+
 module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, generationHeader }) {
     const reviews = async () => (await getOwnerPool().query(
         'SELECT obligation_id, edition, proof_kind FROM nofries.dashboard_obligation_reviews ORDER BY reviewed_at')).rows;
@@ -16,10 +18,13 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
                     invitations: initial.membershipState.invitations.map(row => ({ ...row, roles: [role] })),
                     memberships: initial.membershipState.memberships.map(row => ({ ...row, roles: [role] })) };
                 initial.entitlementState.grants[0].modules = ['cyber_security', 'evidence', 'overview'];
-                if (paid) initial.entitlementState.grants[0].frameworks = tuples;
-                initial.flags = { ...initial.flags, enabled: { ...initial.flags.enabled, cyber_security: true, evidence: true, ...flags },
-                    frameworks: paid ? tuples : initial.flags.frameworks };
+                // A single paid profile is the legacy purchase that does not include the review.
+                const frameworks = paid ? tuples : tuples.slice(0, 1);
+                initial.entitlementState.grants[0].frameworks = frameworks;
+                initial.flags = { ...initial.flags, enabled: { ...initial.flags.enabled, cyber_security: true, evidence: true, ...flags }, frameworks };
             } });
+        // The published review editions take effect on 9 December 2026.
+        h.state.now = REVIEW_DAY;
         await h.initialize();
         h.generation = (await h.get('session')).body.generation;
         h.read = () => h.get('obligations').set(generationHeader, h.generation);
