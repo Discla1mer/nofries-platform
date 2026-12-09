@@ -1573,20 +1573,49 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .overview-checks p, .overview-priorities p { font-size: max(15px, .95rem); color: #4b3a24; margin-block: .4rem; }
 .overview-check a, .overview-priorities a { display: inline-block; padding-block: .35rem; }
 .overview-check select { display: block; max-width: 100%; }
-/* Design review 9 Dec: the NCSC card leads with the pencil gauge, text beside it. */
-.overview-check.has-figure { display: grid; grid-template-columns: minmax(8rem, 11rem) 1fr; column-gap: 1.25rem; align-items: start; }
-.overview-check.has-figure > .nf-chart-gauge { grid-row: 1 / span 8; align-self: center; width: 100%; height: auto; }
-.overview-check.has-figure > :not(.nf-chart-gauge) { grid-column: 2; }
-.overview-check.has-figure .overview-headline { font-size: 2rem; }
-.overview-check.has-figure { position: relative; }
-.overview-check.has-figure::before { content: ""; position: absolute; top: -.6rem; left: 50%; width: 5.5rem; height: 1.2rem; transform: translateX(-50%) rotate(-2deg); background: rgb(229 181 59 / 45%); border-radius: .15rem; }
-.overview-check.has-figure > a { justify-self: start; margin-top: .3rem; padding: .35rem .9rem; border: 1px solid #4b3a24; border-radius: 999px; text-decoration: none; color: #261f17; font-weight: 600; }
-.overview-check.has-figure > a:hover { background: #f2e4bc; }
-@media print { .overview-check.has-figure::before { display: none; } }
+/* Mockup match (9 Dec, Nano Banana review): the NCSC card is a taped paper card. Title on top; the crayon
+   gauge with the number inside; notes and a small "View results →" button; "Not started yet" as a side note. */
+.overview-check.has-figure { position: relative; display: grid; grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr; column-gap: 1.75rem; align-items: center; padding: 1.25rem 1.5rem 1.4rem; grid-column: 1 / -1; }
+.overview-check.has-figure > h3 { grid-column: 1 / -1; margin: 0 0 .6rem; font: 600 1.3rem/1.2 Fraunces, Georgia, serif; }
+.overview-check.has-figure > .nf-chart-gauge { grid-column: 1; width: 100%; height: auto; }
+.overview-check-body { grid-column: 2; min-width: 0; }
+.overview-check-body p { margin: 0 0 .55rem; color: #261f17; }
+.overview-check-body > a { display: inline-flex; align-items: center; gap: .35rem; margin-top: .2rem; padding: .3rem .8rem; border: 1px solid #b9a37a;
+    border-radius: .45rem; background: #f6eedb; color: #261f17; font-size: .93rem; font-weight: 500; text-decoration: none; }
+.overview-check-body > a:hover { background: #f2e4bc; border-color: #6b5230; }
+.overview-check-aside { grid-column: 3; align-self: center; padding-left: 1.5rem; border-left: 2px solid #cbb994; }
+.overview-check-aside p { margin: 0; color: #261f17 !important; line-height: 1.45; }
+.overview-check-aside strong { font-weight: 650; }
+.overview-check-aside a { display: inline; padding: 0; }
+/* Tape on two corners, as in the mockup. */
+.overview-checks .overview-check.has-figure::before, .overview-priorities::before, .overview-managed::before {
+    content: ""; position: absolute; top: -.55rem; left: -.6rem; width: 4.2rem; height: 1.15rem; transform: rotate(-32deg);
+    background: rgb(236 222 186 / 82%); box-shadow: 0 1px 1px rgb(75 58 36 / 12%); }
+.overview-checks .overview-check.has-figure::after, .overview-priorities::after, .overview-managed::after {
+    content: ""; position: absolute; bottom: -.5rem; right: -.6rem; width: 4.2rem; height: 1.15rem; transform: rotate(-32deg);
+    background: rgb(236 222 186 / 82%); box-shadow: 0 1px 1px rgb(75 58 36 / 12%); }
+.overview-checks .overview-check.has-figure, .overview-priorities, .overview-managed {
+    background: #fbf6ea; border: 1px solid #e3d6b9; border-radius: .6rem; box-shadow: 0 2px 0 rgb(75 58 36 / 8%), 0 8px 18px -12px rgb(75 58 36 / 45%); }
+.overview-priorities, .overview-managed { position: relative; padding: 1.25rem 1.5rem 1.4rem; }
+.overview-priorities > h2, .overview-managed > h2 { font: 600 1.3rem/1.2 Fraunces, Georgia, serif; text-decoration: underline 2px #d29f36; text-underline-offset: .35rem; }
+.overview-priorities, .overview-managed { background-image: url("/images/dashboard/doodle-checklist.svg"); background-repeat: no-repeat;
+    background-size: 7rem auto; background-position: right 2rem center; }
+.overview-managed { background-image: url("/images/dashboard/doodle-call.svg"); }
+.overview-managed > p { margin: .2rem 0 .7rem; color: #261f17; }
+.nofries-dashboard .overview-managed > a.dashboard-button, .overview-priorities .dashboard-button { display: inline-flex; border-radius: .45rem; min-height: 2.5rem;
+    padding: .45rem 1rem; border: 1px solid #b98a2a; text-decoration: none; }
+@media print { .overview-checks .overview-check.has-figure::before, .overview-checks .overview-check.has-figure::after,
+    .overview-priorities::before, .overview-priorities::after, .overview-managed::before, .overview-managed::after { display: none; } }
+@media (max-width: 62rem) {
+    .overview-check.has-figure { grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr); }
+    .overview-check-aside { grid-column: 1 / -1; margin-top: 1rem; padding: .9rem 0 0; border-left: 0; border-top: 2px solid #cbb994; }
+    .overview-priorities, .overview-managed { background-image: none; }
+}
 @media (max-width: 30rem) {
-    .overview-check.has-figure { grid-template-columns: 1fr; }
-    .overview-check.has-figure > .nf-chart-gauge { grid-row: auto; max-width: 11rem; }
-    .overview-check.has-figure > :not(.nf-chart-gauge) { grid-column: 1; }
+    .overview-check.has-figure { grid-template-columns: 1fr; padding: 1rem; }
+    .overview-check.has-figure > .nf-chart-gauge { max-width: 12rem; justify-self: center; }
+    .overview-check-body { grid-column: 1; margin-top: .5rem; }
 }
 .overview-check .dashboard-picture-workspace:empty { display: none; }
 .overview-priorities li + li { margin-top: .4rem; }

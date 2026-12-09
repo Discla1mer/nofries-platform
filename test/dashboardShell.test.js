@@ -1188,11 +1188,15 @@ test('design review 9 Dec: the Overview NCSC card leads with the gauge the pictu
     const dom = mount(readyCyber(), { mountPicture: picture, readOverviewCheck: () => Promise.resolve(null) });
     const card = dom.root.querySelector('.overview-check');
     assert.ok(card.classList.contains('has-figure'));
-    assert.equal(card.children[0], figure);
+    assert.equal(card.children[1], figure);
+    assert.equal(figure.getAttribute('aria-hidden'), 'true');
     assert.equal(card.querySelector('.overview-headline').textContent, '32% in place');
     const plain = mount(readyCyber(), { mountPicture: (_root, options) => {
         options.summary.report({ headline: 'In progress', note: '3 of 16 answered' }, () => {});
         return { destroy() {}, requestLeave(commit) { commit(); return Promise.resolve(true); } };
     }, readOverviewCheck: () => Promise.resolve(null) });
     assert.ok(!plain.root.querySelector('.overview-check').classList.contains('has-figure'));
+    // Mockup match: the headline stays for screen readers, the action is a small arrow button.
+    assert.match(card.querySelector('.overview-headline').className, /visually-hidden/);
+    assert.equal(card.querySelector('a').textContent, 'View results →');
 });

@@ -23,6 +23,14 @@ describe('Overview chart kit', () => {
         expect(find(charts.gaugeSpec('n/a', null, 'x'), node => node.attrs['data-band'] === 'lower').attrs['stroke-dasharray']).toBe('0 100');
     });
 
+    test('mockup match: with centre text the gauge shows the number inside the arc and drops the needle', () => {
+        const spec = charts.gaugeSpec(32, 41, '32% in place', { value: '32%', note: 'in place' });
+        expect(find(spec, node => node.attrs['data-centre'] === 'value').children).toEqual(['32%']);
+        expect(find(spec, node => node.tag === 'circle')).toBeUndefined();
+        expect(find(charts.gaugeSpec(32, 41, 'x'), node => node.tag === 'circle')).toBeTruthy();
+        expect(JSON.stringify(spec)).not.toMatch(/style/);
+    });
+
     test('the hatch pattern id is stable so repeated renders compare equal', () => {
         expect(find(charts.gaugeSpec(1, 2, 'a'), node => node.tag === 'pattern').attrs.id).toBe('nf-chart-hatch');
     });
