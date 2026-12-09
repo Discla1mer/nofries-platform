@@ -70,6 +70,7 @@ require('./integration/dashboardAdminSignupPostgres')();
 require('./integration/organisationAccessAcceptance')();
 require('./integration/evidencePostgres')();
 require('./integration/evidenceMetadataPostgres')();
+require('./integration/obligationReviewPostgres')();
 require('./integration/starterClientPeriodPostgres')();
 require('./integration/starterClientDiscardPostgres')();
 require('./integration/lifecycleEmailOutboxPostgres')();
