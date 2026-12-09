@@ -87,11 +87,14 @@ test('Settings says how long a sign-in lasts, matching the server session limit'
     expect(auth).toContain('const SESSION_ABSOLUTE_TTL_MS = 4 * 60 * 60 * 1000;');
 });
 
-// #721: Settings says the plan has one sign-in per organisation, matching the starter plan.
-test('Settings says the plan includes one user', () => {
+// #1397: Settings says No Fries adds colleagues, and links to the contact page.
+test('Settings says how to add a colleague', () => {
     const fs = require('fs'), path = require('path');
     const h = mount();
-    expect(h.dom.root.textContent).toContain('Your plan includes 1 user for this organisation. Inviting colleagues is coming soon.');
+    expect(h.dom.root.textContent).toContain('Want a colleague on this dashboard? No Fries adds them for you. They sign in with their own email and see this organisation.');
+    expect(h.dom.root.textContent).not.toContain('coming soon');
+    const ask = [...h.dom.root.querySelectorAll('a')].find(a => a.textContent === 'Ask No Fries to add a colleague');
+    expect(ask.href).toBe('/contact.html');
     h.controller.destroy();
     expect(JSON.parse(fs.readFileSync(path.join(__dirname, '../api/shared/customerSignup/starterPlan.json'), 'utf8')).usersPerOrganisation).toBe(1);
 });

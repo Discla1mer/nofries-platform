@@ -723,8 +723,10 @@
             if (label && label !== name) account.append(element('p', '', label));
             if (!name && !label) account.append(element('p', '', 'You are signed in.'));
             if (model.currentUser.jobTitle) account.append(element('p', '', model.currentUser.jobTitle));
-            // #721: the free plan has one sign-in per organisation; say so where people look for invites.
-            account.append(element('p', 'dashboard-muted', 'Your plan includes 1 user for this organisation. Inviting colleagues is coming soon.'));
+            // #1397: No Fries staff add colleagues; say so where people look for invites.
+            const colleagues = element('p', 'dashboard-muted', 'Want a colleague on this dashboard? No Fries adds them for you. They sign in with their own email and see this organisation. ');
+            const ask = element('a', '', 'Ask No Fries to add a colleague'); ask.href = '/contact.html';
+            colleagues.append(ask); account.append(colleagues);
             // #922: show the name and role saved under "Add your details", which the
             // board summary uses. Saved details are locked, so changes go to No Fries.
             if (options.representativeDetails && typeof options.representativeDetails.read === 'function') {
