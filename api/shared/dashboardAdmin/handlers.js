@@ -113,9 +113,10 @@ function createDashboardAdminHandlers({ service = null, signupListService = null
     // Datto API settings; needs account actions and the provider binder bind (0054).
     const siteLinkControl = env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && typeof env.NOFRIES_DATTO_RMM_API_URL === 'string' &&
         env.NOFRIES_DATTO_RMM_API_URL.length > 0 && typeof accountActions?.execute === 'function';
-    // #1397: staff add a colleague to a company. Needs account actions and the
-    // colleague inviter bind (0057); until then apply is audited as not applied.
-    const colleagueControl = env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && typeof accountActions?.execute === 'function';
+    // #1397: staff add a colleague to a company. Default off until sign-up can join
+    // the invited company; needs account actions and the colleague inviter bind (0057).
+    const colleagueControl = env.NOFRIES_OPERATOR_COLLEAGUE_INVITATIONS_ENABLED === 'true' &&
+        env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS === 'true' && typeof accountActions?.execute === 'function';
     const mutations = new WeakSet();
     const accountWipe = accountWipeRoute && (async (input, actor, request, signal) => {
         if (input && typeof input === 'object' && input.step === 'execute') { signal.throwIfAborted(); mutations.add(request); }

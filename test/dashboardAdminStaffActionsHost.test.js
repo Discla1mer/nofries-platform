@@ -142,7 +142,7 @@ test.each(['true', 'false', null])('a malformed listing locator with the actions
     expect(h.reads).toEqual([]); expect(h.writes).toEqual([]);
     const { cookie } = await h.login(app);
     expect((await h.send('get', '/api/dashboard-admin/entry-capabilities', app).set('Cookie', cookie)).body)
-        .toEqual(actions === 'true' ? { entry: true, accountActions: true, colleagueInvitation: true } : { entry: true });
+        .toEqual(actions === 'true' ? { entry: true, accountActions: true } : { entry: true });
     expect((await h.send('post', '/api/dashboard-admin/signups', app).set('Cookie', cookie).set('Origin', h.env.NOFRIES_PUBLIC_URL)
         .set('Sec-Fetch-Site', 'same-origin').send({ cursor: null })).status).toBe(404);
 });
@@ -200,9 +200,9 @@ test.each([['https://vidal-api.centrastage.net', true], ['', false]])('the Datto
     expect(h.bucket('syntheticdata', 'account-action-audit').size).toBe(0);
 });
 
-test.each([['true', true], ['false', false]])('the colleague panel comes with account actions (%p) and refuses bad input before any audit record', async (flag, served) => {
+test.each([['true', true], ['false', false], [undefined, false]])('the colleague panel is served only when its flag is %p, and refuses bad input before any audit record', async (flag, served) => {
     const h = host();
-    h.env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS = flag;
+    if (flag !== undefined) h.env.NOFRIES_OPERATOR_COLLEAGUE_INVITATIONS_ENABLED = flag;
     const { app, cookie } = await signedIn(h);
     const capabilities = await h.send('get', '/api/dashboard-admin/entry-capabilities', app).set('Cookie', cookie).expect(200);
     expect(capabilities.body.colleagueInvitation === true).toBe(served);
