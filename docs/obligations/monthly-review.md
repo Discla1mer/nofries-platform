@@ -26,3 +26,22 @@ With both this service and migration 0049 available locally, run `node scripts/t
 ## Record a self-report
 
 Call `recordSelfReportedReview(dependencies, context, command)` from a generation-bound mutation with the usual CSRF protection. Send the pinned id, version and requirementId shown in the queue, a new reviewId UUID, expectedReviewId (the current proof.reviewId, or null for an unreviewed link), and observedOn (a YYYY-MM-DD date). The authorising transaction checks assessment.write and the same feature entitlement. It verifies the current catalogue decision still applies, commits only a self-report, and derives attribution from the authenticated context. A stale head returns a conflict. Retry the same reviewId and claim after a lost response. The replay must match the original reviewer, linked requirement and edition, observation date and expected predecessor. A successful retry returns its original reviewId without adding a second review or audit event.
+
+## Prepare a review
+
+readReviewScope returns the selected organisation’s enumerated profile and revision. Pass that revision to saveReviewScope with the complete replacement profile. A missing attribute is unknown; an empty activities or dataKinds list is a known empty selection. Retrying the same saved revision and values returns the existing result. A competing change requires a new read.
+
+linkReviewRequirement takes only a requirementId and pinned catalogue id and version. Supply the reviewed catalogue lookup on the server. It checks that both the exact published edition and the organisation’s existing requirement exist before saving the link. An existing pair is a successful no-op. These operations use the monthly review entitlement and the ordinary assessment permission. Profile changes and newly linked pairs are audited in the mutation transaction.
+
+Use the same generation-bound database and transactional audit adapter as the proof writer. Read the selected organisation’s revision before replacing its profile. `catalogue` is a server-owned instance of createObligationCatalogue.
+
+```js
+const { readReviewScope, saveReviewScope, linkReviewRequirement } = require('./api/shared/obligations/reviewSetup');
+const { profile, revision } = await readReviewScope(dependencies, context);
+await saveReviewScope(dependencies, context, {
+    expectedRevision: revision, profile: { ...profile, activities: ['supplier-management'] }
+});
+await linkReviewRequirement({ ...dependencies, catalogue }, context, {
+    requirementId, id: 'example.contract.supplier-review', version: '1'
+});
+```

@@ -6,13 +6,17 @@ const { dataStorage } = require('../appLifecycle/postgresDashboardBootstrap');
 const { paidSnapshot, tuples, sameTuple } = require('../appLifecycle/paidFrameworkDecisions');
 const FEATURE = 'monthly_obligation_review';
 
-const PROFILE = `SELECT sector, activities, data_kinds AS "dataKinds", hosting, support,
+const PROFILE = `SELECT revision, sector, activities, data_kinds AS "dataKinds", hosting, support,
     au_presence AS "auPresence", turnover FROM nofries.dashboard_obligation_profiles
     WHERE tenant_id = $1 AND organisation_id = $2`;
 
-async function loadScopeProfile(tx, scope) {
+async function loadScopeRecord(tx, scope) {
     const { rows } = await tx.query(PROFILE, [scope.tenantId, scope.organisationId]);
-    return Object.fromEntries(Object.entries(rows[0] || {}).filter(([, value]) => value !== null));
+    const { revision = null, ...values } = rows[0] || {};
+    return { revision, profile: Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null)) };
+}
+async function loadScopeProfile(tx, scope) {
+    return (await loadScopeRecord(tx, scope)).profile;
 }
 class ReviewQueueError extends Error {
     constructor(code, statusCode) { super(code); this.code = code; this.statusCode = statusCode; }
@@ -29,6 +33,15 @@ function checkAccess(snapshot, context, at, permission) {
     } catch { throw denied(); }
 }
 
+// 0049 uses transaction settings for isolation and attribution.
+async function requireReviewBinding(tx, context) {
+    const binding = await tx.query(`SELECT current_setting('nofries.tenant_id', true) = $1
+        AND current_setting('nofries.organisation_id', true) = $2
+        AND current_setting('nofries.subject_key', true) = $3 AS matches`,
+    [context.scope.tenantId, context.scope.organisationId, context.identity.subjectKey]);
+    if (binding.rows[0]?.matches !== true) throw denied();
+}
+
 async function withinReview({ database, clock, audit }, context, permission, work) {
     requireTenantRequestContext(context);
     const write = permission === 'assessment.write';
@@ -39,15 +52,7 @@ async function withinReview({ database, clock, audit }, context, permission, wor
             const at = new Date(clock()).toISOString();
             const snapshot = await paidSnapshot(tx, context.scope, raw, at);
             const initial = checkAccess(snapshot, context, at, permission);
-            if (write) {
-                // 0049 stamps the subject from the transaction. Match it to the
-                // actor whose authority was checked before recording any proof.
-                const binding = await tx.query(`SELECT current_setting('nofries.tenant_id', true) = $1
-                    AND current_setting('nofries.organisation_id', true) = $2
-                    AND current_setting('nofries.subject_key', true) = $3 AS matches`,
-                [context.scope.tenantId, context.scope.organisationId, context.identity.subjectKey]);
-                if (binding.rows[0]?.matches !== true) throw denied();
-            }
+            if (write) await requireReviewBinding(tx, context);
             const { result, auditRequired } = await work(tx, at);
             if (auditRequired) await audit.writeEvent(audit.createEvent(context, { action: permission, module: 'cyber_security', result: 'succeeded' }));
             const end = new Date(clock()).toISOString();
@@ -59,4 +64,4 @@ async function withinReview({ database, clock, audit }, context, permission, wor
         throw unavailable();
     }
 }
-module.exports = { loadScopeProfile, FEATURE, ReviewQueueError, withinReview, unavailable };
+module.exports = { requireReviewBinding, loadScopeRecord, loadScopeProfile, FEATURE, ReviewQueueError, withinReview, unavailable };
