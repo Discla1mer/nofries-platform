@@ -171,6 +171,12 @@ async function connection(pair, context, input, { createClient, secret }) {
         }
         const digestFor = scopeDigest => hash({ scopeDigest, operationId: input.operationId, revision: current.revision, counts: vector(health) });
         if (input.action === 'review') {
+            // A fresh guarded transaction rechecks the person's authority after the Graph read, and the
+            // connection must be unchanged: a disconnect or new directory meanwhile never shows the old counts.
+            await pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) => {
+                const now2 = await latest(tx, scope);
+                if (now2.revision !== current.revision || scopeDigest !== first.scopeDigest) throw conflict();
+            });
             return { state: 'review', operationId: input.operationId, reviewDigest: digestFor(first.scopeDigest), reading: health, latest: first.saved };
         }
         return pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) => {

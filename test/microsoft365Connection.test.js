@@ -143,6 +143,16 @@ describe('Microsoft 365 connection', () => {
         await expect(h.run({ action: 'status' })).resolves.toEqual({ state: 'connected', latest: null });
     });
 
+    test('review refuses when the connection changes while Graph is being read', async () => {
+        let h;
+        h = connected({ read: async dir => {
+            h.rows.push({ revision: 2, status: 'disconnected', directoryId: null });
+            return { directoryId: dir, readAt: '2026-12-09T00:59:00.000Z', usersTotal: 12, mfaRegistered: 10, mfaCapable: 11 };
+        } });
+        await expect(h.run({ action: 'review' })).rejects.toMatchObject({ statusCode: 409 });
+        expect(h.reads).toEqual([]);
+    });
+
     test('confirm refuses counts that changed since review, or a directory that changed', async () => {
         let users = 12;
         const h = connected({ read: async dir => ({ directoryId: dir, readAt: '2026-12-09T00:59:00.000Z', usersTotal: users, mfaRegistered: 10, mfaCapable: 11 }) });
