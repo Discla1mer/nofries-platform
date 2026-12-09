@@ -112,3 +112,18 @@ test('Show more reads the next page with the cursor the server returned', async 
     expect(all(root, 'h4')).toHaveLength(2);
     expect(button(root, 'Show more')).toBeUndefined();
 });
+
+test('a second Show more click while a page loads asks once and appends the page once', async () => {
+    const cursor = { requirementId: REQ, id: edition.id, version: '1' };
+    let answer;
+    const send = jest.fn(() => new Promise(resolve => { answer = resolve; }));
+    const root = mounted({ send, data: data([item()], {}, cursor) });
+    const more = button(root, 'Show more');
+    more.click();
+    expect(more.disabled).toBe(true);
+    more.click();
+    answer({ status: 'saved', value: { schemaVersion: 1, queue: { items: [item({ id: 'nz.privacy.review.breach' })], next: null } } });
+    await flush(); await flush();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(all(root, 'h4')).toHaveLength(2);
+});
