@@ -3,7 +3,7 @@
 // Signed webhook endpoints (#1419, docs/webhooks.md): list, register, send a test,
 // rotate the secret and switch off, inside the dashboard's locked, generation-bound
 // tenant transaction. Only organisation admins on the paid plan may manage them
-// (webhookAccess). The 0057 policies keep rows in the selected organisation, stamp the
+// (webhookAccess). The 0058 policies keep rows in the selected organisation, stamp the
 // creator and cap live endpoints at three. Secrets are derived, never stored, and are
 // returned once: on registration and on rotation.
 const crypto = require('node:crypto');
@@ -70,7 +70,7 @@ const ROTATE_SQL = `UPDATE nofries.dashboard_webhook_endpoints SET secret_versio
 const DISABLE_SQL = `UPDATE nofries.dashboard_webhook_endpoints
     SET disabled_at = date_trunc('milliseconds', clock_timestamp()), disabled_reason = 'owner'
     WHERE tenant_id=$1 AND organisation_id=$2 AND endpoint_id=$3 AND disabled_at IS NULL`;
-// 0057 stamps the creator from these settings; refuse if the transaction is bound elsewhere.
+// 0058 stamps the creator from these settings; refuse if the transaction is bound elsewhere.
 const BINDING_SQL = `SELECT current_setting('nofries.tenant_id', true) = $1 AND current_setting('nofries.organisation_id', true) = $2
     AND current_setting('nofries.subject_key', true) = $3 AS matches`;
 
