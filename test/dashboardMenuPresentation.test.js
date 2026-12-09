@@ -97,7 +97,7 @@ test('planned and disabled modules stay in their groups with truthful state labe
     const dom = mount(model, { mountBoardReports() { return { destroy() {} }; } });
     for (const menu of menus(dom)) {
         assert.deepEqual(moduleKeys(primary(menu)), menu.classList.contains('dashboard-mobile-nav') ? businessKeys.slice(1) : businessKeys);
-        assert.match(linkFor(menu, 'cyber_security').textContent, /Cyber checks.*Unavailable/);
+        assert.match(linkFor(menu, 'cyber_security').textContent, /All checks.*Unavailable/);
         assert.match(linkFor(other(menu), 'ai_governance').textContent, /AI use.*Coming next/);
         assert.doesNotMatch(linkFor(other(menu), 'ai_governance').textContent, /Included/);
         assert.equal(model.modules.find(item => item.key === 'improvement_plan').state, 'planned');
@@ -161,7 +161,7 @@ test('secondary links retain the existing leave guard through Stay, repeated cli
     evidence.focus(); evidence.click(); linkFor(menu, 'services').click(); await tick();
     assert.equal(requests, 1);
     assert.deepEqual(currentKeys(menu), ['cyber_security']);
-    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
     resolveDecision(false); await tick();
     assert.equal(destroys, 0);
     assert.equal(input.value, 'Synthetic unsaved assessment');
