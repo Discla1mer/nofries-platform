@@ -1149,7 +1149,7 @@ app.get(['/scams', '/scam', '/scams.html', '/scam.html'], (req, res) => {
 });
 const SIGNED_OUT_HOME_LOGIN = '<a class="homepage-login" href="/login?intent=login">Log in</a>';
 const SIGNED_IN_HOME_LOGIN = '<a class="homepage-login" href="/dashboard">Your dashboard</a>';
-if (!gatewayDocument.publicHtml.includes(SIGNED_OUT_HOME_LOGIN)) throw new Error('homepage_login_link_missing');
+if ([gatewayDocument, externalGatewayDocument].some(doc => !doc.publicHtml.includes(SIGNED_OUT_HOME_LOGIN))) throw new Error('homepage_login_link_missing');
 app.get('/', (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     const selected = signupSelection(req, res); if (!selected) return;
