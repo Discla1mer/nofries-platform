@@ -184,9 +184,17 @@
             group.append(control);
         }
         // The dashboard page heading already says Evidence.
+        mounts.set(root, handle);
+        if (!rows.length) {
+            // #1449: no completed actions, so nothing to count or filter yet; so show only the next step, on a card.
+            const card = node('div', undefined, 'dashboard-panel');
+            card.append(node('p', empty), button('Open Improvement Plan', typeof openPlan === 'function' && (() => openPlan())));
+            section.append(card);
+            root.append(section);
+            return handle;
+        }
         section.append(counts, group, results, sortStatus);
         root.append(section);
-        mounts.set(root, handle);
         select('All');
         return handle;
     }
