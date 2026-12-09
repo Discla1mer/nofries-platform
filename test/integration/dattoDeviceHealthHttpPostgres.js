@@ -128,6 +128,13 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             const [a, b] = await Promise.all([h.health(confirm(input, first)), h.health(confirm(input, first))]);
             for (const result of [a, b]) httpJson(result, 200);
             expect(b.body).toEqual(a.body);
+            // A retry a minute later (a lost response) re-reads Datto at a new time and still gets the same receipt.
+            const savedNow = h.state.now;
+            h.state.now = new Date(Date.parse(savedNow) + 60000).toISOString();
+            const late = await h.health(confirm(input, first));
+            httpJson(late, 200);
+            expect(late.body).toEqual(a.body);
+            h.state.now = savedNow;
             const { observedAt, ...counts } = reading(h.state.now);
             expect(a.body).toEqual({ state: 'confirmed', operationId: input.operationId,
                 latest: { observedAt, acceptedAt: expect.any(String), ...counts } });

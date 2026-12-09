@@ -46,16 +46,21 @@ function reading(row) {
 }
 
 async function linkedSite(tx, scope) {
-    const link = (await tx.query(`SELECT revision, status, site_uid FROM nofries.dashboard_provider_site_bindings
+    const link = (await tx.query(`SELECT revision, status, site_uid, recorded_at FROM nofries.dashboard_provider_site_bindings
         WHERE tenant_id=$1 AND organisation_id=$2 AND system='datto_rmm' ORDER BY revision DESC LIMIT 1`,
     [scope.tenantId, scope.organisationId])).rows[0];
-    return link && link.status === 'linked' ? { revision: link.revision, siteUid: link.site_uid } : null;
+    return link && link.status === 'linked' ? { revision: link.revision, siteUid: link.site_uid, recordedAt: link.recorded_at } : null;
 }
 
-async function latestReading(tx, scope) {
+// Only readings saved since the current site link began: a reading from a site linked
+// earlier is never shown as this link's latest.
+async function latestReading(tx, scope, link) {
+    if (!link) return null;
     return reading((await tx.query(`SELECT ${READ_COLUMNS} FROM ${table} WHERE tenant_id=$1 AND organisation_id=$2
-        ORDER BY accepted_at DESC, operation_id LIMIT 1`, [scope.tenantId, scope.organisationId])).rows[0]);
+        AND accepted_at >= $3 ORDER BY accepted_at DESC, operation_id LIMIT 1`, [scope.tenantId, scope.organisationId, link.recordedAt])).rows[0]);
 }
+const sameReceipt = (row, health) => row.devices_total === health.devicesTotal &&
+    ['current', 'attention', 'unknown'].every(key => row['patch_' + key] === health.patch[key] && row['antivirus_' + key] === health.antivirus[key]);
 
 function counts(health) {
     return { observedAt: health.observedAt, devicesTotal: health.devicesTotal, patch: health.patch, antivirus: health.antivirus };
@@ -73,7 +78,8 @@ async function importDeviceHealth(pair, context, input, createReader) {
     try { configured = !!reader && reader.status().configured === true; } catch (_) { configured = false; }
     const first = await pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) => {
         if (!configured) return { scopeDigest, link: null, latest: null };
-        return { scopeDigest, link: await linkedSite(tx, scope), latest: await latestReading(tx, scope) };
+        const link = await linkedSite(tx, scope);
+        return { scopeDigest, link, latest: await latestReading(tx, scope, link) };
     });
     if (!first.link) return { state: 'not_connected', latest: first.latest };
     if (input.action === 'status') return { state: 'connected', latest: first.latest };
@@ -105,12 +111,13 @@ async function importDeviceHealth(pair, context, input, createReader) {
         if (saved.rowCount === 1) {
             await pair.audit.writeEvent(pair.audit.createEvent(context, { action: 'evidence.link', module: 'evidence', result: 'succeeded' }));
         }
-        // A retried confirmation returns this actor's own receipt for this same reading; anyone
-        // else's stays private, and an operation id already used for other counts is refused.
+        // A retried confirmation returns this actor's own receipt when it holds the same counts under
+        // this site link (a fresh read has a new time, so the time is not compared). Anyone else's
+        // stays private, and an operation id already used for other counts is refused.
         const receipt = (await tx.query(`SELECT ${READ_COLUMNS} FROM ${table}
-            WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4 AND read_sha256=$5`,
-        [...key, context.identity.subjectKey, sha])).rows[0];
-        if (!receipt) throw new EvidenceMetadataError('evidence_import_conflict', 409);
+            WHERE tenant_id=$1 AND organisation_id=$2 AND operation_id=$3 AND accepted_by=$4 AND accepted_at >= $5`,
+        [...key, context.identity.subjectKey, link.recordedAt])).rows[0];
+        if (!receipt || !sameReceipt(receipt, health)) throw new EvidenceMetadataError('evidence_import_conflict', 409);
         return { state: 'confirmed', operationId: receipt.operation_id, latest: reading(receipt) };
     });
 }
