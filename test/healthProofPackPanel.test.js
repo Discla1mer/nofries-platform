@@ -78,3 +78,35 @@ test('Print shows only the confirmed pack, then restores the page', async () => 
     expect(hiddenDuringPrint).toBe('');
     expect(register.getAttribute('data-print-hidden')).toBeNull();
 });
+
+test('an unanswered confirmation keeps the preview so the same pack can be confirmed again', async () => {
+    const receipt = { documentId: 'd', expiresAt: '2026-12-11T01:00:00.000Z', items: [] };
+    const confirm = jest.fn().mockResolvedValueOnce({ status: 'refused', message: null }).mockRejectedValueOnce(new Error('network'))
+        .mockResolvedValueOnce({ status: 'saved', value: { receipt } });
+    const root = mounted({ link: jest.fn(async () => ({ status: 'saved', value: {} })),
+        prepare: jest.fn(async () => ({ status: 'saved', value: { preview: { days: 1, review, items: [] } } })), confirm });
+    button(root, 'Preview the pack').click();
+    await flush(); await flush();
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        button(root, 'Confirm the pack').click();
+        await flush();
+        expect(root.textContent).toContain('We could not tell if the pack was confirmed.');
+    }
+    button(root, 'Confirm the pack').click();
+    await flush();
+    expect(confirm).toHaveBeenCalledTimes(3);
+    expect(new Set(confirm.mock.calls.map(([body]) => body.review))).toEqual(new Set([review]));
+    expect(root.textContent).toContain('Reference d.');
+});
+
+test('a known refusal at confirmation goes back to the choices with the reason', async () => {
+    const root = mounted({ link: jest.fn(async () => ({ status: 'saved', value: {} })),
+        prepare: jest.fn(async () => ({ status: 'saved', value: { preview: { days: 1, review, items: [] } } })),
+        confirm: jest.fn(async () => ({ status: 'refused', message: 'Something changed since the preview. Prepare it again.' })) });
+    button(root, 'Preview the pack').click();
+    await flush(); await flush();
+    button(root, 'Confirm the pack').click();
+    await flush();
+    expect(root.textContent).toContain('Prepare it again.');
+    expect(button(root, 'Preview the pack')).toBeDefined();
+});

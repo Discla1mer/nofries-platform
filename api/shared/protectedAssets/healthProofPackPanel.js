@@ -106,23 +106,32 @@
             for (const item of items) list.append(node('li', item.topic + ': ' + item.status));
             return list;
         }
+        let confirming = false;
         function preview(selection, value) {
             heading();
+            const confirmButton = button('Confirm the pack', async () => {
+                if (confirming) return;
+                confirming = true; confirmButton.disabled = true;
+                notice.textContent = 'Confirming…';
+                // The same preview confirms the same pack, so an unanswered confirmation can be retried safely.
+                const result = await confirm({ ...selection, confirmed: true, review: value.review }).catch(() => null);
+                confirming = false; confirmButton.disabled = false;
+                if (!root.isConnected) return;
+                if (result && result.status === 'refused' && result.message) {
+                    notice.textContent = result.message;
+                    form();
+                    return;
+                }
+                if (!result || result.status !== 'saved') {
+                    notice.textContent = 'We could not tell if the pack was confirmed. Confirm again: it will not make a second pack.';
+                    return;
+                }
+                notice.textContent = 'Pack confirmed.';
+                done(selection, result.value.receipt);
+            });
             section.append(node('h3', 'Check before you confirm'), ...about(selection), rows(value.items),
                 node('p', 'This pack will expire ' + value.days + (value.days === 1 ? ' day' : ' days') + ' after you confirm it.', 'dashboard-muted'),
-                button('Confirm the pack', async () => {
-                    notice.textContent = 'Confirming…';
-                    const result = await confirm({ ...selection, confirmed: true, review: value.review }).catch(() => null);
-                    if (!root.isConnected) return;
-                    if (!result || result.status !== 'saved') {
-                        notice.textContent = result?.message || 'Something changed since the preview. Prepare it again.';
-                        form();
-                        return;
-                    }
-                    notice.textContent = 'Pack confirmed.';
-                    done(selection, result.value.receipt);
-                }),
-                button('Cancel', () => { notice.textContent = ''; form(); }, true));
+                confirmButton, button('Cancel', () => { notice.textContent = ''; form(); }, true));
         }
         function done(selection, receipt) {
             heading();
