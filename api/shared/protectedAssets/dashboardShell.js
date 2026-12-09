@@ -824,6 +824,12 @@
                 access.id = 'api-keys'; main.append(access);
                 options.apiKeys.mount(access);
             }
+            // #1419: signed webhooks. The panel removes itself unless the server allows this admin.
+            if (options.webhooks && typeof options.webhooks.mount === 'function') {
+                const hooks = panel('Webhooks');
+                hooks.id = 'webhooks'; main.append(hooks);
+                options.webhooks.mount(hooks);
+            }
             if (options.consultants && typeof options.consultants.read === 'function') {
                 const consultants = panel('Your No Fries consultant');
                 consultants.id = 'consultants'; main.append(consultants);
