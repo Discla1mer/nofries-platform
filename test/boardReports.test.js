@@ -235,5 +235,8 @@ test('mockup match (#1475): plan status is its own note beside the paper and the
     // The paper keeps the plan block for print, copy and download.
     expect(root.querySelector('article').querySelector('.board-paper-plan').textContent).toContain('Improvement Plan');
     expect(root.querySelector('.board-report-inside').textContent).toContain('Scope and limitations');
-    expect(root.querySelector('.board-paper-score').classList.contains('has-gauge')).toBe(true);
+    // The text figure is hidden only when the gauge draws the number itself.
+    const box = root.querySelector('.board-paper-score');
+    const centre = JSON.stringify(require('../api/shared/protectedAssets/organisationPicture').charts.gaugeSpec(32, 41, '', { value: '32%' })).includes('"data-centre"');
+    expect(box.classList.contains('has-gauge')).toBe(centre);
 });

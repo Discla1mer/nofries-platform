@@ -173,8 +173,10 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
             const box = node('div', '', 'board-paper-score'), copyText = node('div');
             if (score?.kind === 'range' && picture?.charts) {
                 // Mockup match (#1475): the figure sits inside the crayon arc.
-                const gauge = picture.charts.draw(doc, picture.charts.gaugeSpec(score.lower, score.upper, '', { value: score.lower + '%', note: 'in place' }));
-                box.classList.add('has-gauge');
+                const spec = picture.charts.gaugeSpec(score.lower, score.upper, '', { value: score.lower + '%', note: 'in place' });
+                const gauge = picture.charts.draw(doc, spec);
+                // Hide the text figure only when the gauge really draws it inside the arc.
+                if (JSON.stringify(spec).includes('"data-centre"')) box.classList.add('has-gauge');
                 gauge.removeAttribute('role'); gauge.removeAttribute('aria-label'); gauge.setAttribute('aria-hidden', 'true');
                 box.append(gauge);
             }
