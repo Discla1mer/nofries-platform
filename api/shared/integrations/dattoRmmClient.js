@@ -255,10 +255,19 @@ function normaliseDeviceHealth(value) {
     return {
         deviceUid: cleanText(source.uid || source.deviceUid, 180),
         siteUid: cleanText(source.siteUid, 180),
-        lastAuditDate: typeof source.lastAuditDate === 'string' ? source.lastAuditDate : null,
+        lastAuditDate: auditInstant(source.lastAuditDate),
         patchStatus: cleanText(source.patchManagement && source.patchManagement.patchStatus, 60),
         antivirusStatus: cleanText(source.antivirus && source.antivirus.antivirusStatus, 60)
     };
+}
+
+// Datto sends device timestamps as epoch milliseconds; an ISO string is kept for the
+// projector to validate. Anything else is no audit date, so the device counts as unknown.
+function auditInstant(value) {
+    if (typeof value === 'string') return value;
+    if (!Number.isSafeInteger(value) || value <= 0) return null;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
 function normaliseAlert(value) {
