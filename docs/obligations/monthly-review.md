@@ -19,7 +19,7 @@ function decide(ref, profile, asOf) {
 
 Return the v1 decision from #1258. Unknown scope or a missing pinned edition stays visible for human review. Draft, future and excluded links stay outside the current queue. Render each item with the matching published title. If a page has no items but includes a next cursor, continue from that cursor. Cursors order by the composite requirement/edition key, never by reviewer identity.
 
-The service requires 0049 for data reads. It has no HTTP route or dashboard registration on its own. The release owner applies storage before a host calls it. Roll back the host binding to withdraw the queue. Account wipe remains owned by 0049.
+The service requires 0049 for data reads. The signed-in route below hosts it; there is no dashboard page yet. The release owner applies storage before a host calls it. Roll back the host binding to withdraw the queue. Account wipe remains owned by 0049.
 
 With both this service and migration 0049 available locally, run `node scripts/tests/obligation-queue-postgres.cjs` with NOFRIES_TEST_DATABASE_URL set to the synthetic nofries_ci database on 127.0.0.1. The check calls the same service as a restricted runtime reader on either side of a leap-day due date and rolls back its fixtures.
 
@@ -45,3 +45,13 @@ await linkReviewRequirement({ ...dependencies, catalogue }, context, {
     requirementId, id: 'example.contract.supplier-review', version: '1'
 });
 ```
+
+## Signed-in route
+
+`/api/dashboard/obligations` (customer sessions, paid frameworks on, current generation header) hosts these services through `api/shared/obligations/reviewHost.js`. The request guard runs them as `obligation.read` or `obligation.write`, pins the product grant and repeats the paid rule before the response is disclosed. Writes take the exclusive tenant lock.
+
+- `GET` returns `{ schemaVersion, scope, queue, editions }`: the saved scope and revision, the first queue page, and the published editions (id, version, title, source type, citation, effective date, required proof). Rules stay on the server.
+- `POST { action: 'queue', cursor }` reads the next page.
+- `POST { action: 'scope', profile, expectedRevision }`, `{ action: 'link', id, version, requirementId }` and `{ action: 'review', requirementId, id, version, reviewId, expectedReviewId, observedOn }` call `saveReviewScope`, `linkReviewRequirement` and `recordSelfReportedReview`.
+
+The server catalogue is the published NZ privacy review editions and the health supplier evidence edition. Australian editions use their own fact vocabulary and stay with the AU privacy check.

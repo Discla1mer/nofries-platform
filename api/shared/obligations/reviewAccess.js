@@ -64,4 +64,4 @@ async function withinReview({ database, clock, audit }, context, permission, wor
         throw unavailable();
     }
 }
-module.exports = { requireReviewBinding, loadScopeRecord, loadScopeProfile, FEATURE, ReviewQueueError, withinReview, unavailable };
+module.exports = { checkAccess, requireReviewBinding, loadScopeRecord, loadScopeProfile, FEATURE, ReviewQueueError, withinReview, unavailable };

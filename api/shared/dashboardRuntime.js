@@ -278,6 +278,22 @@ function createDashboardResourceRuntime(options) {
                     return result;
                 } finally { pair.finish(); }
             }
+            // #1290: monthly obligation review. The services own their authority checks;
+            // the operation pins the product term and repeats the paid rule at disclosure.
+            async function obligations(command, onDisclosure) {
+                const host = require('./obligations/reviewHost');
+                const { ReviewQueueError } = require('./obligations/reviewAccess');
+                let pair;
+                try {
+                    pair = binding.createOperation(host.isWrite(command) ? 'obligation.write' : 'obligation.read', context);
+                    const result = await host.obligationReview({ database: pair.database, clock: pair.clock, audit: pair.audit }, context, command);
+                    pair.clock();
+                    pair.assertObligationDisclosure();
+                    onDisclosure(pair.assertObligationDisclosure);
+                    return result;
+                } catch (error) { throw error instanceof ReviewQueueError ? error : new ReviewQueueError('obligation_review_unavailable', 503); }
+                finally { if (pair) pair.finish(); }
+            }
             async function activity() {
                 let pair;
                 try {
@@ -292,7 +308,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365 } : {}),
+                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, obligations } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {

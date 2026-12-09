@@ -309,7 +309,9 @@ describe('dormant dashboard document', () => {
             // #1000 evidence status, upload and download.
             evidence: ['GET'], 'evidence/*': ['GET', 'POST'],
             // #1082, #1083 the free AI use check and IT review.
-            'tools/*': ['GET', 'POST']
+            'tools/*': ['GET', 'POST'],
+            // #1290 monthly obligation review on the paid plan.
+            obligations: ['GET', 'POST']
         };
         const catchall = config.routes.findIndex(route => route.route === '/api/*');
         expect(catchall).toBeGreaterThan(0);
