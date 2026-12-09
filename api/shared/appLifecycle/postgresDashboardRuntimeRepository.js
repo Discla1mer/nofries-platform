@@ -13,6 +13,8 @@ const { createPostgresSignupRegistrationStore, readSignupRegistrationLayout, loc
 const customerActivation = require('../customerSignup/customerActivation');
 const starterProvisioning = require('../customerSignup/starterProvisioning');
 const assignmentActivation = require('../consultantAssignments/assignmentActivation');
+const colleagueActivation = require('../colleagueInvitations/colleagueActivation');
+const colleagueIds = require('../colleagueInvitations/colleagueIds');
 const activationEmails = require('../lifecycleEmail/activationEmails');
 const { createPreparationDiagnostic, attachPreparationDiagnostic, queryCheckpoint } = require('../customerSignup/signupPreparationDiagnostic');
 const { authority: customerAuthority } = require('../customerSignup/customerAuthority');
@@ -2175,6 +2177,103 @@ async function activateAssignment(options, request, { target, assignmentId }, wi
     }
 }
 
+// #1397: a staff-added colleague's own session joins the company (0057). The verified
+// sign-in email comes from the server's customer authority, never from the browser;
+// at most three live, unclaimed rows for it are claimed and activated per call.
+const MAX_COLLEAGUE_ACTIVATIONS = 3;
+async function colleagueActivations(options, request, deadline, email) {
+    if (colleagueIds.colleagueEmail(email) !== email) bad();
+    const within = activationLane(deadline);
+    const probe = within(newInvocation(options, request, 'readSession', freeze({})));
+    await capture(probe); if (probe.capture.kind !== 'customer') denied();
+    const pending = await transaction(probe, null, async tx => {
+        await enter(probe, tx, null);
+        await probe.query(tx, "SELECT set_config('nofries.colleague_email', $1, true)", [email]);
+        const rows = await probe.query(tx, `SELECT tenant_id,organisation_id,colleague_id FROM nofries.dashboard_colleague_invitations
+            WHERE email=$1 AND subject_key IS NULL AND revoked_at IS NULL AND expires_at > transaction_timestamp()
+            ORDER BY created_at,colleague_id LIMIT $2`, [email, MAX_COLLEAGUE_ACTIVATIONS]);
+        return rows.rows.map(row => freeze({ target: freeze({ tenantId: row.tenant_id, organisationId: row.organisation_id }), colleagueId: row.colleague_id }));
+    });
+    // One row that cannot activate (for example the colleague is already a member there)
+    // never holds back the others; the caller logs its ID and code.
+    let activated = 0; const failed = [];
+    for (const item of pending) {
+        try { await activateColleague(options, request, item, within, email); activated += 1; }
+        catch (error) { failed.push(freeze({ colleagueId: item.colleagueId, code: typeof error?.code === 'string' ? error.code : 'unavailable' })); }
+    }
+    return freeze({ activated, failed: freeze(failed) });
+}
+async function activateColleague(options, request, { target, colleagueId }, within, email) {
+    uuid(colleagueId);
+    const operationId = colleagueIds.derivedId(colleagueId, 'publication');
+    const inv = within(newInvocation(options, request, 'publishExistingMembershipBinding', freeze({ operationId })));
+    inv.assigned = true;
+    await capture(inv); if (inv.capture.kind !== 'customer') denied(); purpose(inv);
+    await externalEpoch(inv);
+    const identity = inv.capture.identityPayload, subjectKey = subjectOf(identity);
+    const columns = colleagueActivation.ROW_FIELDS.join(',');
+    const work = async tx => {
+        inv.operationType = 'publishExistingMembershipBinding';
+        inv.command = freeze({ operationId });
+        await enter(inv, tx, target);
+        await inv.query(tx, "SELECT set_config('nofries.colleague_email', $1, true)", [email]);
+        await initialFences(inv, tx);
+        currentInstance(inv, await loadInstance(inv, tx));
+        // The exclusive authority fence serializes concurrent claims of this row; the
+        // row is read after it, so a second tab sees the first's result.
+        const authority = await inv.query(tx, `SELECT authority_id FROM nofries.dashboard_colleague_invitations
+            WHERE colleague_id=$1 AND tenant_id=$2 AND organisation_id=$3`, [colleagueId, target.tenantId, target.organisationId]);
+        if (authority.rows.length !== 1) denied();
+        await fence(inv, tx, 71003, authority.rows[0].authority_id, true);
+        const found = await inv.query(tx, `SELECT ${columns} FROM nofries.dashboard_colleague_invitations
+            WHERE colleague_id=$1 AND tenant_id=$2 AND organisation_id=$3 AND (subject_key=$4 OR subject_key IS NULL AND email=$5)`,
+        [colleagueId, target.tenantId, target.organisationId, subjectKey, email]);
+        if (found.rows.length !== 1) denied();
+        let c;
+        try { c = colleagueActivation.colleagueRecord(found.rows[0]); } catch (_) { bad(); }
+        if (!equal(c.scope, target) || c.revokedAt !== null || c.subjectKey !== null && c.subjectKey !== subjectKey ||
+            c.subjectKey === null && c.email !== email) denied();
+        if (c.authorityId !== authority.rows[0].authority_id) bad();
+        await enter(inv, tx, target, { binding_id: c.bindingId, authority_id: c.authorityId });
+        const bound = Object.freeze({ query: (sql, params) => inv.query(tx, sql, params) });
+        let compiled;
+        if (c.activation !== null) {
+            try { compiled = colleagueActivation.retainedColleagueActivation(c, identity); } catch (_) { denied(); }
+        } else {
+            if (inv.recovering) ambiguous();
+            const clock = await inv.query(tx, `SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS occurred_at`);
+            const at = instant(clock.rows[0]?.occurred_at);
+            if (at >= c.expiresAt) denied();
+            try { compiled = colleagueActivation.compileColleagueAdmission({ colleague: c, identity, occurredAt: at }); } catch (_) { denied(); }
+            const snapshot = await dataStorage.loadSnapshotForUpdate(bound, target);
+            let commands;
+            try { commands = colleagueActivation.colleagueCommands(c, subjectKey, snapshot, assignmentActivation.revisionsOf(snapshot), at); } catch (_) { conflict(); }
+            const data = createPostgresDashboardRepository({ database: { async withTenantTransaction(tenantId, callback) {
+                if (tenantId !== target.tenantId) denied(); return callback(bound);
+            } }, clock: () => at, authoriseAdministration: command => commands.some(allowed => equal(command, allowed)) });
+            for (const command of commands) await data.executeAuthorityCommand(command);
+            const changed = await inv.query(tx, `UPDATE nofries.dashboard_colleague_invitations SET subject_key=$1, activation=$2::jsonb
+                WHERE colleague_id=$3 AND subject_key IS NULL AND activation IS NULL AND revoked_at IS NULL RETURNING colleague_id`,
+            [subjectKey, JSON.stringify(compiled.activation), c.colleagueId]);
+            if (changed.rows.length !== 1) conflict();
+            await writeRow(inv, tx, 'authority', compiled.record);
+            await writeRow(inv, tx, 'admission', compiled.record);
+        }
+        inv.command = commandInput('publishExistingMembershipBinding', compiled.command);
+        const context = await runtimeContext(inv, tx, target);
+        if (context.receipt) await replayRuntime(inv, context); else await freshPublication(inv, context);
+        await externalEpoch(inv); await finalRuntime(inv, context);
+        return freeze({ status: 'activated', colleagueId: c.colleagueId, bindingId: c.bindingId, scope: target });
+    };
+    try { return await transaction(inv, target, work); }
+    catch (error) {
+        if (!(error instanceof PostgresDatabaseError) || !['postgres_commit_failed', 'postgres_rollback_failed'].includes(error.code)) throw error;
+        inv.attempt = null; inv.recovering = true; inv.committed = false;
+        try { await capture(inv); await externalEpoch(inv); return await transaction(inv, target, work); }
+        catch (recovery) { if (recovery instanceof domain.DashboardOnboardingError && recovery.statusCode === 403) throw recovery; ambiguous(); }
+    }
+}
+
 // Administrative preparation uses a genuine operator session, not an invented
 // customer or operator proof. The approval loader is a server-owned Reader port.
 // DATA receipts retain their existing types; binding publication retains its
@@ -2330,6 +2429,11 @@ function createPostgresDashboardRuntimeRepository(input) {
     };
     if (options.consultantAssignmentsEnabled === true) api.activateConsultantAssignments = async (request, { deadline } = {}) => {
         try { return await consultantAssignmentActivations(options, request, deadline); }
+        catch (error) { throw errorResult(error); }
+    };
+    // #1397: only rows staff added (behind their own flag) can match, so this is a no-op until then.
+    api.activateColleagueInvitations = async (request, { deadline, email } = {}) => {
+        try { return await colleagueActivations(options, request, deadline, email); }
         catch (error) { throw errorResult(error); }
     };
     if (options.readStarterProvisioning) api.starterProvisioning = async (request, input) => {

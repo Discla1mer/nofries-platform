@@ -93,7 +93,7 @@ const NCSC_TABLES = Object.freeze(['dashboard_ncsc_assessment_revisions', 'dashb
 const RUNTIME_METHODS = Object.freeze(['initializeOperatorSession', 'activateCustomerSession',
     'recordProofAndActivateDiscovery', 'selectBinding', 'revokeSession', 'createCase', 'approveCase',
     'revokeCase', 'denyCase', 'expireCase', 'acceptStagedOnboarding', 'publishExistingMembershipBinding',
-    'readSession', 'discoverBindings', 'lookupCaseCapability', 'readOnboardingStatus', 'recordRuntimeEvent']);
+    'readSession', 'discoverBindings', 'lookupCaseCapability', 'readOnboardingStatus', 'recordRuntimeEvent', 'activateColleagueInvitations']);
 const MAINTENANCE_METHODS = Object.freeze(['publishAdmissionDecision', 'withdrawAdmissionDecision',
     'initializeRuntimeInstance', 'fenceRestoreEpoch', 'enableRuntimeIngress']);
 const RECEIPT_COLUMNS = Object.freeze(['receipt_id', 'anchor_kind', 'anchor_session_sha256', 'anchor_case_id',
@@ -935,6 +935,70 @@ function registerRealPostgresTests() {
                 expectedGeneration: session.generation });
             expect(selected.record.selectedBindingId).toBe(ids.binding);
             expect((await runtime.readSession(f.request(consultant.seed))).selectedBindingId).toBe(ids.binding);
+            // The company's own directory is unchanged.
+            expect((await runtime.discoverBindings(f.request(company.seed), { limit: 10, afterBindingId: null })).bindings.map(b => b.bindingId))
+                .toEqual([company.bindingId]);
+        });
+        // #1397 (0057): staff add a colleague's email to a company; the colleague's own company
+        // session claims it once and joins as an editor, with its own binding to that company.
+        test.each([false, true])('#1397: a colleague session joins the company staff added its email to (lost COMMIT: %s)', async loseCommit => {
+            const f = fixture; f.state.now = new Date().toISOString(); await f.initialize();
+            const company = await starterWorkspace(f, f.customerIdentity, 'company', 'Synthetic shared company');
+            const colleague = await starterWorkspace(f, identity(nextId()), 'company', 'Synthetic colleague workspace');
+            const { colleagueIds } = require('../../api/shared/colleagueInvitations/colleagueIds');
+            const staff = subject(identity(nextId()));
+            async function add(scope, email, role = 'editor') {
+                const operation = nextId(), ids = colleagueIds(operation), client = await ownerPool.connect();
+                try {
+                    await client.query('BEGIN');
+                    await client.query("SELECT set_config('nofries.subject_key', $1, true)", [staff]);
+                    await client.query(`INSERT INTO nofries.dashboard_colleague_invitations (colleague_id, tenant_id, organisation_id, email, role,
+                        staff_subject, reason_code, operation_id, authority_id, binding_id, membership_id, invitation_id, created_at, expires_at)
+                        VALUES ($1,$2,$3,$4,$5,$6,'customer_request',$7,$8,$9,$10,$11,date_trunc('milliseconds', transaction_timestamp()),
+                            date_trunc('milliseconds', transaction_timestamp()) + interval '14 days')`,
+                    [ids.colleagueId, scope.tenantId, scope.organisationId, email, role, staff, operation, ids.authorityId, ids.bindingId,
+                        ids.membershipId, ids.invitationId]);
+                    await client.query('COMMIT');
+                } finally { client.release(); }
+                return ids;
+            }
+            const email = 'colleague-' + nextId().slice(-6) + '@example.test';
+            // A row for the colleague's own company can never activate: they already administer it.
+            const stuck = await add(colleague.scope, email);
+            const ids = await add(company.scope, email);
+            const runtime = instantiate({ ...f.options, clock: () => new Date().toISOString() });
+            // Another verified email finds nothing; the email is the server's verified sign-in email, never the browser's.
+            expect(await runtime.activateColleagueInvitations(f.request(colleague.seed), { deadline: LATER, email: 'someone@example.test' }))
+                .toEqual({ activated: 0, failed: [] });
+            await expect(runtime.activateColleagueInvitations(f.request(colleague.seed), { deadline: LATER, email: email.toUpperCase() })).rejects.toBeDefined();
+            let activationPid, lost = false;
+            if (loseCommit) f.state.hook = event => {
+                if (event.phase === 'after' && event.sql.includes('UPDATE nofries.dashboard_colleague_invitations SET subject_key=')) activationPid = event.backendPid;
+                if (!lost && activationPid === event.backendPid && event.phase === 'after' && event.sql === 'COMMIT') {
+                    lost = true; throw new Error('Synthetic lost response after genuine colleague activation COMMIT');
+                }
+            };
+            const first = await runtime.activateColleagueInvitations(f.request(colleague.seed), { deadline: LATER, email });
+            expect(first.activated).toBe(1);
+            expect(first.failed.map(item => item.colleagueId)).toEqual([stuck.colleagueId]);
+            expect(lost).toBe(loseCommit); f.state.hook = null;
+            // Claimed: it leaves the email lookup, so a later call repeats nothing.
+            const again = await runtime.activateColleagueInvitations(f.request(colleague.seed), { deadline: LATER, email });
+            expect([again.activated, again.failed.map(item => item.colleagueId)]).toEqual([0, [stuck.colleagueId]]);
+            expect((await ownerPool.query(`SELECT count(*)::int AS n FROM nofries.dashboard_runtime_receipts WHERE anchor_binding_id=$1`,
+                [ids.bindingId])).rows[0].n).toBe(1);
+            const row = (await ownerPool.query('SELECT subject_key, activation FROM nofries.dashboard_colleague_invitations WHERE colleague_id=$1', [ids.colleagueId])).rows[0];
+            expect(row.subject_key).toBe(colleague.subjectKey);
+            expect(row.activation).toMatchObject({ colleagueId: ids.colleagueId, role: 'editor', bindingId: ids.bindingId, admission: { authorityId: ids.authorityId, revision: 0 } });
+            const members = (await ownerPool.query('SELECT payload FROM nofries.dashboard_membership_states WHERE tenant_id=$1 AND organisation_id=$2',
+                [company.scope.tenantId, company.scope.organisationId])).rows[0].payload.memberships;
+            expect(members.map(m => [m.subjectKey, m.roles, m.status]).sort()).toEqual([[company.subjectKey, ['admin'], 'active'],
+                [colleague.subjectKey, ['editor'], 'active']].sort());
+            const bindings = (await ownerPool.query(`SELECT binding_id, subject_key, status, binding_origin FROM nofries.dashboard_identity_bindings
+                WHERE tenant_id=$1 ORDER BY binding_id`, [company.scope.tenantId])).rows;
+            expect(bindings).toContainEqual({ binding_id: ids.bindingId, subject_key: colleague.subjectKey, status: 'active', binding_origin: 'existing_membership' });
+            const listed = await runtime.discoverBindings(f.request(colleague.seed), { limit: 10, afterBindingId: null });
+            expect(listed.bindings.map(b => b.bindingId).sort()).toEqual([colleague.bindingId, ids.bindingId].sort());
             // The company's own directory is unchanged.
             expect((await runtime.discoverBindings(f.request(company.seed), { limit: 10, afterBindingId: null })).bindings.map(b => b.bindingId))
                 .toEqual([company.bindingId]);
