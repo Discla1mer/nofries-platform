@@ -25,3 +25,15 @@ Install 0050 after the reserved 0049 obligation migration. The two migrations ow
 Verify the migration checksum, both validated kind/module checks, the payload validation trigger and the unique index before deploying the paid service. A review stores bounded scope labels, a human decision and dated choices for three evidence layers. The existing runtime and wipe roles keep their 0047 permissions. The paid service must enforce entitlement and audit each accepted write. The free fictional self-check needs no storage.
 
 Before rollback stop the register writers. Run the [0050 inverse](../database/proposals/0050-supplier-review-records-rollback.sql) in a single transaction, before any 0048 inverse. Restoring the old validated checks aborts the transaction if **any** review exists, including archived rows. Retain the schema and use a forward fix in that case. With no reviews, the inverse removes only the supplier validation, scope index and 0050 ledger entry and restores the previous checks. An install catalogue containing 0050 will reapply it.
+
+## NZ privacy registers (#1417)
+
+0059 adds the `nz_privacy_register` module to the tool records table, with two kinds: `privacy_system` (the personal information map) and `privacy_request` (the access and correction request log). It adds no table, role or grant. Existing RLS, the runtime grants and account wipe from 0047 cover the rows. A trigger holds each row to the fixed fields of the page component (`api/shared/protectedAssets/nzPrivacyRegisters.js`):
+
+- Text is trimmed, has no control characters and keeps to the form's length limits.
+- The page's cross-field rules also apply: indirect collection needs a notice or an IPP 3A exception, other-country storage needs the country, and overseas disclosure needs an IPP 12 basis.
+- Request references must look like `PR-123`, so names stay out of the log. An extension (0 to 365 working days) needs a reason, and a closed request needs a closed date on or after the received date.
+
+Install 0059 after 0058. Like 0050, it replaces the module and kind checks under a table lock, with a two-second lock wait and a 15-second statement cap. If it times out, retry in a quieter window. Verify the checksum, both validated checks, `nz_privacy_register_module_kind` and the trigger before deploying the paid service that writes these rows.
+
+To roll back, stop the register writers, then run the [0059 inverse](../database/proposals/0059-nz-privacy-register-records-rollback.sql) in one transaction, before any 0050 or 0048 inverse. Restoring the 0050 checks aborts the transaction if any register row exists, archived rows included. In that case keep the schema and use a forward fix.
