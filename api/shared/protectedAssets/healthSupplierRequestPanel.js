@@ -43,6 +43,16 @@
             const wrap = node('label', label, 'dashboard-field'); wrap.append(select); parent.append(wrap);
             return select;
         }
+        // Print only this section: every sibling on the way up to <body> is hidden for the print.
+        function printOnly(target) {
+            const hidden = [];
+            for (let el = target; el && el.parentElement && el !== doc.body; el = el.parentElement) {
+                for (const sibling of Array.from(el.parentElement.children)) {
+                    if (sibling !== el && sibling.getAttribute('data-print-hidden') === null) { sibling.setAttribute('data-print-hidden', ''); hidden.push(sibling); }
+                }
+            }
+            try { doc.defaultView.print(); } finally { hidden.forEach(el => el.removeAttribute('data-print-hidden')); }
+        }
         function heading() {
             section.replaceChildren(node('h2', 'Ask a supplier for evidence'), node('p',
                 'Get a short list of questions to send a health supplier, with instructions to leave out names, patient information and credentials. ' +
@@ -112,7 +122,7 @@
             heading();
             section.append(node('h3', 'Questions to send'), ...questions(request),
                 node('p', 'Recorded as asked. Reference ' + receipt.documentId + '. When the supplier replies, update their review above.', 'dashboard-muted'));
-            if (typeof doc.defaultView?.print === 'function') section.append(button('Print', () => doc.defaultView.print(), true));
+            if (typeof doc.defaultView?.print === 'function') section.append(button('Print', () => printOnly(section), true));
             section.append(button('Ask another', () => form(), true));
         }
         form();
