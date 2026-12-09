@@ -3420,13 +3420,18 @@
             const reviewRoot = document.createElement('div');
             host.append(reviewRoot);
             const review = obligationReviewSection(cycle, snapshot, reviewRoot, tools.requirements, canWrite);
+            // Saved requirement changes reach the monthly review so new rows can be linked without a reload.
+            const saved = function (result) {
+                if (review && result && (result.status === 'saved' || result.status === 'conflict')) review.setRequirements(result.requirements);
+                return result;
+            };
             return [review, window.NoFriesOwnRequirementsRegister.mount(panel, { requirements: tools.requirements, canWrite: canWrite,
                 organisationName: typeof cycle.selectedOrganisationName === 'string' ? cycle.selectedOrganisationName : '',
                 importRequirements: canWrite ? function (draft) {
-                    return send({ action: 'import', source: draft.source, owner: draft.owner, names: draft.names, expectedCount: shownCount });
+                    return send({ action: 'import', source: draft.source, owner: draft.owner, names: draft.names, expectedCount: shownCount }).then(saved);
                 } : null,
                 update: canWrite ? function (requirementId, expected, next) {
-                    return send({ action: 'update', requirementId: requirementId, expected: expected, next: next });
+                    return send({ action: 'update', requirementId: requirementId, expected: expected, next: next }).then(saved);
                 } : null })];
         });
     }
@@ -3462,12 +3467,18 @@
             if (result.status === 409 && (code === 'obligation_review_conflict' || code === 'obligation_profile_conflict')) return { status: 'conflict', value: null };
             return { status: 'refused', message: Object.prototype.hasOwnProperty.call(REFUSED, code) ? REFUSED[code] : null };
         }
-        let alive = true, handle = null;
-        read().then(function (data) {
-            if (!alive || !live()) return;
-            handle = review.mount(root, { data: data, requirements: requirements, canWrite: canWrite, read: read, send: send, newId: secureId });
-        }).catch(function () { if (alive) root.replaceChildren(); });
-        return { destroy: function () { alive = false; if (handle) handle.destroy(); } };
+        let alive = true, handle = null, shown = requirements, turn = 0;
+        function show() {
+            const mine = ++turn;
+            read().then(function (data) {
+                if (!alive || !live() || mine !== turn) return;
+                if (handle) handle.destroy();
+                handle = review.mount(root, { data: data, requirements: shown, canWrite: canWrite, read: read, send: send, newId: secureId });
+            }).catch(function () { if (alive && mine === turn) root.replaceChildren(); });
+        }
+        show();
+        return { destroy: function () { alive = false; if (handle) handle.destroy(); },
+            setRequirements: function (next) { if (alive && Array.isArray(next)) { shown = next; show(); } } };
     }
     function aiGovernancePageOptions(cycle, snapshot, canWrite) {
         const check = window.NoFriesAiUseCheck, register = window.NoFriesAiToolRegister;

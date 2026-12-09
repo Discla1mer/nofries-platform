@@ -129,7 +129,13 @@
                         return box;
                     });
                     const wrap = node('label'); wrap.append(unsure, node('span', 'Not sure')); set.append(wrap);
-                    readers.push(profile => { if (!unsure.checked) profile[key] = boxes.filter(box => box.checked).map(box => box.value); });
+                    // A concrete answer and Not sure exclude each other; a ticked answer always wins.
+                    boxes.forEach(box => box.addEventListener('change', () => { if (box.checked) unsure.checked = false; }));
+                    unsure.addEventListener('change', () => { if (unsure.checked) boxes.forEach(box => { box.checked = false; }); });
+                    readers.push(profile => {
+                        const chosen = boxes.filter(box => box.checked).map(box => box.value);
+                        if (chosen.length || !unsure.checked) profile[key] = chosen;
+                    });
                 } else {
                     const select = node('select');
                     for (const [value, text] of [['', 'Not sure'], ...Object.entries(options)]) {

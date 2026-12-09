@@ -63,6 +63,22 @@ test('answers save as a whole profile; Not sure leaves a field out', async () =>
     expect(send).toHaveBeenCalledWith({ action: 'scope', profile: { dataKinds: ['personal'], sector: 'retail' }, expectedRevision: 1 });
 });
 
+test('ticking an answer clears Not sure, and ticking Not sure clears the answers', async () => {
+    const send = jest.fn(async () => ({ status: 'saved', value: {} }));
+    const root = mounted({ canWrite: true, send, read: jest.fn(async () => data([])), data: data([]) });
+    const boxes = all(root, 'input').filter(el => el.type === 'checkbox');
+    const change = el => { for (const fn of el.events.change || []) fn({ currentTarget: el }); };
+    boxes[1].checked = true; change(boxes[1]);
+    expect(boxes[3].checked).toBe(false);
+    boxes[3].checked = true; change(boxes[3]);
+    expect(boxes[1].checked).toBe(false);
+    // Without a change event (for example, a script ticks the box), a ticked answer still saves.
+    boxes[0].checked = true;
+    button(root, 'Save answers').click();
+    await flush(); await flush();
+    expect(send.mock.calls[0][0].profile.dataKinds).toEqual([boxes[0].value]);
+});
+
 test('linking sends the chosen requirement and pinned guide edition', async () => {
     const send = jest.fn(async () => ({ status: 'saved', value: {} }));
     const root = mounted({ canWrite: true, send, read: jest.fn(async () => data([item()])), data: data([]) });
