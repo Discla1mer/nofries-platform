@@ -2924,7 +2924,7 @@
         };
         return function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
-            let alive = true, handle = null, preview = null;
+            let alive = true, handle = null, preview = null, devices = null;
             const isCurrent = () => alive && current(cycle) && !cycle.authorityPending &&
                 cycle.session?.selectedBindingId === snapshot.selectedBindingId && cycle.session.generation === snapshot.generation &&
                 Date.parse(cycle.session.expiresAt) > Date.now();
@@ -2939,24 +2939,27 @@
                     handle = register.mount(root, { plan: { actions: actions || [] }, now: new Date(),
                         ...(typeof files.downloadEvidence === 'function' ? { downloadEvidence: files.downloadEvidence } : {}),
                         openPlan: function () { presentation.navigate('improvement_plan'); } });
-                    if (adminReportPreview && isCurrent()) preview = window.NoFriesAdminReportPreview.mount(root, isCurrent, {
-                        organisation: cycle.selectedOrganisationName, newId: secureId,
-                        async send(body) {
-                            if (!isCurrent()) throw invalid();
-                            const result = await request(cycle, '/api/dashboard/evidence/admin-reports', body, snapshot.generation);
-                            if (!isCurrent()) throw invalid();
-                            if (result.status === 401 || result.status === 403 && result.value?.code === 'dashboard_access_denied') {
-                                const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
-                            }
-                            return result;
+                    const evidencePost = path => async function (body) {
+                        if (!isCurrent()) throw invalid();
+                        const result = await request(cycle, path, body, snapshot.generation);
+                        if (!isCurrent()) throw invalid();
+                        if (result.status === 401 || result.status === 403 && result.value?.code === 'dashboard_access_denied') {
+                            const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
                         }
+                        return result;
+                    };
+                    // #1286: live Datto device health; the card stays hidden unless staff linked a site.
+                    if (adminReportPreview && isCurrent() && window.NoFriesDeviceHealthCard) devices = window.NoFriesDeviceHealthCard.mount(root, isCurrent,
+                        { newId: secureId, send: evidencePost('/api/dashboard/evidence/device-health') });
+                    if (adminReportPreview && isCurrent()) preview = window.NoFriesAdminReportPreview.mount(root, isCurrent, {
+                        organisation: cycle.selectedOrganisationName, newId: secureId, send: evidencePost('/api/dashboard/evidence/admin-reports')
                     });
                     informationRead(cycle);
                 } catch (_) {
                     if (alive && current(cycle)) loading.textContent = 'Evidence could not load. Refresh the page to try again.';
                 }
             })();
-            return { destroy: function () { alive = false; preview?.destroy(); if (handle) handle.destroy(); } };
+            return { destroy: function () { alive = false; devices?.destroy(); preview?.destroy(); if (handle) handle.destroy(); } };
         };
     }
     function readinessQuestions(key) {
