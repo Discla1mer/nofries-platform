@@ -157,7 +157,8 @@ function createNoFriesApp(configuration = {}) {
             // Public share page (#778): only with the same exact-true flag as the share-links route.
             if (snapshot.shareLinksEnabled === true && funnelPool) shareView = createShareViewReader({ pool: funnelPool });
             // Read-only API v1 (#1409): with paid frameworks, like the key route that issues its keys.
-            if (snapshot.paidFrameworksEnabled === true && funnelPool) apiSummary = createApiSummaryReader({ pool: funnelPool, clock: snapshot.clock });
+            if (snapshot.paidFrameworksEnabled === true && funnelPool) apiSummary = createApiSummaryReader({ pool: funnelPool, clock: snapshot.clock,
+                instanceId: snapshot.instanceId, readExternalRuntimeEpoch: snapshot.readExternalRuntimeEpoch });
         }
         if (keys.includes('dashboardAdmin') && configuration.dashboardAdmin !== null) {
             if (!dashboard) throw new Error();

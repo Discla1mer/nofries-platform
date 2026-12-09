@@ -15,6 +15,7 @@ const { paidSnapshot } = require('../appLifecycle/paidFrameworkDecisions');
 const { buildShareSummary, LATEST_SQL, ShareLinkError } = require('../shareLinks/shareLinksService');
 const { apiKeyAccess, ApiKeyError } = require('./apiKeyAccess');
 const { TOKEN, tokenDigest } = require('./apiKeysService');
+const { normaliseInstanceRow, equal, uuid } = require('../appLifecycle/dashboardRuntimeRecords');
 
 const PATH = '/api/v1/summary';
 const HEADER = 'x-nofries-key';
@@ -28,6 +29,11 @@ const ORGANISATION_SQL = `SELECT payload->>'displayName' AS name FROM nofries.da
 // At most one use stamp an hour, so reads stay cheap.
 const TOUCH_SQL = `UPDATE nofries.dashboard_api_keys SET last_used_at = date_trunc('milliseconds', clock_timestamp())
     WHERE token_sha256 = $1 AND (last_used_at IS NULL OR last_used_at < clock_timestamp() - interval '1 hour')`;
+// The runtime recovery fence (#1409 Codex finding): the same shared instance lock the dashboard
+// takes, so ingress-off and a restore wait for this read, and the same instance row checks.
+const FENCE_SQL = `SELECT set_config('nofries.runtime_instance_id', $1, true), pg_advisory_xact_lock_shared(71002, hashtext($1))`;
+const INSTANCE_SQL = 'SELECT * FROM nofries.dashboard_runtime_instance WHERE instance_id = $1';
+const isUuid = value => { try { uuid(value); return true; } catch { return false; } };
 const SCOPE_SQL = `SELECT set_config('nofries.tenant_id', $1, true), set_config('nofries.organisation_id', $2, true),
     set_config('nofries.subject_key', $3, true)`;
 
@@ -54,16 +60,31 @@ let inFlight = 0;
 function resetApiRateLimitForTests() { clientLimiter.clear(); failedLimiter.clear(); keyLimiter.clear(); inFlight = 0; }
 
 // Returns null for an unknown, expired or revoked key; throws ApiKeyError('api_key_denied') when
-// the creator may no longer use it; otherwise { keyId, body }.
-function createApiSummaryReader({ pool, clock = Date.now }) {
+// the creator may no longer use it; otherwise { keyId, body }. A fenced or restored runtime
+// throws, so the route answers 503 and discloses nothing.
+function createApiSummaryReader({ pool, clock = Date.now, instanceId, readExternalRuntimeEpoch }) {
     if (!pool || typeof pool.connect !== 'function') throw new Error('api_pool_invalid');
+    if (!isUuid(instanceId) || typeof readExternalRuntimeEpoch !== 'function') throw new Error('api_runtime_invalid');
+    // The external restore epoch for this instance, read outside the database like the dashboard does.
+    async function epoch() {
+        const value = await readExternalRuntimeEpoch();
+        if (!value || value.instanceId !== instanceId || !isUuid(value.restoreEpoch)) throw new Error('api_runtime_fenced');
+        return Object.freeze({ instanceId: value.instanceId, restoreEpoch: value.restoreEpoch });
+    }
     return async function read(token) {
+        const external = await epoch();
         const client = await pool.connect();
         let discard = false;
         try {
             await client.query('BEGIN');
             try {
                 await client.query('SET LOCAL ROLE nofries_runtime');
+                await client.query(FENCE_SQL, [instanceId]);
+                const instances = (await client.query(INSTANCE_SQL, [instanceId])).rows;
+                if (instances.length !== 1) throw new Error('api_runtime_fenced');
+                const instance = normaliseInstanceRow(instances[0]).record;
+                if (instance.instanceId !== instanceId || instance.restoreEpoch !== external.restoreEpoch || instance.ingressStatus !== 'enabled' ||
+                    new Date(clock()).toISOString() < instance.changedAt) throw new Error('api_runtime_fenced');
                 const digest = tokenDigest(token);
                 await client.query("SELECT set_config('nofries.api_token_sha256', $1, true)", [digest]);
                 const keys = (await client.query(KEY_SQL, [digest])).rows;
@@ -92,6 +113,8 @@ function createApiSummaryReader({ pool, clock = Date.now }) {
                 if (end < at || apiKeyAccess(snapshot, context, end) !== grant) throw new ApiKeyError('api_key_denied', 403);
                 // A key that expired during the read answers as unknown.
                 if (!await stillLive()) { await client.query('ROLLBACK'); return null; }
+                // A restore that moved the external epoch during the read stops the answer.
+                if (!equal(await epoch(), external)) throw new Error('api_runtime_fenced');
                 await client.query('COMMIT');
                 return { keyId: key.key_id, body: Object.freeze({ schemaVersion: 1, organisationId: scope.organisationId, asOf: end, latestCheck: check }) };
             } catch (error) {
