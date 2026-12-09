@@ -2205,6 +2205,19 @@ async function colleagueActivations(options, request, deadline, email) {
     }
     return freeze({ activated, failed: freeze(failed) });
 }
+// The bindings this customer subject holds through joined, unrevoked colleague rows.
+// Company accounts may list and select these besides their own binding (#1397).
+async function colleagueBindingIds(options, request) {
+    const probe = newInvocation(options, request, 'readSession', freeze({}));
+    await capture(probe); if (probe.capture.kind !== 'customer') denied();
+    const subjectKey = subjectOf(probe.capture.identityPayload);
+    return transaction(probe, null, async tx => {
+        await enter(probe, tx, null);
+        const rows = await probe.query(tx, `SELECT binding_id FROM nofries.dashboard_colleague_invitations
+            WHERE subject_key=$1 AND activation IS NOT NULL AND revoked_at IS NULL ORDER BY binding_id LIMIT 100`, [subjectKey]);
+        return freeze(rows.rows.map(row => uuid(row.binding_id)));
+    });
+}
 async function activateColleague(options, request, { target, colleagueId }, within, email) {
     uuid(colleagueId);
     const operationId = colleagueIds.derivedId(colleagueId, 'publication');
@@ -2436,6 +2449,10 @@ function createPostgresDashboardRuntimeRepository(input) {
     // #1397: only rows staff added (behind their own flag) can match, so this is a no-op until then.
     api.activateColleagueInvitations = async (request, { deadline, email } = {}) => {
         try { return await colleagueActivations(options, request, deadline, email); }
+        catch (error) { throw errorResult(error); }
+    };
+    api.colleagueBindings = async request => {
+        try { return await colleagueBindingIds(options, request); }
         catch (error) { throw errorResult(error); }
     };
     if (options.readStarterProvisioning) api.starterProvisioning = async (request, input) => {

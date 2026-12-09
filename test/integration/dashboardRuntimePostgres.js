@@ -93,7 +93,7 @@ const NCSC_TABLES = Object.freeze(['dashboard_ncsc_assessment_revisions', 'dashb
 const RUNTIME_METHODS = Object.freeze(['initializeOperatorSession', 'activateCustomerSession',
     'recordProofAndActivateDiscovery', 'selectBinding', 'revokeSession', 'createCase', 'approveCase',
     'revokeCase', 'denyCase', 'expireCase', 'acceptStagedOnboarding', 'publishExistingMembershipBinding',
-    'readSession', 'discoverBindings', 'lookupCaseCapability', 'readOnboardingStatus', 'recordRuntimeEvent', 'activateColleagueInvitations']);
+    'readSession', 'discoverBindings', 'lookupCaseCapability', 'readOnboardingStatus', 'recordRuntimeEvent', 'activateColleagueInvitations', 'colleagueBindings']);
 const MAINTENANCE_METHODS = Object.freeze(['publishAdmissionDecision', 'withdrawAdmissionDecision',
     'initializeRuntimeInstance', 'fenceRestoreEpoch', 'enableRuntimeIngress']);
 const RECEIPT_COLUMNS = Object.freeze(['receipt_id', 'anchor_kind', 'anchor_session_sha256', 'anchor_case_id',
@@ -999,6 +999,8 @@ function registerRealPostgresTests() {
             expect(bindings).toContainEqual({ binding_id: ids.bindingId, subject_key: colleague.subjectKey, status: 'active', binding_origin: 'existing_membership' });
             const listed = await runtime.discoverBindings(f.request(colleague.seed), { limit: 10, afterBindingId: null });
             expect(listed.bindings.map(b => b.bindingId).sort()).toEqual([colleague.bindingId, ids.bindingId].sort());
+            expect(await runtime.colleagueBindings(f.request(colleague.seed))).toEqual([ids.bindingId]);
+            expect(await runtime.colleagueBindings(f.request(company.seed))).toEqual([]);
             // The company's own directory is unchanged.
             expect((await runtime.discoverBindings(f.request(company.seed), { limit: 10, afterBindingId: null })).bindings.map(b => b.bindingId))
                 .toEqual([company.bindingId]);

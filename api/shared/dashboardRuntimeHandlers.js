@@ -922,6 +922,13 @@ function createDashboardRuntimeHandlers(configuration) {
         }
         if (!result) fail(401, 'dashboard_authentication_required');
     }
+    // #1397: bindings held through joined colleague rows; none when the runtime lacks the read.
+    async function colleagueBindingsOf(privateRequest) {
+        if (typeof runtime.colleagueBindings !== 'function') return [];
+        const value = await bounded(() => runtime.colleagueBindings(privateRequest), 'runtime');
+        if (!Array.isArray(value) || value.length > 100) fail(503, 'dashboard_unavailable');
+        return value.map(item => uuid(item));
+    }
     async function approvedCustomerBinding(req) {
         const selected = selectedCustomer(req.headers.cookie);
         if (!selected) fail(403, 'dashboard_access_denied');
@@ -1487,13 +1494,22 @@ function createDashboardRuntimeHandlers(configuration) {
                     }
                 }
             }
+            // #1397: a company account also lists the companies it joined as a staff-added colleague.
+            const joined = directory.bindingId ? await colleagueBindingsOf(privateRequest) : [];
+            if (joined.length) {
+                const { bindingId: ownBinding, ...open } = directory, allowed = new Set([ownBinding, ...joined]);
+                const value = await bounded(() => runtime.discoverBindings(privateRequest, open), 'runtime');
+                return response(200, { schemaVersion: 1, bindings: value.bindings.filter(row => allowed.has(row.bindingId)),
+                    nextAfterBindingId: value.nextAfterBindingId });
+            }
             const value = await bounded(() => runtime.discoverBindings(privateRequest, directory), 'runtime');
             return response(200, { schemaVersion: 1, bindings: value.bindings, nextAfterBindingId: value.nextAfterBindingId });
         }
         if (selected.route === 'selection') {
             if (isCustomer(privateRequest.headers.cookie)) {
                 const approved = await approvedCustomerBinding(privateRequest);
-                if (approved.accountType !== 'consultant' && approved.bindingId !== command.bindingId) fail(403, 'dashboard_access_denied');
+                if (approved.accountType !== 'consultant' && approved.bindingId !== command.bindingId &&
+                    !(await colleagueBindingsOf(privateRequest)).includes(command.bindingId)) fail(403, 'dashboard_access_denied');
             }
             const value = await bounded(() => runtime.selectBinding(privateRequest, command), 'runtime');
             return response(200, { schemaVersion: 1, generation: value.record.generationToken, selectedBindingId: value.record.selectedBindingId });
