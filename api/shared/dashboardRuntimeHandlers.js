@@ -49,6 +49,7 @@ const { ShareLinkError, normaliseShareLinkCommand } = require('./shareLinks/shar
 const { ApiKeyError } = require('./apiKeys/apiKeyAccess');
 const { normaliseApiKeyCommand } = require('./apiKeys/apiKeysService');
 const { ConsultantAssignmentError, normaliseConsultantCommand } = require('./consultantAssignments/consultantAssignmentService');
+const { colleagueEmail } = require('./colleagueInvitations/colleagueIds');
 
 const CONFIG = ['browserAuthOptions', 'identityPolicy', 'proofStore', 'clock', 'readExternalRuntimeEpoch',
     'newRequestId', 'requestBudgetMs', 'pool', 'instanceId', 'historyBudget', 'newId', 'newGenerationToken', 'newOperationId'];
@@ -1453,7 +1454,23 @@ function createDashboardRuntimeHandlers(configuration) {
                 const approved = await approvedCustomerBinding(privateRequest);
                 // The subject-scoped SQL directory still filters immutable identity.
                 // Each selected binding rechecks its own current membership.
-                if (approved.accountType !== 'consultant') directory = { ...directory, bindingId: approved.bindingId };
+                if (approved.accountType !== 'consultant') {
+                    directory = { ...directory, bindingId: approved.bindingId };
+                    // #1397: a company account's first directory page first joins any company whose
+                    // staff added this verified email. Logged and retried next time; never blocks the list.
+                    const email = colleagueEmail(approved.accountLabel);
+                    if (email && !directory.afterBindingId && typeof runtime.activateColleagueInvitations === 'function') {
+                        try {
+                            const entry = ledger.getStore(), at = Date.parse(hostClock());
+                            const deadline = new Date(at + Math.floor((entry.deadline - at) * ACTIVATION_SHARE)).toISOString();
+                            const result = await bounded(() => runtime.activateColleagueInvitations(privateRequest, { deadline, email }), 'runtime');
+                            for (const item of result.failed) console.warn('Colleague activation failed: ' + JSON.stringify(item));
+                        } catch (error) {
+                            try { console.warn('Colleague activation failed: ' + JSON.stringify({ code: error?.code || 'unavailable' })); }
+                            catch (_) { /* Logging cannot grant access. */ }
+                        }
+                    }
+                }
                 // #765 B: a consultant's first directory page first picks up assignments staff made.
                 // A failed activation is logged and retried next time; it never blocks the list.
                 else if (consultantAssignmentsEnabled && !directory.afterBindingId) {
