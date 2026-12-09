@@ -1127,10 +1127,10 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     background: var(--dashboard-paper); border-top: 1px solid var(--dashboard-line); }
 
 /* Talking points: the workshop slide for this question, beside the answers. */
-.ncsc-talking-points { margin: 0 0 1rem; padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-top: 4px solid var(--dashboard-yellow, #e2b13c); border-radius: .5rem; background: #fbf8f2; }
+:is(.ncsc-talking-points, .ncsc-question-context) { margin: 0 0 1rem; padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-top: 4px solid var(--dashboard-yellow, #e2b13c); border-radius: .5rem; background: #fbf8f2; }
 .ncsc-talking-points > .dashboard-eyebrow { margin: 0; }
-.ncsc-talking-points h3 { margin: .15rem 0 .35rem; font-family: var(--font-serif, Georgia, serif); font-size: 1.15rem; }
-.ncsc-talking-points > p { margin: 0; }
+:is(.ncsc-talking-points, .ncsc-question-context) h3 { margin: .15rem 0 .35rem; font-family: var(--font-serif, Georgia, serif); font-size: 1.15rem; }
+:is(.ncsc-talking-points, .ncsc-question-context) > p { margin: 0; }
 .ncsc-talking-example { margin: .9rem 0 0; padding: .7rem .85rem; border-radius: .4rem; background: var(--dashboard-surface, #f3ede2); }
 .ncsc-talking-example figcaption { font-size: .875rem; color: var(--dashboard-muted, #5f574b); }
 .ncsc-talking-example figcaption strong { color: var(--dashboard-ink, #17140f); font-weight: var(--dashboard-weight-emphasis, 600); }

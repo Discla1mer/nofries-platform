@@ -3128,7 +3128,7 @@
             const points = isV2(metadata) && TALKING_POINTS[question.id];
             const rationale = points?.[0] || question.guidance?.summary;
             if (rationale) {
-                const context = node('section', 'ncsc-talking-points assessment-desktop-only');
+                const context = node('section', 'ncsc-question-context assessment-desktop-only');
                 context.append(node('h3', '', 'Why this matters'), node('p', '', rationale));
                 side.append(context);
             }
