@@ -70,3 +70,34 @@ test('the preview explains how to discuss results and keeps the service offer on
     expect(html).toContain('href="/pricing#pricing-managed-it"');
     expect(html).not.toContain('Take your results to your IT provider.');
 });
+
+// #1446: the static homepage is the same for everyone; a signed-in visitor's Log in becomes Your dashboard.
+describe('signed-in homepage button', () => {
+    const script = fs.readFileSync(path.join(__dirname, '../js/home.js'), 'utf8');
+    function page(status) {
+        const login = { textContent: 'Log in', attrs: { href: '/login?intent=login' },
+            getAttribute(name) { return this.attrs[name]; }, setAttribute(name, value) { this.attrs[name] = value; } };
+        const lead = { classList: new Set() }; lead.classList.contains = lead.classList.has;
+        const document = {
+            body: { dataset: { page: 'dashboard-home' } }, addEventListener() {}, querySelectorAll: () => [],
+            querySelector: selector => selector === 'a.homepage-login' ? login : null,
+            getElementById: id => id === 'home-title' ? { textContent: DEFAULT_TITLE } : lead
+        };
+        const fetch = jest.fn(async () => status instanceof Error ? Promise.reject(status) : { status, redirected: false });
+        vm.runInNewContext(script, { document, fetch, window: { location: { search: '' } }, URLSearchParams });
+        return { login, fetch };
+    }
+    const flush = () => new Promise(resolve => setImmediate(resolve));
+
+    test('a live session turns Log in into Your dashboard', async () => {
+        const h = page(200); await flush();
+        expect(h.fetch).toHaveBeenCalledWith('/api/dashboard/session', expect.objectContaining({
+            credentials: 'same-origin', cache: 'no-store', redirect: 'error' }));
+        expect([h.login.textContent, h.login.attrs.href]).toEqual(['Your dashboard', '/dashboard']);
+    });
+
+    test.each([401, 403, 503, new Error('offline')])('%s keeps Log in', async status => {
+        const h = page(status); await flush();
+        expect([h.login.textContent, h.login.attrs.href]).toEqual(['Log in', '/login?intent=login']);
+    });
+});

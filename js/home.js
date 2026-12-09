@@ -152,6 +152,21 @@
         return Object.hasOwn(MESSAGES, key) ? MESSAGES[key] : null;
     }
 
+    // #1446: the homepage is the same public page for everyone. For a signed-in
+    // visitor the Log in button opens their dashboard instead. Display only: the
+    // dashboard checks the session again and authorises every request itself.
+    function showDashboardLinkWhenSignedIn() {
+        if (typeof document.querySelector !== 'function' || typeof fetch !== 'function') return;
+        const login = document.querySelector('a.homepage-login');
+        if (!login || login.getAttribute('href') === '/dashboard') return;
+        fetch('/api/dashboard/session', { credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+            headers: { Accept: 'application/json' } }).then(function (response) {
+            if (!response || response.status !== 200 || response.redirected) return;
+            login.textContent = 'Your dashboard';
+            login.setAttribute('href', '/dashboard');
+        }).catch(function () { /* Signed out or offline: keep Log in. */ });
+    }
+
     function renderHomeCampaign(html, search) {
         const message = campaignMessage(search);
         if (!message) return html;
@@ -166,6 +181,7 @@
     }
     // The static site cannot render per request, so retain its browser fallback.
     if (document.body?.dataset.page !== 'dashboard-home') return;
+    showDashboardLinkWhenSignedIn();
     const lead = document.getElementById('homepageLead');
     if (lead?.classList.contains('homepage-campaign-lead')) return;
     const message = campaignMessage(window.location.search);
