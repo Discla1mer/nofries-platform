@@ -100,6 +100,21 @@ test('switching off needs a confirm and a refusal keeps the controls', async () 
     expect(button(parent, 'Send test')).toBeUndefined();
 });
 
+test('switching off another endpoint keeps a new secret on screen', async () => {
+    const OTHER = { ...ENDPOINT, endpointId: '33333333-3333-4333-8333-333333333333', label: 'Old desk' };
+    const rotate = jest.fn(async () => listed([ENDPOINT, OTHER], [], { rotated: ID, secret: SECRET }));
+    const disable = jest.fn(async () => listed([ENDPOINT, { ...OTHER, status: 'off', disabledAt: '2026-12-09T01:00:00.000Z' }], [], { disabled: OTHER.endpointId }));
+    const { parent } = await mounted({ read: jest.fn(async () => listed([ENDPOINT, OTHER])), rotate, disable });
+    all(parent, 'button').find(el => el.getAttribute('aria-label') === 'Rotate the signing secret for Ticketing').click();
+    await flush();
+    expect(parent.textContent).toContain(SECRET);
+    all(parent, 'button').filter(el => el.textContent === 'Switch off')[1].click();
+    button(parent, 'Confirm switch off').click();
+    await flush();
+    expect(disable).toHaveBeenCalledWith(OTHER.endpointId);
+    expect(parent.textContent).toContain(SECRET);
+});
+
 test('a second click while a change is pending sends once', async () => {
     let answer;
     const testCall = jest.fn(() => new Promise(resolve => { answer = resolve; }));

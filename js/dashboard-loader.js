@@ -2857,7 +2857,8 @@
             if (!live()) throw invalid();
             if (result.status === 401) { const error = invalid(); error.status = 401; failure(cycle, error); throw error; }
             if (result.status === 200 && valid(result.value) && (!secretNeeded(body) ||
-                typeof result.value.secret === 'string' && /^whsec_[A-Za-z0-9+/]{43}=$/.test(result.value.secret))) return { status: 'saved', value: result.value };
+                typeof result.value.secret === 'string' && /^whsec_[A-Za-z0-9+/]{43}=$/.test(result.value.secret) &&
+                (body.action !== 'create' || typeof result.value.created === 'string' && UUID.test(result.value.created)))) return { status: 'saved', value: result.value };
             const code = result.value && result.value.code;
             return { status: 'refused', message: Object.prototype.hasOwnProperty.call(REFUSED, code) ? REFUSED[code] : null };
         }

@@ -52,11 +52,14 @@
         let live = true, pending = false, eventTypes = [], maxLive = 3, endpoints = [];
         const alive = () => live && section.isConnected !== false;
 
-        function showSecret(text, intro) {
+        // The endpoint whose secret is on screen: switching off another endpoint leaves it.
+        let secretOwner = null;
+        function showSecret(text, intro, endpointId) {
+            secretOwner = endpointId;
             secretBox.replaceChildren(node('p', intro + ' Copy it now. It will not be shown again.'), node('code', text));
             secretBox.hidden = false;
         }
-        function hideSecret() { secretBox.hidden = true; secretBox.replaceChildren(); }
+        function hideSecret() { secretOwner = null; secretBox.hidden = true; secretBox.replaceChildren(); }
 
         async function run(label, call, done) {
             if (pending) return null;
@@ -87,7 +90,7 @@
             test.setAttribute('aria-label', 'Send a test event to ' + endpoint.label);
             const rotate = button('Rotate secret', async () => {
                 const value = await run('Rotating the secret…', () => port.rotate(endpoint.endpointId), 'Secret rotated. The old secret stops working now.');
-                if (value && typeof value.secret === 'string') showSecret(value.secret, 'New signing secret for ' + endpoint.label + '.');
+                if (value && typeof value.secret === 'string') showSecret(value.secret, 'New signing secret for ' + endpoint.label + '.', endpoint.endpointId);
             }, 'dashboard-text-button');
             rotate.setAttribute('aria-label', 'Rotate the signing secret for ' + endpoint.label);
             const off = button('Switch off', () => { if (!pending) actions.replaceChildren(confirm, cancel); }, 'dashboard-text-button');
@@ -95,7 +98,7 @@
             const cancel = button('Cancel', () => actions.replaceChildren(test, rotate, off), 'dashboard-text-button');
             const confirm = button('Confirm switch off', async () => {
                 const value = await run('Switching off…', () => port.disable(endpoint.endpointId), 'Switched off. Waiting events for it are cancelled.');
-                if (value) hideSecret(); else if (alive()) actions.replaceChildren(test, rotate, off);
+                if (value) { if (secretOwner === endpoint.endpointId) hideSecret(); } else if (alive()) actions.replaceChildren(test, rotate, off);
             }, 'dashboard-text-button');
             confirm.setAttribute('aria-label', 'Confirm switch off of ' + endpoint.label);
             actions.append(test, rotate, off);
@@ -127,7 +130,7 @@
                 if (!events.length) { status.textContent = 'Choose at least one event.'; return; }
                 const value = await run('Adding…', () => port.create(name, address, events),
                     'Endpoint added. We sent a test event; it goes live after the first successful delivery.');
-                if (value && typeof value.secret === 'string') showSecret(value.secret, 'Signing secret for ' + name + '.');
+                if (value && typeof value.secret === 'string') showSecret(value.secret, 'Signing secret for ' + name + '.', value.created);
             }));
         }
         function show(value) {
