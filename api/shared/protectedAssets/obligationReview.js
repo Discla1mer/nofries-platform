@@ -28,7 +28,7 @@
         const doc = root.ownerDocument;
         let state = data, more = [], cursor = data.queue.next;
         // A refresh starts a new list; a page that arrives for an older list is dropped.
-        let listGeneration = 0, paging = false;
+        let listGeneration = 0, paging = null;
         const content = doc.createElement('section');
         content.className = 'obligation-review';
         const notice = doc.createElement('p');
@@ -59,7 +59,7 @@
                 notice.textContent = result?.message || 'That could not be saved. Refresh the page and try again.';
                 return;
             }
-            try { state = await read(); more = []; cursor = state.queue.next; listGeneration += 1; } catch (_) { notice.textContent = 'Saved, but the list could not refresh. Refresh the page.'; return; }
+            try { state = await read(); more = []; cursor = state.queue.next; listGeneration += 1; paging = null; } catch (_) { notice.textContent = 'Saved, but the list could not refresh. Refresh the page.'; return; }
             if (!root.isConnected) return;
             render();
             notice.textContent = result.status === 'conflict' ? 'Someone else changed this just now. This shows their latest version; check it and try again.' : message;
@@ -171,17 +171,19 @@
             if (cursor) {
                 const showMore = button('Show more', async () => {
                     if (paging) return;
-                    paging = true; showMore.disabled = true;
+                    const mine = {};
+                    paging = mine; showMore.disabled = true;
                     const generation = listGeneration, asked = cursor;
                     const result = await send({ action: 'queue', cursor: asked }).catch(() => null);
-                    paging = false; showMore.disabled = false;
+                    if (paging !== mine) return;
+                    paging = null; showMore.disabled = false;
                     if (!root.isConnected || generation !== listGeneration || asked !== cursor) return;
                     if (!result || result.status !== 'saved') { notice.textContent = 'More items could not load. Refresh the page.'; return; }
                     more = more.concat(result.value.queue.items);
                     cursor = result.value.queue.next;
                     render();
                 });
-                showMore.disabled = paging;
+                showMore.disabled = Boolean(paging);
                 content.append(showMore);
             }
             if (canWrite) content.append(linkForm(), scopeForm());

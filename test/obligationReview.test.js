@@ -127,3 +127,24 @@ test('a second Show more click while a page loads asks once and appends the page
     expect(send).toHaveBeenCalledTimes(1);
     expect(all(root, 'h4')).toHaveLength(2);
 });
+
+test('a save while a page loads leaves the new Show more button usable', async () => {
+    const cursor = { requirementId: REQ, id: edition.id, version: '1' };
+    let answerPage;
+    const send = jest.fn(body => body.action === 'queue'
+        ? new Promise(resolve => { answerPage = resolve; })
+        : Promise.resolve({ status: 'saved', value: { schemaVersion: 1 } }));
+    const read = jest.fn(async () => data([item()], {}, cursor));
+    const root = mounted({ canWrite: true, send, read, data: data([item()], {}, cursor) });
+    button(root, 'Show more').click();
+    all(root, 'input').find(el => el.type === 'date').value = '2026-12-09';
+    button(root, 'Mark as checked').click();
+    await flush(); await flush();
+    const fresh = button(root, 'Show more');
+    expect(fresh.disabled).toBe(false);
+    answerPage({ status: 'saved', value: { schemaVersion: 1, queue: { items: [item({ id: 'nz.privacy.review.breach' })], next: null } } });
+    await flush(); await flush();
+    // The old page belongs to the list before the save, so it is dropped.
+    expect(all(root, 'h4')).toHaveLength(1);
+    expect(button(root, 'Show more').disabled).toBe(false);
+});
