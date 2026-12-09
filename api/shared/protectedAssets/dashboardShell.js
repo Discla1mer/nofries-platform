@@ -1137,7 +1137,7 @@
                     return;
                 }
                 const line = element('p', '', empty ? 'No checks started yet. ' : 'Not started yet: ' + absent.join(', ') + '. ');
-                if (pictureAvailable) line.append(route('Start one from Cyber checks', 'cyber-security'));
+                if (pictureAvailable) line.append(route('Start one from All checks', 'cyber-security'));
                 missing.append(line);
             }
             function check(label, destination) {
@@ -1583,7 +1583,7 @@
             }
             const section = panel('Your improvement plan appears after you submit your first assessment.',
                 cyber && typeof options.readBaseline === 'function' ? 'Checking your saved assessments…'
-                    : cyber ? 'Submit an assessment in Cyber checks. This page does not list gaps until then.'
+                    : cyber ? 'Submit an assessment in All checks. This page does not list gaps until then.'
                     : 'For now, use the parts of the dashboard that are available.');
             function homeButton() {
                 if (home) section.append(button('Return to Overview', function () { navigate(home.route, true); }));
@@ -1600,8 +1600,8 @@
                         section.append(button('Review gaps in your results', function () { navigate(cyber.route, true, undefined, baseline.submittedId); }));
                     } else if (baseline && baseline.complete === false) {
                         title.textContent = 'Your improvement plan appears after you submit your first assessment';
-                        copy.textContent = 'We could not check every saved assessment from here. Open Cyber checks to see a submitted result or continue a draft.';
-                        section.append(button('Open Cyber checks', function () { navigate(cyber.route, true); }));
+                        copy.textContent = 'We could not check every saved assessment from here. Open All checks to see a submitted result or continue a draft.';
+                        section.append(button('Open All checks', function () { navigate(cyber.route, true); }));
                     } else if (baseline && baseline.draftId) {
                         section.prepend(emptyIllustration('plan-empty.webp'));
                         title.textContent = 'Your improvement plan appears after you submit your first assessment';
@@ -1609,15 +1609,15 @@
                         section.append(button('Continue your draft', function () { navigate(cyber.route, true, undefined, baseline.draftId); }));
                     } else {
                         section.prepend(emptyIllustration('plan-empty.webp'));
-                        copy.textContent = 'There is no submitted assessment yet. Start one in Cyber checks, then come back here after you submit it.';
+                        copy.textContent = 'There is no submitted assessment yet. Start one in All checks, then come back here after you submit it.';
                         section.append(button('Open assessment', function () { navigate(cyber.route, true); }));
                     }
                     homeButton();
                 }, function () {
                     if (!active() || token !== planBaselineToken || current.key !== 'improvement_plan') return;
                     const copy = section.querySelector('p');
-                    if (copy) copy.textContent = 'We could not check your saved assessments just now. Open Cyber checks to continue a draft or read a submitted result.';
-                    section.append(button('Open Cyber checks', function () { navigate(cyber.route, true); }));
+                    if (copy) copy.textContent = 'We could not check your saved assessments just now. Open All checks to continue a draft or read a submitted result.';
+                    section.append(button('Open All checks', function () { navigate(cyber.route, true); }));
                     homeButton();
                 });
             } else {

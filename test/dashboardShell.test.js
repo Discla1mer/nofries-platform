@@ -254,14 +254,14 @@ test('keyboard-compatible navigation updates title, route and current-link seman
     assert.equal(dom.document.activeElement.textContent, 'Services');
     assert.equal(dom.root.querySelector('.dashboard-rail').querySelector('[aria-current="page"]').dataset.module, 'services');
     dom.window.location.hash = '#cyber-security'; dom.window.dispatch('popstate');
-    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
-    assert.equal(dom.document.title, 'Cyber checks · No Fries Dashboard');
+    assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
+    assert.equal(dom.document.title, 'All checks · No Fries Dashboard');
 });
 
 test('consultants see the mounted client in the breadcrumb and tab, and no client survives unmount', () => {
     for (const name of ['Kauri Joinery Test', 'Harbour Test']) {
         const dom = mount(view({ name }), { onOpenOrganisations() {} });
-        for (const [route, label] of [['overview', 'Overview'], ['cyber-security', 'Cyber checks'],
+        for (const [route, label] of [['overview', 'Overview'], ['cyber-security', 'All checks'],
             ['improvement-plan', 'Improvement Plan']]) {
             dom.controller.navigate(route);
             assert.equal(dom.root.querySelector('.dashboard-page-heading').querySelector('.dashboard-eyebrow').textContent,
@@ -540,7 +540,7 @@ test('the public demo starts with the assessment and explains the plan instead o
     start.click();
     for (let step = 0; step < 5; step += 1) await Promise.resolve();
     assert.equal(opened.startNew, true);
-    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
     await dom.controller.navigate('improvement-plan');
     assert.match(dom.root.textContent, /An improvement plan lists what to fix/);
     assert.match(dom.root.textContent, /You can give each item an owner and a due date/);
@@ -586,7 +586,7 @@ test('planned improvement plan distinguishes a draft from a submitted baseline',
     assert.ok(resume);
     resume.click();
     assert.equal(opened.initialAssessmentId, 'draft-assessment');
-    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
     dom.controller.destroy();
 });
 
@@ -623,7 +623,7 @@ test('an unfinished assessment scan does not claim that no baseline exists', asy
     assert.match(dom.root.textContent, /could not check every saved assessment/);
     assert.doesNotMatch(dom.root.textContent, /There is no submitted assessment yet/);
     assert.doesNotMatch(dom.root.textContent, /You have a draft assessment/);
-    assert.ok([...buttons(dom)].some(item => item.textContent === 'Open Cyber checks'));
+    assert.ok([...buttons(dom)].some(item => item.textContent === 'Open All checks'));
     dom.controller.destroy();
 });
 
@@ -703,7 +703,7 @@ test('the demo host opens its assessment directly when it has no hub status read
 
 test('Cyber ready without an explicit adapter retains the original honest placeholder', () => {
     const dom = mount(readyCyber(), { initialRoute: 'cyber-security' });
-    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
     assert.equal(dom.root.querySelectorAll('input').length, 0);
 });
 
@@ -716,7 +716,7 @@ test('explicit ready Cyber receives an opaque generation and is destroyed exactl
     const child = syntheticChild(), dom = mount(readyCyber(), { initialRoute: 'cyber-security', mountCyber: child.adapter });
     assert.equal(child.mounts.length, 1); assert.ok(child.mounts[0].options.generation);
     const navigation = dom.controller.navigate('services'); await tick();
-    assert.equal(child.destroys, 0); assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(child.destroys, 0); assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
     child.decision.resolve(true); await navigation; await tick();
     assert.equal(child.destroys, 1); assert.equal(dom.root.querySelector('h1').textContent, 'Services');
     dom.controller.destroy(); assert.equal(child.destroys, 1);
@@ -726,7 +726,7 @@ test('Stay preserves the editor, focused control, fragment and current module li
     const child = syntheticChild(), dom = mount(readyCyber(), { initialRoute: 'cyber-security', mountCyber: child.adapter });
     dom.window.location.hash = '#cyber-security'; child.mounts[0].input.focus();
     const navigation = dom.controller.navigate('services'); await tick(); child.decision.resolve(false); await navigation; await tick();
-    assert.equal(child.destroys, 0); assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(child.destroys, 0); assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
     assert.equal(dom.window.location.hash, '#cyber-security');
     assert.equal(dom.document.activeElement, child.mounts[0].input);
     assert.equal(dom.root.querySelector('.dashboard-rail').querySelector('[aria-current="page"]').dataset.module, 'cyber_security');
@@ -745,7 +745,7 @@ test('refused mobile navigation preserves the focused control and allows a later
     assert.equal(navigation.querySelectorAll('[data-module]').find(item => item.dataset.module === 'overview'), home);
     assert.equal(home.closest('nav'), navigation);
     assert.equal(dom.document.activeElement, home);
-    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
     assert.equal(dom.window.location.hash, '#cyber-security');
     assert.equal(navigation.querySelector('[aria-current="page"]').dataset.module, 'cyber_security');
     assert.equal(destroys, 0);
@@ -851,7 +851,7 @@ test('cancelled organisation navigation returns to the actual history cursor wit
     assert.equal(new Set(ids).size, ids.length);
     await controller.navigate('services');
     dom.window.history.back(); await tick(); await tick();
-    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
     await controller.navigate('overview');
     assert.equal(dom.root.querySelector('h1').textContent, 'Overview');
     controller.destroy();
@@ -884,7 +884,7 @@ for (const managed of [false, true]) test(`repeating the current Services route 
     assert.equal(dom.root.querySelector('h1').textContent, 'Services');
     await repeatServices();
     dom.window.history.forward(); await tick(); await tick();
-    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
 });
 
 test('#685: /dashboard#evidence without the Evidence module says so instead of "couldn\'t find that page"', () => {
@@ -926,7 +926,7 @@ test('owned Back cancellation restores the cursor and preserves the original for
     const controller = shell.mount(dom.root, readyCyber(), { initialRoute: 'overview', mountCyber: child.adapter });
     await controller.navigate('cyber-security'); await tick(); child.mounts[0].input.focus();
     const before = dom.historyState(); assert.equal(before.cursor, 1);
-    dom.window.history.back(); await tick(); assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    dom.window.history.back(); await tick(); assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
     child.decision.resolve(false); await tick(); await tick();
     const after = dom.historyState();
     assert.equal(after.cursor, before.cursor); assert.deepEqual(after.entries, before.entries);
@@ -941,7 +941,7 @@ test('owned Back acceptance navigates without adding or overwriting history entr
     dom.window.history.back(); await tick(); child.decision.resolve(true); await tick(); await tick();
     const after = dom.historyState(); assert.equal(after.cursor, 0); assert.deepEqual(after.entries, before.entries);
     assert.equal(dom.root.querySelector('h1').textContent, 'Overview'); assert.equal(child.destroys, 1);
-    dom.window.history.forward(); await tick(); assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    dom.window.history.forward(); await tick(); assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
     assert.equal(child.mounts.length, 2);
 });
 
@@ -976,15 +976,15 @@ test('first baseline skips planned AI and opens the ready authorized Cyber modul
     model.modules.find(item => item.key === 'cyber_security').state = 'ready';
     let opened = 0;
     const dom = mount(model, { mountCyber: () => { opened++; return { destroy() {}, requestLeave(commit) { commit(); return Promise.resolve(true); } }; } });
-    const baseline = buttons(dom).find(item => item.textContent === 'View Cyber checks');
+    const baseline = buttons(dom).find(item => item.textContent === 'View All checks');
     assert.ok(baseline); assert.ok(!buttons(dom).some(item => item.textContent === 'View AI use check'));
     baseline.click(); assert.equal(opened, 1);
-    assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
 });
 
 test('first baseline has no action into planned or disabled assessment modules', () => {
     const dom = mount(view({ empty: true }));
-    assert.ok(!buttons(dom).some(item => /^View (AI use check|Cyber checks|IT review)$/.test(item.textContent)));
+    assert.ok(!buttons(dom).some(item => /^View (AI use check|All checks|IT review)$/.test(item.textContent)));
     assert.match(dom.root.textContent, /administrator can confirm your assessment scope/);
 });
 
@@ -1001,7 +1001,7 @@ test('mobile Workspace opens the ready authorized Cyber module ahead of planned 
     let opened = 0;
     const dom = mount(model, { mountCyber: () => { opened++; return { destroy() {}, requestLeave(commit) { commit(); return Promise.resolve(true); } }; } });
     dom.root.querySelector('.dashboard-mobile-nav').querySelectorAll('[data-module]').find(item => item.dataset.module === 'cyber_security').click();
-    assert.equal(opened, 1); assert.equal(dom.root.querySelector('h1').textContent, 'Cyber checks');
+    assert.equal(opened, 1); assert.equal(dom.root.querySelector('h1').textContent, 'All checks');
 });
 
 

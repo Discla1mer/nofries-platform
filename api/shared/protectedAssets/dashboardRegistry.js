@@ -10,7 +10,7 @@
     const modules = Object.freeze([
         ['overview', 'Overview', 'overview', 'Home', 'overview.read', 'OV'],
         ['ai_governance', 'AI use check', 'ai-governance', 'Assess', 'assessment.read', 'AI'],
-        ['cyber_security', 'Cyber checks', 'cyber-security', 'Assess', 'assessment.read', 'CS'],
+        ['cyber_security', 'All checks', 'cyber-security', 'Assess', 'assessment.read', 'CS'],
         ['it_optimisation', 'IT review', 'it-optimisation', 'Assess', 'assessment.read', 'IT'],
         ['improvement_plan', 'Improvement Plan', 'improvement-plan', 'Plan', 'improvement.read', 'IP'],
         ['evidence', 'Evidence', 'evidence', 'Proof', 'evidence.read', 'EV'],

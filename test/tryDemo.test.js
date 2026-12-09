@@ -240,7 +240,7 @@ test('start mounts the real shell with the real Overview and Cyber Security work
     assert.equal(dom.root.querySelector('h1').textContent, 'Overview');
     for (let index = 0; index < 20 && !/38\.6%–51\.1%/.test(dom.root.textContent); index++) await new Promise(resolve => setImmediate(resolve));
     assert.match(dom.root.textContent, /Cyber baseline[\s\S]*38\.6%–51\.1%/);
-    dom.root.querySelectorAll('a').find(link => link.textContent.includes('Cyber checks')).click();
+    dom.root.querySelectorAll('a').find(link => link.textContent.includes('All checks')).click();
     for (let index = 0; index < 20 && !/Start an assessment/.test(dom.root.textContent); index++) await new Promise(resolve => setImmediate(resolve));
     assert.match(dom.root.textContent, /Cyber security assessment[\s\S]*Start an assessment/);
     storage.setItem(demo.STORAGE_KEY, JSON.stringify({ log: [] })); storage.touched.clear();
