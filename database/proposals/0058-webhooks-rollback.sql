@@ -13,7 +13,7 @@ DO $rollback$
 BEGIN
     PERFORM 1 FROM nofries.schema_migrations
         WHERE migration_id = '0058_webhooks.sql'
-          AND checksum_sha256 = 'e591df95d29429af34e47644f5a9cbd1118ae3bd97418632406858d21ca5d4d8'
+          AND checksum_sha256 = '2aa97fd10db4818e023331a5e0b6011f3d72b5ae78e3c7cfbbca03fa5c9ae0ad'
         FOR UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'webhooks_migration_mismatch';
