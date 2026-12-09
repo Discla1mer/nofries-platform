@@ -48,7 +48,10 @@ module.exports = function privacyRegisterCases({ httpSetup, httpJson, getOwnerPo
                 payload: { ...request, status: 'closed', closedOn: '2026-08-20' } };
             httpJson(await post({ ...close, payload: system }), 400, 'tool_records_invalid');
             httpJson(await post(close), 200);
-            httpJson(await post(close), 409, 'tool_records_conflict');
+            const stale = await post(close);
+            httpJson(stale, 409);
+            expect(stale.body.code).toBe('tool_records_conflict');
+            expect(stale.body.tools.records[1].payload.status).toBe('closed');
             const audits = (await getOwnerPool().query("SELECT payload FROM nofries.dashboard_runtime_audit WHERE tenant_id=$1 AND payload->>'module'='nz_privacy_register'",
                 [h.binding.scope.tenantId])).rows;
             expect(audits).toHaveLength(3);
