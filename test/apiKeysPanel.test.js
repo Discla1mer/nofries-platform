@@ -25,7 +25,7 @@ test('a refused read removes the panel', async () => {
 });
 
 test('creating shows the key once with the route, then revoking needs a confirm', async () => {
-    const create = jest.fn(async () => ({ status: 'saved', value: { token: TOKEN, keys: [KEY] } }));
+    const create = jest.fn(async () => ({ status: 'saved', value: { created: KEY.keyId, token: TOKEN, keys: [KEY] } }));
     const revoke = jest.fn(async () => ({ status: 'saved', value: { keys: [{ ...KEY, status: 'revoked', revokedAt: '2026-12-10T00:00:00.000Z' }] } }));
     const { parent } = await mounted({ create, revoke });
     expect(parent.textContent).toContain('https://example.test/api/v1/summary');
@@ -45,6 +45,22 @@ test('creating shows the key once with the route, then revoking needs a confirm'
     expect(revoke).toHaveBeenCalledWith(KEY.keyId);
     expect(parent.textContent).not.toContain(TOKEN);
     expect(parent.textContent).toContain('Key revoked.');
+});
+
+test('revoking an older key keeps the new key on screen', async () => {
+    const OLD = { ...KEY, keyId: '22222222-2222-4222-8222-222222222222', label: 'Old export' };
+    const NEW = { ...KEY, label: 'Replacement' };
+    const create = jest.fn(async () => ({ status: 'saved', value: { created: NEW.keyId, token: TOKEN, keys: [NEW, OLD] } }));
+    const revoke = jest.fn(async () => ({ status: 'saved', value: { keys: [NEW, { ...OLD, status: 'revoked', revokedAt: '2026-12-10T00:00:00.000Z' }] } }));
+    const { parent } = await mounted({ create, revoke });
+    all(parent, 'input')[0].value = 'Replacement';
+    button(parent, 'Create key').click();
+    await flush();
+    all(parent, 'button').find(el => el.getAttribute('aria-label') === 'Revoke the key Old export').click();
+    all(parent, 'button').find(el => el.getAttribute('aria-label') === 'Confirm revoke of the key Old export').click();
+    await flush();
+    expect(revoke).toHaveBeenCalledWith(OLD.keyId);
+    expect(parent.textContent).toContain(TOKEN);
 });
 
 test('a refused create shows the reason and no key', async () => {

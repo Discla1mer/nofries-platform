@@ -28,7 +28,8 @@
         const form = node('div'), list = node('ul', '', 'dashboard-share-links');
         section.append(node('p', 'Read your latest check summary from your own reporting tools. Keys are read-only and belong to this organisation. ' +
             'Send the key in an X-NoFries-Key header to ' + origin + '/api/v1/summary.', 'dashboard-muted'), form, created, list, status);
-        let live = true, pending = false, expiry = [30, 90, 365];
+        // shownKeyId: the key whose token is on screen, so revoking another key leaves it visible.
+        let live = true, pending = false, expiry = [30, 90, 365], shownKeyId = null;
         const alive = () => live && section.isConnected !== false;
 
         function showKeys(keys) {
@@ -54,7 +55,7 @@
                 pending = false;
                 if (!alive()) return;
                 if (!result || result.status !== 'saved') { actions.replaceChildren(start); status.textContent = result?.message || "The key wasn't revoked. Try again."; return; }
-                created.hidden = true; created.replaceChildren();
+                if (key.keyId === shownKeyId) { created.hidden = true; created.replaceChildren(); shownKeyId = null; }
                 showKeys(result.value.keys); status.textContent = 'Key revoked. It no longer works.';
             }, 'dashboard-text-button');
             confirm.setAttribute('aria-label', 'Confirm revoke of the key ' + key.label);
@@ -80,7 +81,7 @@
                 label.value = '';
                 const token = node('code', result.value.token);
                 created.replaceChildren(node('p', 'Copy this key now. It will not be shown again.'), token);
-                created.hidden = false;
+                created.hidden = false; shownKeyId = result.value.created;
                 showKeys(result.value.keys); status.textContent = 'Key created.';
             }));
         }

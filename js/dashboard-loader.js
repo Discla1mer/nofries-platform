@@ -2798,7 +2798,8 @@
             if (!live()) throw invalid();
             if (result.status === 401) { const error = invalid(); error.status = 401; failure(cycle, error); throw error; }
             if (result.status === 200 && valid(result.value) && (body === undefined || body.action !== 'create' ||
-                typeof result.value.token === 'string' && /^nfk_[A-Za-z0-9_-]{43}$/.test(result.value.token))) return { status: 'saved', value: result.value };
+                typeof result.value.token === 'string' && /^nfk_[A-Za-z0-9_-]{43}$/.test(result.value.token) &&
+                typeof result.value.created === 'string' && UUID.test(result.value.created))) return { status: 'saved', value: result.value };
             const code = result.value && result.value.code;
             return { status: 'refused', message: Object.prototype.hasOwnProperty.call(REFUSED, code) ? REFUSED[code] : null };
         }
