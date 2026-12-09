@@ -9,3 +9,7 @@ Migration 0055 adds storage for the live Microsoft 365 connection (issue #1287).
 Both tables use forced row-level security scoped to the session's tenant and organisation. The database sets the actor and time. Only the scoped account wipe can delete.
 
 Rollback: stop connections, MFA reads and account wipes, then run `database/proposals/0055-microsoft-365-mfa-rollback.sql` in one transaction. It refuses non-empty tables or a changed forward checksum.
+
+## The Evidence card
+
+The Microsoft 365 MFA card shows on Evidence for company editors and admins on the paid plan, and only when `NOFRIES_M365_CLIENT_ID`, `NOFRIES_M365_CLIENT_SECRET` and `NOFRIES_PUBLIC_URL` are set. Connect opens Microsoft admin consent. Microsoft returns to `/api/dashboard/evidence/microsoft-365/consent`, which passes the result to `/dashboard/#microsoft-365=…`; the dashboard reads that once, removes it from the address bar and opens Evidence. The card then asks for one sign-in to prove the directory, and connects. Check MFA reads the counts; Save reads them again on the server and saves them only if they still match. Microsoft shares these counts only for directories with Microsoft Entra ID P1 or P2.

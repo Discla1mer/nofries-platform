@@ -4850,3 +4850,10 @@ describe('#653 an unfinished sign-up is offered its set-up form, not an access r
         expect(h.document.getElementById('dashboardSetupSwitch').hidden).toBe(true);
     });
 });
+
+test('#1287 the Microsoft 365 return is read once, removed from the address bar, and opens Evidence', () => {
+    const fragment = '#microsoft-365=' + encodeURIComponent(new URLSearchParams({ state: 'a'.repeat(20) + '.' + 'b'.repeat(43), code: 'c'.repeat(40) }).toString());
+    const h = harness({ hash: fragment });
+    expect(h.window.location.hash).toBe('#evidence');
+    expect(JSON.stringify(h.window.location)).not.toContain('c'.repeat(40));
+});
