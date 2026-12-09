@@ -646,7 +646,9 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .site-header { padding-inline: 1rem; }
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] :is(.dashboard-main, .dashboard-topbar) { padding-inline: var(--dashboard-workspace-gutter); }
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-main { max-width: none; }
-    body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-main :is(p, .picture-follow-up li, .picture-limitations li) { max-width: 75ch; }
+    .nofries-dashboard .dashboard-main :is(p, .picture-follow-up li, .picture-limitations li) {
+        max-inline-size: 70ch;
+    }
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-rail nav { display: grid; gap: .25rem; }
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-rail .dashboard-module-link { scroll-margin-block: 8px; }
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"] .dashboard-rail .dashboard-module-link > span { min-width: 0; }
