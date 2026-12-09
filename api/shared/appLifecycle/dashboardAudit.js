@@ -1,6 +1,6 @@
 'use strict';
 
-const { READINESS_MODULES } = require('../dashboardTools/toolModules');
+const { READINESS_MODULES, PAID_WORKFLOW_MODULES } = require('../dashboardTools/toolModules');
 const { PERMISSIONS } = require('./portalPermissions');
 const { requireTenantRequestContext } = require('./tenantRequestContext');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -28,7 +28,7 @@ function createDashboardAudit(adapters) {
         try {
             const context = requireTenantRequestContext(contextInput);
             const operation = record(operationInput, ['action', 'module', 'result']);
-            const toolWrite = operation.action === 'assessment.write' && (READINESS_MODULES.includes(operation.module) || operation.module === 'supplier_review');
+            const toolWrite = operation.action === 'assessment.write' && (READINESS_MODULES.includes(operation.module) || PAID_WORKFLOW_MODULES.includes(operation.module));
             if (typeof operation.action !== 'string' || !own(PERMISSIONS, operation.action) ||
                 (!toolWrite && !PERMISSIONS[operation.action].includes(operation.module)) ||
                 !['succeeded', 'denied', 'failed'].includes(operation.result)) unavailable();

@@ -115,7 +115,8 @@ const stamp = value => {
 // { action: 'add', kind, payload }
 // { action: 'update', recordId, expectedUpdatedAt: iso, payload, archived }
 function normaliseToolCommand(moduleKey, input) {
-    if (!MODULES.includes(moduleKey)) fail('tool_records_not_found', 404);
+    // Own requirements (#1055) use the 0046 table through ownRequirementsService.
+    if (!MODULES.includes(moduleKey) || moduleKey === 'own_requirements') fail('tool_records_not_found', 404);
     if (input === undefined) return null;
     if (!plain(input)) invalid();
     if (moduleKey !== 'supplier_review' && input.action === 'answers' && exact(input, ['action', 'expectedUpdatedAt', 'payload'])) {

@@ -27,8 +27,9 @@ const { organisationProfile, OrganisationProfileError } = require('./organisatio
 const { shareLinks, ShareLinkError } = require('./shareLinks/shareLinksService');
 const { consultantAssignments, ConsultantAssignmentError } = require('./consultantAssignments/consultantAssignmentService');
 const { readActivity, ActivityLogError } = require('./activityLog/activityLogService');
-const { MODULES: TOOL_MODULES, toolEnabled } = require('./dashboardTools/toolModules');
+const { MODULES: TOOL_MODULES, PAID_WORKFLOW_MODULES, toolEnabled } = require('./dashboardTools/toolModules');
 const { toolRecords, ToolRecordsError } = require('./dashboardTools/toolRecordsService');
+const { ownRequirements } = require('./ownRequirements/ownRequirementsService');
 const denied = () => new DashboardPersistenceError('access_denied', 403);
 const unavailable = () => new DashboardPersistenceError('unavailable', 503);
 const ncscDenied = () => new NcscAssessmentError('ncsc_access_denied', 403);
@@ -228,9 +229,11 @@ function createDashboardResourceRuntime(options) {
                 try {
                     if (!toolModules.includes(moduleKey)) throw new ToolRecordsError();
                     pair = binding.createOperation(`tool.${moduleKey}.${input === undefined ? 'read' : 'write'}`, context);
-                    const result = await toolRecords({ database: pair.database, clock: pair.clock, audit: pair.audit, context }, moduleKey, input);
+                    const result = moduleKey === 'own_requirements'
+                        ? await ownRequirements({ database: pair.database, audit: pair.audit, context }, input)
+                        : await toolRecords({ database: pair.database, clock: pair.clock, audit: pair.audit, context }, moduleKey, input);
                     pair.clock();
-                    if (moduleKey === 'supplier_review') {
+                    if (PAID_WORKFLOW_MODULES.includes(moduleKey)) {
                         pair.assertReviewDisclosure();
                         const canWrite = input === undefined && pair.reviewWritable();
                         onDisclosure(() => pair.assertReviewDisclosure(canWrite));

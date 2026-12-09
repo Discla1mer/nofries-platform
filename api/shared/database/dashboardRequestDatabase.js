@@ -74,10 +74,11 @@ const CONSULTANT_OPERATIONS = ['consultant.read', 'consultant.remove'];
 // Own activity (#734 B): any member reads their own changes; nothing writes.
 const ACTIVITY_OPERATIONS = ['activity.read'];
 const WRITE_MANAGE_OPERATIONS = ['organisation.profile.write', 'share.link.write', 'consultant.remove'];
-const { MODULES: TOOL_MODULES, READINESS_MODULES, toolEnabled } = require('../dashboardTools/toolModules');
+const { MODULES: TOOL_MODULES, READINESS_MODULES, PAID_WORKFLOW_MODULES, toolEnabled } = require('../dashboardTools/toolModules');
 const TOOL_OPERATIONS = TOOL_MODULES.flatMap(key => ['tool.' + key + '.read', 'tool.' + key + '.write']);
 const toolModuleOf = name => name.split('.')[1];
-const supplierReviewOperation = name => name === 'tool.supplier_review.read' || name === 'tool.supplier_review.write';
+// Supplier reviews and own requirements (#1055) share one paid workflow authority path.
+const supplierReviewOperation = name => PAID_WORKFLOW_MODULES.some(key => name === 'tool.' + key + '.read' || name === 'tool.' + key + '.write');
 const { RepresentativeDetailsError } = require('../customerSignup/deferredRepresentativeDetails');
 const { OrganisationProfileError } = require('../organisationProfile/organisationProfileService');
 const { ShareLinkError } = require('../shareLinks/shareLinksService');
@@ -463,18 +464,18 @@ function currentProfile(inv, operation, authority, at) {
 function currentTools(inv, operation, authority, at) {
     if (!TOOL_OPERATIONS.includes(operation.name)) return;
     const moduleKey = toolModuleOf(operation.name);
-    if (moduleKey === 'supplier_review') {
+    if (PAID_WORKFLOW_MODULES.includes(moduleKey)) {
         if (inv.capture.kind !== 'customer') inv.deny();
         try {
             const permission = operation.name.endsWith('.write') ? 'assessment.write' : 'assessment.read';
             const { requireReviewAccess } = require('../supplierReview/access');
             // Every success and conflict carries the scoped register, including saves.
-            const decision = requireReviewAccess(authority, operation.context, 'assessment.read', at);
+            const decision = requireReviewAccess(authority, operation.context, 'assessment.read', at, moduleKey);
             if (decision.product.grantId !== operation.grantId) inv.deny();
-            if (permission === 'assessment.write') requireReviewAccess(authority, operation.context, permission, at);
+            if (permission === 'assessment.write') requireReviewAccess(authority, operation.context, permission, at, moduleKey);
             else {
                 try {
-                    requireReviewAccess(authority, operation.context, 'assessment.write', at);
+                    requireReviewAccess(authority, operation.context, 'assessment.write', at, moduleKey);
                     operation.supplierReviewCanWrite = true;
                 } catch { operation.supplierReviewCanWrite = false; }
             }
@@ -535,9 +536,10 @@ async function businessContext(inv, tx, routing) {
     const at = inv.now(); currentBinding(inv, binding, routing.scope, at); currentAdmission(inv, admissions, routing.scope, binding, at);
     return { tx, gate, instance, binding, admissions, scope: routing.scope };
 }
+// Own requirement imports take the exclusive tenant lock so overlapping imports see each other's rows (#1394).
 async function loadAuthority(inv, operation, context, shared = false) {
     try {
-        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
+        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
         if (supplierReviewOperation(operation.name) ||
             inv.options.paidFrameworksEnabled === true && (['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD].includes(operation.name) || isReport(operation.name))) {
@@ -999,7 +1001,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
     }
     return Object.freeze({ database: guardedDatabase, audit, clock, resolveSubmissionQuota, finish,
         ...(supplierReview ? { assertReviewDisclosure: assertDisclosure } : {}),
-        ...(name === 'tool.supplier_review.read' ? { reviewWritable: () => operation.supplierReviewCanWrite === true } : {}),
+        ...(supplierReview && name.endsWith('.read') ? { reviewWritable: () => operation.supplierReviewCanWrite === true } : {}),
         ...(paid ? { assertPaidDisclosure: assertDisclosure } : {}), ...(report ? { assertReportDisclosure: assertDisclosure } : {}) });
 }
 
