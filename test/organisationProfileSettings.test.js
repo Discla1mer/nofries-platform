@@ -91,7 +91,7 @@ test('Settings says how long a sign-in lasts, matching the server session limit'
 test('Settings says how to add a colleague', () => {
     const fs = require('fs'), path = require('path');
     const h = mount();
-    expect(h.dom.root.textContent).toContain('Colleagues sign in with their own email. Ask No Fries to add a colleague');
+    expect(h.dom.root.textContent).toContain('No Fries adds colleagues for you. They sign in with their own email. Ask No Fries to add a colleague');
     expect(h.dom.root.textContent).not.toContain('coming soon');
     const ask = [...h.dom.root.querySelectorAll('a')].find(a => a.textContent === 'Ask No Fries to add a colleague');
     expect(ask.href).toBe('/contact.html');

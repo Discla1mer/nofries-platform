@@ -791,7 +791,7 @@
             if (!name && !label) account.append(element('p', '', 'You are signed in.'));
             if (model.currentUser.jobTitle) account.append(element('p', '', model.currentUser.jobTitle));
             // #1397: No Fries staff add colleagues; say so where people look for invites.
-            const colleagues = element('p', 'dashboard-muted', 'Colleagues sign in with their own email. ');
+            const colleagues = element('p', 'dashboard-muted', 'No Fries adds colleagues for you. They sign in with their own email. ');
             const ask = element('a', '', 'Ask No Fries to add a colleague'); ask.href = '/contact.html';
             colleagues.append(ask); account.append(colleagues);
             // #922: show the name and role saved under "Add your details", which the
@@ -826,7 +826,7 @@
             main.append(account, security, notifications, privacy, organisation);
             if (options.organisationProfile && typeof options.organisationProfile.read === 'function') renderOrganisationProfile(organisation, options.organisationProfile);
             if (options.shareLinks && typeof options.shareLinks.read === 'function') {
-                const sharing = panel('Share a read-only summary', 'For an insurer, client or board member. They see your score and the controls fully in place, not your answers or notes.');
+                const sharing = panel('Share a read-only summary', 'For an insurer, client or board member. They see your score, the five NCSC functions and the controls fully in place, not your answers or notes.');
                 sharing.id = 'share-links'; main.append(sharing);
                 renderShareLinks(sharing, options.shareLinks);
             }
