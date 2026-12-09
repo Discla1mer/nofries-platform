@@ -249,7 +249,9 @@ test('production configuration binds managed identity, TLS pool factory and conc
     const d = dependencies(), env = environment({ NOFRIES_MANAGED_IDENTITY_CLIENT_ID: uid(9) });
     const configuration = createProductionDashboardConfiguration(env, d);
     expect(d.ManagedIdentityCredential).toHaveBeenCalledWith({ clientId: uid(9) });
-    expect(d.createPostgresPool).toHaveBeenCalledWith(expect.objectContaining({ env, credential: d.credential, poolMax: 5 }));
+    expect(d.createPostgresPool).toHaveBeenCalledWith(expect.objectContaining({ env, credential: d.credential }));
+    // #1447: no fixed cap of 5; the shared default of 10 (or NOFRIES_POSTGRES_POOL_MAX) applies.
+    expect(d.createPostgresPool.mock.calls[0][0]).not.toHaveProperty('poolMax');
     expect(configuration.identityPolicy).toMatchObject({ audience: uid(7), identityTenantId: uid(6) });
     expect(configuration.newGenerationToken()).toMatch(/^[a-f0-9]{64}$/);
     expect(() => require('../server').createNoFriesApp({ dashboard: configuration })).not.toThrow();
