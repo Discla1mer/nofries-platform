@@ -1244,6 +1244,7 @@
             ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
             ...(fresh.shareLinksAvailable === true ? { shareLinks: sharePort(cycle, snapshot) } : {}),
             ...(fresh.purpose === 'customer' && window.NoFriesApiKeysPanel ? { apiKeys: apiKeysOption(cycle, snapshot) } : {}),
+            ...(fresh.purpose === 'customer' && window.NoFriesWebhooksPanel ? { webhooks: webhooksOption(cycle, snapshot) } : {}),
             ...(fresh.consultantsAvailable === true ? { consultants: consultantPort(cycle, snapshot) } : {}),
             ...(fresh.activityAvailable === true ? { activity: activityPort(cycle, snapshot) } : {}),
             ...(fresh.purpose === 'customer' && securityBases.length ? { accountSecurity: securityPort(cycle) } : {}) });
@@ -2826,6 +2827,50 @@
             revoke: function (keyId) { return send({ action: 'revoke', keyId: keyId }); }
         };
         return { mount: function (section) { return window.NoFriesApiKeysPanel.mount(section, port, { origin: window.location.origin }); } };
+    }
+    // #1419: signed webhook endpoints. The server checks the admin role, the paid plan and the
+    // webhooks switch. A signing secret is shown once and never stored here.
+    function webhooksOption(cycle, snapshot) {
+        const PATH = '/api/dashboard/webhooks';
+        const live = function () { return current(cycle) && !cycle.authorityPending; };
+        const TYPES = ['webhook.test', 'assessment.updated', 'evidence.updated', 'actions.updated', 'registers.updated', 'obligations.reviewed', 'health.updated'];
+        const valid = function (value) {
+            return !!value && value.schemaVersion === 1 && Array.isArray(value.eventTypes) && value.eventTypes.every(function (type) { return TYPES.includes(type); }) &&
+                Array.isArray(value.endpoints) && value.endpoints.length <= 20 && value.endpoints.every(function (endpoint) {
+                    return endpoint && typeof endpoint.endpointId === 'string' && UUID.test(endpoint.endpointId) && typeof endpoint.label === 'string' &&
+                        typeof endpoint.url === 'string' && /^https:\/\//.test(endpoint.url) && Array.isArray(endpoint.events) &&
+                        ['waiting', 'live', 'off', 'stopped'].includes(endpoint.status) && Number.isSafeInteger(endpoint.failures);
+                }) &&
+                Array.isArray(value.events) && value.events.length <= 50 && value.events.every(function (event) {
+                    return event && typeof event.eventId === 'string' && UUID.test(event.eventId) && TYPES.includes(event.type) &&
+                        ['pending', 'sending', 'delivered', 'failed', 'cancelled'].includes(event.status) && Number.isSafeInteger(event.attempts);
+                });
+        };
+        const REFUSED = { webhook_limit: 'You already have three endpoints switched on. Switch one off first.',
+            webhook_denied: 'Only an organisation admin on the paid plan can manage webhooks.',
+            webhook_not_found: 'That endpoint was already switched off.',
+            webhook_test_pending: 'A test is already waiting to be sent to that endpoint. Check its status below.',
+            webhook_input_invalid: 'Check the name, the HTTPS address and the events, then try again.' };
+        const secretNeeded = function (body) { return body !== undefined && (body.action === 'create' || body.action === 'rotate'); };
+        async function send(body) {
+            if (!live()) throw invalid();
+            const result = await request(cycle, PATH, body, snapshot.generation);
+            if (!live()) throw invalid();
+            if (result.status === 401) { const error = invalid(); error.status = 401; failure(cycle, error); throw error; }
+            if (result.status === 200 && valid(result.value) && (!secretNeeded(body) ||
+                typeof result.value.secret === 'string' && /^whsec_[A-Za-z0-9+/]{43}=$/.test(result.value.secret) &&
+                (body.action !== 'create' || typeof result.value.created === 'string' && UUID.test(result.value.created)))) return { status: 'saved', value: result.value };
+            const code = result.value && result.value.code;
+            return { status: 'refused', message: Object.prototype.hasOwnProperty.call(REFUSED, code) ? REFUSED[code] : null };
+        }
+        const port = {
+            read: function () { return send(undefined); },
+            create: function (label, url, events) { return send({ action: 'create', label: label, url: url, events: events }); },
+            test: function (endpointId) { return send({ action: 'test', endpointId: endpointId }); },
+            rotate: function (endpointId) { return send({ action: 'rotate', endpointId: endpointId }); },
+            disable: function (endpointId) { return send({ action: 'disable', endpointId: endpointId }); }
+        };
+        return { mount: function (section) { return window.NoFriesWebhooksPanel.mount(section, port); } };
     }
     // #778: list, create and revoke read-only share links. The server checks
     // membership and, to create or revoke, organisation.manage; it builds the
