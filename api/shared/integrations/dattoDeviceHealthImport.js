@@ -113,6 +113,12 @@ async function importDeviceHealth(pair, context, input, createReader) {
             reading: counts(health), latest: first.latest };
     }
 
+    // Confirmation is serialised with staff site-link changes: device_health.import is a report
+    // operation, so the guarded transaction locks the tenant row FOR UPDATE before this callback
+    // (dashboardRequestDatabase loadAuthority), and the staff site-link writer (#1381) takes the same
+    // lock (loadSnapshotForUpdate) before it reads and appends a revision. A re-link
+    // therefore either commits first (and the check below refuses) or waits until this receipt is
+    // committed, so its recorded_at (statement_timestamp) is later than this accepted_at.
     return pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) => {
         const link = await linkedSite(tx, scope);
         // A re-link, a changed account authority or different live counts all need a fresh review.
