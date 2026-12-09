@@ -142,7 +142,7 @@ test.each(['true', 'false', null])('a malformed listing locator with the actions
     expect(h.reads).toEqual([]); expect(h.writes).toEqual([]);
     const { cookie } = await h.login(app);
     expect((await h.send('get', '/api/dashboard-admin/entry-capabilities', app).set('Cookie', cookie)).body)
-        .toEqual(actions === 'true' ? { entry: true, accountActions: true } : { entry: true });
+        .toEqual(actions === 'true' ? { entry: true, accountActions: true, colleagueInvitation: true } : { entry: true });
     expect((await h.send('post', '/api/dashboard-admin/signups', app).set('Cookie', cookie).set('Origin', h.env.NOFRIES_PUBLIC_URL)
         .set('Sec-Fetch-Site', 'same-origin').send({ cursor: null })).status).toBe(404);
 });
@@ -196,6 +196,20 @@ test.each([['https://vidal-api.centrastage.net', true], ['', false]])('the Datto
     const script = await h.send('get', '/api/dashboard-admin/entry.js', app).set('Cookie', cookie).expect(200);
     expect(script.text.includes("getElementById('siteLinkPanel')")).toBe(served);
     const result = await post(h, app, cookie, 'lookup', { siteLink: { selector: h.selector, step: 'approve', action: 'link' } });
+    expect([result.status, result.body.code]).toEqual(served ? [400, 'dashboard_admin_input_invalid'] : [404, 'dashboard_admin_not_found']);
+    expect(h.bucket('syntheticdata', 'account-action-audit').size).toBe(0);
+});
+
+test.each([['true', true], ['false', false]])('the colleague panel comes with account actions (%p) and refuses bad input before any audit record', async (flag, served) => {
+    const h = host();
+    h.env.NOFRIES_DASHBOARD_ADMIN_ACCOUNT_ACTIONS = flag;
+    const { app, cookie } = await signedIn(h);
+    const capabilities = await h.send('get', '/api/dashboard-admin/entry-capabilities', app).set('Cookie', cookie).expect(200);
+    expect(capabilities.body.colleagueInvitation === true).toBe(served);
+    const script = await h.send('get', '/api/dashboard-admin/entry.js', app).set('Cookie', cookie).expect(200);
+    expect(script.text.includes("getElementById('colleaguePanel')")).toBe(served);
+    if (served) expect(script.text).toContain('JSON.stringify({ colleagueInvitation: input })');
+    const result = await post(h, app, cookie, 'lookup', { colleagueInvitation: { selector: h.selector, step: 'approve', action: 'add' } });
     expect([result.status, result.body.code]).toEqual(served ? [400, 'dashboard_admin_input_invalid'] : [404, 'dashboard_admin_not_found']);
     expect(h.bucket('syntheticdata', 'account-action-audit').size).toBe(0);
 });

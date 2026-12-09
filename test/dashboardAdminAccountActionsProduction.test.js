@@ -62,7 +62,7 @@ test.each(['legacy_admin', 'legacy_starter', 'external_starter'])('production %s
     expect(h.sdk).not.toHaveProperty('dashboardAdministration'); expect(h.reads).toEqual([]); expect(h.writes).toEqual([]);
     const { cookie } = await h.login(app); await openSession(h, app, cookie);
     const entry = await h.send('get', '/api/dashboard-admin/entry-capabilities', app).set('Cookie', cookie);
-    expect(entry.status).toBe(200); expect(entry.body).toEqual({ entry: true, accountActions: true });
+    expect(entry.status).toBe(200); expect(entry.body).toEqual({ entry: true, accountActions: true, colleagueInvitation: true });
     // Approval needs the exact current membership; this synthetic organisation
     // has no PostgreSQL membership rows, so the approval is refused after reading
     // the subject record, with attempt/terminal audit and no customer write.
