@@ -6,6 +6,13 @@
     const status = document.getElementById('frameworkAccessStatus');
     const profiles = { plan: ['nf-paid-assessment-plan', '1'], nist: ['nf-nist-csf-2-0-core', '2026-09-08.1'], iso: ['nf-iso-27001-2022-readiness', '2026-11-19.1'] };
     let selection, approval, controller, expiry, generation = 0;
+    // Named refusals from the server; anything else keeps the general message.
+    const REFUSALS = Object.freeze({
+        dashboard_admin_framework_already_granted: 'Nothing to change: this organisation already has that access.',
+        dashboard_admin_framework_not_granted: 'Nothing to change: this organisation does not have that access.',
+        dashboard_admin_framework_no_plan: 'This organisation has no active dashboard plan yet, so paid access cannot be granted.',
+        dashboard_admin_access_denied: 'Request refused. Check that the typed email matches the selected account and that the account is active.'
+    });
     function clear() { approval = null; apply.disabled = true; clearTimeout(expiry); }
     function select() {
         generation++; controller?.abort(); controller = null; clear(); form.reset(); status.textContent = '';
@@ -37,7 +44,7 @@
                 body: JSON.stringify({ frameworkAccess: input }) });
             const result = await response.json();
             if (generation !== cycle) return;
-            if (!response.ok) throw new Error([400, 403, 409].includes(response.status) ? 'refused' : 'unconfirmed');
+            if (!response.ok) throw new Error([400, 403, 409].includes(response.status) ? REFUSALS[result?.code] || 'refused' : 'unconfirmed');
             if (execute) {
                 if (result.outcome !== 'succeeded' || result.operationId !== prior.operationId) throw new Error();
                 status.textContent = 'Recorded ' + input.action + ' for ' + profileId + ' ' + version + ' in the selected organisation.';
@@ -49,7 +56,8 @@
                     profileId + ' ' + version + ' for ' + selection.selector.organisationId + '. Apply within 15 minutes.';
             }
         } catch (error) {
-            if (generation === cycle) status.textContent = error.message === 'refused' ? 'Request refused. Check the organisation, email and current access.'
+            if (generation === cycle) status.textContent = Object.values(REFUSALS).includes(error.message) ? error.message
+                : error.message === 'refused' ? 'Request refused. Check the organisation, email and current access.'
                 : 'Outcome unconfirmed. Check the staff record before retrying.';
         } finally {
             clearTimeout(timeout);
