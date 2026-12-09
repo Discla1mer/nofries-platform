@@ -57,7 +57,8 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
 
             const unknown = await h.read(); httpJson(unknown, 200);
             expect(unknown.body.queue.items).toEqual([expect.objectContaining({ ...ref, applicability: 'unknown', proof: null })]);
-            const observedOn = unknown.body.queue.asOf;
+            // The database stamps reviewed_at from its own clock, so the observed day cannot be after the real today.
+            const observedOn = '2026-12-09';
             const review = { action: 'review', ...ref, reviewId: nextId(), expectedReviewId: null, observedOn };
             httpJson(await h.send(review), 409, 'obligation_scope_unconfirmed');
 
