@@ -221,7 +221,7 @@
             return registry.resolveRoute(route, permitted);
         }
         const available = registry.pages.filter(function (item) { return permitted.includes(item.key); });
-        const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports', 'supplier_review', 'own_requirements'];
+        const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports', 'supplier_review', 'own_requirements', 'nz_privacy_register'];
         const checkKeys = ['cyber_security', 'essential_eight_ml1', 'nz_privacy', 'au_privacy', 'ai_governance', 'it_optimisation'];
         const showFrameworkComparison = Array.isArray(options.paidFrameworks) && options.paidFrameworks.length === 0;
         // #1453: a free workspace that staff granted the NZ$9.90 checks is no longer on the free plan.
@@ -459,6 +459,7 @@
                 item.key === 'board_reports' && typeof options.mountBoardReports !== 'function' ||
                 item.key === 'supplier_review' && typeof options.mountSupplierReview !== 'function' ||
                 item.key === 'own_requirements' && typeof options.mountOwnRequirements !== 'function' ||
+                item.key === 'nz_privacy_register' && typeof options.mountPrivacyRegisters !== 'function' ||
                 item.key === 'ai_governance' && typeof options.mountAiGovernance !== 'function' ||
                 item.key === 'it_optimisation' && typeof options.mountItOptimisation !== 'function' ||
                 registry.readinessChecks.includes(item) && typeof options.readinessMounts?.[item.key] !== 'function';
@@ -713,6 +714,7 @@
             // #1082, #1083: the free AI use check and IT review, supplied by the host.
             else if (current.key === 'supplier_review' && stateFor(current.key) === 'ready' && typeof options.mountSupplierReview === 'function') renderTool(options.mountSupplierReview, 'App and supplier reviews');
             else if (current.key === 'own_requirements' && stateFor(current.key) === 'ready' && typeof options.mountOwnRequirements === 'function') renderTool(options.mountOwnRequirements, 'Your requirements');
+            else if (current.key === 'nz_privacy_register' && stateFor(current.key) === 'ready' && typeof options.mountPrivacyRegisters === 'function') renderTool(options.mountPrivacyRegisters, 'Privacy registers');
             else if (current.key === 'ai_governance' && stateFor(current.key) === 'ready' && typeof options.mountAiGovernance === 'function') renderTool(options.mountAiGovernance, 'The AI use check');
             else if (current.key === 'it_optimisation' && stateFor(current.key) === 'ready' && typeof options.mountItOptimisation === 'function') renderTool(options.mountItOptimisation, 'The IT review');
             else if (registry.readinessChecks.includes(current) && stateFor(current.key) === 'ready' &&

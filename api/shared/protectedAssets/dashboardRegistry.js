@@ -32,7 +32,10 @@
     // #1056: the paid "Your requirements" register shares the supplier review plan rule.
     const ownRequirements = Object.freeze({ key: 'own_requirements', label: 'Your requirements', icon: 'YR',
         route: 'your-requirements', group: 'Assess', order: modules.length + readinessChecks.length + 1 });
-    const pages = Object.freeze([...modules, ...readinessChecks, supplierReview, ownRequirements]);
+    // #1417: the paid personal information map and privacy request log.
+    const privacyRegisters = Object.freeze({ key: 'nz_privacy_register', label: 'Privacy registers', icon: 'PR',
+        route: 'privacy-registers', group: 'Assess', order: modules.length + readinessChecks.length + 2 });
+    const pages = Object.freeze([...modules, ...readinessChecks, supplierReview, ownRequirements, privacyRegisters]);
     const services = Object.freeze([
         ['fractional_advisory', 'Fractional CIO, CTO and CISO', 'Direction and decisions within an agreed assignment.'],
         ['managed_endpoint', 'Patching and monitoring (RMM)', 'Updates and monitoring for explicitly covered devices and sites.'],

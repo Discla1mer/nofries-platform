@@ -5,7 +5,7 @@
 // Readiness answers need 0048. Every save compares the caller's updated_at.
 const { randomUUID } = require('node:crypto');
 const { requireTenantRequestContext } = require('../appLifecycle/tenantRequestContext');
-const { MODULES, READINESS_MODULES } = require('./toolModules');
+const { MODULES, READINESS_MODULES, PAID_WORKFLOW_MODULES } = require('./toolModules');
 const { createEssentialEightFrameworkProfile } = require('../assessmentEngine/essentialEightFrameworkProfile');
 const profile = createEssentialEightFrameworkProfile();
 const numbered = prefix => Array.from({ length: 13 }, (_, index) => prefix + (index + 1));
@@ -21,6 +21,7 @@ const scopeOptions = ['covered', 'potentially_exempt', 'unsure'];
 const KINDS = Object.freeze({
     ...Object.fromEntries(READINESS_MODULES.map(key => [key, Object.freeze([])])),
     supplier_review: Object.freeze(['supplier_review']),
+    nz_privacy_register: Object.freeze(['privacy_system', 'privacy_request']),
     ai_governance: Object.freeze(['ai_tool']),
     it_optimisation: Object.freeze(['device_group', 'licence', 'subscription'])
 });
@@ -85,7 +86,29 @@ function normalisePayload(value) {
     if (Buffer.byteLength(JSON.stringify(out)) > MAX_PAYLOAD_BYTES) invalid();
     return out;
 }
+// NZ privacy registers (#1417) reuse the page's rules; migration 0059 checks them again.
+// The key set names the kind: a map row and a request row share no field.
+const PRIVACY_KEYS = Object.freeze({
+    privacy_system: Object.freeze(['name', 'informationKinds', 'people', 'source', 'noticeOrException', 'storage', 'storageCountry',
+        'overseasDisclosure', 'disclosureBasis', 'owner', 'reviewDate']),
+    privacy_request: Object.freeze(['receivedOn', 'type', 'reference', 'extensionDays', 'extensionReason', 'status', 'closedOn'])
+});
+function privacyKind(value) {
+    return Object.keys(PRIVACY_KEYS).find(kind => exact(value, PRIVACY_KEYS[kind])) || invalid();
+}
+function privacyPayload(value) {
+    const kind = privacyKind(value);
+    // The database refuses every control character, including tabs and line breaks.
+    if (Object.values(value).some(item => typeof item === 'string' && /[\u0000-\u001f\u007f]/.test(item))) invalid();
+    const registers = require('../protectedAssets/nzPrivacyRegisters');
+    let record;
+    try { record = kind === 'privacy_system' ? registers.normaliseSystem(value) : registers.normaliseRequest(value); }
+    catch { return invalid(); }
+    if (kind === 'privacy_request' && record.extensionDays > 365) invalid();
+    return record;
+}
 function modulePayload(moduleKey, value) {
+    if (moduleKey === 'nz_privacy_register') return normalisePayload(privacyPayload(value));
     if (moduleKey === 'supplier_review') {
         try { return require('../supplierReview/record').normaliseRecord(value); }
         catch { return invalid(); }
@@ -119,13 +142,15 @@ function normaliseToolCommand(moduleKey, input) {
     if (!MODULES.includes(moduleKey) || moduleKey === 'own_requirements') fail('tool_records_not_found', 404);
     if (input === undefined) return null;
     if (!plain(input)) invalid();
-    if (moduleKey !== 'supplier_review' && input.action === 'answers' && exact(input, ['action', 'expectedUpdatedAt', 'payload'])) {
+    if (!PAID_WORKFLOW_MODULES.includes(moduleKey) && input.action === 'answers' && exact(input, ['action', 'expectedUpdatedAt', 'payload'])) {
         return Object.freeze({ action: 'answers', expectedUpdatedAt: stamp(input.expectedUpdatedAt), payload: modulePayload(moduleKey, input.payload) });
     }
     if (READINESS_MODULES.includes(moduleKey)) invalid();
     if (input.action === 'add' && exact(input, ['action', 'kind', 'payload'])) {
         if (!KINDS[moduleKey].includes(input.kind)) invalid();
-        return Object.freeze({ action: 'add', kind: input.kind, payload: modulePayload(moduleKey, input.payload) });
+        const payload = modulePayload(moduleKey, input.payload);
+        if (moduleKey === 'nz_privacy_register' && privacyKind(payload) !== input.kind) invalid();
+        return Object.freeze({ action: 'add', kind: input.kind, payload });
     }
     if (input.action === 'update' && exact(input, ['action', 'recordId', 'expectedUpdatedAt', 'payload', 'archived'])) {
         if (typeof input.recordId !== 'string' || !UUID.test(input.recordId) || typeof input.archived !== 'boolean') invalid();
@@ -142,7 +167,9 @@ function rowOut(moduleKey, row) {
         if (kind !== 'answers' && !KINDS[moduleKey].includes(kind) || !UUID.test(row.record_id) ||
             !Number.isSafeInteger(order) || order < 0 || (kind === 'answers') !== (order === 0) || typeof row.archived !== 'boolean') throw new Error();
         const updatedAt = (row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at)).toISOString();
-        return Object.freeze({ recordId: row.record_id, kind, displayOrder: order, payload: modulePayload(moduleKey, row.payload), archived: row.archived, updatedAt });
+        const payload = modulePayload(moduleKey, row.payload);
+        if (moduleKey === 'nz_privacy_register' && privacyKind(payload) !== kind) throw new Error();
+        return Object.freeze({ recordId: row.record_id, kind, displayOrder: order, payload, archived: row.archived, updatedAt });
     } catch (_) { return fail(); }
 }
 
@@ -188,6 +215,8 @@ async function toolRecords({ database, context: contextInput, clock, audit, newI
             const existing = current.records.find(row => row.recordId === command.recordId);
             if (!existing) fail('tool_records_not_found', 404);
             if (existing.updatedAt !== command.expectedUpdatedAt) return Object.freeze({ conflict: current });
+            // A privacy map row cannot become a request row, or the other way round.
+            if (moduleKey === 'nz_privacy_register' && privacyKind(command.payload) !== existing.kind) invalid();
             if (moduleKey === 'supplier_review' && ['vendor', 'product', 'plan', 'instance', 'intendedUse']
                 .some(key => existing.payload[key] !== command.payload[key])) invalid();
             if (existing.archived === command.archived && JSON.stringify(existing.payload) === JSON.stringify(command.payload)) return current;

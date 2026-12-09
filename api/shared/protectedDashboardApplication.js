@@ -24,7 +24,7 @@ function protectedDashboardApplication() {
         'ownRequirements/parseRequirements.js', 'ownRequirements/requirementsReviewReport.js', 'protectedAssets/ownRequirementsRegister.js', 'protectedAssets/obligationReview.js', 'healthPack/proofPack.js', 'protectedAssets/healthProofPackPanel.js', 'protectedAssets/healthSupplierRequestPanel.js', 'protectedAssets/apiKeysPanel.js',
         'tools/itReviewContent.js', 'protectedAssets/itReview.js',
         'tools/essentialEightMl1Content.js', 'protectedAssets/essentialEightCheck.js',
-        'tools/nzPrivacyContent.js', 'protectedAssets/nzPrivacy.js',
+        'tools/nzPrivacyContent.js', 'protectedAssets/nzPrivacy.js', 'protectedAssets/nzPrivacyRegisters.js',
         'tools/auPrivacyContent.js', 'protectedAssets/auPrivacyCheck.js', 'protectedAssets/readinessAnswerForms.js'];
     return sources.map(file => fs.readFileSync(path.join(__dirname, file), 'utf8')).join('\n');
 }

@@ -1480,6 +1480,43 @@ describe('own requirements (#1055) share the paid supplier review authority', ()
     });
 });
 
+// #1417: the NZ privacy registers share the paid plan rule and have their own switch.
+describe('NZ privacy registers share the paid supplier review authority', () => {
+    function paid(flags = {}) {
+        const f = harness({ role: 'admin', kind: 'customer' });
+        const pins = require('../api/shared/appLifecycle/paidFrameworkDecisions').tuples;
+        f.snapshot.entitlementState.grants.find(g => g.grantId === 'synthetic-product').frameworks.push(...pins);
+        f.snapshot.flags.frameworks.push(...pins);
+        Object.assign(f.snapshot.flags.enabled, flags);
+        return f;
+    }
+    async function read(f, name = 'tool.nz_privacy_register.read') {
+        const binding = await f.bind();
+        const pair = binding.createOperation(name, await f.context(binding));
+        try {
+            await pair.database.withTenantTransaction(f.example.scope.tenantId, async () => []);
+            pair.assertReviewDisclosure();
+            return pair.reviewWritable();
+        } finally { pair.finish(); }
+    }
+    test('a paid organisation admin can read and is told they can write', async () => {
+        await expect(read(paid())).resolves.toBe(true);
+    });
+    test('the organisation switch revokes the registers without touching supplier reviews', async () => {
+        await expect(read(paid({ nz_privacy_register: false }))).rejects.toMatchObject({ code: 'tool_records_access_denied' });
+        await expect(read(paid({ nz_privacy_register: false }), 'tool.supplier_review.read')).resolves.toBe(true);
+    });
+    test('the free plan cannot read or save the registers', async () => {
+        await expect(read(harness({ role: 'admin', kind: 'customer' }))).rejects.toMatchObject({ code: 'tool_records_access_denied' });
+        const f = harness({ role: 'admin', kind: 'customer' }), binding = await f.bind();
+        const pair = binding.createOperation('tool.nz_privacy_register.write', await f.context(binding));
+        try {
+            await expect(pair.database.withTenantTransaction(f.example.scope.tenantId, async () => 'saved'))
+                .rejects.toMatchObject({ code: 'tool_records_access_denied' });
+        } finally { pair.finish(); }
+    });
+});
+
 describe('monthly obligation review (#1290) uses the paid plan and its own switch', () => {
     function paid(options = {}, flags = {}) {
         const f = harness({ role: 'admin', kind: 'customer', ...options });
