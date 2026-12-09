@@ -310,6 +310,22 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof HealthProofError ? error : new HealthProofError('health_proof_unavailable', 503); }
                 finally { if (pair) pair.finish(); }
             }
+            // #1409: read-only API v1 keys. The service owns its authority checks; the
+            // operation pins the product term and repeats the admin rule at disclosure.
+            async function apiKeys(command, onDisclosure) {
+                const { apiKeys: manage } = require('./apiKeys/apiKeysService');
+                const { ApiKeyError } = require('./apiKeys/apiKeyAccess');
+                let pair;
+                try {
+                    pair = binding.createOperation(command ? 'api.key.write' : 'api.key.read', context);
+                    const result = await manage({ database: pair.database, clock: pair.clock, audit: pair.audit }, context, command);
+                    pair.clock();
+                    pair.assertApiKeyDisclosure();
+                    onDisclosure(pair.assertApiKeyDisclosure);
+                    return result;
+                } catch (error) { throw error instanceof ApiKeyError ? error : new ApiKeyError(); }
+                finally { if (pair) pair.finish(); }
+            }
             async function activity() {
                 let pair;
                 try {
@@ -324,7 +340,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, obligations, healthPacks } : {}),
+                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, obligations, healthPacks, apiKeys } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {
