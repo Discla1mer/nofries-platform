@@ -718,7 +718,10 @@
         }
         function renderSettings() {
             const account = panel('Your account');
-            const { name, label } = options.settingsAccount;
+            const { name: rawName, label } = options.settingsAccount;
+            // Microsoft fills an unset display name with "unknown"; show the email
+            // alone rather than that word (same rule as the header, #441 RANGI-16).
+            const name = typeof rawName === 'string' && rawName.trim() && rawName.trim().toLocaleLowerCase() !== 'unknown' ? rawName : '';
             if (name) account.append(element('p', '', name));
             if (label && label !== name) account.append(element('p', '', label));
             if (!name && !label) account.append(element('p', '', 'You are signed in.'));
