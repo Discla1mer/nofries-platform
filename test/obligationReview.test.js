@@ -148,3 +148,24 @@ test('a save while a page loads leaves the new Show more button usable', async (
     expect(all(root, 'h4')).toHaveLength(1);
     expect(button(root, 'Show more').disabled).toBe(false);
 });
+
+test('loading another page keeps unsaved answers and check dates', async () => {
+    const cursor = { requirementId: REQ, id: edition.id, version: '1' };
+    let answer;
+    const send = jest.fn(() => new Promise(resolve => { answer = resolve; }));
+    const root = mounted({ canWrite: true, send, data: data([item()], { sector: 'retail' }, cursor) });
+    button(root, 'Show more').click();
+    // Typed while the page loads.
+    const date = all(root, 'input').find(el => el.type === 'date');
+    date.value = '2026-12-01';
+    const sector = all(root, 'select').find(el => el.value === 'retail');
+    sector.value = 'health';
+    answer({ status: 'saved', value: { schemaVersion: 1, queue: { items: [item({ id: 'nz.privacy.review.breach' })], next: null } } });
+    await flush(); await flush();
+    expect(all(root, 'h4')).toHaveLength(2);
+    expect(all(root, 'input').includes(date)).toBe(true);
+    expect(date.value).toBe('2026-12-01');
+    expect(all(root, 'select').includes(sector)).toBe(true);
+    expect(sector.value).toBe('health');
+    expect(button(root, 'Show more')).toBeUndefined();
+});

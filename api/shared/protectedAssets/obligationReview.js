@@ -157,35 +157,52 @@
             return form;
         }
 
-        function render() {
+        // The queue lives in its own box so loading another page only adds items: the
+        // answers and check dates someone is still filling in are left as they are.
+        const queueBox = node('div');
+        let list = null, showMore = null;
+        function moreButton() {
+            if (showMore) showMore.remove();
+            showMore = null;
+            if (!cursor) return;
+            const own = button('Show more', async () => {
+                if (paging) return;
+                const mine = {};
+                paging = mine; own.disabled = true;
+                const generation = listGeneration, asked = cursor;
+                const result = await send({ action: 'queue', cursor: asked }).catch(() => null);
+                if (paging !== mine) return;
+                paging = null; own.disabled = false;
+                if (!root.isConnected || generation !== listGeneration || asked !== cursor) return;
+                if (!result || result.status !== 'saved') { notice.textContent = 'More items could not load. Refresh the page.'; return; }
+                const page = result.value.queue.items;
+                more = more.concat(page);
+                cursor = result.value.queue.next;
+                if (list) page.forEach(item => list.append(queueItem(item)));
+                else if (page.length) renderQueue();
+                moreButton();
+            });
+            own.disabled = Boolean(paging);
+            showMore = own;
+            queueBox.append(own);
+        }
+        function renderQueue() {
             const items = [...state.queue.items, ...more];
-            content.replaceChildren(node('h2', 'Monthly review'), node('p',
-                'Link a requirement to a No Fries review guide and record when you last checked it. Each check is due again a month later. ' +
-                'These are your own records for readiness, not legal advice or proof of compliance.', 'dashboard-intro'));
+            list = null; showMore = null;
             if (items.length) {
-                const list = node('ul', '', 'dashboard-attention-list');
+                list = node('ul', '', 'dashboard-attention-list');
                 list.setAttribute('aria-label', 'Due for review');
                 items.forEach(item => list.append(queueItem(item)));
-                content.append(node('h3', 'Due now'), list);
-            } else content.append(node('p', 'Nothing is due for review right now.'));
-            if (cursor) {
-                const showMore = button('Show more', async () => {
-                    if (paging) return;
-                    const mine = {};
-                    paging = mine; showMore.disabled = true;
-                    const generation = listGeneration, asked = cursor;
-                    const result = await send({ action: 'queue', cursor: asked }).catch(() => null);
-                    if (paging !== mine) return;
-                    paging = null; showMore.disabled = false;
-                    if (!root.isConnected || generation !== listGeneration || asked !== cursor) return;
-                    if (!result || result.status !== 'saved') { notice.textContent = 'More items could not load. Refresh the page.'; return; }
-                    more = more.concat(result.value.queue.items);
-                    cursor = result.value.queue.next;
-                    render();
-                });
-                showMore.disabled = Boolean(paging);
-                content.append(showMore);
-            }
+                queueBox.replaceChildren(node('h3', 'Due now'), list);
+            } else queueBox.replaceChildren(node('p', 'Nothing is due for review right now.'));
+            moreButton();
+        }
+
+        function render() {
+            content.replaceChildren(node('h2', 'Monthly review'), node('p',
+                'Link a requirement to a No Fries review guide and record when you last checked it. Each check is due again a month later. ' +
+                'These are your own records for readiness, not legal advice or proof of compliance.', 'dashboard-intro'), queueBox);
+            renderQueue();
             if (canWrite) content.append(linkForm(), scopeForm());
         }
         render();
