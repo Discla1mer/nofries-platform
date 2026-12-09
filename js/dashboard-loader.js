@@ -320,7 +320,10 @@
                 || (status === 'ready' && !ready) || (status === 'setup' && ready);
             if (!row.hidden) visible++;
         });
-        directorySearchControls.hidden = !consultant || !rows.length || !!cycle.authorityPending;
+        // #1449: search and status filter only help with more than one organisation,
+        // unless more can be loaded or a filter is already set.
+        const fewRows = rows.length < 2 && !filtered && !cycle.directoryHasMore && !cycle.clientHasMore;
+        directorySearchControls.hidden = !consultant || !rows.length || fewRows || !!cycle.authorityPending;
         directorySearch.value = cycle.directorySearch || '';
         if (directoryStatus) directoryStatus.value = status;
         directoryClear.hidden = !directorySearch.value && status === 'all';

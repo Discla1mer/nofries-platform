@@ -989,7 +989,7 @@ body[data-dashboard-state="ready"][data-dashboard-account-type="consultant"] #da
 .organisation-search-input :is(input, button):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .organisation-search > p { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.6; }
 .organisation-search #dashboardOrganisationEmpty { margin-top: .5rem; padding: 1rem; border: 1px dashed var(--line-strong); border-radius: 10px; color: var(--ink-soft); }
-#dashboardChooser #dashboardChoices .consultant-organisation-ready { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 1rem; min-height: 9rem; padding: 20px 48px 20px 20px; border-radius: 12px; line-height: 1.55; transition: border-color .15s ease, background-color .15s ease; }
+#dashboardChooser #dashboardChoices .consultant-organisation-ready { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: .5rem; padding: 20px 48px 20px 20px; border-radius: 12px; line-height: 1.55; transition: border-color .15s ease, background-color .15s ease; }
 #dashboardChooser #dashboardChoices .consultant-organisation-ready::before { content: ''; position: absolute; top: calc(20px + .45em); right: 20px; width: .5em; height: .5em; border-top: 2px solid var(--green); border-right: 2px solid var(--green); transform: rotate(45deg); }
 #dashboardChooser #dashboardChoices .consultant-organisation-ready::after { content: 'Open organisation'; display: block; margin-top: auto; color: var(--green); font-size: .875rem; font-weight: 650; }
 #dashboardChooser #dashboardChoices .client-workspace-row { display: flex; flex-direction: column; gap: .5rem; padding: 20px; border-radius: 12px; border-top: 3px solid var(--yellow); overflow-wrap: anywhere; }

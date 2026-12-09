@@ -104,6 +104,18 @@ function filterStatus(h, value) {
     for (const handler of select.events.change || []) handler();
 }
 
+// #1449: one organisation needs no search box or status filter.
+test('search and status filter show only once there is more than one organisation', async () => {
+    const one = harness(); await flush();
+    await one.reply(0, 200, state()); await one.reply(1, 200, listing([row(A, 'Own consultancy')]));
+    expect(one.elements.dashboardChoices.children).toHaveLength(1);
+    expect(one.elements.dashboardOrganisationSearchControls.hidden).toBe(true);
+    const two = harness(); await flush();
+    await two.reply(0, 200, state()); await two.reply(1, 200, listing([row(A, 'Own consultancy'), row(B, 'Client')]));
+    expect(two.elements.dashboardOrganisationSearchControls.hidden).toBe(false);
+    expect(two.elements.dashboardOrganisationCount.textContent).toBe('2 organisations loaded');
+});
+
 test('combined name and status filters cover loaded rows without requests and keep exact selection', async () => {
     const h = harness(); await flush();
     await h.reply(0, 200, state(null, GA, { clientSetupAvailable: true }));
