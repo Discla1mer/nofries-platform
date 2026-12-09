@@ -149,7 +149,9 @@ test('every campaign page shows the Managed IT price next to the offer', () => {
         expect(read(page)).toMatch(/about 15 minutes/i);
         expect(read(page)).toContain('href="/sample-result.html#');
     }
-    expect(read('pricing.html')).toContain('File exports, such as PDF or spreadsheet downloads, are not included.');
+    // #1448: free accounts can print or download Board Reports, so the old "no file exports" line is gone.
+    expect(read('pricing.html')).toContain('Board Reports you can print or download.');
+    expect(read('pricing.html')).not.toContain('File exports, such as PDF or spreadsheet downloads, are not included.');
 });
 
 test.each([['law-firms', 'law'], ['accountants', 'accountants']])('%s serves only its own campaign headline and labels', (slug, sector) => {

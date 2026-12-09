@@ -41,7 +41,8 @@ describe('public feature-status registry', () => {
         }
         expect(registry.capabilities.filter(item => item.status === 'live').map(item => item.id)).toEqual([
             'company-account', 'ncsc-assessment', 'ncsc-results', 'shareable-summary', 'change-over-time', 'improvement-plan',
-            'correct-submitted-answers', 'evidence-and-board-reports', 'paid-frameworks', 'adviser-paid-status', 'deferred-setup-details'
+            'correct-submitted-answers', 'evidence-and-board-reports', 'paid-frameworks', 'adviser-paid-status', 'deferred-setup-details',
+            'readiness-checks', 'evidence-uploads', 'supplier-review', 'own-requirements', 'ai-governance', 'it-optimisation'
         ]);
     });
 

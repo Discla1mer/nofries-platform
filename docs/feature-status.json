@@ -87,25 +87,43 @@
       "roadmapTitle": "Simpler sign-up"
     },
     {
+      "id": "readiness-checks",
+      "name": "Free Essential Eight, NZ Privacy and AU Privacy checks",
+      "status": "live"
+    },
+    {
+      "id": "evidence-uploads",
+      "name": "Evidence file uploads on the paid plan",
+      "status": "live"
+    },
+    {
+      "id": "supplier-review",
+      "name": "App and supplier reviews on the paid plan",
+      "status": "live"
+    },
+    {
+      "id": "own-requirements",
+      "name": "Your requirements, monthly review and printable review report on the paid plan",
+      "status": "live"
+    },
+    {
       "id": "other-frameworks",
-      "name": "Other assessment frameworks (CIS, Essential Eight)",
+      "name": "Other assessment frameworks (CIS, ASD Essentials, SOC 2)",
       "status": "planned",
       "roadmapTitle": "Separate assessment types",
-      "availabilityClaims": ["Essential Eight", "SOC 2"]
+      "availabilityClaims": ["SOC 2", "CIS Controls"]
     },
     {
       "id": "ai-governance",
       "name": "AI use check and AI tool register",
-      "status": "planned",
-      "roadmapTitle": "Check how your business uses AI",
-      "availabilityClaims": ["AI governance"]
+      "status": "live",
+      "roadmapTitle": "Check how your business uses AI"
     },
     {
       "id": "it-optimisation",
       "name": "IT savings and risk review",
-      "status": "planned",
-      "roadmapTitle": "Find IT savings and risks",
-      "availabilityClaims": ["IT optimisation"]
+      "status": "live",
+      "roadmapTitle": "Find IT savings and risks"
     }
   ]
 }
