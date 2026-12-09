@@ -332,7 +332,7 @@
                     navigating = true;
                     hideLegacyEntry();
                     status.textContent = 'Opening secure sign-in…';
-                    window.location.replace(window.location.hash ? '/signup?provider=invalid' : returningEntry ? '/login?provider=external' : '/signup?provider=external' + recoverySuffix + intentSuffix);
+                    window.location.replace(window.location.hash ? '/signup?provider=invalid' : returningEntry ? '/login?provider=external' : '/signup?provider=external' + recoverySuffix + accountSuffix + intentSuffix);
                     return;
                 }
                 if (entryIntent === 'login' && signInAvailable) {

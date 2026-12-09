@@ -411,6 +411,14 @@ app.get('/login', (req, res) => {
         // the existing auth endpoint owns identity and one-use transactions.
         return res.redirect(303, selected.external ? '/api/external-customer-auth/login' : '/api/customer-auth/login');
     }
+    // #1442: Switch account. The dashboard cannot read which customer cookie it
+    // has, so it sends exactly ?account=choose and the cookie picks the provider:
+    // external asks for a fresh account, legacy already shows Microsoft's picker.
+    if (Object.keys(req.query).length === 1 && req.query.account === 'choose') {
+        const customerAuth = dashboard?.authServices[selected.external ? 'externalCustomer' : 'customer'];
+        if (!selected.runtime || !customerAuth) return sendSignupPage(res, { ...selected, runtime: null });
+        return res.redirect(303, selected.external ? '/api/external-customer-auth/login?account=choose' : '/api/customer-auth/login');
+    }
     if (selected.external) {
         const returningEntry = selected.runtime && (req.query.intent === undefined || req.query.intent === 'login') &&
             Object.keys(req.query).every(key => ['intent', 'provider'].includes(key));

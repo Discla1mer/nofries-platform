@@ -157,6 +157,44 @@ test('dynamic reauthentication retains the existing ambiguous-customer-cookie de
     expect(server.pool.registrations.size).toBe(0); expect(server.pool.receipts.size).toBe(0);
 });
 
+test.each([false, true])('Switch account (/login?account=choose) keeps the available provider and asks for an account (external=%s)', async external => {
+    // #1442: the dashboard cannot read which customer cookie it holds, so the server picks.
+    const server = customerProductionHarness({ starter: true, external, now: Date.now(), customerClientId: uid(105),
+        configureExternal({ env, dependencies }) {
+            env.NOFRIES_EXTERNAL_CUSTOMER_ENABLED = String(external);
+            if (dependencies.externalCustomer) dependencies.externalCustomer.allowNewSignup = false;
+        } });
+    const entry = await request(server.app).get('/login?account=choose');
+    expect(entry.status).toBe(303);
+    expect(entry.headers.location).toBe(external ? '/api/external-customer-auth/login?account=choose' : '/api/customer-auth/login');
+    expect(entry.headers['set-cookie']).toBeUndefined();
+    expect(server.state.authRequests).toEqual([]); expect(server.state.delivered).toEqual([]);
+    expect(server.pool.registrations.size).toBe(0); expect(server.pool.receipts.size).toBe(0);
+});
+
+test('Switch account retains the existing ambiguous-customer-cookie denial', async () => {
+    const server = customerProductionHarness({ starter: true, external: true, now: Date.now() });
+    const result = await request(server.app).get('/login?account=choose')
+        .set('Cookie', '__Host-nofries-customer=' + 'a'.repeat(43) + '; __Host-nofries-external-customer=' + 'b'.repeat(43));
+    expect(result.status).toBe(401); expect(result.headers.location).toBeUndefined();
+    expect(server.state.authRequests).toEqual([]);
+});
+
+test.each(['?account=choose&account=choose', '?account=other', '?account=choose&provider=external', '?account=choose&intent=login'])
+('only a bare ?account=choose takes the Switch account shortcut %s', async query => {
+    const server = customerProductionHarness({ starter: true, external: true, now: Date.now() });
+    const result = await request(server.app).get('/login' + query);
+    expect(result.status === 303 && /customer-auth\/login/.test(result.headers.location || '')).toBe(false);
+    expect(server.state.authRequests).toEqual([]);
+});
+
+test('Switch account never invents an unavailable customer provider', async () => {
+    const { createNoFriesApp } = require('../server');
+    const result = await request(createNoFriesApp()).get('/login?account=choose');
+    expect(result.status).toBe(503); expect(result.headers.location).toBeUndefined();
+    expect(result.headers['set-cookie']).toBeUndefined();
+});
+
 test('built explicit legacy login preserves its account route when the runtime default is external', async () => {
     const server = customerProductionHarness({ starter: true, external: true, now: Date.now(), customerClientId: uid(105),
         configureExternal({ env }) { env.NOFRIES_EXTERNAL_CUSTOMER_ENABLED = 'true'; } });
