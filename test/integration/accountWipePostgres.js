@@ -247,6 +247,19 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             `INSERT INTO nofries.dashboard_api_keys (key_id, tenant_id, organisation_id, token_sha256, label, scope, expires_at)
              VALUES ($1, $2, $3, $4, 'Synthetic reporting', 'summary.read', date_trunc('milliseconds', clock_timestamp()) + interval '30 days')`,
             [crypto.randomUUID(), first.scope.tenantId, first.scope.organisationId, crypto.randomBytes(32).toString('hex')])));
+        // A staff-added colleague (0057) is the organisation's access, kept on reset.
+        await tx(db, async () => {
+            await setScope(db, c.actor, first.scope);
+            await db.query('SET LOCAL ROLE nofries_colleague_inviter');
+            try {
+                await db.query(`INSERT INTO nofries.dashboard_colleague_invitations (colleague_id, tenant_id, organisation_id, email, role,
+                    staff_subject, reason_code, operation_id, authority_id, binding_id, membership_id, invitation_id, created_at, expires_at)
+                    VALUES ($1, $2, $3, 'colleague@example.test', 'editor', $4, 'onboarding', $5, $6, $7, $8, $9,
+                        date_trunc('milliseconds', transaction_timestamp()), date_trunc('milliseconds', transaction_timestamp()) + interval '14 days')`,
+                [crypto.randomUUID(), first.scope.tenantId, first.scope.organisationId, c.actor, crypto.randomUUID(), crypto.randomUUID(),
+                    crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]);
+            } finally { await db.query('RESET ROLE').catch(() => {}); }
+        });
         return { c, scope: first.scope, source, root, assigned, ncsc, tenants: [first.scope.tenantId, second.scope.tenantId] };
     }
     // Row counts per table for one account, read by the CI owner (superuser).
@@ -432,6 +445,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_device_health_reads).toBe(1); expect(sentinelBefore.dashboard_device_health_reads).toBe(1);
         expect(before.dashboard_provider_site_bindings).toBe(1); expect(sentinelBefore.dashboard_provider_site_bindings).toBe(1);
+        expect(before.dashboard_colleague_invitations).toBe(1); expect(sentinelBefore.dashboard_colleague_invitations).toBe(1);
         expect(before.dashboard_m365_connections).toBe(1); expect(sentinelBefore.dashboard_m365_connections).toBe(1);
         expect(before.dashboard_mfa_registration_reads).toBe(1); expect(sentinelBefore.dashboard_mfa_registration_reads).toBe(1);
         expect(before.dashboard_api_keys).toBe(1); expect(sentinelBefore.dashboard_api_keys).toBe(1);
@@ -461,6 +475,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_device_health_reads).toBe(1); expect(sentinelBefore.dashboard_device_health_reads).toBe(1);
         expect(before.dashboard_provider_site_bindings).toBe(1); expect(sentinelBefore.dashboard_provider_site_bindings).toBe(1);
+        expect(before.dashboard_colleague_invitations).toBe(1); expect(sentinelBefore.dashboard_colleague_invitations).toBe(1);
         expect(before.dashboard_m365_connections).toBe(1); expect(sentinelBefore.dashboard_m365_connections).toBe(1);
         expect(before.dashboard_mfa_registration_reads).toBe(1); expect(sentinelBefore.dashboard_mfa_registration_reads).toBe(1);
         expect(before.dashboard_api_keys).toBe(1); expect(sentinelBefore.dashboard_api_keys).toBe(1);
