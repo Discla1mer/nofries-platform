@@ -1593,7 +1593,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 
 /* Design review 9 Dec (#1461): Board Reports reads as one pinned board paper with its actions in one row,
    and the detailed report as a smaller taped note beside it. */
-@media (min-width: 70.01rem) { .board-report-layout { grid-template-columns: minmax(0, 1.9fr) minmax(15rem, 1fr); } }
+@media (min-width: 70.01rem) { .board-report-layout { grid-template-columns: minmax(0, 2.25fr) minmax(16rem, 1fr); } }
 .board-report-current { display: grid; gap: .75rem; }
 .board-report-current > .ncsc-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
 .board-report-current > .ncsc-actions .dashboard-button { min-height: 2.75rem; padding: .35rem .85rem; font-size: .92rem; }
@@ -1604,3 +1604,59 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .board-paper-gaps li.board-paper-top { font-weight: 600; }
 .board-report-detail { position: relative; }
 @media (max-width: 30rem) { .board-paper-score { flex-direction: column; align-items: start; } }
+/* Mockup match (9 Dec, #1475): the board paper is one warm taped card with its actions inside it; the
+   detailed report and the plan status are smaller taped notes beside it. */
+.board-report-current, .board-report-side > .ncsc-scorecard { position: relative; background: #fbf6ea; border: 1px solid #e3d6b9; border-radius: .6rem;
+    box-shadow: 0 2px 0 rgb(75 58 36 / 8%), 0 8px 18px -12px rgb(75 58 36 / 45%); }
+.board-report-current { padding: 1.35rem 1.6rem 1.4rem; align-self: start; gap: .4rem; }
+.board-report-current::before, .board-report-side > .ncsc-scorecard::before { content: ""; position: absolute; top: -.55rem; left: 50%; width: 5rem; height: 1.15rem;
+    transform: translateX(-50%) rotate(-2deg); background: rgb(236 222 186 / 85%); border-radius: 0; box-shadow: 0 1px 1px rgb(75 58 36 / 12%); }
+.board-report-current::after, .board-report-side > .ncsc-scorecard::after { content: ""; position: absolute; bottom: -.45rem; right: -.6rem; width: 4rem; height: 1.1rem;
+    transform: rotate(-32deg); background: rgb(236 222 186 / 85%); box-shadow: 0 1px 1px rgb(75 58 36 / 12%); }
+.board-report-current > .board-paper { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.board-report-current > .board-paper::before { display: none; }
+.board-paper h2, .board-report-side h2 { font: 600 1.35rem/1.2 Fraunces, Georgia, serif; margin: 0 0 .25rem; }
+.board-paper header p { margin: 0 0 .4rem; color: #4b3a24; font-size: .95rem; }
+.board-paper h3 { margin: 1rem 0 .4rem; padding-bottom: .25rem; border-bottom: 1px solid #d8c8a4; font: 500 1rem/1.3 Inter, ui-sans-serif, system-ui, sans-serif; color: #4b3a24; }
+.board-paper-score.has-gauge { gap: 1.5rem; margin-top: .6rem; }
+.board-report-current > .board-paper-actions { gap: .4rem; }
+.board-paper-score.has-gauge > svg { flex-basis: 13rem; width: 13rem; max-width: 13rem; }
+.board-paper-score.has-gauge .ncsc-result-value { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.board-paper-score p { margin: 0 0 .4rem; color: #261f17; font-size: 1.05rem; }
+.board-paper-score .board-paper-change { font-style: italic; font-size: .92rem; color: #4b3a24; }
+.board-paper-score .board-paper-change::before { content: "↖ "; font-style: normal; }
+.board-paper ol.board-paper-gaps { list-style: none; counter-reset: gap; padding: 0; margin: 0; }
+.board-paper ol.board-paper-gaps li { counter-increment: gap; display: flex; align-items: baseline; gap: .55rem; padding: .3rem 0; font-weight: 500; }
+.board-paper ol.board-paper-gaps li::before { content: counter(gap) "."; order: -2; min-width: 1.1rem; color: #261f17; }
+.board-paper ol.board-paper-gaps li::after { content: ""; order: -1; flex: 0 0 .6rem; height: .6rem; border-radius: 50%; background: #b99a5c; align-self: center; }
+.board-paper ol.board-paper-gaps li.board-paper-top { font-weight: 600; }
+.board-paper ol.board-paper-gaps li.board-paper-top::after { background: #9b3326; }
+@media screen { .board-report-layout .board-paper-plan { display: none; } }
+.board-report-current > footer, .board-paper footer p { font-size: .88rem; font-style: italic; }
+.board-report-current > .board-paper-actions { padding-top: .9rem; margin-top: .4rem; border-top: 1px solid #e3d6b9; }
+.nofries-dashboard .board-paper-actions .dashboard-button { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.4rem; padding: .35rem .85rem;
+    border-radius: .45rem; font-size: .86rem; padding-inline: .7rem; }
+.nofries-dashboard .board-paper-actions .dashboard-button:not(.dashboard-button-secondary) { border-color: #b98a2a; }
+.nofries-dashboard .board-paper-actions .dashboard-button-secondary { background: #fffaf0; border-color: #6b5230; }
+.board-paper-actions [data-icon]::before { content: ""; width: 1rem; height: 1rem; background: no-repeat center / contain; }
+.board-paper-actions [data-icon="download"]::before { background-image: url("/images/dashboard/icon-download.svg"); }
+.board-paper-actions [data-icon="copy"]::before { background-image: url("/images/dashboard/icon-copy.svg"); }
+.board-paper-actions [data-icon="print"]::before { background-image: url("/images/dashboard/icon-print.svg"); }
+.board-report-side { display: grid; gap: 1.5rem; align-content: start; }
+.board-report-side > .ncsc-scorecard { margin: 0; padding: 1.2rem 1.4rem 1.3rem; }
+.board-report-detail .dashboard-attention-list { margin: .3rem 0 .6rem; padding: 0; list-style: none; }
+.board-report-detail .dashboard-attention-item { padding: 0; border: 0; background: none; box-shadow: none; }
+.board-report-detail .dashboard-attention-item h3 { margin: 0; font: 400 .95rem/1.4 Inter, ui-sans-serif, system-ui, sans-serif; color: #4b3a24; }
+.board-report-detail .dashboard-attention-item p { margin: .35rem 0 0; font: 600 1.15rem/1.3 Fraunces, Georgia, serif; color: #261f17; }
+.board-report-inside-label { margin: .6rem 0 .2rem; color: #261f17; }
+.board-report-inside { margin: 0 0 .9rem; padding-left: 1.2rem; color: #261f17; }
+.board-report-inside li { margin: .15rem 0; }
+.nofries-dashboard .board-report-detail > .dashboard-button { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.4rem; padding: .4rem .9rem;
+    border-radius: .45rem; font-size: .93rem; border-color: #b98a2a; }
+.nofries-dashboard .board-report-detail > .dashboard-button-secondary { background: #e0b65a; border-color: #b98a2a; }
+.board-report-detail > .dashboard-button::before { content: ""; width: 1rem; height: 1rem; background: url("/images/dashboard/icon-download.svg") no-repeat center / contain; }
+.board-report-plan-note { padding-right: 6rem !important; background-image: url("/images/dashboard/doodle-clipboard.svg") !important; background-repeat: no-repeat !important;
+    background-size: 3.6rem auto !important; background-position: right 1.3rem center !important; }
+.board-report-plan-note p { margin: .3rem 0 0; color: #261f17; }
+@media print { .board-report-current::before, .board-report-current::after, .board-report-side { display: none; } }
+@media (max-width: 30rem) { .board-paper-score.has-gauge > svg { flex-basis: auto; width: 12rem; } .board-report-plan-note { padding-right: 1.4rem !important; background-image: none !important; } }

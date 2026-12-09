@@ -101,7 +101,7 @@ test('exports only the summary on click and restores the print target', async ()
     const paper = root.querySelector('article');
     window.print.mockImplementation(() => {
         expect(paper.classList.contains('picture-print-only')).toBe(true);
-        expect(root.querySelector('section').classList.contains('picture-print-hide')).toBe(true);
+        expect(root.querySelector('.board-report-side').classList.contains('picture-print-hide')).toBe(true);
         expect(paper.querySelector('button')).toBeNull();
     });
     button('Print board summary').click();
@@ -149,7 +149,7 @@ test('same-day reports have distinct visible names and download the chosen asses
     const previous = { ...sample.previous, submittedAt: '2026-12-04T22:15:01Z' };
     const latest = { ...sample.latest, submittedAt: '2026-12-04T22:15:59Z' };
     const { root, downloadReport, button } = setup({ latest, previous });
-    const rows = Array.from(root.querySelector('section').querySelectorAll('li'));
+    const rows = Array.from(root.querySelector('.dashboard-attention-list').querySelectorAll('li'));
     expect(rows).toHaveLength(2);
     rows.forEach((row, i) => {
         const label = row.querySelector('span').textContent;
@@ -226,4 +226,17 @@ test('design review 9 Dec (#1461): a range score gets the decorative gauge and t
     expect(setup({ latest: { ...sample.latest, score: range(32, 41) }, plan: null }).root.querySelectorAll('.board-paper-top').length).toBe(2);
     const points = setup({ latest: { ...sample.latest, score: { kind: 'points', value: 4, max: 20 } } });
     expect(points.root.querySelector('.board-paper-score').children.length).toBe(1);
+});
+
+test('mockup match (#1475): plan status is its own note beside the paper and the detail card lists the real report sections', () => {
+    const { root } = setup({ latest: { ...sample.latest, score: range(32, 41) } });
+    const note = root.querySelector('.board-report-plan-note');
+    expect(note.textContent).toContain('Improvement Plan status');
+    // The paper keeps the plan block for print, copy and download.
+    expect(root.querySelector('article').querySelector('.board-paper-plan').textContent).toContain('Improvement Plan');
+    expect(root.querySelector('.board-report-inside').textContent).toContain('Scope and limitations');
+    // The text figure is hidden only when the gauge draws the number itself.
+    const box = root.querySelector('.board-paper-score');
+    const centre = JSON.stringify(require('../api/shared/protectedAssets/organisationPicture').charts.gaugeSpec(32, 41, '', { value: '32%' })).includes('"data-centre"');
+    expect(box.classList.contains('has-gauge')).toBe(centre);
 });

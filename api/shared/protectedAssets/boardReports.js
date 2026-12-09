@@ -156,6 +156,7 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
             issuedLabels.set(row.assessmentId, stamp + (count > 1 ? '-' + count : ''));
         }
         const paper = node('article', '', 'board-paper ncsc-scorecard');
+        let planText = null;
         const summary = [];
         function line(parent, tag, value, classes) {
             parent.append(node(tag, value, classes));
@@ -171,7 +172,11 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
             // Design review 9 Dec (#1461): the same pencil gauge as Results beside the figure. Decorative; the text carries it.
             const box = node('div', '', 'board-paper-score'), copyText = node('div');
             if (score?.kind === 'range' && picture?.charts) {
-                const gauge = picture.charts.draw(doc, picture.charts.gaugeSpec(score.lower, score.upper, ''));
+                // Mockup match (#1475): the figure sits inside the crayon arc.
+                const spec = picture.charts.gaugeSpec(score.lower, score.upper, '', { value: score.lower + '%', note: 'in place' });
+                const gauge = picture.charts.draw(doc, spec);
+                // Hide the text figure only when the gauge really draws it inside the arc.
+                if (JSON.stringify(spec).includes('"data-centre"')) box.classList.add('has-gauge');
                 gauge.removeAttribute('role'); gauge.removeAttribute('aria-label'); gauge.setAttribute('aria-hidden', 'true');
                 box.append(gauge);
             }
@@ -182,7 +187,7 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
                 line(copyText, 'p', score.lower === score.upper ? 'Reported in place.' :
                     'The lower figure is the share reported in place. The upper figure includes answers still to confirm.');
             }
-            line(copyText, 'p', change(latest, previous));
+            line(copyText, 'p', change(latest, previous), 'board-paper-change');
         }
         if (savedChecks.length) {
             line(paper, 'h3', 'Saved checks');
@@ -227,8 +232,11 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
                 listLines('Priority gaps from this check', 'ol', (gaps || []).slice(0, 5).map(gap => gap.title),
                     gaps ? 'No priority gaps identified in this check.' : 'Gap details are unavailable.', 2);
             }
-            line(paper, 'h3', 'Improvement Plan');
-            for (const value of planLines(options.plan, options.now, options.planMissing)) line(paper, 'p', value);
+            const planBlock = node('div', '', 'board-paper-plan');
+            line(planBlock, 'h3', 'Improvement Plan');
+            planText = planLines(options.plan, options.now, options.planMissing);
+            for (const value of planText) line(planBlock, 'p', value);
+            paper.append(planBlock);
         }
         const footer = node('footer');
         line(footer, 'p', disclaimer, 'dashboard-muted');
@@ -276,10 +284,14 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
         controls.append(button('Copy board summary', copyPaper),
             button('Print board summary', typeof win.print === 'function' && printPaper));
         if (latest && typeof options.openShare === 'function') controls.append(button('Share a read-only link', () => options.openShare(latest.assessmentId)));
+        controls.classList.add('board-paper-actions');
+        const icons = { 'Download board summary': 'download', 'Copy board summary': 'copy', 'Print board summary': 'print' };
+        Array.from(controls.children).forEach(control => { if (icons[control.textContent]) control.dataset.icon = icons[control.textContent]; });
         const current = node('div', '', 'board-report-current');
         current.append(paper, controls, copy, status);
         page.append(current);
         if (!latest) return controller;
+        const side = node('div', '', 'board-report-side');
         const past = node('section', '', 'ncsc-scorecard board-report-detail');
         past.append(node('h2', 'Detailed assessment report'));
         const list = node('ul', '', 'dashboard-attention-list');
@@ -316,10 +328,21 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
             if (row.headline || scoreOf(row)) item.append(node('p', row.headline?.headline || scoreLabel(scoreOf(row))));
             list.append(item);
         }
-        past.append(list, button('Download detailed assessment report', typeof options.downloadReport === 'function' &&
+        // Mockup match (#1475): say what the detailed report holds (its real sections).
+        const inside = node('ul', '', 'board-report-inside');
+        for (const value of ['Results for each framework area', 'Management follow-up prompts', 'Evidence state for every question', 'Scope and limitations'])
+            inside.append(node('li', value));
+        past.append(list, node('p', 'What the report includes:', 'board-report-inside-label'), inside, button('Download detailed assessment report', typeof options.downloadReport === 'function' &&
             (() => options.downloadReport(selected.assessmentId, issuedLabels.get(selected.assessmentId))), typeof options.downloadSummary !== 'function'));
         page.classList.add('dashboard-overview-grid', 'board-report-layout');
-        page.append(past);
+        side.append(past);
+        // On screen the plan status is its own taped note beside the paper; the paper keeps it for print and copy.
+        if (planText) {
+            const note = node('section', '', 'ncsc-scorecard board-report-plan-note');
+            note.append(node('h2', 'Improvement Plan status'), ...planText.map(value => node('p', value)));
+            side.append(note);
+        }
+        page.append(side);
         return controller;
     }
     return Object.freeze({ mount });
