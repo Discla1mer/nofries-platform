@@ -1212,7 +1212,7 @@
                     return;
                 }
                 const line = element('p', '', empty ? 'No checks started yet. ' : '');
-                if (!empty) line.append(element('strong', '', 'Not started yet: '), absent.join(', ') + '. ');
+                if (!empty) line.append(element('strong', '', 'Not started yet: '), element('span', '', absent.join(', ') + '. '));
                 if (pictureAvailable) line.append(route('Start one from All checks', 'cyber-security'));
                 // Mockup match: beside the gauge card, the list is a side note inside it.
                 const host = Array.from(grid.children).find(slot => slot.classList.contains('has-figure') && !slot.hidden);
