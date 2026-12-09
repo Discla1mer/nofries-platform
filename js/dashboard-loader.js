@@ -3417,7 +3417,10 @@
             const panel = document.createElement('div');
             host.append(panel);
             const canWrite = tools.canWrite === true;
-            return [window.NoFriesOwnRequirementsRegister.mount(panel, { requirements: tools.requirements, canWrite: canWrite,
+            const reviewRoot = document.createElement('div');
+            host.append(reviewRoot);
+            const review = obligationReviewSection(cycle, snapshot, reviewRoot, tools.requirements, canWrite);
+            return [review, window.NoFriesOwnRequirementsRegister.mount(panel, { requirements: tools.requirements, canWrite: canWrite,
                 organisationName: typeof cycle.selectedOrganisationName === 'string' ? cycle.selectedOrganisationName : '',
                 importRequirements: canWrite ? function (draft) {
                     return send({ action: 'import', source: draft.source, owner: draft.owner, names: draft.names, expectedCount: shownCount });
@@ -3426,6 +3429,45 @@
                     return send({ action: 'update', requirementId: requirementId, expected: expected, next: next });
                 } : null })];
         });
+    }
+    // #1401: the monthly obligation review below Your requirements. Hidden when the
+    // organisation's plan or switch does not include it, or the route is not served.
+    function obligationReviewSection(cycle, snapshot, root, requirements, canWrite) {
+        const review = window.NoFriesObligationReview;
+        if (!review || typeof review.mount !== 'function') return null;
+        const PATH = '/api/dashboard/obligations';
+        const live = function () { return current(cycle) && !cycle.authorityPending && readinessSelectionCurrent(cycle, snapshot); };
+        const valid = function (value) {
+            return !!value && value.schemaVersion === 1 && !!value.scope && typeof value.scope === 'object' && !!value.scope.profile &&
+                !!value.queue && Array.isArray(value.queue.items) && typeof value.queue.asOf === 'string' && Array.isArray(value.editions);
+        };
+        async function call(body) {
+            if (!live()) throw invalid();
+            const result = await request(cycle, PATH, body, snapshot.generation);
+            if (!live()) throw invalid();
+            if (result.status === 401) { const error = invalid(); error.status = 401; failure(cycle, error); throw error; }
+            return result;
+        }
+        async function read() {
+            const result = await call(undefined);
+            if (result.status === 200 && valid(result.value)) return result.value;
+            throw invalid();
+        }
+        const REFUSED = { obligation_scope_unconfirmed: 'On your current answers this guide does not apply yet. Update the answers below, then try again.',
+            obligation_review_denied: 'You can see this review but cannot change it.', obligation_edition_missing: 'That guide is no longer published.' };
+        async function send(body) {
+            const result = await call(body);
+            const code = result.value && result.value.code;
+            if (result.status === 200 && result.value && result.value.schemaVersion === 1) return { status: 'saved', value: result.value };
+            if (result.status === 409 && (code === 'obligation_review_conflict' || code === 'obligation_profile_conflict')) return { status: 'conflict', value: null };
+            return { status: 'refused', message: Object.prototype.hasOwnProperty.call(REFUSED, code) ? REFUSED[code] : null };
+        }
+        let alive = true, handle = null;
+        read().then(function (data) {
+            if (!alive || !live()) return;
+            handle = review.mount(root, { data: data, requirements: requirements, canWrite: canWrite, read: read, send: send, newId: secureId });
+        }).catch(function () { if (alive) root.replaceChildren(); });
+        return { destroy: function () { alive = false; if (handle) handle.destroy(); } };
     }
     function aiGovernancePageOptions(cycle, snapshot, canWrite) {
         const check = window.NoFriesAiUseCheck, register = window.NoFriesAiToolRegister;

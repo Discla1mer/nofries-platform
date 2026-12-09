@@ -186,6 +186,14 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 /* Settings → Organisation profile (#608): existing control colours and borders. */
 .dashboard-profile-form { display: grid; gap: .25rem; max-width: 32rem; }
 .dashboard-profile-form .dashboard-field { display: grid; gap: .35rem; margin: 0 0 .75rem; }
+/* Monthly obligation review (#1401) on Your requirements. */
+.obligation-review fieldset { min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
+.obligation-review legend { padding: 0 0 .35rem; font-weight: var(--dashboard-weight-emphasis); }
+.obligation-review fieldset label { display: flex; gap: .5rem; align-items: center; margin: .25rem 0; }
+.obligation-review .dashboard-field { display: grid; gap: .35rem; margin: 0 0 .75rem; max-width: 36rem; }
+.obligation-review .obligation-review-status { font-weight: var(--dashboard-weight-emphasis); }
+.obligation-review a { text-decoration: underline; }
+.obligation-review select { max-width: 100%; }
 .dashboard-profile-form label { font-weight: 600; }
 .dashboard-profile-form input, .dashboard-profile-form select { box-sizing: border-box; width: 100%; min-height: 2.875rem; padding: .6rem; border: 1px solid var(--dashboard-control-border); border-radius: .5rem; color: var(--dashboard-ink); background: var(--dashboard-surface); font: inherit; }
 .dashboard-profile-form .dashboard-button { justify-self: start; }
