@@ -72,3 +72,14 @@ test('a failed save keeps the form open and says nothing was saved', async () =>
     expect(root.textContent).toContain('The change was not saved.');
     expect(button(root, 'Save').disabled).toBe(false);
 });
+
+test('a requirement over 2,000 characters is named before anything can be saved', () => {
+    const importRequirements = jest.fn();
+    const root = mounted({ requirements: [], canWrite: true, importRequirements, update: jest.fn() });
+    button(root, 'Add requirements').click();
+    all(root, 'textarea')[0].value = 'R01 Short\n' + 'x'.repeat(2001);
+    all(root, 'input')[0].value = 'Contract';
+    button(root, 'Check the list').click();
+    expect(root.textContent).toContain('Requirement 2 is over 2,000 characters.');
+    expect(button(root, 'Save 2 requirements')).toBeUndefined();
+});

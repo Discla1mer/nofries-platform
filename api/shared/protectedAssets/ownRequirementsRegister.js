@@ -101,9 +101,12 @@
                 let parsed;
                 try { parsed = parser.parseRequirements(next.text); } catch (failure) { error.textContent = failure.message; return; }
                 if (!parsed.length) { error.textContent = 'Paste at least one requirement.'; return; }
+                const names = parsed.map(row => row.text.replace(/\s+/gu, ' ').trim());
+                const long = names.findIndex(name => name.length > 2000);
+                if (long !== -1) { error.textContent = 'Requirement ' + (long + 1) + ' is over 2,000 characters. Shorten it or split it into two lines.'; return; }
                 if (!next.source) { error.textContent = 'Say where these requirements come from.'; return; }
                 if (rows.length + parsed.length > 200) { error.textContent = 'Keep the whole list to 200 requirements or fewer.'; return; }
-                review(next, parsed.map(row => row.text));
+                review(next, names);
             }, false), button('Cancel', () => list(true)));
             content.append(form);
         }
