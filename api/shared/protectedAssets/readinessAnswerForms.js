@@ -58,6 +58,7 @@
         const savedFields = [];
         const scopeHelpers = [];
         const groups = new Map();
+        const cards = [];
         for (const label of section.querySelectorAll('label.dashboard-field')) {
             const select = label.querySelector(':scope > select');
             const question = byPrompt.get(label.firstChild?.textContent);
@@ -83,12 +84,15 @@
             }
             if (question.id === 'scope') continue;
             rows.push(select);
+            if (card) cards.push({ card, select, title: card.querySelector('h3')?.textContent || question.prompt });
             if (group) {
                 group.open = true;
                 if (!groups.has(group)) {
+                    const summary = group.querySelector('summary');
+                    const title = summary.textContent.trim();
                     const count = make('span', '', 'answer-section-count');
-                    group.querySelector('summary').append(count);
-                    groups.set(group, { count, fields: [] });
+                    summary.append(count);
+                    groups.set(group, { count, fields: [], title });
                 }
                 groups.get(group).fields.push(select);
             }
@@ -115,13 +119,107 @@
         const scrollRegion = make('div', undefined, 'answer-scroll-region');
         scrollRegion.append(...section.childNodes);
         section.append(scrollRegion, bar);
+        const answered = fields => fields.filter(field => field.value !== '').length;
         function progress(fields) {
-            return fields.filter(field => field.value !== '').length + ' of ' + fields.length + ' answered';
+            return answered(fields) + ' of ' + fields.length + ' answered';
+        }
+        // Dashboard declutter (Joel, 10 Dec 2026): a map of the sections with a bar each, and one
+        // section open at a time, instead of every section open down one long page.
+        const chips = new Map();
+        if (groups.size > 1) {
+            const map = make('nav', undefined, 'answer-section-map');
+            map.setAttribute('aria-label', 'Sections');
+            const list = make('ol');
+            const choose = target => {
+                for (const group of groups.keys()) group.open = group === target;
+                refresh();
+                target.querySelector('summary')?.focus({ preventScroll: true });
+                target.scrollIntoView({ block: 'start' });
+            };
+            for (const [group, entry] of groups) {
+                const item = make('li');
+                const chip = make('button', undefined, 'answer-section-chip');
+                chip.type = 'button';
+                const bar = make('span', undefined, 'answer-section-bar');
+                bar.setAttribute('aria-hidden', 'true');
+                const fill = make('span');
+                bar.append(fill);
+                const count = make('span', '', 'answer-section-chip-count');
+                chip.append(make('span', entry.title, 'answer-section-chip-title'), bar, count);
+                chip.addEventListener('click', () => choose(group));
+                group.addEventListener('toggle', () => { if (group.open) refresh(); });
+                item.append(chip);
+                list.append(item);
+                chips.set(group, { chip, fill, count });
+            }
+            map.append(list);
+            // The map lists every section, so closed sections are not repeated below it;
+            // each open section ends with a step to the next one.
+            const ordered = [...groups.keys()];
+            ordered.forEach((group, index) => {
+                group.classList.add('answer-mapped');
+                const following = ordered[index + 1];
+                if (!following) return;
+                const next = make('button', 'Next: ' + groups.get(following).title, 'dashboard-button dashboard-button-secondary answer-section-next');
+                next.type = 'button';
+                next.addEventListener('click', () => choose(following));
+                group.append(next);
+            });
+            groups.keys().next().value.before(map);
+            // Open the first section that still has questions to answer.
+            const start = [...groups].find(([, entry]) => answered(entry.fields) < entry.fields.length)?.[0] || groups.keys().next().value;
+            for (const group of groups.keys()) group.open = group === start;
+        }
+        // Dashboard declutter (Joel, 10 Dec 2026): a check without sections (NZ privacy) gets one dot
+        // per question, coloured by the saved answer, in place of reading down 16 separate cards.
+        const dots = [];
+        if (groups.size <= 1 && cards.length > 6) {
+            const map = make('nav', undefined, 'answer-dot-map');
+            map.setAttribute('aria-label', 'Questions');
+            const list = make('ol');
+            for (const entry of cards) {
+                entry.card.classList.add('answer-compact-card');
+                const item = make('li');
+                const dot = make('button', undefined, 'answer-dot');
+                dot.type = 'button';
+                dot.append(make('span', entry.title.split(' · ')[0], 'answer-dot-label'));
+                dot.addEventListener('click', () => {
+                    entry.card.scrollIntoView({ block: 'center' });
+                    entry.card.querySelector('input')?.focus({ preventScroll: true });
+                });
+                item.append(dot);
+                list.append(item);
+                dots.push({ dot, entry });
+            }
+            const legend = make('p', undefined, 'answer-dot-legend');
+            legend.setAttribute('aria-hidden', 'true');
+            for (const [value, text] of [['yes', 'Yes'], ['partly', 'Partly'], ['no', 'No'], ['unknown', 'Not sure'], ['', 'Unanswered']]) {
+                const key = make('span', text);
+                key.dataset.answer = value;
+                legend.append(key);
+            }
+            map.append(list, legend);
+            cards[0].card.parentElement.before(map);
         }
         function refresh() {
+            for (const { dot, entry } of dots) {
+                dot.dataset.answer = entry.select.value;
+                const chosen = entry.select.selectedOptions?.[0]?.textContent || 'Unanswered';
+                dot.setAttribute('aria-label', entry.title + ': ' + (entry.select.value ? chosen : 'Unanswered'));
+            }
             // Changing turnover can clear the transient exception choice in the coverage guide.
             for (const { select, field } of scopeHelpers) sync(field, select);
-            for (const { fields, count } of groups.values()) count.textContent = progress(fields);
+            for (const [group, { fields, count, title }] of groups) {
+                count.textContent = progress(fields);
+                const chip = chips.get(group);
+                if (!chip) continue;
+                const done = answered(fields);
+                chip.fill.style.width = (fields.length ? done / fields.length * 100 : 0) + '%';
+                chip.count.textContent = done + '/' + fields.length;
+                chip.chip.setAttribute('aria-label', title + ': ' + progress(fields));
+                if (group.open) chip.chip.setAttribute('aria-current', 'step'); else chip.chip.removeAttribute('aria-current');
+                chip.chip.classList.toggle('answer-section-done', fields.length > 0 && done === fields.length);
+            }
             total.textContent = progress(rows);
         }
         section.addEventListener('change', refresh);
