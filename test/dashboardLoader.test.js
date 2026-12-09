@@ -2173,7 +2173,9 @@ describe('ready Cyber composition', () => {
         await ncscReply(h, 6, 200, stored.read('hub-result'));
         expect(ncsc).toHaveBeenCalledTimes(1);
         const button = pickButton(h, 'View results');
-        expect(button.parentElement.textContent).toContain(' · Shared NCSC headline');
+        expect(button.parentElement.textContent).toContain(' Shared NCSC headline');
+        // Mockup match (#1474): the date is a small "Done" tag.
+        expect(button.parentElement.querySelector('.check-hub-done').textContent).toMatch(/^Done \d+ \w+$/);
         // Design review 9 Dec (#1460): the card says what the check covers and how long it takes; done = mustard.
         expect(button.parentElement.textContent).toContain('16 questions · about 15 min');
         expect(button.parentElement.classList.contains('check-hub-card')).toBe(true);
