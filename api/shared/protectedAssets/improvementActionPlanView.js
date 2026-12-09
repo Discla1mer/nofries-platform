@@ -350,7 +350,8 @@
             });
             if (counts.overdue) { const item = node('li', 'improvement-progress-overdue'); item.append(node('strong', '', String(counts.overdue)), node('span', '', 'overdue')); legend.append(item); }
             if (counts.unassigned) { const item = node('li', 'improvement-progress-unassigned'); item.append(node('strong', '', String(counts.unassigned)), node('span', '', 'without an owner')); legend.append(item); }
-            wrap.append(bar, legend); return wrap;
+            // A short, always-visible reminder that progress here is self-reported (full wording under About this plan).
+            wrap.append(bar, legend, node('p', 'improvement-progress-note', 'Self-reported. Marking actions done does not change your score.')); return wrap;
         }
         if (presentation === loadingState) {
             const loading = node('p', 'dashboard-status-panel', 'Loading improvement actions…');

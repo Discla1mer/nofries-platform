@@ -1321,6 +1321,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .improvement-progress-bar > span { display: block; height: 100%; }
 .improvement-progress-legend { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; margin: .7rem 0 0; padding: 0; }
 .improvement-progress-legend li { display: inline-flex; align-items: center; gap: .3rem; }
+.improvement-progress-note { margin: .55rem 0 0; color: #4b3a24; font-size: .9375rem; }
 .improvement-progress-legend li::before { content: ""; width: .75rem; height: .75rem; margin-right: .1rem; border-radius: .2rem; background: #d8ceb9; }
 .improvement-progress-legend strong { font-variant-numeric: tabular-nums; }
 .improvement-progress-bar .improvement-progress-completed, .improvement-progress-legend .improvement-progress-completed::before { background: #4f6b3a; }
