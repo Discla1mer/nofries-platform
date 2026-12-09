@@ -1226,6 +1226,7 @@
             ...(fresh.contactRequestsAvailable === true ? { contactRequest: contactSender(cycle, snapshot) } : {}),
             ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
             ...(fresh.shareLinksAvailable === true ? { shareLinks: sharePort(cycle, snapshot) } : {}),
+            ...(fresh.purpose === 'customer' && window.NoFriesApiKeysPanel ? { apiKeys: apiKeysOption(cycle, snapshot) } : {}),
             ...(fresh.consultantsAvailable === true ? { consultants: consultantPort(cycle, snapshot) } : {}),
             ...(fresh.activityAvailable === true ? { activity: activityPort(cycle, snapshot) } : {}),
             ...(fresh.purpose === 'customer' && securityBases.length ? { accountSecurity: securityPort(cycle) } : {}) });
@@ -2777,6 +2778,36 @@
                 throw invalid();
             }
         };
+    }
+    // #1409: Settings > API access. The server checks the admin role, the paid plan and the
+    // api_access switch on every call; a new key's token is shown once and never stored here.
+    function apiKeysOption(cycle, snapshot) {
+        const PATH = '/api/dashboard/api-keys';
+        const live = function () { return current(cycle) && !cycle.authorityPending; };
+        const valid = function (value) {
+            return !!value && value.schemaVersion === 1 && Array.isArray(value.keys) && value.keys.length <= 20 && value.keys.every(function (key) {
+                return key && typeof key.keyId === 'string' && UUID.test(key.keyId) && typeof key.label === 'string' &&
+                    ['live', 'revoked', 'expired'].includes(key.status);
+            });
+        };
+        const REFUSED = { api_key_limit: 'You already have five live keys. Revoke one first.', api_key_denied: 'Only an organisation admin on the paid plan can manage API keys.',
+            api_key_not_found: 'That key was already revoked.', api_key_input_invalid: 'Check the name and try again.' };
+        async function send(body) {
+            if (!live()) throw invalid();
+            const result = await request(cycle, PATH, body, snapshot.generation);
+            if (!live()) throw invalid();
+            if (result.status === 401) { const error = invalid(); error.status = 401; failure(cycle, error); throw error; }
+            if (result.status === 200 && valid(result.value) && (body === undefined || body.action !== 'create' ||
+                typeof result.value.token === 'string' && /^nfk_[A-Za-z0-9_-]{43}$/.test(result.value.token))) return { status: 'saved', value: result.value };
+            const code = result.value && result.value.code;
+            return { status: 'refused', message: Object.prototype.hasOwnProperty.call(REFUSED, code) ? REFUSED[code] : null };
+        }
+        const port = {
+            read: function () { return send(undefined); },
+            create: function (label, expiresInDays) { return send({ action: 'create', label: label, expiresInDays: expiresInDays }); },
+            revoke: function (keyId) { return send({ action: 'revoke', keyId: keyId }); }
+        };
+        return { mount: function (section) { return window.NoFriesApiKeysPanel.mount(section, port, { origin: window.location.origin }); } };
     }
     // #778: list, create and revoke read-only share links. The server checks
     // membership and, to create or revoke, organisation.manage; it builds the
