@@ -81,6 +81,7 @@ require('./integration/lifecycleEmailUnsubscribePostgres')();
 require('./integration/lifecycleEmailSettingsPostgres')();
 require('./integration/accountWipePostgres')();
 require('./integration/confirmedAdminReportStoragePostgres')();
+require('./integration/deviceHealthStoragePostgres')();
 require('./integration/dashboardContactRequestsPostgres')();
 require('./integration/organisationProfilesPostgres')();
 require('./integration/shareLinksPostgres')();
