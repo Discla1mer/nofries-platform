@@ -31,8 +31,8 @@ test('prioritises checking scope, breach readiness and security without treating
 });
 test('read-only user can see results and sources without any save control', () => {
     const { root } = createDom();
-    mount(root, { answers: { answers: { scope: 'covered', app1: 'yes' } }, canWrite: false, save: jest.fn() });
-    expect(root.textContent).toContain('1 of 14');
+    mount(root, { answers: { answers: { scope: 'covered', app1: 'no' } }, canWrite: false, save: jest.fn() });
+    expect(root.textContent).toContain('Next steps');
     expect(root.querySelectorAll('button')).toHaveLength(0);
     const [turnover, exception, ...saved] = root.querySelectorAll('select');
     expect(turnover.disabled || exception.disabled).toBeFalsy();

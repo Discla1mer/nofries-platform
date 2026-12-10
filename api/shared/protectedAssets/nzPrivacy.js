@@ -68,9 +68,9 @@
         }
         const section = node('section', null, 'dashboard-panel');
         root.replaceChildren(section);
-        section.append(node('h2', 'NZ Privacy Act self-check'), node('p',
-            'Review how your organisation handles personal information. Choose the answer that best reflects current practice. Leave a question unanswered to return to it later.'));
-        const brief = link('Download the one-page NZ privacy officer brief (.html)',
+        // Usability pass (Joel, 10 Dec 2026): no instructions paragraph; the answers explain themselves.
+        section.append(node('h2', 'NZ Privacy Act self-check'));
+        const brief = link('Privacy officer brief (download)',
             'data:text/html;charset=utf-8,' + encodeURIComponent(content.officerBrief()));
         brief.download = 'nz-privacy-officer-brief.html';
         section.append(brief);
@@ -124,16 +124,17 @@
         }
         const results = node('div');
         function showActions(current) {
-            results.replaceChildren(node('h3', 'Suggested next steps'));
+            // The save bar already shows how many are answered; nothing to show before the first answer.
             const count = Object.keys(current).length;
-            results.append(node('p', count + ' of ' + fields.size + ' answered.'));
+            results.replaceChildren();
+            if (!count) return;
+            results.append(node('h3', 'Suggested next steps'));
             const actions = content.prioritise(current);
             if (actions.length) {
                 const list = node('ol');
                 for (const q of actions) list.append(node('li', q.action));
                 results.append(list);
-            } else results.append(node('p', count ? 'Your selected answers raised no follow-up actions. Review them when your practices change.' :
-                'Answer questions to identify practical follow-up actions.'));
+            } else results.append(node('p', 'No follow-up actions.'));
         }
         showActions(answers.answers);
         const status = node('p');
@@ -165,7 +166,9 @@
                 if (section.inert || !root.contains(section)) return;
                 try { await requestHelp(); } catch { status.textContent = 'Could not open help. Try again.'; }
             });
-            section.append(help);
+            const row = node('div', null, 'nz-privacy-help-row');
+            row.append(help);
+            section.append(row);
         }
         section.append(status, link('Privacy Act 2020, sections 22, 25A, 112–116 and 201', content.act));
     }
