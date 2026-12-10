@@ -137,11 +137,31 @@
             }
             search.addEventListener('input', filterEntries);
             page.append(filter, table, empty);
+            // Joel, 10 Dec 2026: no arrow drop-downs. One button per part; the chosen part shows below.
+            const tabs = node('div', null, 'panel-tabs');
+            tabs.setAttribute('aria-label', 'Parts of the IT review');
+            const panels = [];
+            function addPanel(section, label) {
+                section.classList.add('panel-tab-body');
+                const tab = node('button', label());
+                tab.type = 'button';
+                tab.addEventListener('click', () => { for (const other of panels) other.section.open = other.section === section; sync(); });
+                section.addEventListener('toggle', () => { if (section.open) { for (const other of panels) if (other.section !== section) other.section.open = false; } sync(); });
+                panels.push({ section, tab, label });
+                tabs.append(tab);
+            }
+            function sync() {
+                for (const panel of panels) {
+                    panel.tab.textContent = panel.label();
+                    panel.tab.setAttribute('aria-pressed', String(panel.section.open));
+                }
+            }
+            form.append(tabs);
             for (const [kind, title, singular] of groups) {
                 const section = node('details', null, 'ncsc-scorecard');
                 const summary = node('summary');
                 const rows = node('div', null, 'ncsc-result-metrics');
-                const update = () => { summary.textContent = title + ' (' + state[kind].length + ')'; };
+                const update = () => { summary.textContent = title + ' (' + state[kind].length + ')'; sync(); };
                 function appendRow(row) {
                     const block = node('fieldset');
                     const summaryRow = node('tr');
@@ -174,11 +194,12 @@
                         summaryRow.remove();
                         filterEntries();
                         update();
-                        section.querySelector('summary').focus();
+                        panels.find(panel => panel.section === section)?.tab.focus();
                     }));
                     rows.append(block);
                     return block;
                 }
+                addPanel(section, () => summary.textContent);
                 update();
                 section.append(summary, rows);
                 state[kind].forEach(appendRow);
@@ -195,6 +216,9 @@
             const support = node('details', null, 'ncsc-scorecard');
             support.append(node('summary', 'Support and backups'), fields(inputs.support, state.support));
             form.append(support);
+            addPanel(support, () => 'Support and backups');
+            panels[0].section.open = true;
+            sync();
             if (writable) saveButton(form, 'Save and see findings', results);
             else form.append(button('See findings', results));
             page.append(form, status);

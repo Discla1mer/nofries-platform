@@ -94,6 +94,24 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .dashboard-button-secondary:hover { background: var(--dashboard-navy); border-color: var(--dashboard-blue); }
 .nofries-dashboard a.dashboard-button { color: var(--dashboard-ink); }
 .dashboard-button:disabled { cursor: wait; opacity: .65; }
+/* Joel, 10 Dec 2026: no arrow drop-downs. Anything that opens is a small paper button with no
+   triangle; pressed (darker cream) while open. Groups of parts use a button row (.panel-tabs). */
+#dashboardApp summary { list-style: none; display: inline-flex; align-items: center; width: fit-content; max-width: 100%; box-sizing: border-box; min-height: 2.25rem; margin: .25rem 0; padding: .35rem .95rem; border: 1px solid var(--dashboard-control-border); border-radius: 999px; background: var(--dashboard-surface); color: #261f17; font-family: var(--font-sans); font-size: max(.9375rem, 15px); font-weight: var(--dashboard-weight-emphasis); line-height: 1.35; cursor: pointer; }
+#dashboardApp summary::-webkit-details-marker { display: none; }
+#dashboardApp summary::marker { content: ''; }
+#dashboardApp summary:hover { background: var(--dashboard-navy); }
+#dashboardApp details[open] > summary { background: var(--dashboard-navy); border-color: #4b3a24; margin-bottom: .6rem; }
+#dashboardApp summary:focus-visible { outline: 3px solid #17140f; outline-offset: 2px; }
+/* A closed box holds only its button, so it drops the card around it. */
+#dashboardApp details:not([open]):is(.dashboard-panel, .ncsc-scope, .ncsc-guidance, .ncsc-question-help, .ncsc-provenance) { padding: 0; border: 0; background: none; box-shadow: none; }
+#dashboardApp details:not([open]):is(.dashboard-panel, .ncsc-scope)::before, #dashboardApp details:not([open]):is(.dashboard-panel, .ncsc-scope)::after { display: none; }
+/* A section the section map already switches is headed, not pressed. */
+#dashboardApp .answer-mapped > summary { pointer-events: none; display: block; width: auto; min-height: 0; padding: 0; border: 0; background: none; font-family: var(--font-serif, Georgia, serif); font-size: var(--dashboard-font-section); }
+.panel-tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 1rem; }
+.panel-tabs > button { min-height: 2.5rem; padding: .4rem .95rem; border: 1px solid var(--dashboard-control-border); border-radius: .45rem; background: var(--dashboard-surface); color: #261f17; font: inherit; font-weight: var(--dashboard-weight-emphasis); cursor: pointer; }
+.panel-tabs > button:hover { background: var(--dashboard-navy); }
+.panel-tabs > button[aria-pressed="true"] { background: var(--dashboard-navy); border-color: #4b3a24; box-shadow: inset 0 -3px 0 #dbb157; }
+#dashboardApp .panel-tab-body > summary, #dashboardApp .panel-tab-body:not([open]) { display: none; }
 .dashboard-text-button:hover { text-decoration: underline; }
 .dashboard-service-cards { margin-top: 1.5rem; }
 .dashboard-service-cards .dashboard-panel { display: flex; flex-direction: column; align-items: start; gap: .4rem; }
