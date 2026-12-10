@@ -605,3 +605,25 @@ body > .shell > nav > a,
     align-items: center;
     min-height: 44px;
 }
+
+/* Paper look on public pages (10 Dec 2026, Joel: every page consistent with the dashboard and homepage).
+   Main content cards use the generated paper grain with tape on two corners, and section headings get the
+   pencil underline. Screen only; print keeps plain cards. The body prefix lets these win over the equal-specificity
+   card rules in page stylesheets that load after style.css (home.css, managed-it.css, customer-report.css). */
+@media screen {
+    body :is(.public-panel, .ad-managed, .report-card, .pricing-hero, .it-estimate, .managed-it-mdr, .organisation-card) {
+        background-color: #fbf6ea; background-image: url("/images/dashboard/art/paper-card.webp"); background-size: 320px; background-repeat: repeat;
+        box-shadow: 0 1px 0 rgb(255 255 255 / 60%) inset, 0 10px 22px rgb(72 54 22 / 9%); }
+    /* Accent borders (the red MDR edge, the pricing tops) keep their colours; only the plain cards get the soft brown edge. */
+    body :is(.public-panel, .ad-managed, .report-card) { position: relative; border-color: rgb(75 58 36 / 20%); }
+    body :is(.public-panel, .ad-managed, .report-card)::before {
+        content: ""; position: absolute; top: -.6rem; left: 1.6rem; width: 5.5rem; height: 1.45rem; transform: rotate(-4deg); pointer-events: none;
+        background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; }
+    body :is(.public-panel, .ad-managed, .report-card)::after {
+        content: ""; position: absolute; bottom: -.5rem; right: 1.4rem; width: 4.5rem; height: 1.35rem; transform: rotate(5deg); pointer-events: none;
+        background: url("/images/dashboard/art/tape-3.webp") center / 100% 100% no-repeat; }
+    body :is(.public-panel > h2, .public-panel > section > h2, .ad-managed > h2, .report-card > h2) { width: fit-content; padding-bottom: .45rem;
+        background: url("/images/dashboard/art/pencil-line.svg") left bottom / 100% .5rem no-repeat; }
+}
+/* Text pages (About, FAQ, Security, Privacy, Terms): centre the reading card in the page. */
+.public-shell > .public-panel { margin-inline: auto; }
