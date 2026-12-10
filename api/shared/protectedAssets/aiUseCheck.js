@@ -122,7 +122,8 @@
             if (writable) controls.append(button('Save answers', () => persist({ ...record,
                 answers: Object.fromEntries(fields.filter(([, el]) => el.value).map(([id, el]) => [id, el.value])),
                 actions: { ...record.actions } })));
-            controls.append(button(writable ? 'Back to saved results' : 'View results', () => results(true), true));
+            // #1506: before anything is saved there are no results to go back to.
+            if (!writable || Object.keys(record.answers || {}).length) controls.append(button(writable ? 'Back to saved results' : 'View results', () => results(true), true));
             section.append(grid, controls, message);
         }
         function gapCard({ questionId, title, nextStep }) {
