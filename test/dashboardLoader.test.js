@@ -2698,7 +2698,7 @@ describe('ready Cyber composition', () => {
             await ncscReply(h, list, 200, stored.list()); await flush();
             expect(h.improvementMounts).toHaveLength(1);
             expect(h.elements.dashboardApp.textContent).toContain('No improvement plan yet');
-            expect(h.elements.dashboardApp.textContent).toContain('Create a plan from your latest submitted assessment');
+            expect(h.elements.dashboardApp.textContent).toContain('From your check submitted');
             expect(control(h, 'Create improvement plan from latest assessment')).toBeDefined();
             h.window.dispatch('pagehide');
         });
@@ -2723,7 +2723,7 @@ describe('ready Cyber composition', () => {
             const last = atUrl(new RegExp('^/api/dashboard/ncsc/assessments\\?limit=100&afterAssessmentId=' + after + '$'));
             expect(last).toBeGreaterThan(0);
             await ncscReply(h, last, 200, { schemaVersion: 1, assessments: [submittedRow], nextAfterAssessmentId: null }); await flush();
-            expect(h.elements.dashboardApp.textContent).toContain('Create a plan from your latest submitted assessment');
+            expect(h.elements.dashboardApp.textContent).toContain('From your check submitted');
             expect(h.elements.dashboardApp.textContent).not.toContain('Submit an assessment first');
             expect(control(h, 'Create improvement plan from latest assessment')).toBeDefined();
             h.window.dispatch('pagehide');

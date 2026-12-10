@@ -923,15 +923,14 @@
             const panel = node('section'); panel.className = 'dashboard-panel'; panel.setAttribute('aria-label', 'No improvement plan yet');
             panel.append(planIllustration(), node('h2', 'No improvement plan yet'));
             if (latest) {
-                panel.append(node('p', 'Create a plan from your latest submitted assessment (submitted ' + nzDateTime(latest.submittedAt) + '). ' +
-                    'It includes all gaps, answers to check and proof jobs from that assessment. You can give each action an owner and a due date.'),
-                node('p', 'The plan uses your saved self-reported answers. Creating it does not change your results.'));
+                // Usability pass (Joel, 10 Dec 2026): one line, then the button.
+                panel.append(node('p', 'From your check submitted ' + nzDateTime(latest.submittedAt) + '. Each gap becomes an action with an owner and a due date.'));
                 const create = button('Create improvement plan from latest assessment', generate);
                 create.disabled = busy || !!pending || scope === null; panel.append(create);
-                message = 'No improvement plan yet. You can create one from your latest submitted assessment.';
+                message = '';
             } else if (latest === null) {
-                panel.append(node('p', 'Submit an assessment first. After you submit, come back here and create your improvement plan from those results. Submitting does not create the plan by itself.'));
-                message = 'No improvement plan yet. Submit an assessment, then create a plan from the results.';
+                panel.append(node('p', 'Finish a check first. Your plan is built from its results.'));
+                message = '';
             } else {
                 panel.append(node('p', 'We could not check your submitted assessments just now. Select Refresh improvement plan to try again, ' +
                     'or open Overview and choose Plan improvements for this assessment.'));
