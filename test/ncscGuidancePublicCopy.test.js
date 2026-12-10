@@ -31,3 +31,14 @@ test('About and Pricing link to that answer, and no public page says "NCSC-align
         expect([name, /Free NCSC dashboard|NCSC assessment/.test(html)]).toEqual([name, false]);
     }
 });
+
+test('#1523: FAQ, About and Pricing spell out NCSC and name the guidance at first use', () => {
+    const fullName = 'New Zealand’s National Cyber Security Centre (NCSC)';
+    for (const name of ['faq.html', 'about.html', 'pricing.html']) {
+        const body = read(name).match(/<body\b[\s\S]*<\/body>/)[0].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+        const first = body.indexOf('NCSC');
+        expect([name, first]).toEqual([name, body.indexOf(fullName) + fullName.indexOf('NCSC')]);
+        const sentence = body.slice(Math.max(0, first - 200), first);
+        expect([name, /Minimum Cyber Security Standards and Critical Controls/.test(sentence)]).toEqual([name, true]);
+    }
+});
