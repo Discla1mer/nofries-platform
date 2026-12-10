@@ -20,6 +20,7 @@
     { "route": "/about", "rewrite": "/about.html" },
     { "route": "/security", "rewrite": "/security.html" },
     { "route": "/faq", "rewrite": "/faq.html" },
+    { "route": "/help", "rewrite": "/help.html" },
     { "route": "/scams", "redirect": "/invoice-scams", "statusCode": 301 },
     { "route": "/scam", "redirect": "/invoice-scams", "statusCode": 301 },
     { "route": "/scams.html", "redirect": "/invoice-scams", "statusCode": 301 },

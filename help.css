@@ -1,0 +1,42 @@
+/* Help page (/help.html): one card per dashboard feature, each with a real screen.
+   Cards, tape and pencil headings come from the shared .public-panel paper block in style.css. */
+.help-shell { width: min(1040px, 100%); gap: 34px; }
+.help-page .public-panel { width: 100%; }
+.help-page .public-panel h2 { scroll-margin-top: 20px; }
+.help-page .public-panel p { color: #261f17; font-size: 1.05rem; }
+
+.help-steps-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: help-step; }
+.help-steps-row li { display: grid; gap: 4px; justify-items: start; padding: 16px; border: 1px solid rgb(75 58 36 / 20%); border-radius: var(--radius-small); background: rgb(255 252 244 / 70%); counter-increment: help-step; }
+.help-steps-row strong { color: #261f17; }
+.help-steps-row strong::before { content: counter(help-step) ". "; }
+.help-steps-row span { color: #4b3a24; }
+
+/* Topics as a row of buttons (no drop-downs). */
+.help-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.help-page .public-panel .help-jump a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid rgb(75 58 36 / 35%); border-radius: 999px; color: #261f17; background: #fffaf0; text-decoration: none; }
+.help-page .public-panel .help-jump a:hover, .help-page .public-panel .help-jump a:focus-visible { background: #f3dfa9; }
+
+.help-shot { margin: 4px 0 0; }
+.help-shot img { display: block; width: 100%; height: auto; border: 1px solid rgb(75 58 36 / 25%); border-radius: var(--radius-small); box-shadow: 0 8px 18px rgb(72 54 22 / 12%); }
+
+.help-table { margin-top: 4px; }
+.help-page .help-table th { width: 11rem; }
+
+.help-managed { border-left: 6px solid #dbb157; }
+.help-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.help-plans > div { display: grid; gap: 4px; align-content: start; padding: 16px; border: 1px solid rgb(75 58 36 / 20%); border-radius: var(--radius-small); background: #fffaf0; }
+.help-plans strong { font-family: var(--font-display); font-size: 1.3rem; color: #261f17; }
+.help-plans span { color: #4b3a24; }
+.help-plans span:nth-child(2) { color: #261f17; font-weight: 800; }
+.help-page .public-panel .help-actions .button { color: var(--button-ink, #261f17); }
+
+@media (max-width: 700px) {
+    .help-steps-row, .help-plans { grid-template-columns: minmax(0, 1fr); }
+}
+body.help-page .public-panel > h2 { margin-top: 0; }
+.help-page .public-panel ol.help-steps-row { padding: 0; }
+.help-shot a { display: block; }
+@media (max-width: 700px) {
+    .help-steps-row li { grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 12px; }
+    .help-steps-row li img { grid-row: span 2; width: 40px; height: 40px; }
+}

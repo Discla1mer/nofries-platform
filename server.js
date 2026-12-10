@@ -1341,6 +1341,7 @@ function mountPublicAssets(application) {
     rootRoutes.push(['/about', 'about.html']);
     rootRoutes.push(['/security', 'security.html']);
     rootRoutes.push(['/faq', 'faq.html']);
+    rootRoutes.push(['/help', 'help.html']);
     rootRoutes.forEach(([route, fileName]) => {
         application.get(route, (req, res) => {
             if (fileName.endsWith('.html')) {

@@ -1031,6 +1031,8 @@ test('the plan uses a customer-friendly name, not the stored code', () => {
     const managed = freePlan.querySelector('a');
     assert.equal(managed.textContent, 'Want it done for you?');
     assert.equal(managed.href, '/contact.html?service=managed_it');
+    const help = [...freePlan.querySelectorAll('a')].find(link => link.textContent === 'Help');
+    assert.equal(help.href, '/help.html');
     const services = mount(free, { initialRoute: 'services' });
     assert.match(services.root.querySelector('.dashboard-subscription-panel').textContent, /Your plan: Free plan/);
     assert.doesNotMatch(services.root.querySelector('.dashboard-subscription-panel').textContent, /Score/);
