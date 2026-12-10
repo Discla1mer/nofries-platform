@@ -25,9 +25,10 @@ test('every topic the server accepts has a label, and nothing else', () => {
     expect(Object.keys(panel.TOPICS)).toEqual(Object.keys(prompts));
 });
 
-test('out of scope it explains how to bring requests into scope, with no controls', () => {
+test('out of scope the panel is hidden, with no text or controls', () => {
     const root = mounted({ profile: { sector: 'health', activities: [] } });
-    expect(root.textContent).toContain('set Sector to Health');
+    expect(root.textContent.trim()).toBe('');
+    expect(all(root, 'section').every(section => section.hidden)).toBe(true);
     expect(all(root, 'button')).toEqual([]);
 });
 
