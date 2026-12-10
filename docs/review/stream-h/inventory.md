@@ -1,6 +1,7 @@
 # Stream H public-page checklist
 
 Later addition for #1278: `health-records-review.html` is a free desk aid linked from the FAQ.
+Later addition: `help.html` explains each dashboard page with screenshots, linked from the shared footer and the dashboard plan card.
 
 Integration snapshot: main `c443f9177172685cd3154c2dc77276138260d1a2`.
 Independently verified live snapshot: `c443f9177172685cd3154c2dc77276138260d1a2`.

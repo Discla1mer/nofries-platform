@@ -510,8 +510,12 @@
             // Usability pass (Joel, 10 Dec 2026): one short link, not a sentence.
             const managed = element('a', '', 'Want it done for you?'); managed.href = '/contact.html?service=managed_it';
             const managedNote = element('p', '');
+            // Help page (10 Dec 2026): how every dashboard page works, with pictures.
+            const help = element('a', '', 'Help'); help.href = '/help.html';
+            const helpNote = element('p', '');
+            helpNote.append(help);
             managedNote.append(managed);
-            subscription.append(element('span', 'dashboard-eyebrow', 'Your plan'), element('strong', '', planName()), managedNote);
+            subscription.append(element('span', 'dashboard-eyebrow', 'Your plan'), element('strong', '', planName()), managedNote, helpNote);
             nav.id = 'dashboard-workspace-nav';
             const toggle = button('', function () {
                 const compact = toggle.getAttribute('aria-expanded') === 'true';
