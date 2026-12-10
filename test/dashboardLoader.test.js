@@ -2177,7 +2177,7 @@ describe('ready Cyber composition', () => {
         // Mockup match (#1474): the date is a small "Done" tag.
         expect(button.parentElement.querySelector('.check-hub-done').textContent).toMatch(/^Done \d+ \w+$/);
         // Design review 9 Dec (#1460): the card says what the check covers and how long it takes; done = mustard.
-        expect(button.parentElement.textContent).toContain('14 questions · about 15 min');
+        expect(button.parentElement.textContent).toContain('16 questions · about 15 min');
         expect(button.parentElement.classList.contains('check-hub-card')).toBe(true);
         expect(button.className).toBe('dashboard-button');
         const start = pickButton(h, 'Start');
