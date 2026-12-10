@@ -77,6 +77,22 @@ describe('colleague invitation action', () => {
         await expect(h.call(patch)).rejects.toBeDefined();
         expect(h.change).not.toHaveBeenCalled();
     });
+    test('a consultant\'s client company of the same sign-in subject is a valid target (Inkstone set-up)', async () => {
+        const h = staff(), client = { ...h.selector, tenantId: '92000000-0000-4000-8000-000000000001', organisationId: '92000000-0000-4000-8000-000000000002' };
+        const { operationId } = await h.call({ selector: client });
+        await expect(h.call({ selector: client, step: 'apply', operationId })).resolves.toMatchObject({ outcome: 'succeeded', status: 'invited' });
+        for (const [command] of h.change.mock.calls) expect(command.selector).toEqual(client);
+        // The approval binds the company: it cannot be applied to the account's own organisation.
+        const other = staff(), second = await other.call({ selector: client });
+        await expect(other.call({ step: 'apply', operationId: second.operationId })).rejects.toMatchObject({ statusCode: 403 });
+        expect(other.change).toHaveBeenCalledTimes(1);
+    });
+    test.each([['another subject', { subjectKey: '93000000-0000-4000-8000-000000000001:93000000-0000-4000-8000-000000000002' }],
+        ['the wrong provider', { provider: 'legacy' }]])('a client company target for %s is refused before the repository', async (_, patch) => {
+        const h = staff();
+        await expect(h.call({ selector: { ...h.selector, organisationId: '92000000-0000-4000-8000-000000000002', ...patch } })).rejects.toBeDefined();
+        expect(h.change).not.toHaveBeenCalled();
+    });
     test('an unbound inviter capability is audited as not_applied', async () => {
         const h = staff(), { operationId } = await h.call({});
         h.change.mockImplementationOnce(async () => { throw Object.assign(new DashboardAdminError(503, 'dashboard_admin_unavailable'),

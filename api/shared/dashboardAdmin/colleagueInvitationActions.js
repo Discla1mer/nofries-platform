@@ -54,9 +54,13 @@ function createColleagueInvitationAction(options) {
             const context = await readContext(actor, selector, { ...invocation, signal });
             if (context.operatorSubjectKey !== actor.subjectKey || context.identityPolicySha256 !== hash(identityPolicy)) fail(403, 'access_denied');
             const found = await readActionRecord(authorityContainer, blobName, signal);
+            // As Paid assessment access: the sign-in record is checked against the account's own
+            // organisation, and the target may be a consultant's client company. The repository
+            // then requires this subject's active membership there, at the approved revision.
+            const own = found.record ? { tenantId: found.record.tenantId, organisationId: found.record.organisationId } : selector;
             const observed = inspectCustomerAuthority({ source, blobName, ...found, observedAt: now() },
-                { sourceSha256: hash(source), subjectKey: selector.subjectKey, tenantId: selector.tenantId, organisationId: selector.organisationId }, now());
-            if (observed.status === 'revoked' || observed.status === 'missing' || input.confirmationEmail !== found.record.email ||
+                { sourceSha256: hash(source), subjectKey: selector.subjectKey, tenantId: own.tenantId, organisationId: own.organisationId }, now());
+            if (observed.status === 'revoked' || observed.status === 'missing' || !found.record || input.confirmationEmail !== found.record.email ||
                 selector.provider !== (source.kind === 'external_starter' ? 'external' : 'legacy')) fail(403, 'access_denied');
             // The company's own sign-in email is never a colleague of the same company.
             if (String(found.record.email).toLowerCase() === colleague.email) fail(409, 'conflict');
