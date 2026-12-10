@@ -1822,21 +1822,21 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 
 /* Paper look on every dashboard page (10 Dec 2026, Joel: carry the approved look through the whole dashboard).
    Every top-level panel is a cream paper card with tape on two corners; panels nested inside a card stay flat
-   so cards never stack inside cards. :where() keeps this weaker than the page-specific art rules above. */
+   so cards never stack inside cards. Panels with their own art (Overview, All checks, Board Reports) are left out. */
 @media screen {
-    :where(.nofries-dashboard) :where(.dashboard-panel, .answer-section-map, .answer-dot-map, .ai-answer-tally, .answer-save-bar, .ncsc-scorecard) {
-        position: relative; background-color: #fbf6ea; background-image: url("/images/dashboard/art/paper-card.webp"); background-size: 320px;
+    .nofries-dashboard .dashboard-layout :is(.dashboard-panel, .answer-section-map, .answer-dot-map, .ai-answer-tally, .answer-save-bar):not(.overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card) {
+        position: relative; background: #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px;
         border-color: rgb(75 58 36 / 20%); box-shadow: 0 1px 0 rgb(255 255 255 / 60%) inset, 0 10px 22px rgb(72 54 22 / 9%); }
-    :where(.nofries-dashboard) :where(.dashboard-panel) :where(.dashboard-panel, .answer-section-map, .answer-dot-map, .answer-save-bar) {
-        background-color: rgb(255 253 246 / 55%); background-image: none; box-shadow: none; }
-    :where(.nofries-dashboard) :where(.dashboard-layout) :where(.dashboard-panel):not(:where(.dashboard-panel .dashboard-panel))::before {
-        content: ""; position: absolute; top: -.6rem; left: 1.4rem; width: 5.5rem; height: 1.45rem; transform: rotate(-4deg); pointer-events: none;
+    .nofries-dashboard .dashboard-layout .dashboard-panel :is(.dashboard-panel, .answer-section-map, .answer-dot-map, .answer-save-bar):not(.overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card) {
+        background: rgb(255 253 246 / 55%); box-shadow: none; }
+    .nofries-dashboard .dashboard-layout .dashboard-panel:not(.dashboard-panel .dashboard-panel, .overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card)::before {
+        content: ""; position: absolute; top: -.6rem; left: 1.4rem; width: 5.5rem; height: 1.45rem; transform: rotate(-4deg); pointer-events: none; border-radius: 0;
         background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; }
-    :where(.nofries-dashboard) :where(.dashboard-layout) :where(.dashboard-panel):not(:where(.dashboard-panel .dashboard-panel))::after {
+    .nofries-dashboard .dashboard-layout .dashboard-panel:not(.dashboard-panel .dashboard-panel, .overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card)::after {
         content: ""; position: absolute; bottom: -.5rem; right: 1.2rem; width: 4.5rem; height: 1.35rem; transform: rotate(5deg); pointer-events: none;
         background: url("/images/dashboard/art/tape-3.webp") center / 100% 100% no-repeat; }
-    .ncsc-scorecard::before { background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; border-radius: 0; height: 1.45rem; }
-    :where(.nofries-dashboard) :where(.dashboard-panel) > h2 { width: fit-content; padding-bottom: .45rem;
+    .ncsc-scorecard::before, .improvement-action-card::before { background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; border-radius: 0; height: 1.45rem; }
+    .nofries-dashboard .dashboard-layout .dashboard-panel:not(.overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card) > h2 { width: fit-content; padding-bottom: .45rem;
         background: url("/images/dashboard/art/pencil-line.svg") left bottom / 100% .5rem no-repeat; }
     .nofries-dashboard .dashboard-rail { background-image: url("/images/dashboard/art/paper-card.webp"); background-size: 320px; }
     /* IT review sections and the AI use questions sit on the same paper cards. */
