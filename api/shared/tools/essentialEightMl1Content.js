@@ -53,7 +53,7 @@
             {"id":"ml1-backup-restore","prompt":"Are backups lined up to the same recovery point, and have you practised restoring the data, apps and settings together to that point?","action":"Restore one service in a separate test environment. Record the recovery point, date and result."}
         ] }
     ];
-    const choices = { yes: 'Yes', partial: 'Partly', no: 'No', unknown: 'Unknown' };
+    const choices = { yes: 'Yes', partial: 'Partly', no: 'No', unknown: 'Not sure' };
     const source = 'https://www.cyber.gov.au/sites/default/files/2025-03/Essential%20Eight%20maturity%20model%20%28November%202023%29.pdf';
     function result(answers = {}) {
         const questions = groups.flatMap(group => group.questions);
