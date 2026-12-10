@@ -119,7 +119,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .check-hub-card::after { content: ""; position: absolute; bottom: -.45rem; right: -.6rem; width: 4rem; height: 1.1rem; transform: rotate(-32deg); background: rgb(236 222 186 / 85%); box-shadow: 0 1px 1px rgb(75 58 36 / 12%); }
 .check-hub-card > h2 { font: 600 1.25rem/1.2 Fraunces, Georgia, serif; }
 .check-hub-card > .check-hub-icon { width: 3rem; height: 3rem; stroke: #4b3a24; stroke-width: 1.7; }
-.check-hub-icon .check-hub-wash { fill: #ecc66f; fill-opacity: .55; }
+
 .check-hub-card > [role="status"] { font-weight: 500; font-size: .95rem; }
 .check-hub-done { display: inline-block; padding: .05rem .45rem; border-radius: .25rem; background: #9b3326; color: #fffaf0; font-size: .85rem; font-weight: 600; }
 .check-hub-ring { flex-basis: 3.6rem; width: 3.6rem; height: 3.6rem; }
@@ -1769,6 +1769,34 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .ncsc-answer-list > summary { cursor: pointer; font-weight: 600; margin: .75rem 0; }
 .ncsc-sealed-answers { margin-top: 1.5rem; }
 .ncsc-sealed-answers > summary { cursor: pointer; font-weight: 600; padding: .75rem 0; }
+
+/* Art set (#1488): generated paper pieces layered behind live data. Card paper grain, torn masking tape,
+   a highlighter swash on the current page and a pencil line under card headings. Text stays deep brown on flat cream. */
+@media screen {
+    .dashboard-service-cards .check-hub-card, .overview-checks .overview-check.has-figure, .board-report-current, .board-report-side > .ncsc-scorecard {
+        background-image: url("/images/dashboard/art/paper-card.webp"); background-size: 320px; }
+    .overview-priorities, .overview-managed { background-image: url("/images/dashboard/doodle-checklist.svg"), url("/images/dashboard/art/paper-card.webp");
+        background-size: auto 72%, 320px; background-repeat: no-repeat, repeat; background-position: right 2.2rem center, 0 0; }
+    .overview-managed { background-image: url("/images/dashboard/doodle-call.svg"), url("/images/dashboard/art/paper-card.webp"); }
+    .board-report-plan-note { background-image: url("/images/dashboard/doodle-clipboard.svg"), url("/images/dashboard/art/paper-card.webp") !important;
+        background-size: 3.6rem auto, 320px !important; background-repeat: no-repeat, repeat !important; background-position: right 1.3rem center, 0 0 !important; }
+    .check-hub-card::before, .overview-checks .overview-check.has-figure::before, .overview-priorities::before, .overview-managed::before,
+    .board-report-side > .ncsc-scorecard::before {
+        height: 1.45rem; background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; box-shadow: none; }
+    .check-hub-card::after, .overview-checks .overview-check.has-figure::after, .overview-priorities::after, .overview-managed::after,
+    .board-report-current::after, .board-report-side > .ncsc-scorecard::after {
+        height: 1.45rem; background: url("/images/dashboard/art/tape-3.webp") center / 100% 100% no-repeat; box-shadow: none; }
+    .board-report-current::before { width: 6rem; height: 1.5rem; background: url("/images/dashboard/art/tape-2.webp") center / 100% 100% no-repeat; box-shadow: none; }
+    .overview-priorities > h2, .overview-managed > h2 { width: fit-content; padding-bottom: .45rem; text-decoration: none;
+        background: url("/images/dashboard/art/pencil-line.svg") left bottom / 100% .5rem no-repeat; }
+    .nofries-dashboard .dashboard-rail .dashboard-module-link[aria-current="page"] { box-shadow: none;
+        background: url("/images/dashboard/art/highlight.webp") left center / 100% 85% no-repeat; color: #261f17; }
+}
+.check-hub-card > img.check-hub-icon { width: 3.2rem; height: 3.2rem; object-fit: contain; }
+@media (max-width: 62rem) {
+    .overview-priorities, .overview-managed { background-image: url("/images/dashboard/art/paper-card.webp"); background-size: 320px; background-repeat: repeat; }
+}
+@media (max-width: 30rem) { .board-report-plan-note { background-image: url("/images/dashboard/art/paper-card.webp") !important; background-size: 320px !important; background-repeat: repeat !important; } }
 
 /* Compact top bar (mockup match, #1488): on wider screens the organisation and role move up into the
    site header row, between the brand and the Account menu, as "Viewing: organisation · role". The brand

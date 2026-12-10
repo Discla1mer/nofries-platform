@@ -195,8 +195,17 @@
             svgNode('defs', {}, [
                 svgNode('pattern', { id, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
                     [svgNode('rect', { width: 6, height: 6, fill: '#efe2c2' }), svgNode('rect', { width: 3, height: 6, fill: CHART_TONES.partial })]),
-                svgNode('linearGradient', { id: 'nf-chart-crayon-fill', x1: 0, y1: 1, x2: 1, y2: 0 },
+                svgNode('linearGradient', { id: 'nf-chart-crayon-grad', x1: 0, y1: 1, x2: 1, y2: 0 },
                     [svgNode('stop', { offset: '0', 'stop-color': '#c48d2a' }), svgNode('stop', { offset: '1', 'stop-color': '#e2b552' })]),
+                // Art set (#1488): wax crayon and pencil hatching drawn over the flat fills, which stay if the pictures fail.
+                svgNode('pattern', { id: 'nf-chart-crayon-fill', patternUnits: 'userSpaceOnUse', width: 240, height: 134 }, [
+                    svgNode('rect', { width: 240, height: 134, fill: 'url(#nf-chart-crayon-grad)' }),
+                    svgNode('image', { href: '/images/dashboard/art/crayon-fill.webp', width: 240, height: 134, preserveAspectRatio: 'none' })
+                ]),
+                svgNode('pattern', { id: 'nf-chart-hatch-art', patternUnits: 'userSpaceOnUse', width: 240, height: 134 }, [
+                    svgNode('rect', { width: 240, height: 134, fill: 'url(#' + id + ')' }),
+                    svgNode('image', { href: '/images/dashboard/art/hatch.webp', width: 240, height: 134, preserveAspectRatio: 'none' })
+                ]),
                 svgNode('filter', { id: rough, filterUnits: 'userSpaceOnUse', x: 0, y: 0, width: 240, height: 134 }, [
                     svgNode('feTurbulence', { type: 'fractalNoise', baseFrequency: '0.9', numOctaves: 2, seed: 4, result: 'grain' }),
                     svgNode('feDisplacementMap', { in: 'SourceGraphic', in2: 'grain', scale: 2.6 })
@@ -204,7 +213,7 @@
             ]),
             svgNode('path', { d: arc, fill: 'none', stroke: '#6b5230', 'stroke-width': 31, 'stroke-linecap': 'butt', filter: 'url(#' + rough + ')', 'data-band': 'outline' }),
             svgNode('path', Object.assign({}, band, { stroke: '#efe2c2' })),
-            svgNode('path', Object.assign({}, band, { stroke: 'url(#' + id + ')', 'stroke-dasharray': (high - low) + ' 100', 'stroke-dashoffset': String(-low), 'data-band': 'upper' })),
+            svgNode('path', Object.assign({}, band, { stroke: 'url(#nf-chart-hatch-art)', 'stroke-dasharray': (high - low) + ' 100', 'stroke-dashoffset': String(-low), 'data-band': 'upper' })),
             svgNode('path', Object.assign({}, band, { stroke: 'url(#nf-chart-crayon-fill)', 'stroke-dasharray': low + ' 100', 'data-band': 'lower' })),
             svgNode('line', { x1: tickOuter[0], y1: tickOuter[1], x2: tickInner[0], y2: tickInner[1], stroke: '#3b2c18', 'stroke-width': 3, 'stroke-linecap': 'round' }),
             ...pointer
