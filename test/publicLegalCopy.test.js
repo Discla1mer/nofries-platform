@@ -37,7 +37,7 @@ test('the privacy notice is short and keeps what the Privacy Act needs', () => {
         'No Fries Limited', 'Privacy Act 2020', 'principle 12', 'Questions and requests:',
         'for our postal address, email us', 'Without them we can’t give you dashboard access',
         'serious harm', 'as soon as practicable', '20 working days', 'Office of the Privacy Commissioner',
-        'New Zealand North', 'Microsoft Entra External ID', 'Resend', 'OpenAI', 'Meta',
+        'New Zealand North', 'Australia East', 'Microsoft Entra External ID', 'Resend', 'OpenAI', 'Meta',
         'may process information outside New Zealand', 'used to train AI', 'The assessment does not use AI',
         'ask to see or correct', 'attach a note'
     ]) expect(privacy).toContain(text);
