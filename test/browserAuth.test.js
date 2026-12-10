@@ -1136,3 +1136,51 @@ describe('#734 sign out of all other sessions', () => {
             lastSignInAt: null, previousSignInAt: null, signedOutOthersAt: null, signOutOthersAvailable: false, signInHistoryAvailable: false });
     });
 });
+
+describe('sign-in start allowance bounds transaction writes', () => {
+    const started = () => ({ beginLogin: jest.fn(async () => ({ location: 'https://synthetic.example.test/authorize', cookie: 'synthetic=only' })) });
+    const json = { accept: 'application/json' };
+
+    test('one address is refused after its sign-in start allowance, before any provider or storage work', async () => {
+        const service = started();
+        const handler = authLogin.createAuthLoginFunction({ service, env: environment({ NOFRIES_RATE_AUTH_LOGIN_START_MAX: '3' }) });
+        for (let i = 0; i < 3; i++) {
+            const context = functionContext();
+            await handler(context, { method: 'GET', query: {}, headers: canonicalHeaders(json) });
+            expect(context.res.status).toBe(302);
+        }
+        const context = functionContext();
+        await handler(context, { method: 'GET', query: {}, headers: canonicalHeaders(json) });
+        expect(context.res.status).toBe(429);
+        expect(context.res.headers['Retry-After']).toBeDefined();
+        expect(service.beginLogin).toHaveBeenCalledTimes(3);
+    });
+
+    test('many addresses together cannot pass the instance-wide ceiling', async () => {
+        const service = started();
+        const handler = authLogin.createAuthLoginFunction({ service, env: environment({ NOFRIES_RATE_AUTH_LOGIN_START_TOTAL_MAX: '4' }) });
+        const statuses = [];
+        for (let i = 1; i <= 6; i++) {
+            const context = functionContext();
+            await handler(context, { method: 'GET', query: {}, headers: canonicalHeaders({ ...json, 'x-forwarded-for': `198.51.100.${i}` }) });
+            statuses.push(context.res.status);
+        }
+        expect(statuses).toEqual([302, 302, 302, 302, 429, 429]);
+        expect(service.beginLogin).toHaveBeenCalledTimes(4);
+    });
+
+    test('a refused address does not use up the shared ceiling', async () => {
+        const service = started();
+        const handler = authLogin.createAuthLoginFunction({ service, env: environment({
+            NOFRIES_RATE_AUTH_LOGIN_START_MAX: '1', NOFRIES_RATE_AUTH_LOGIN_START_TOTAL_MAX: '2' }) });
+        const send = async (address) => {
+            const context = functionContext();
+            await handler(context, { method: 'GET', query: {}, headers: canonicalHeaders({ ...json, 'x-forwarded-for': address }) });
+            return context.res.status;
+        };
+        expect(await send('198.51.100.7')).toBe(302);
+        expect(await send('198.51.100.7')).toBe(429);
+        expect(await send('198.51.100.7')).toBe(429);
+        expect(await send('198.51.100.8')).toBe(302);
+    });
+});

@@ -1,5 +1,6 @@
 const {
     checkRateLimit,
+    checkRateLimits,
     getClientKeyFromHeaders,
     isBlockedUserAgent,
     rateLimitHeaders
@@ -33,11 +34,14 @@ function createAuthLoginFunction(options = {}) {
             context.res = json(403, { error: 'Request blocked' });
             return;
         }
-        const rateLimit = checkRateLimit(
-            'apiRead',
-            getClientKeyFromHeaders(headers, 'unknown'),
-            env
-        );
+        const clientKey = getClientKeyFromHeaders(headers, 'unknown');
+        let rateLimit = checkRateLimit('apiRead', clientKey, env);
+        // Sign-in starts write a storage record, so they also count against a
+        // per-address and an instance-wide allowance before any work begins.
+        if (rateLimit.allowed) {
+            const allowance = checkLoginStartAllowance(clientKey, env);
+            if (!allowance.allowed) rateLimit = allowance;
+        }
         if (!rateLimit.allowed) {
             if (!options.customerEntry) logStaffFailure(context, new BrowserAuthError(429, 'rate_limited'));
             context.res = json(
@@ -88,6 +92,13 @@ function createAuthLoginFunction(options = {}) {
             context.res = authError(error, rateLimitHeaders(rateLimit));
         }
     };
+}
+
+function checkLoginStartAllowance(clientKey, env) {
+    return checkRateLimits([
+        ['authLoginStart', clientKey],
+        ['authLoginStartTotal', 'all']
+    ], env);
 }
 
 function redirect(location, cookie, extraHeaders = {}, status = 302) {
