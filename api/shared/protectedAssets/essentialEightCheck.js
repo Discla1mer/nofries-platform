@@ -35,7 +35,7 @@
                 actions.append(el('p', 'You answered Yes throughout. Check your evidence against the full model before relying on these answers.'));
             }
         }
-        section.append(el('h2', 'Essential Eight self-check'), el('p', 'Answer for the systems and people you are checking. Choose Partly for incomplete coverage or Unknown when you cannot confirm.'), progress, actions);
+        section.append(el('h2', 'Essential Eight self-check'), el('p', 'Answer for the systems and people you are checking.'), progress, actions);
         groups.forEach(group => {
             const details = el('details', '', 'dashboard-panel');
             details.append(el('summary', group.title));

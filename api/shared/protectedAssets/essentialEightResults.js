@@ -7,7 +7,7 @@
     const profileId = 'nf-essential-eight-ml1';
     const version = '2026-11-26.1';
     const pin = '44bb97f76e24e96e55b462581a91f5ba052f26172ccade7964771e0b05fc962f';
-    const labels = new Map([['yes', 'Yes'], ['partial', 'Partly'], ['no', 'No'], ['unknown', 'Unknown']]);
+    const labels = new Map([['yes', 'Yes'], ['partial', 'Partly'], ['no', 'No'], ['unknown', 'Not sure']]);
 
     // The caller supplies the published profile and its bound responses; this component performs no reads.
     function render(root, profile, result) {

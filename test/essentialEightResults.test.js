@@ -9,8 +9,8 @@ test('shows the four distinct answers, keeps omissions separate and groups every
     render(root, profile, result);
     expect(root.querySelectorAll('summary').map(n => n.textContent)).toEqual(profile.domains.map(d => d.title));
     expect(root.querySelectorAll('dt').map(n => n.textContent)).toEqual(profile.questions.map(q => q.prompt));
-    expect(root.querySelectorAll('dd').slice(0, 5).map(n => n.textContent)).toEqual(['Yes', 'Partly', 'No', 'Unknown', 'Not answered']);
-    expect(root.textContent).toContain('Yes: 6 · Partly: 6 · No: 6 · Unknown: 6 · Not answered: 5');
+    expect(root.querySelectorAll('dd').slice(0, 5).map(n => n.textContent)).toEqual(['Yes', 'Partly', 'No', 'Not sure', 'Not answered']);
+    expect(root.textContent).toContain('Yes: 6 · Partly: 6 · No: 6 · Not sure: 6 · Not answered: 5');
     expect(root.querySelector('aside').textContent).toContain(profile.statements.attribution);
     expect(root.querySelectorAll('a')[1].getAttribute('href')).toBe('https://creativecommons.org/licenses/by/4.0/');
     expect(root.textContent).toContain(profile.statements.claim);
