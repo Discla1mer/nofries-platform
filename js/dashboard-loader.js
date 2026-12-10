@@ -3176,6 +3176,7 @@
                             if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return false;
                             return downloadHtml(new Blob([html], { type: 'text/html;charset=utf-8' }), 'no-fries-board-summary.html');
                         } } : {}),
+                        ...(improvement ? { openPlan: function () { presentation.navigate('improvement_plan'); } } : {}),
                         openCyber: function () { presentation.navigate('cyber_security'); } });
                     informationRead(cycle);
                 } catch (_) {

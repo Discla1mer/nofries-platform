@@ -231,7 +231,7 @@ test('design review 9 Dec (#1461): a range score gets the decorative gauge and t
 test('mockup match (#1475): plan status is its own note beside the paper and the detail card lists the real report sections', () => {
     const { root } = setup({ latest: { ...sample.latest, score: range(32, 41) } });
     const note = root.querySelector('.board-report-plan-note');
-    expect(note.textContent).toContain('Improvement Plan status');
+    expect(note.querySelector('h2').textContent).toBe('Improvement Plan');
     // The paper keeps the plan block for print, copy and download.
     expect(root.querySelector('article').querySelector('.board-paper-plan').textContent).toContain('Improvement Plan');
     expect(root.querySelector('.board-report-inside').textContent).toContain('Scope and limitations');
@@ -239,4 +239,17 @@ test('mockup match (#1475): plan status is its own note beside the paper and the
     const box = root.querySelector('.board-paper-score');
     const centre = JSON.stringify(require('../api/shared/protectedAssets/organisationPicture').charts.gaugeSpec(32, 41, '', { value: '32%' })).includes('"data-centre"');
     expect(box.classList.contains('has-gauge')).toBe(centre);
+});
+
+test('usability pass (#1506): the gauge rounds like the side card and the plan note opens the plan', () => {
+    const openPlan = jest.fn();
+    const { root, button } = setup({ latest: { ...sample.latest, score: range(53.6, 61) }, openPlan });
+    const gauge = root.querySelector('.board-paper-score svg');
+    if (gauge) {
+        expect(gauge.textContent).toContain('54%');
+        expect(gauge.textContent).not.toContain('53.6');
+    }
+    button('Open Improvement Plan').click();
+    expect(openPlan).toHaveBeenCalledTimes(1);
+    expect(setup().button('Open Improvement Plan')).toBeUndefined();
 });
