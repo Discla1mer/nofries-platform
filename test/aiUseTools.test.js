@@ -209,3 +209,14 @@ test('sorting read-only rows leaves host order intact and identifies one active 
     expect(records.map(row => row.name)).toEqual(['Tool 11', 'Tool 2']);
     expect(button(root, 'Edit tool')).toBeUndefined();
 });
+
+test('usability pass (#1506): a first visit has no Back to saved results button', () => {
+    const empty = createDom();
+    check.mount(empty.root, { answers: { version: 0, answers: {}, actions: {} }, canWrite: true, save: jest.fn() });
+    expect(button(empty.root, 'Save answers')).toBeDefined();
+    expect(button(empty.root, 'Back to saved results')).toBeUndefined();
+    const saved = createDom();
+    check.mount(saved.root, { answers: draft, canWrite: true, save: jest.fn() });
+    button(saved.root, 'Edit answers').click();
+    expect(button(saved.root, 'Back to saved results')).toBeDefined();
+});
