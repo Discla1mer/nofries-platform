@@ -26,7 +26,8 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, generati
                 initial.flags = { ...initial.flags, enabled: { ...initial.flags.enabled, cyber_security: true, evidence: true, ...flags }, frameworks: tuples };
             } });
         // The health supplier edition takes effect on 9 December 2026.
-        h.state.now = '2026-12-10T01:00:00.000Z';
+        // The database stamps rows from its real clock, so never run the fixture clock behind the real one.
+        h.state.now = new Date(Math.max(Date.parse('2026-12-10T01:00:00.000Z'), Date.now())).toISOString();
         // Sign in again at that time: the setup sign-in session belongs to the earlier fixture clock.
         await h.login();
         await h.initialize();
