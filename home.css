@@ -693,7 +693,7 @@ body[data-page="managed-it"] .assistant-safety {
 /* WEB-001: additive public product presentation; existing service styles remain. */
 body[data-product="dashboard"] {
     /* Inherit the shared account/workspace palette and card-stock paper from style.css. */
-    background: var(--page) var(--paper-texture) repeat;
+    background: var(--paper-wash), var(--paper-texture) repeat var(--page);
 }
 body[data-product="dashboard"] .home-stage {
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
@@ -1715,7 +1715,7 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
     #gatewayPublic #main-content .homepage-intro > #homepageLead:not(.homepage-campaign-lead) { order: 4; }
 }
 /* #1117: the signed-in app uses the same paper texture as the public pages; its cards keep solid surfaces. */
-@media screen { body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]) .nofries-dashboard { background-image: var(--paper-texture); background-repeat: repeat; } }
+@media screen { body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]) .nofries-dashboard { background-image: var(--paper-wash), var(--paper-texture); background-repeat: repeat; } }
 
 /* Design review 9 Dec (#1462, Nano Banana 3): bigger paper cards that reach down beside the headline,
    a darker, larger lead line, and the invoice-scam and Health notes as two small taped paper tags. */
@@ -1745,10 +1745,5 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
 #gatewayPublic .homepage-intro > .homepage-health-link { background-image: url("/images/home/tag-health.svg"); }
 #gatewayPublic .homepage-intro > .homepage-scam-check::before { background: rgb(236 222 186 / 85%); }
 
-/* Homepage hero closer to the approved mockup (#1488 follow-up): warmer, lighter paper behind the hero and larger cards. */
-@media screen {
-    body[data-dashboard-gateway="true"]:has(#gatewayPublic:not([hidden])) {
-        background: linear-gradient(rgb(250 238 212 / 46%), rgb(250 238 212 / 46%)), var(--paper-texture) repeat, #e6d7ba;
-    }
-}
+/* Homepage hero closer to the approved mockup (#1488 follow-up): larger cards (the lighter paper is site-wide via --paper-wash). */
 @media (min-width: 1440px) { #gatewayPublic .homepage-shot-frame { transform: scale(1.3); transform-origin: 30% 0; } }

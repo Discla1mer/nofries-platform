@@ -7,7 +7,8 @@ const path = require('node:path');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 test('the signed-in dashboard pages put the site paper texture behind the app', () => {
-    expect(read('home.css')).toContain('@media screen { body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]) .nofries-dashboard { background-image: var(--paper-texture); background-repeat: repeat; } }');
+    expect(read('home.css')).toContain('@media screen { body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"]) .nofries-dashboard { background-image: var(--paper-wash), var(--paper-texture); background-repeat: repeat; } }');
+    expect(read('style.css')).toContain('--paper-wash: linear-gradient(');
     expect(read('style.css')).toContain('--paper-texture: url("/images/paper-texture.webp");');
     expect(read('app/dashboard.html')).toContain('<link rel="stylesheet" href="/home.css">');
 });
