@@ -18,9 +18,10 @@ function mounted(options) {
     return root;
 }
 
-test('out of scope it explains how to bring the pack into scope, with no controls', () => {
+test('out of scope the panel is hidden, with no text or controls', () => {
     const root = mounted({ profile: { sector: 'retail' } });
-    expect(root.textContent).toContain('set Sector to Health');
+    expect(root.textContent.trim()).toBe('');
+    expect(all(root, 'section').every(section => section.hidden)).toBe(true);
     expect(all(root, 'button')).toEqual([]);
 });
 

@@ -12,6 +12,7 @@
         const doc = root.ownerDocument;
         const rows = records.filter(row => !row.archived);
         const content = doc.createElement('section');
+        content.className = 'dashboard-panel';
         const notice = doc.createElement('p');
         notice.setAttribute('role', 'status');
         root.replaceChildren(content, notice);
@@ -48,7 +49,7 @@
         }
         let order = 'vendor', ascending = true, query = '';
         function list(focus) {
-            heading('App and supplier reviews', focus);
+            heading('Your reviews', focus);
             if (canWrite && save) content.append(button('Add review', () => edit()));
             if (download) content.append(button('Download register', async () => {
                 try { await download(); } catch {

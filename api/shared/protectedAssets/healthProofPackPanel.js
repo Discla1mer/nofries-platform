@@ -19,7 +19,7 @@
     function mount(root, { suppliers = [], requirements = [], profile = {}, link, prepare, confirm }) {
         const doc = root.ownerDocument;
         const section = doc.createElement('section');
-        section.className = 'obligation-review';
+        section.className = 'obligation-review dashboard-panel';
         const notice = doc.createElement('p');
         notice.setAttribute('role', 'status');
         notice.className = 'dashboard-muted';
@@ -59,11 +59,10 @@
                 'Statuses come from that supplier\'s review above. The pack expires, and it is a readiness summary, not a certification.', 'dashboard-intro'));
         }
         function form() {
+            // #1540: only health organisations that use suppliers see this panel.
+            if (!inScope(profile)) { section.replaceChildren(); section.hidden = true; return; }
+            section.hidden = false;
             heading();
-            if (!inScope(profile)) {
-                section.append(node('p', 'This applies to health organisations that use suppliers. On Your requirements, under Monthly review, set Sector to Health and tick "Use suppliers who handle our information".'));
-                return;
-            }
             if (!suppliers.length || !requirements.length) {
                 section.append(node('p', 'Add the supplier\'s review above and the requirement it supports on Your requirements first.'));
                 return;
