@@ -1897,6 +1897,18 @@
         function button(text, action, className) {
             const node = element('button', text, className); node.type = 'button'; node.addEventListener('click', action); return node;
         }
+        function nzTime(iso) {
+            const when = new Date(iso);
+            if (Number.isNaN(when.getTime())) return '';
+            try {
+                return when.toLocaleString('en-NZ', { timeZone: 'Pacific/Auckland', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' NZ time';
+            } catch (error) { return iso.slice(0, 16).replace('T', ' ') + ' UTC'; }
+        }
+        function nzDate(day) {
+            const when = new Date(day + 'T12:00:00.000Z');
+            if (Number.isNaN(when.getTime())) return day;
+            try { return when.toLocaleDateString('en-NZ', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }); } catch (error) { return day; }
+        }
         let assessmentRows = [], directoryStart = null, nextDirectoryStart = null;
         const summary = element('section', undefined, 'work-queue-overview'); summary.setAttribute('aria-label', 'Client overview');
         const controls = element('div', undefined, 'work-queue-filters');
@@ -1936,8 +1948,7 @@
         function renderSummary() {
             summary.replaceChildren();
             if (!page.organisations.length) return;
-            summary.append(element('h2', 'Client overview'), element('p',
-                'Paid assessment status by framework. This view does not report the latest NCSC assessment or last submission date; open a client to see it.'));
+            summary.append(element('h2', 'Client overview'));
             const clients = element('ul');
             page.organisations.forEach(function (org, index) {
                 const item = element('li');
@@ -1982,12 +1993,11 @@
             if (!live() || loading || !page) return;
             list.replaceChildren();
             const rows = page.rows.filter(visible);
-            status.textContent = rows.length + (rows.length === 1 ? ' action shown' : ' actions shown') + ' · ' + page.coverage.checkedOrganisations +
-                (page.coverage.checkedOrganisations === 1 ? ' organisation’s action list checked on this page.' : ' organisations’ action lists checked on this page.') +
+            status.textContent = rows.length + (rows.length === 1 ? ' action' : ' actions') + '.' +
                 (page.coverage.partialOrganisations ? ' ' + page.coverage.partialOrganisations + ' partly checked.' : '') +
                 (page.coverage.unavailableOrganisations ? ' ' + page.coverage.unavailableOrganisations + ' unavailable; their actions are not shown.' : '') +
-                (page.nextCursor !== null ? ' More actions or organisations are available.' : ' No further pages.');
-            checked.textContent = 'Dates use UTC · Checked ' + page.asOf.slice(0, 10) + ' ' + page.asOf.slice(11, 16) + ' UTC';
+                (page.nextCursor !== null ? ' More actions or organisations are available.' : '');
+            checked.textContent = 'Checked ' + nzTime(page.asOf);
             page.organisations.forEach(function (organisation) {
                 if (filters.organisation && filters.organisation !== organisation.bindingId) return;
                 const items = rows.filter(function (row) { return row.bindingId === organisation.bindingId; });
@@ -2006,8 +2016,8 @@
                     const facts = element('div', undefined, 'work-queue-facts');
                     const labels = { open: 'Open', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed' };
                     facts.append(element('span', labels[row.status], 'work-queue-badge work-queue-status-' + row.status),
-                        element('span', row.assigned ? 'Assigned (eligibility not checked)' : 'Unassigned'),
-                        element('span', row.dueDate === null ? 'No due date' : (row.isOverdue ? 'Overdue · ' : 'Due ') + row.dueDate,
+                        element('span', row.assigned ? 'Assigned' : 'Unassigned'),
+                        element('span', row.dueDate === null ? 'No due date' : (row.isOverdue ? 'Overdue · ' : 'Due ') + nzDate(row.dueDate),
                             row.isOverdue ? 'work-queue-overdue' : ''));
                     content.append(facts);
                     const open = button('Open action', function () { openAction(row); });
