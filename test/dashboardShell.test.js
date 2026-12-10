@@ -1029,7 +1029,7 @@ test('the plan uses a customer-friendly name, not the stored code', () => {
     assert.doesNotMatch(freePlan.textContent, /Score/);
     // #1092: the plan card links to a Managed IT enquiry.
     const managed = freePlan.querySelector('a');
-    assert.equal(managed.textContent, 'Talk to No Fries about Managed IT');
+    assert.equal(managed.textContent, 'Want it done for you?');
     assert.equal(managed.href, '/contact.html?service=managed_it');
     const services = mount(free, { initialRoute: 'services' });
     assert.match(services.root.querySelector('.dashboard-subscription-panel').textContent, /Your plan: Free plan/);
@@ -1182,7 +1182,7 @@ test('design review 9 Dec: the Overview NCSC card leads with the gauge the pictu
     const picture = (_root, options) => {
         figure = _root.ownerDocument.createElement('svg');
         figure.setAttribute('class', 'nf-chart nf-chart-gauge');
-        options.summary.report({ headline: '32% in place', note: 'Up to 41% once 3 answers are confirmed', figure }, () => {});
+        options.summary.report({ headline: '32% in place', note: 'Up to 41% if your 3 Unknown answers are Yes', figure }, () => {});
         return { destroy() {}, requestLeave(commit) { commit(); return Promise.resolve(true); } };
     };
     const dom = mount(readyCyber(), { mountPicture: picture, readOverviewCheck: () => Promise.resolve(null) });

@@ -507,8 +507,9 @@
             appendMenu(nav, false);
             const subscription = element('div', 'dashboard-subscription');
             // #1092: point people to No Fries for Managed IT.
-            const managed = element('a', '', 'Talk to No Fries about Managed IT'); managed.href = '/contact.html?service=managed_it';
-            const managedNote = element('p', '', 'Want it done for you? ');
+            // Usability pass (Joel, 10 Dec 2026): one short link, not a sentence.
+            const managed = element('a', '', 'Want it done for you?'); managed.href = '/contact.html?service=managed_it';
+            const managedNote = element('p', '');
             managedNote.append(managed);
             subscription.append(element('span', 'dashboard-eyebrow', 'Your plan'), element('strong', '', planName()), managedNote);
             nav.id = 'dashboard-workspace-nav';

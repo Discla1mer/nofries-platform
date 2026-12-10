@@ -1699,6 +1699,11 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 }
 .overview-check .dashboard-picture-workspace:empty { display: none; }
 .overview-priorities li + li { margin-top: .4rem; }
+/* Usability pass (Joel, 10 Dec 2026): the checklist drawing keeps a fixed size and its own space, so long plan actions never run under it. */
+.overview-priorities li > a { vertical-align: top; }
+@media screen and (min-width: 62.0625rem) {
+    .nofries-dashboard .overview-priorities { padding-right: 11rem; background-size: auto 7.5rem, 320px; }
+}
 
 /* Design review 9 Dec (#1461): Board Reports reads as one pinned board paper with its actions in one row,
    and the detailed report as a smaller taped note beside it. */
