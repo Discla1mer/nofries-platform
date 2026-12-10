@@ -43,6 +43,13 @@ const SHORT_TERMS_DIGEST = '37f5a24be6ed46a4dba703de50599ea3ebc2ba616843b8994da1
 // Additive like the policies above, and only with the one-page agreement:
 // schedules compiled without it keep their exact text and digest.
 const EXTRAS_POLICY = 'report-downloads-v1';
+// Owner request, 10 Dec 2026: a much shorter, plain-English schedule and agreement
+// (r5). Additive like the policies above: schedules compiled with
+// short-2026-12-v1 keep their exact text, agreement and digest. This policy
+// replaces both the short terms and extras wording, so it never carries extrasPolicy.
+const PLAIN_TERMS_POLICY = 'plain-2026-12-v2';
+const PLAIN_TERMS_VERSION = 'nf-dashboard-2026-12-r5';
+const PLAIN_TERMS_DIGEST = 'af63995d11ebcbf3cc4429814164c01834940841f0e6bd3b3dcd4846d1f15511';
 const preparations = new WeakMap();
 const sha = value => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 const fail = () => { throw new Error('starter_plan_invalid'); };
@@ -148,8 +155,9 @@ function compileStarterSchedule(input) {
     if (deferred && (value.detailsPolicy !== DETAILS_POLICY || value.kind !== 'own')) fail();
     const nzProviders = Object.hasOwn(value, 'providersPolicy');
     if (nzProviders && value.providersPolicy !== PROVIDERS_POLICY) fail();
-    const shortTerms = Object.hasOwn(value, 'termsPolicy');
-    if (shortTerms && (value.termsPolicy !== TERMS_POLICY || !nzProviders)) fail();
+    const plainTerms = Object.hasOwn(value, 'termsPolicy') && value.termsPolicy === PLAIN_TERMS_POLICY;
+    const shortTerms = Object.hasOwn(value, 'termsPolicy') && !plainTerms;
+    if (shortTerms && value.termsPolicy !== TERMS_POLICY || (shortTerms || plainTerms) && !nzProviders || plainTerms && !open) fail();
     const reportDownloads = Object.hasOwn(value, 'extrasPolicy');
     if (reportDownloads && (value.extrasPolicy !== EXTRAS_POLICY || !shortTerms)) fail();
     const contact = fields(value.contact, deferred ? ['email', 'authorityEvidenceId']
@@ -162,8 +170,9 @@ function compileStarterSchedule(input) {
     if (framework.moduleId !== 'cyber_security') fail();
     id(framework.profileId); id(framework.version); id(framework.scoringVersion);
     const plan = starterOfferPlan(value), legacy = plan.planId === LEGACY_PLAN_ID;
-    if (shortTerms && !legacy) fail();
-    const terms = shortTerms ? { termsVersion: SHORT_TERMS_VERSION, termsDigest: SHORT_TERMS_DIGEST }
+    if ((shortTerms || plainTerms) && !legacy) fail();
+    const terms = plainTerms ? { termsVersion: PLAIN_TERMS_VERSION, termsDigest: PLAIN_TERMS_DIGEST }
+        : shortTerms ? { termsVersion: SHORT_TERMS_VERSION, termsDigest: SHORT_TERMS_DIGEST }
         : { termsVersion: plan.termsVersion, termsDigest: plan.termsDigest };
     // The reusable price/allowance decision is not evidence of this person's
     // authority to administer this particular organisation.
@@ -172,7 +181,7 @@ function compileStarterSchedule(input) {
         return [generic.approvalRef, generic.planId].includes(contact.authorityEvidenceId);
     })) fail();
     const quote = value => JSON.stringify(value); // Keep customer text as data in the immutable text archive.
-    const scheduleText = [
+    const scheduleText = plainTerms ? plainScheduleText(value, contact, deferred, plan, terms) : [
         'No Fries complimentary starter dashboard schedule',
         `Schedule: ${value.scheduleId}; version: ${plan.planId}`,
         `Organisation: ${quote(value.organisationName)}`,
@@ -223,6 +232,43 @@ function compileStarterSchedule(input) {
     return freeze({ schedule: { schemaVersion: 1, scheduleId: value.scheduleId, scheduleText, scheduleDigest },
         terms,
         representativeAuthorityEvidenceId: contact.authorityEvidenceId });
+}
+
+// The plain schedule (PLAIN_TERMS_POLICY): what a customer needs to scan, in
+// short lines. Identifiers stay in the signed record and the reference line.
+function plainScheduleText(value, contact, deferred, plan, terms) {
+    // Names were checked by text() and workEmail(): no line breaks, controls or markup.
+    const quote = item => item;
+    const client = value.kind === 'client';
+    return [
+        'Your No Fries schedule',
+        '',
+        `Organisation: ${quote(value.organisationName)}${client ? ' (client)' : ''}`,
+        ...(deferred ? [`Accepted by: ${quote(contact.email)}`] : [
+            `Accepted by: ${quote(contact.name)}, ${quote(contact.role)}, ${quote(contact.email)}`,
+            `Address: ${quote(contact.address)}${contact.registrationId === null ? '' : `; registration: ${quote(contact.registrationId)}`}`]),
+        'Price: free (NZ$0). Never turns into paid access automatically.',
+        'Access: no end date. Runs until either of us ends the agreement.',
+        value.accountType === 'company' ? `Users: ${plan.usersPerOrganisation}. Organisations: ${plan.companyOrganisations}.` :
+            `Users: ${plan.usersPerOrganisation} per organisation. Client organisations: no limit. Each client accepts its own schedule.`,
+        `Assessments: up to ${plan.assessmentSubmissionsPerOrganisation} per organisation. Editing a saved assessment does not use another.`,
+        '',
+        'Free',
+        '- Cyber security check (NCSC), Improvement Plan and Overview',
+        '- AI use check and other free self-checks',
+        '- Report downloads',
+        '',
+        'Paid, only if you order it',
+        '- NIST CSF 2.0, ISO 27001 and Health Level 2 checks, and evidence uploads: NZ$9.90 + GST a month',
+        '- Managed IT: from NZ$39 + GST per user a month, by separate agreement',
+        '',
+        'Not included: monitoring, incident response, fixing issues, audits or certification.',
+        '',
+        'Your results are worked out without AI. Your data is stored in New Zealand (Microsoft Azure). Sign-in uses Microsoft Entra External ID (Australia). Emails are sent by Resend. Ending access does not delete saved work.',
+        '',
+        `Reference: schedule ${value.scheduleId}; agreement ${terms.termsVersion} (SHA-256 ${terms.termsDigest}).`,
+        ''
+    ].join('\n');
 }
 
 // IDs, actual activation time and profile come from trusted durable records.
@@ -341,5 +387,5 @@ function compileStarterActivation(input) {
     return freeze({ nextState, activationIntent });
 }
 
-module.exports = { consultantClientLimit, DETAILS_POLICY, PROVIDERS_POLICY, TERMS_POLICY, EXTRAS_POLICY, SHORT_TERMS_VERSION, SHORT_TERMS_DIGEST, LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID, CONSULTANT_ORGANISATION_POLICY, ACCESS_POLICY, usesUnlimitedConsultantPolicy, approvedStarterPlan, starterOfferPlan, accountWindow,
+module.exports = { consultantClientLimit, DETAILS_POLICY, PROVIDERS_POLICY, TERMS_POLICY, EXTRAS_POLICY, SHORT_TERMS_VERSION, SHORT_TERMS_DIGEST, PLAIN_TERMS_POLICY, PLAIN_TERMS_VERSION, PLAIN_TERMS_DIGEST, LEGACY_PLAN_ID, THREE_MONTH_PLAN_ID, CONSULTANT_ORGANISATION_POLICY, ACCESS_POLICY, usesUnlimitedConsultantPolicy, approvedStarterPlan, starterOfferPlan, accountWindow,
     starterAuthorityExpiry, compileStarterSchedule, compileStarterPreparation, compileStarterActivation };
