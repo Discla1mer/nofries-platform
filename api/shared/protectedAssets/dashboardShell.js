@@ -1527,16 +1527,27 @@
             };
             const frameworks = options.paidFrameworks ? registry.paidFrameworks : [];
             const lockedRefs = frameworks.filter(ref => !options.paidFrameworks.some(row => registry.sameFramework(row, ref)));
+            // Usability pass (Joel, 10 Dec 2026): locked checks share one panel with one price and one Request access.
+            let lockedPanel = null, lockedTiles = null;
             for (const ref of frameworks) {
                 const included = !lockedRefs.includes(ref);
-                const card = panel(ref.label, ref.description);
-                card.append(badge(included ? 'Included' : 'Locked'));
                 if (included) {
-                    card.append(button('Open ' + ref.label, function () { openFramework(root, ref); }));
+                    const card = panel(ref.label, ref.description);
+                    card.append(badge('Included'), button('Open ' + ref.label, function () { openFramework(root, ref); }));
+                    cards.append(card);
                 } else {
+                    if (!lockedPanel) {
+                        lockedPanel = element('section', 'dashboard-panel dashboard-paid-checks');
+                        lockedPanel.append(element('h2', '', 'Paid checks'));
+                        lockedTiles = element('ul', 'dashboard-paid-check-tiles');
+                        lockedPanel.append(lockedTiles);
+                    }
+                    const card = element('li', 'dashboard-paid-check-tile');
+                    card.append(element('h3', '', ref.label), badge('Locked'), element('p', 'dashboard-muted', ref.description));
+                    lockedTiles.append(card);
                     const preview = examples[ref.profileId];
                     if (preview) {
-                        const example = element('a', 'dashboard-button dashboard-button-secondary', preview.label);
+                        const example = element('a', 'dashboard-paid-check-example', preview.label);
                         example.href = preview.href;
                         const focusKey = ref.profileId === 'nf-nist-csf-2-0-core' ? 'nist' : 'iso';
                         example.id = 'framework-example-' + focusKey;
@@ -1547,17 +1558,21 @@
                         });
                         card.append(example);
                     }
-                    const contact = element('a', 'dashboard-button dashboard-framework-contact', 'Request access');
-                    contact.href = '/contact.html?service=framework_readiness';
-                    if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
-                    contact.addEventListener('click', function (event) {
-                        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
-                            !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
-                        if (options.openFrameworkEnquiry(contact, { bundle: lockedRefs.slice() }, 'monthly')) event.preventDefault();
-                    });
-                    card.append(element('p', 'dashboard-access-price', 'NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.'), contact);
                 }
-                cards.append(card);
+            }
+            if (lockedPanel) {
+                const contact = element('a', 'dashboard-button dashboard-framework-contact', 'Request access');
+                contact.href = '/contact.html?service=framework_readiness';
+                if (options.openFrameworkEnquiry) contact.setAttribute('aria-haspopup', 'dialog');
+                contact.addEventListener('click', function (event) {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
+                        !active() || !main.contains(contact) || typeof options.openFrameworkEnquiry !== 'function') return;
+                    if (options.openFrameworkEnquiry(contact, { bundle: lockedRefs.slice() }, 'monthly')) event.preventDefault();
+                });
+                const buy = element('div', 'dashboard-paid-checks-buy');
+                buy.append(element('p', 'dashboard-access-price', 'NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.'), contact);
+                lockedPanel.append(buy);
+                cards.append(lockedPanel);
             }
         }
         function openFramework(root, ref, assessmentId) {
