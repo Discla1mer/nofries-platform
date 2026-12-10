@@ -546,6 +546,8 @@ progress.ncsc-saved-progress::-moz-progress-bar { background: var(--dashboard-bl
 .ncsc-draft-observation-list { padding-left: 1.25rem; }
 .ncsc-draft-observation-list .dashboard-text-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .ncsc-focus-help details > summary { font-family: var(--font-sans); font-weight: var(--dashboard-weight-emphasis); }
+/* Usability pass: closed help pills stack tightly. */
+.ncsc-focus-help > details:not([open]) { margin: .2rem 0; }
 .ncsc-glossary dt { margin-top: .75rem; font-weight: 700; }
 .ncsc-glossary dd { margin: .25rem 0 0; }
 .ncsc-preserve-text { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -608,8 +610,10 @@ progress.ncsc-saved-progress::-moz-progress-bar { background: var(--dashboard-bl
 .ncsc-navigation-actions button { white-space: normal; }
 .ncsc-actions, .ncsc-question-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin: 1.5rem 0; }
 .ncsc-question-navigation { justify-content: space-between; }
-.ncsc-navigation-more { display: contents; }
-.ncsc-navigation-more-toggle { display: none; }
+/* Usability pass (Joel, 10 Dec 2026): the two jump buttons sit under More on every screen, so one question has Previous, Next and More. */
+.ncsc-navigation-more { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: .65rem; }
+.ncsc-navigation-more.ncsc-navigation-collapsed { display: none; }
+.ncsc-navigation-more-toggle { display: inline-flex; }
 /* Review and submit joins the bar when every answer is in (#725). */
 .ncsc-navigation-review-slot { display: contents; }
 .ncsc-navigation-actions [hidden], .ncsc-navigation-ready[hidden] { display: none; }
@@ -1036,14 +1040,12 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     /* Keep navigation in the answer column so opening guidance cannot displace it.
        The column can grow for a rationale or enlarged text. */
     .ncsc-draft-question-page .ncsc-focus-layout { grid-template-columns: minmax(0, 2fr) minmax(13rem, 1fr); }
-    .ncsc-question-column > .ncsc-focus-answers { min-height: min(58rem, calc(100svh - 7.75rem)); }
     .ncsc-draft-question-page .ncsc-answer-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ncsc-draft-question-page .ncsc-question-navigation { margin: 0; padding-block-start: .5rem; }
 }
 @media screen and (min-width: 48.0625rem) {
     /* The desktop document already supplies a scroll inset for the dashboard. */
     .ncsc-draft-question-page > .ncsc-focus-header + .ncsc-question { scroll-margin-block-start: 2.75rem; }
-    .ncsc-question-column > .ncsc-focus-answers { min-height: min(58rem, calc(100svh - 11.75rem)); }
 }
 /* Keep the question and its existing guidance together when section navigation moves alongside them. */
 @media screen and (min-width: 90rem) {
