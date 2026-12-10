@@ -2177,7 +2177,7 @@ describe('ready Cyber composition', () => {
         // Mockup match (#1474): the date is a small "Done" tag.
         expect(button.parentElement.querySelector('.check-hub-done').textContent).toMatch(/^Done \d+ \w+$/);
         // Design review 9 Dec (#1460): the card says what the check covers and how long it takes; done = mustard.
-        expect(button.parentElement.textContent).toContain('16 questions · about 15 min');
+        expect(button.parentElement.textContent).toContain('14 questions · about 15 min');
         expect(button.parentElement.classList.contains('check-hub-card')).toBe(true);
         expect(button.className).toBe('dashboard-button');
         const start = pickButton(h, 'Start');
@@ -2231,12 +2231,20 @@ describe('ready Cyber composition', () => {
                 'nf-nist-csf-2-0-core': ['/fictional-nist-example.html', 'View a fictional NIST CSF 2.0 example'],
                 'nf-iso-27001-2022-readiness': [previewHref, 'View a fictional ISO 27001 example']
             };
+            // Locked checks are tiles in one "Paid checks" panel with a single price and Request access.
+            const paid = root.querySelectorAll('.dashboard-paid-checks');
+            const anyLocked = included.length < registry.paidFrameworks.length;
+            expect(paid).toHaveLength(anyLocked ? 1 : 0);
+            if (anyLocked) {
+                expect(paid[0].querySelectorAll('a').filter(link => link.href === '/contact.html?service=framework_readiness').map(link => link.textContent)).toEqual(['Request access']);
+                expect(paid[0].textContent.match(/NZ\$9\.90 \+ GST a month unlocks NIST, ISO and Health Level 2\./g)).toHaveLength(1);
+            }
             for (const [index, ref] of registry.paidFrameworks.entries()) {
-                const card = root.querySelectorAll('.dashboard-panel').find(panel => panel.querySelector('h2')?.textContent === ref.label);
-                const requests = card.querySelectorAll('a').filter(link => link.href === '/contact.html?service=framework_readiness');
                 const locked = !included.includes(index);
-                expect(requests.map(link => link.textContent)).toEqual(locked ? ['Request access'] : []);
-                expect(card.textContent.includes('NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.')).toBe(locked);
+                const card = locked ? root.querySelectorAll('.dashboard-paid-check-tile').find(tile => tile.querySelector('h3')?.textContent === ref.label)
+                    : root.querySelectorAll('.dashboard-panel').find(panel => panel.querySelector('h2')?.textContent === ref.label);
+                expect(card).toBeTruthy();
+                if (!locked) expect(card.querySelectorAll('a').filter(link => link.href === '/contact.html?service=framework_readiness')).toHaveLength(0);
                 const links = card.querySelectorAll('a').filter(link => link.href.startsWith('/fictional-'));
                 expect(links).toHaveLength(included.includes(index) || !previews[ref.profileId] ? 0 : 1);
                 if (links.length) expect([links[0].href, links[0].textContent]).toEqual(previews[ref.profileId]);
