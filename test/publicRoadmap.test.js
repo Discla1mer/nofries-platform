@@ -13,7 +13,7 @@ test('the published roadmap is exactly generated from the source of truth', () =
     expect(html.match(marker)?.[0]).toBe(renderRoadmap(data));
     expect(Object.keys(data.lanes)).toEqual(['Done', 'In progress', 'Next', 'Later']);
     expect(new Set(data.items.map(i => i.id)).size).toBe(data.items.length);
-    expect(data.notice).toBe('Planned work has no confirmed dates. Scope, order and availability may change, and planned work does not promise subscription inclusion.');
+    expect(data.notice).toBe('Planned work has no fixed dates and may change.');
     expect(data.lastUpdated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(html).toContain(`<p>Last updated <time datetime="${data.lastUpdated}">${formatDate(data.lastUpdated)}</time>.</p>`);
     expect(html).toContain('<meta name="description" content="The No Fries product roadmap: what you can use today, what is being built and what is planned. Planned work has no confirmed dates.">');

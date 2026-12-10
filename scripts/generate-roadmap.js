@@ -76,7 +76,7 @@ function renderRoadmap(data = readRoadmap()) {
     }
     if (!order.includes('Done')) lines.push('</div>');
     lines.push('<details class="roadmap-fine"><summary>Fine print</summary>',
-        `<p>${escape(data.notice)} What you can use depends on the access your organisation has agreed.</p>`,
+        `<p>${escape(data.notice)}</p>`,
         '</details>', '<!-- ROADMAP:END -->');
     return lines.join('\n');
 }

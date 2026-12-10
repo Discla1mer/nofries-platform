@@ -242,10 +242,10 @@ the N/A review and email reminders are switched on.
   "title": "Where the No Fries dashboard is heading",
   "lastUpdated": "2026-12-06",
   "lead": "What we are building now, what comes next and everything you can already use. Choose a line of work to follow just that thread.",
-  "notice": "Planned work has no confirmed dates. Scope, order and availability may change, and planned work does not promise subscription inclusion.",
+  "notice": "Planned work has no fixed dates and may change.",
   "serviceNote": "Managed IT is a separate service from the dashboard.",
   "laneLabels": {"In progress": "Now"},
-  "lanes": {"Done": "Released and available for the accounts described.", "In progress": "Planned work being built or checked; not available yet.", "Next": "Planned work for the next planning window.", "Later": "Planned longer-term work; scope and order may change."},
+  "lanes": {"Done": "Released and available for the accounts described.", "In progress": "Planned work being built or checked; not available yet.", "Next": "Planned work for the next planning window.", "Later": "Planned longer-term work."},
   "items": [
     {"id": "privacy-requests", "lane": "Done", "theme": "run", "short": "Privacy requests", "period": "Oct–Dec 2026", "title": "Ask for a copy or deletion of your information", "text": "In Settings, open Data and privacy to ask for a copy of your information or to have it deleted. We record the request and reply within 20 working days. Nothing is exported or deleted automatically.", "prs": [909, 910], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7370664567"},
     {"id": "recent-activity", "lane": "Done", "theme": "run", "short": "Your activity", "period": "Oct–Dec 2026", "title": "See your own recent activity", "text": "Settings shows your own changes in this organisation over the last 90 days, such as assessments you started or submitted and changes to your plan, settings and contact details.", "prs": [911], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7371380732"},
