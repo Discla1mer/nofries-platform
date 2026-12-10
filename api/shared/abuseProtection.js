@@ -30,7 +30,7 @@ const defaultRateLimits = {
     // whole instance has a ceiling so many addresses together cannot make
     // unbounded storage writes.
     authLoginStart: { windowMs: 10 * 60 * 1000, max: 30 },
-    authLoginStartTotal: { windowMs: 10 * 60 * 1000, max: 600 }
+    authLoginStartTotal: { windowMs: 10 * 60 * 1000, max: 3000 }
 };
 
 const defaultBlockedUserAgentFragments = [
