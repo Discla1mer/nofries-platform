@@ -220,10 +220,10 @@ test('queue reads current authority without directory or selection writes and hi
     expect(h.queue.textContent).not.toContain('Review backups');
     await h.reply(3, 200, state());
     expect(h.status).toBe('queue'); expect(titles(h)).toEqual(['Review backups']);
-    expect(h.queue.textContent).toContain('1 action shown');
-    expect(h.queue.textContent).toContain('1 organisation’s action list checked on this page');
-    expect(h.queue.textContent).toContain('Dates use UTC');
-    expect(h.queue.textContent).toContain('Assigned (eligibility not checked)');
+    expect(h.queue.textContent).toContain('1 action.');
+    expect(h.queue.textContent).toMatch(/Checked .+ NZ time/);
+    expect(h.queue.textContent).not.toMatch(/UTC|checked on this page|eligibility not checked|No further pages/);
+    expect(h.queue.textContent).toContain('Assigned');
     expect(button(h, 'Work queue').getAttribute('aria-current')).toBe('page');
     expect(h.requests.map(item => item.url)).toEqual(['/api/dashboard/session', '/api/dashboard/session',
         '/api/dashboard/work-queue?limit=50', '/api/dashboard/session']);
@@ -252,7 +252,7 @@ test('status and attention filters preserve distinct UTC date boundaries without
         action('Completed yesterday', { status: 'completed', dueDate: '2026-09-07' })];
     await ready(h, page(rows));
     expect(titles(h)).toEqual(['Overdue blocked', 'Due today', 'Due in six days', 'Due in seven days', 'No owner']);
-    expect(h.queue.textContent).toContain('5 actions shown');
+    expect(h.queue.textContent).toContain('5 actions.');
     change(h, 'workQueueAttention', 'soon'); expect(titles(h)).toEqual(['Due today', 'Due in six days']);
     change(h, 'workQueueAttention', 'overdue'); expect(titles(h)).toEqual(['Overdue blocked']);
     change(h, 'workQueueAttention', 'blocked'); expect(titles(h)).toEqual(['Overdue blocked']);
@@ -483,7 +483,7 @@ test.each([true, false])('client overview only publishes confirmed status for th
     expect(clients[1].textContent).toContain('No improvement plan found.');
     expect(h.queue.textContent).not.toContain('fully checked');
     expect(clients[1].textContent.includes('NIST CSF 2.0: Submitted')).toBe(ok);
-    expect(h.queue.textContent).toContain('does not report the latest NCSC assessment or last submission date');
+    expect(h.queue.textContent).not.toContain('does not report the latest NCSC assessment');
     expect(h.requests.every(item => item.init.method === 'GET')).toBe(true);
 });
 
