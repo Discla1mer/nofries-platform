@@ -6,8 +6,10 @@ const path = require('node:path');
 // between Home, Pricing, Managed IT, Roadmap and Contact, and log in, anywhere.
 // News was retired; no page links to it.
 const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
-const hrefs = html => [...html.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map(match => match[1]);
-const labels = html => [...html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)].map(match => match[1].replace(/<[^>]*>/g, '').trim());
+// #1519: the phone-only Menu link jumps to the footer list; it is not one of the shared page links.
+const withoutMenu = html => html.replace(/\s*<a class="site-menu" href="#site-links">Menu<\/a>/g, '');
+const hrefs = html => [...withoutMenu(html).matchAll(/<a\b[^>]*href="([^"]+)"/g)].map(match => match[1]);
+const labels = html => [...withoutMenu(html).matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)].map(match => match[1].replace(/<[^>]*>/g, '').trim());
 const MAIN = ['/', '/pricing.html', '/managed-it.html', '/roadmap.html', '/contact.html', '/login?intent=login'];
 const MAIN_LABELS = ['Home', 'Pricing', 'Managed IT', 'Roadmap', 'Contact', 'Log in'];
 const FOOTER = ['/', '/pricing.html', '/managed-it.html', '/roadmap.html', '/contact.html', '/about.html', '/security.html', '/faq.html', '/help.html', '/privacy.html', '/terms.html'];
@@ -20,7 +22,7 @@ test.each(PAGES)('%s uses the shared main and footer links', name => {
     expect(main).not.toBeNull();
     expect(hrefs(main[1])).toEqual(MAIN);
     expect(labels(main[1])).toEqual(MAIN_LABELS);
-    const footer = html.match(/<footer class="home-footer">[\s\S]*?<nav aria-label="Footer links">([\s\S]*?)<\/nav>/);
+    const footer = html.match(/<footer class="home-footer">[\s\S]*?<nav aria-label="Footer links" id="site-links" tabindex="-1">([\s\S]*?)<\/nav>/);
     expect(footer).not.toBeNull();
     expect(hrefs(footer[1])).toEqual(FOOTER);
     expect(labels(footer[1])).toEqual(FOOTER_LABELS);
@@ -80,6 +82,16 @@ test('on phones the header keeps only Log in, and the footer lists every page li
             expect([name, href, Boolean(footer) && new RegExp('href="' + href.replace('.', '\\.') + '(?:[?#"])').test(footer[0])]).toEqual([name, href, true]);
     }
     expect(phone[0]).toMatch(/body \.home-footer nav \{ display: grid;/);
+    // #1519 (Joel, 11 Dec): phones also show a Menu link that jumps to the footer page list; wider screens hide it.
+    expect(css).toMatch(/\nbody \.site-header nav\[aria-label="Main navigation"\] > a\.site-menu \{ display: none; \}/);
+    expect(phone[0]).toMatch(/nav\[aria-label="Main navigation"\] > a\.site-menu \{ display: inline-flex; align-items: center; min-width: 44px; min-height: 44px;/);
+    expect(phone[0].indexOf('> a.site-menu')).toBeGreaterThan(phone[0].indexOf('> a:not(.site-login, .homepage-login)'));
+    for (const name of PAGES) {
+        const html = read(name), nav = html.match(/<nav aria-label="Main navigation">([\s\S]*?)<\/nav>/);
+        if (!nav) continue;
+        expect([name, /<a class="site-menu" href="#site-links">Menu<\/a>\s*<a class="(?:site-login|homepage-login)"/.test(nav[1])]).toEqual([name, true]);
+        expect([name, (html.match(/<nav aria-label="Footer links" id="site-links" tabindex="-1">/g) || []).length]).toEqual([name, 1]);
+    }
     expect(phone[0]).toMatch(/min-height: 48px;/);
 });
 
