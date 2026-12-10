@@ -38,7 +38,7 @@ test.each([
 ])('anything else (%s) leaves the page unchanged', async search => {
     const page = await land(search);
     expect(page.title).toBe(DEFAULT_TITLE);
-    expect(page.lead).toMatch(/^A free check for New Zealand small businesses/);
+    expect(page.lead).toMatch(/^A free check for New Zealand organisations/);
 });
 
 test('the static homepage still applies campaign copy in the browser', () => {
