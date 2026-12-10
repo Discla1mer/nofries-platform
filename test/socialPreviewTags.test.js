@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const pages = ['index.html', 'managed-it.html', 'board.html', 'insurance.html', 'invoice-scams.html', 'supplier-questionnaire.html', 'law-firms.html', 'accountants.html'];
+const pages = ['index.html', 'managed-it.html', 'board.html', 'insurance.html', 'invoice-scams.html', 'supplier-questionnaire.html', 'law-firms.html', 'accountants.html', 'health.html'];
 
 function meta(html, attribute, name) {
     const match = html.match(new RegExp('<meta ' + attribute + '="' + name.replace(/[:]/g, '\\:') + '" content="([^"]*)">'));

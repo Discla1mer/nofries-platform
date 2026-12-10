@@ -20,7 +20,8 @@ test('the only button names where it goes and goes to sign-in', () => {
     const buttons = [...section.matchAll(/<a class="button" href="([^"]+)">([^<]+)<\/a>/g)];
     expect(buttons).toHaveLength(1);
     expect(buttons[0][1]).toBe('/login?intent=login');
-    expect(buttons[0][2]).toBe('Go to the Microsoft sign-in page');
+    // #1528: the button lands on No Fries sign-in, so it says so.
+    expect(buttons[0][2]).toBe('Go to sign in');
     expect(section).not.toContain('>Continue to sign in<');
-    expect(section).toContain('Choose <strong>Go to the Microsoft sign-in page</strong> below.');
+    expect(section).toContain('Choose <strong>Go to sign in</strong> below, then <strong>Sign in to your account</strong>.');
 });

@@ -177,3 +177,9 @@ test.each([['law-firms', 'law'], ['accountants', 'accountants']])('%s serves onl
         expect(link.href).toBe(value === sector ? '/pricing?utm_source=meta&utm_campaign=' + sector + '#pricing-managed-it' : '/pricing#pricing-managed-it');
     }
 });
+
+// #1528: the invoice-scam guide ends with what to do if the money has already gone.
+test('/invoice-scams says what to do if you have already paid', () => {
+    const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'invoice-scams.html'), 'utf8');
+    expect(html).toContain('<strong>Already paid?</strong> Call your bank now, then <a href="https://www.ncsc.govt.nz/report/" rel="noopener">report it to the NCSC</a>.');
+});
