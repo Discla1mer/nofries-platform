@@ -43,7 +43,7 @@
             if (execute) {
                 if (result.outcome !== 'succeeded' || result.operationId !== prior.operationId) throw new Error();
                 status.textContent = action === 'add'
-                    ? 'Colleague added. Ask them to sign up at nofries.nz with ' + input.colleagueEmail + ' before ' +
+                    ? 'Colleague added. Ask them to sign up or sign in at nofries.nz with ' + input.colleagueEmail + ' before ' +
                         new Date(result.expiresAt).toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' }) + '.'
                     : action === 'remove' ? 'Colleague removed. They can no longer open this company.' : 'Invitation cancelled.';
             } else {
