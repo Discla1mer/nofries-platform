@@ -13,10 +13,10 @@ const CHOICES = { industries: [{ code: 'retail', label: 'Retail and wholesale' }
 const profile = values => ({ schemaVersion: 1, revision: 0, website: null, industry: null, region: null, sizeBand: null, updatedAt: null, ...values });
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function mount(port) {
+function mount(port, extra) {
     const dom = createDom();
     const controller = shell.mount(dom.root, projectDashboard(fixture()), { initialRoute: 'settings', settingsAccount: { name: 'Alex Example' },
-        ...(port ? { organisationProfile: port } : {}) });
+        ...(port ? { organisationProfile: port } : {}), ...(extra || {}) });
     const walk = node => [node, ...node.children.flatMap(walk)];
     const byId = id => walk(dom.root).find(node => node.id === id) || null;
     const submit = () => { const form = dom.root.querySelector('form'); for (const fn of form.events.submit) fn({ preventDefault() {} }); };
@@ -97,4 +97,15 @@ test('Settings says how to add a colleague', () => {
     expect(ask.href).toBe('/contact.html');
     h.controller.destroy();
     expect(JSON.parse(fs.readFileSync(path.join(__dirname, '../api/shared/customerSignup/starterPlan.json'), 'utf8')).usersPerOrganisation).toBe(1);
+});
+
+// #1540: consultants and No Fries staff are No Fries, so they are not told to ask No Fries.
+test.each([
+    ['a consultant workspace', { onOpenOrganisations() {} }],
+    ['a No Fries staff email', { settingsAccount: { name: 'Sam Staff', label: 'sam@NoFries.nz' } }],
+])('Settings hides the add-a-colleague line for %s', (_, extra) => {
+    const h = mount(null, extra);
+    expect(h.dom.root.textContent).not.toContain('Ask No Fries to add a colleague');
+    expect(h.dom.root.textContent).toContain('You stay signed in for up to 4 hours.');
+    h.controller.destroy();
 });
