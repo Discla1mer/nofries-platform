@@ -79,10 +79,10 @@
             const count = content.questions.filter(q => values[q.id]).length;
             const list = node('ol');
             for (const action of actions) list.append(node('li', action));
-            result.replaceChildren(node('h3', 'Next steps'), node('p', count + ' of 14 practice questions answered.'));
-            if (actions.length) result.append(list);
-            else result.append(node('p', count < 14 ? 'Answer the remaining questions to find more next steps.' :
-                'No gaps reported in these answers. Check one example before relying on the result.'));
+            // Usability pass (Joel, 10 Dec 2026): the save bar shows the count, so only the steps are listed here.
+            result.replaceChildren();
+            if (actions.length) result.append(node('h3', 'Next steps'), list);
+            else if (count === 14) result.append(node('h3', 'Next steps'), node('p', 'No gaps reported in these answers. Check one example before relying on the result.'));
         }
         section.append(heading, node('h3', 'Does the federal Act apply?'), node('p', content.scopeNote));
         const turnover = choice(section, 'What was your highest annual turnover?', content.turnoverChoices);
@@ -99,7 +99,7 @@
         turnover.addEventListener('change', updateGuide);
         exception.addEventListener('change', updateGuide);
         updateGuide();
-        section.append(exceptions, step, source('scope', 'OAIC small-business checklist'), node('p', writable ? 'Choose your scope below, then save it with your practice answers.' : 'Your organisation’s saved scope is shown below.'));
+        section.append(exceptions, step, source('scope', 'OAIC small-business checklist'), ...(writable ? [] : [node('p', 'Your organisation’s saved scope is shown below.')]));
         select(section, 'scope', 'Your assessment of federal coverage', content.scope);
         section.append(result);
         if (writable && typeof options.readDecisionTools === 'function') {

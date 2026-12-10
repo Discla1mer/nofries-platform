@@ -1806,6 +1806,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 
 /* Dashboard declutter (Joel, 10 Dec 2026): small shared diagrams that replace explanatory text. */
 .answer-mix { margin-top: .5rem; }
+.nz-privacy-help-row { margin: .5rem 0; }
 .answer-mix-bar { display: flex; gap: 2px; height: .8rem; border-radius: .4rem; overflow: hidden; background: #efe6d2; }
 .answer-mix-bar > span { flex-basis: 0; min-width: 4px; }
 .answer-mix-legend { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .9375rem; color: #261f17; }
