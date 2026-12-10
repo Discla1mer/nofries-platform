@@ -34,7 +34,7 @@
         partly: 'Some parts are in place, or only part of your scope is covered. Plans alone do not count.',
         ad_hoc: 'It happens sometimes, but it is not written down, owned or checked.',
         mfa_key: 'Important accounts sign in with a passkey or a physical security key.',
-        mfa_number_matching: 'You approve each sign-in in an app by typing the number shown on screen.',
+        mfa_number_matching: 'You approve each sign-in in an app by typing the number shown on screen. Better than a plain tap, but not phishing-resistant.',
         mfa_push: 'You approve each sign-in by tapping a notification in an app.',
         mfa_authenticator: 'You type a code from an authenticator app.',
         mfa_text_code: 'You get a code by text message or email.',
@@ -60,7 +60,7 @@
         'NF-NCSC-MCSS-MF-01-Q1': ['A stolen password on its own should not be enough to get into email, banking or admin tools.', 'partly',
             'Email and banking ask for a code, but our accounting software and the login used to manage our systems do not.',
             '16.7.42.C.01–03 (CIDs 7563, 6953, 7564)', 'Check enforcement, secure recovery, exclusions and phishing-resistant MFA guidance.'],
-        'NF-NCSC-MCSS-MF-01-Q2': ['Text and email codes can be intercepted or phished. Number matching is better than a plain tap. Only passkeys and security keys resist real-time phishing.', 'mfa_mixed',
+        'NF-NCSC-MCSS-MF-01-Q2': ['Text and email codes can be intercepted or phished. Number matching is better than a plain tap, but it is not phishing-resistant. Only passkeys and security keys resist real-time phishing.', 'mfa_mixed',
             'Most of us use the authenticator app, but the finance manager still gets codes by text.',
             '16.7.42.C.05–06 (CIDs 7566, 7567)', 'These cover phishing-resistant MFA. Check which accounts, especially privileged and remote access, must use it.'],
         'NF-NCSC-MCSS-DU-01-Q1': ['Someone needs to notice an attack within hours, not weeks, while it can still be contained.', 'unknown',
@@ -109,7 +109,7 @@
     const TILE_HINT = {
         yes: 'In place across your scope.', partial: 'Some parts are in place.', partly: 'Some parts are in place.',
         no: 'Planned or yet to start.', unknown: 'Not sure? You can check later.', not_applicable: 'Explain why it does not apply.',
-        ad_hoc: 'Occasional and informal.', mfa_key: 'Passkey or physical key.', mfa_number_matching: 'Match a number in an app.',
+        ad_hoc: 'Occasional and informal.', mfa_key: 'Passkey or physical key. Phishing-resistant.', mfa_number_matching: 'Match a number in an app. Not phishing-resistant.',
         mfa_push: 'Approve an app notification.', mfa_authenticator: 'Enter a code from an app.',
         mfa_text_code: 'Enter a text or email code.', mfa_mixed: 'Includes text or email codes.', mfa_none: 'No extra sign-in step.'
     };

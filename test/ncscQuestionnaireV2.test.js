@@ -643,6 +643,8 @@ describe('question talking points and a simpler footer', () => {
         expect(nzismText['NF-NCSC-MCSS-MF-01-Q2']).toContain('CIDs 7566, 7567');
         expect(nzismText['NF-NCSC-MCSS-MF-01-Q2']).not.toBe(nzismText['NF-NCSC-MCSS-MF-01-Q1']);
         expect(whyText['NF-NCSC-MCSS-MF-01-Q2']).toContain('Only passkeys and security keys resist real-time phishing.');
+        // #1522: say outright that number matching is not phishing-resistant.
+        expect(whyText['NF-NCSC-MCSS-MF-01-Q2']).toContain('Number matching is better than a plain tap, but it is not phishing-resistant.');
         expect(whyText['NF-NCSC-MCSS-MF-01-Q2']).not.toContain('Number matching, passkeys and security keys');
         // #914: the patching card cites the NZISM 2-day critical-patch control and says NZISM sets its own deadline.
         expect(nzismText['NF-NCSC-MCSS-PA-01-Q1']).toContain('12.4.4.C.01');
@@ -711,4 +713,13 @@ describe('question talking points and a simpler footer', () => {
         expect(ui.root.querySelector('.ncsc-provenance').textContent).not.toContain('NZISM');
         ui.controller.destroy();
     });
+});
+
+test('#1522: the MFA answer tiles, shown at every width, say which methods are phishing-resistant', () => {
+    const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'api/shared/protectedAssets/ncscQuestionnaire.js'), 'utf8');
+    const tiles = source.slice(source.indexOf('const TILE_HINT = {'), source.indexOf('const QUESTION_INPUT_GUIDANCE'));
+    expect(tiles).toContain("mfa_number_matching: 'Match a number in an app. Not phishing-resistant.'");
+    expect(tiles).toContain("mfa_key: 'Passkey or physical key. Phishing-resistant.'");
+    const meanings = source.slice(source.indexOf('const ANSWER_GUIDANCE = {'), source.indexOf('const TALKING_POINTS'));
+    expect(meanings).toMatch(/mfa_number_matching: '[^']*not phishing-resistant\.'/);
 });
