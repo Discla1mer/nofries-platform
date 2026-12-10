@@ -13,7 +13,7 @@ const DEFINITIONS = [
         name: 'No Fries Managed IT',
         category: 'Managed IT',
         outcome: 'One accountable No Fries Managed IT service for day-to-day support, device care, business-app administration, supplier follow-up and Proof every month.',
-        ideal: 'Small and mid-sized organisations that want straightforward remote support without the cost and complexity of a large provider.',
+        ideal: 'New Zealand organisations that want straightforward remote support without the cost and complexity of a large provider.',
         gaps: ['Slow or inconsistent IT support', 'Unclear ownership', 'Multiple suppliers without one accountable operator'],
         prerequisites: ['Confirm people, devices, locations, important applications, the main business platform and the current support model.'],
         disqualifiers: ['A requirement for unlimited 24/7 staffed user support or specialist industrial technology support as part of the standard monthly service.'],

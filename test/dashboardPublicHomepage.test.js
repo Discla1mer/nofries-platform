@@ -24,7 +24,7 @@ test('public identity and metadata lead with the standalone Dashboard', () => {
     assert.match(html, /<p class="homepage-lockup"><img class="lockup-logo" src="\/images\/nofries-mark-large\.webp" width="640" height="662" alt="No Fries"><\/p>/);
     assert.doesNotMatch(html, /lockup-tagline/);
     assert.match(html, /<h1 id="home-title" class="homepage-headline">Know where your business stands on cyber security in about 15 minutes\.<\/h1>/);
-    assert.match(html, /A free check for New Zealand small businesses, based on guidance from New Zealand’s National Cyber Security Centre \(NCSC\)\./);
+    assert.match(html, /A free check for New Zealand organisations, based on guidance from New Zealand’s National Cyber Security Centre \(NCSC\)\./);
     assert.match(html, /Free, with no expiry · No card required/);
     // "Dashboard" is not repeated in the public content.
     assert.equal((html.match(/<div id="gatewayPublic">[\s\S]*$/)[0].replace(/<[^>]*>/g, ' ').match(/dashboard/gi) || []).length, 0);
@@ -191,12 +191,12 @@ test('in-page homepage links move keyboard focus to their target section', () =>
 
 test('the NCSC figure states the survey population exactly as the 2026 tracker does', () => {
     const strip = html.match(/<section class="homepage-ncsc"[\s\S]*?<\/section>/)[0];
-    assert.match(strip, /<span class="visually-hidden">53% <\/span>of New Zealand SMEs with 0–49 full-time equivalents \(FTEs\) had a cyber attack or threat in the past six months\./);
+    assert.match(strip, /<span class="visually-hidden">53% <\/span>of New Zealand businesses with 0–49 full-time equivalents \(FTEs\) had a cyber attack or threat in the past six months\./);
     assert.match(strip, /For those with 20–49 FTEs it was 76%\./);
     // The tracker reports FTE bands, not head count (#672 review).
     assert.doesNotMatch(strip, /full-time staff/);
-    assert.match(strip, /a survey of 373 SME IT or operational decision makers\./);
-    assert.doesNotMatch(strip, /\bHalf\b|small businesses/);
+    assert.match(strip, /a survey of 373 IT or operational decision makers\./);
+    assert.doesNotMatch(strip, /\bHalf\b|small businesses|\bSMEs?\b IT/);
 });
 
 test('screenshot marks keep tooltips on screen, show on tap and have a 44px hit area', () => {

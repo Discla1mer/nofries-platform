@@ -339,7 +339,7 @@
         // Design review 9 Dec (#1460): each hub card says what the check covers and how long it takes.
         // Question counts are the checks' own; times are rough at about a minute a question.
         const CHECK_GUIDES = {
-            cyber_security: ['The NCSC’s baseline practices for New Zealand small businesses.', '16 questions · about 15 min'],
+            cyber_security: ['The NCSC’s baseline practices for New Zealand organisations.', '16 questions · about 15 min'],
             essential_eight_ml1: ['Australia’s Essential Eight mitigation strategies at Maturity Level 1.', '29 questions · about 20 min'],
             nz_privacy: ['How you meet the information privacy principles in the Privacy Act 2020.', '16 questions · about 10 min'],
             au_privacy: ['The Australian Privacy Principles and data breach readiness.', '14 questions · about 10 min'],

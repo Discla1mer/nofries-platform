@@ -48,7 +48,7 @@
         'NF-NCSC-MCSS-RM-01-Q1': ['Leaders can only fund, reduce or accept a risk they can see, with someone answerable for it.', 'partly',
             'We have a short risk list with owners, but we have not reviewed it with the owner of the business this year.',
             '5.3.7.C.01; 5.3.8.C.01 (CIDs 805, 808)', 'System-specific risk, treatment decisions and residual-risk approval still need review.'],
-        'NF-NCSC-MCSS-SA-01-Q1': ['Most attacks on small businesses start with a convincing message, and AI now makes those messages harder to spot.', 'ad_hoc',
+        'NF-NCSC-MCSS-SA-01-Q1': ['Most attacks start with a convincing message, and AI now makes those messages harder to spot.', 'ad_hoc',
             'New starters get a quick talk about scams, but there is no yearly refresher and no realistic examples.',
             '9.1.5.C.01–02; 9.1.6.C.01 (CIDs 1452, 1453, 1457)', 'Check required subjects, role coverage and behaviour beyond course completion.'],
         'NF-NCSC-MCSS-AI-01-Q1': ['You can only protect, update and retire what you know you have.', 'partly',
@@ -768,7 +768,7 @@
     //   2. Higher existing profile weight first (the accepted profile weights
     //      every question 1, so this does not reorder today).
     //   3. Fixed priority tier (GAP_TIER): the controls that stop the most
-    //      common attacks on small businesses (account takeover, ransomware,
+    //      common attacks on NZ organisations (account takeover, ransomware,
     //      invoice fraud) first. Display order only; scores are unchanged.
     //   4. "no" before "partial", matching the saved credit (0 before 1).
     //   5. Then accepted profile question order.
