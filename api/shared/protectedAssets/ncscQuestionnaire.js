@@ -2465,8 +2465,8 @@
             const toConfirm = rows.filter(function (row) { return ['unknown', 'not_applicable'].includes(row.value.optionId); }).length;
             const unsaved = rows.filter(function (row) { return row.unsaved; }).length;
             const panel = node('section', 'ncsc-review'); panel.setAttribute('aria-labelledby', 'ncsc-review-title');
-            const title = node('h3', '', 'Review your answers before submitting'); title.id = 'ncsc-review-title'; title.tabIndex = -1;
-            panel.append(title, node('p', 'dashboard-muted', 'Nothing is submitted until you choose Save and submit assessment.'));
+            const title = node('h3', '', 'Check your answers'); title.id = 'ncsc-review-title'; title.tabIndex = -1;
+            panel.append(title);
             const counts = node('ul', 'ncsc-review-counts'); counts.id = 'ncsc-review-counts';
             [(questions.length - unanswered) + ' of ' + questions.length + ' answered', unanswered + ' unanswered',
                 unexplained + ' N/A ' + (unexplained === 1 ? 'answer needs' : 'answers need') + ' an explanation',
@@ -2498,7 +2498,10 @@
             }
             const reviewDetails = node('details', 'ncsc-guidance ncsc-review-details');
             reviewDetails.append(node('summary', '', 'Completion details'), counts, glossary());
-            panel.append(node('p', '', (questions.length - unanswered) + ' of ' + questions.length + ' answered'), reviewDetails);
+            // Usability pass (Joel, 10 Dec 2026): a bar of the draft answers in place of a count line.
+            const mix = answerMix(function (question) { const row = rows.find(function (entry) { return entry.question.id === question.id; }); return row ? row.value.optionId : null; });
+            mix.classList.add('ncsc-review-mix');
+            panel.append(mix, reviewDetails);
             renderReviewRange(panel, rows, unanswered);
             const scope = node('section', 'ncsc-review-scope'); scope.append(node('h4', '', 'Assessment scope'), scopeText(acknowledged.scopePopulation.description));
             reviewDetails.append(scope);
@@ -2517,7 +2520,10 @@
                     question.append(wording);
                 }
                 const answerText = row.option ? (row.option.applicable ? row.option.label : 'N/A (pending claim)') : row.cleared ? 'Unanswered (answer cleared)' : 'Unanswered';
-                item.append(node('p', 'ncsc-review-answer', 'Answer: ' + answerText));
+                // A coloured chip; the "Answer:" prefix stays for screen readers.
+                const answer = node('p', 'ncsc-review-answer'); answer.dataset.answer = row.option ? answerGroup(row.value.optionId) : 'none';
+                answer.append(node('span', 'ncsc-review-answer-label', 'Answer:'), node('span', '', answerText));
+                item.append(answer);
                 if (row.option && !row.option.applicable) {
                     item.append(row.missingRationale ? node('p', 'ncsc-review-problem', 'N/A explanation missing. Add an explanation before submitting.')
                         : node('p', 'ncsc-preserve-text', 'N/A explanation: ' + row.value.rationale.text));
@@ -2531,7 +2537,7 @@
             panel.append(list);
             controls = node('div', 'ncsc-actions ncsc-review-actions');
             const consequence = node('p', 'dashboard-muted', (unsaved ? 'When you submit, your ' + unsaved + ' unsaved ' + (unsaved === 1 ? 'answer is' : 'answers are') + ' saved first, then these answers are used. ' : 'When you submit, these saved answers are used. ') +
-                'Your scope and answers will be recorded together in a read-only version.');
+                'Your scope and answers are then locked.');
             consequence.id = 'ncsc-review-consequence';
             const confirm = button('Save and submit assessment', requestSubmit); confirm.id = 'ncsc-review-submit'; confirm.dataset.mutation = 'true'; confirm.setAttribute('aria-describedby', consequence.id);
             controls.append(confirm, button('Back to questions', closeReview, 'dashboard-text-button'));
@@ -2838,11 +2844,11 @@
         }
         // Dashboard declutter (Joel, 10 Dec 2026): a bar of the saved answers in place of a paragraph.
         // The legend carries the same counts as text, so the bar itself is hidden from screen readers.
-        function answerMix() {
+        function answerMix(optionFor) {
             const groups = [['yes', 'Yes'], ['partial', 'Partial'], ['no', 'No'], ['unknown', 'Unknown'], ['not_applicable', 'Not applicable']];
             const counts = new Map(groups.map(group => [group[0], 0]));
             questions.forEach(function (question) {
-                const group = answerGroup(savedAnswer(question.id).optionId);
+                const group = answerGroup(optionFor ? optionFor(question) : savedAnswer(question.id).optionId);
                 if (counts.has(group)) counts.set(group, counts.get(group) + 1);
             });
             const total = Array.from(counts.values()).reduce((sum, count) => sum + count, 0);

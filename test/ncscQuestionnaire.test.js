@@ -3393,10 +3393,12 @@ describe('final submission review step', () => {
             expect(counts).toContain(`4 of ${questions.length} answered`); expect(counts).toContain(`${questions.length - 4} unanswered`);
             expect(counts).toContain('1 N/A answer needs an explanation'); expect(counts).toContain('2 answers are not saved yet');
             expect(byId(ui, 'ncsc-review-readiness').textContent).toMatch(/Before you can submit, answer \d+ questions .* and explain 1 N\/A answer\./);
-            expect(ui.root.querySelector('.ncsc-review').textContent).toContain('Nothing is submitted until you choose Save and submit assessment.');
+            expect(ui.root.querySelector('.ncsc-review').textContent).not.toContain('Nothing is submitted until');
+            expect(reviewItem(ui, 0).querySelector('.ncsc-review-answer').dataset.answer).toBe('yes');
+            expect(reviewItem(ui, 4).querySelector('.ncsc-review-answer').dataset.answer).toBe('none');
             expect(ui.root.querySelector('.ncsc-review').textContent).not.toContain('does not save or submit anything');
             expect(ui.root.querySelector('.ncsc-review').textContent).not.toContain('The assessment is submitted with the saved answers shown.');
-            expect(byId(ui, control(ui, 'Save and submit assessment').getAttribute('aria-describedby')).textContent).toMatch(/2 unsaved answers are saved first.*read-only/);
+            expect(byId(ui, control(ui, 'Save and submit assessment').getAttribute('aria-describedby')).textContent).toMatch(/2 unsaved answers are saved first.*locked/);
             expect(control(ui, 'Save progress')).toBeUndefined();
             control(ui, 'Back to questions').click();
             expect(ui.document.activeElement.tagName).toBe('LEGEND');
