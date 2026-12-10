@@ -9,7 +9,7 @@
 // planMissing: optional true when the read worked but the latest check has no plan yet.
 // savedChecks: eligible saved tool results { label, headline, updatedAt }; checksUnavailable: optional partial-read notice.
 // now: optional ISO timestamp or Date for NZ review dates. organisationName: optional display text.
-// Host actions: optional downloadSummary(html), downloadReport(assessmentId, issuedLabel), optional openShare(assessmentId) and openCyber().
+// Host actions: optional downloadSummary(html), downloadReport(assessmentId, issuedLabel), optional openShare(assessmentId), openCyber() and openPlan().
 // Returns { destroy() }. No reads, writes or exports are initiated on mount.
 (function (root, factory) {
     'use strict';
@@ -173,7 +173,7 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
             const box = node('div', '', 'board-paper-score'), copyText = node('div');
             if (score?.kind === 'range' && picture?.charts) {
                 // Mockup match (#1475): the figure sits inside the crayon arc.
-                const spec = picture.charts.gaugeSpec(score.lower, score.upper, '', { value: score.lower + '%', note: 'in place' });
+                const spec = picture.charts.gaugeSpec(score.lower, score.upper, '', { value: Math.round(score.lower) + '%', note: 'in place' });
                 const gauge = picture.charts.draw(doc, spec);
                 // Hide the text figure only when the gauge really draws it inside the arc.
                 if (JSON.stringify(spec).includes('"data-centre"')) box.classList.add('has-gauge');
@@ -339,7 +339,8 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
         // On screen the plan status is its own taped note beside the paper; the paper keeps it for print and copy.
         if (planText) {
             const note = node('section', '', 'ncsc-scorecard board-report-plan-note');
-            note.append(node('h2', 'Improvement Plan status'), ...planText.map(value => node('p', value)));
+            note.append(node('h2', 'Improvement Plan'), ...planText.map(value => node('p', value)));
+            if (typeof options.openPlan === 'function') note.append(button('Open Improvement Plan', () => options.openPlan()));
             side.append(note);
         }
         page.append(side);
