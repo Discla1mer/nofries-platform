@@ -1151,7 +1151,8 @@ describe('empty Improvement Plan tab', () => {
         expect(illustration.alt).toBe('');
         expect(illustration.parentElement.children[0]).toBe(illustration);
         expect(h.root.textContent).toContain('No improvement plan yet');
-        expect(h.root.textContent).toContain('Create a plan from your latest submitted assessment (submitted 13 Nov 2026, 5:51 pm).');
+        expect(h.root.textContent).toContain('From your check submitted 13 Nov 2026, 5:51 pm.');
+        expect(h.root.textContent.match(/No improvement plan yet/g)).toHaveLength(1);
         expect(h.root.textContent).not.toContain('No saved improvement plans are available');
         const create = button(h, 'Create improvement plan from latest assessment');
         expect(create).toBeDefined();
@@ -1171,8 +1172,7 @@ describe('empty Improvement Plan tab', () => {
     test('says to submit an assessment first when none is submitted', async () => {
         const h = empty(async () => null);
         expect(await h.controller.ready).toBe(true);
-        expect(h.root.textContent).toContain('Submit an assessment first. After you submit, come back here and create your improvement plan from those results.');
-        expect(h.root.textContent).toContain('Submitting does not create the plan by itself.');
+        expect(h.root.textContent).toContain('Finish a check first. Your plan is built from its results.');
         expect(h.root.textContent).not.toContain('Submit an assessment to create one.');
         expect(button(h, 'Create improvement plan from latest assessment')).toBeUndefined();
     });
