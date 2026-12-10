@@ -125,7 +125,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         const gaps = dom.root.querySelector('.picture-ranked-gaps');
         expect(gaps.querySelector('h3').textContent).toBe('Start with these checks');
         expect(gaps.querySelector('ol').children.map(item => item.dataset.gapItem)).toEqual(['NF-NCSC-MCSS-DR-01-Q2',
-            'NF-NCSC-CC-SV-01-Q1', 'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1']);
+            'NF-NCSC-CC-SV-01-Q1', 'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-MCSS-MF-01-Q2']);
         expect(gaps.textContent).toContain('This is a No Fries planning list from your answers, not an official NCSC priority.');
         expect(gaps.textContent).not.toContain('Account sign-in checks, updates, backups and payment checks come first.');
         // v2 titles, never the v1 "Critical Control extension" names.
@@ -135,8 +135,9 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         // #1120: Overview names each Unknown once, in Information to confirm, not again under the gaps.
         expect(gaps.querySelector('.picture-confirm-next')).toBeNull();
         const information = dom.root.querySelector('.picture-information');
-        expect(information.querySelector('.picture-information-shown').textContent).toBe('Gap 5 above is also answered "I don\'t know". Find out what is in place.');
-        expect(information.querySelectorAll('li')).toHaveLength(1);
+        // #1520: the email gap (an "I don't know") gave the fifth place to text or email codes, so both unknowns are listed here.
+        expect(information.querySelector('.picture-information-shown')).toBeNull();
+        expect(information.querySelectorAll('li')).toHaveLength(2);
         // Every graded shortfall is a reported gap (9 part-credit + 5 No), the 2 unknowns are unresolved.
         const categories = dom.root.querySelector('.picture-follow-up').children.filter(node => node.tagName === 'DETAILS');
         expect(categories.map(node => node.children[0].textContent)).toEqual(['Unresolved answers · 2', 'Reported implementation gaps · 14']);

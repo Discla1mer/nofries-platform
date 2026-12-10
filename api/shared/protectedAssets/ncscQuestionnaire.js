@@ -847,8 +847,17 @@
         });
     }
     // The accepted profile shows three gaps; v2 shows up to five.
+    // #1520: the visible list always names text or email codes (or no extra login step)
+    // when that is the weakest method on an important account. If neither MFA question
+    // made the list with that method named, the method gap takes the last place.
+    const WEAK_MFA = Object.freeze(['mfa_text_code', 'mfa_mixed', 'mfa_none']);
     function topGaps(result, metadata, limit) {
-        return rankedGaps(result, metadata).slice(0, limit === undefined ? isV2(metadata) ? V2_GAP_LIMIT : GAP_LIMIT : limit);
+        const ranked = rankedGaps(result, metadata);
+        const top = ranked.slice(0, limit === undefined ? isV2(metadata) ? V2_GAP_LIMIT : GAP_LIMIT : limit);
+        if (limit !== undefined || !isV2(metadata) || !top.length) return top;
+        const weak = ranked.find(gap => gap.itemId === MFA_METHOD && WEAK_MFA.includes(gap.responseOptionId));
+        if (!weak || top.includes(weak) || top.some(gap => gap.itemId === MFA_COVERAGE && gap.methodLabel)) return top;
+        return top.slice(0, top.length - 1).concat(weak);
     }
     // Scoring v2 only: every "I don't know" answer, in gap order, so the list
     // matches the unresolved-answer count (#877). Empty for the accepted

@@ -55,3 +55,33 @@ test('the Plan does not override the recorded login-method step with the profile
     expect(plan).not.toHaveProperty(METHOD);
     expect(Object.keys(plan).length).toBe(v2().questions.length - 1);
 });
+
+// #1520: with several heavier gaps, text or email codes still appear in "Start with these checks".
+describe('a weak MFA method stays in the visible list', () => {
+    const MFA_COVERAGE = 'NF-NCSC-MCSS-MF-01-Q1';
+    const many = (metadata, method, coverage = 'yes', other = 'no') => ({ domains: [{ controls: [{ questions: metadata.questions.map(question => {
+        const option = question.id === METHOD ? method : question.id === MFA_COVERAGE ? coverage : other;
+        return { itemId: question.id, weight: question.id === METHOD ? 2 : 3, answer: option, responseOptionId: option };
+    }) }] }] });
+    test.each(['mfa_text_code', 'mfa_mixed', 'mfa_none'])('%s takes the last of the five places', method => {
+        const metadata = v2();
+        expect(view.topGaps(many(metadata, method), metadata, 16).findIndex(gap => gap.itemId === METHOD)).toBeGreaterThan(4);
+        const gaps = view.topGaps(many(metadata, method), metadata);
+        expect(gaps).toHaveLength(5);
+        expect(gaps[4].itemId).toBe(METHOD);
+        expect(gaps[4].firstCheck).toMatch(method === 'mfa_none' ? /^Turn on an extra login step/ : CODES);
+        expect(view.topGaps(many(metadata, method), metadata, 5).map(gap => gap.itemId)).not.toContain(METHOD);
+    });
+    test('a stronger method is not promoted', () => {
+        const metadata = v2();
+        expect(view.topGaps(many(metadata, 'mfa_authenticator'), metadata).map(gap => gap.itemId)).not.toContain(METHOD);
+    });
+    test('an MFA coverage gap that already names the method keeps the list as ranked', () => {
+        const metadata = v2();
+        const gaps = view.topGaps(many(metadata, 'mfa_text_code', 'no', 'partly'), metadata);
+        const coverage = gaps.find(gap => gap.itemId === MFA_COVERAGE);
+        expect(coverage.methodLabel).toBe('Text or email code only');
+        expect(coverage.firstCheck).toMatch(CODES);
+        expect(gaps.map(gap => gap.itemId)).toEqual(view.topGaps(many(metadata, 'mfa_text_code', 'no', 'partly'), metadata, 5).map(gap => gap.itemId));
+    });
+});
