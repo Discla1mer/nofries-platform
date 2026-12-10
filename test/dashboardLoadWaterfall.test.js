@@ -56,6 +56,7 @@ function harness(route, failure, warm = false, store = null, cyberState = 'ready
     if (plans) {
         payloads[PLANS] = { schemaVersion: 1, plans: plans.index, nextAfterPlanId: null }; timing[PLANS] = 100;
         for (const [planId, list] of Object.entries(plans.lists)) { payloads[PLAN_LIST(planId)] = list; timing[PLAN_LIST(planId)] = 80; }
+        if (plans.editor) { const url = '/api/dashboard/improvement/editor?planId=' + plans.editor.planId; payloads[url] = plans.editor.value; timing[url] = 50; }
     }
     if (combined) {
         const url = '/api/dashboard/modules/overview?view=first-paint' + (plans ? '&actions=1' : '');
@@ -290,6 +291,24 @@ describe('remembered Overview assessment hint', () => {
             h.window.dispatch('pagehide');
         }
         expect(outcome[0]).toEqual(outcome[1]);
+    });
+    // #1521: the combined first-paint read has no owner identity, so an "Assign to me" action
+    // asks the plan editor who the signed-in member is and Overview says "Owner: You", as the Plan does.
+    test.each([[true, 'You'], [false, 'someone in your organisation']])('a combined read resolves Assign-to-me owners (editor ok: %s)', async (ok, owner) => {
+        const me = '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222';
+        const plans = { index: [{ planId: 'plan-a', planRevision: 1 }], lists: {
+            'plan-a': { schemaVersion: 1, scope: { planId: 'plan-a' }, planRevision: 1, asOf: NOW, actions: [
+                { actionId: 'a1', status: 'open', dueDate: '2026-11-17', isOverdue: false, ownerSubjectKey: me,
+                    rationale: { suggestedAction: 'Synthetic assigned action' } }] } },
+            editor: { planId: 'plan-a', value: ok ? { schemaVersion: 1, ownerChoices: [{ subjectKey: me, label: 'Assign to me' }] } : null } };
+        const h = harness('overview', null, true, new Map([[CYBER, BINDING], [HINT, BINDING + ' assessment-latest']]), 'ready', saved(), plans, true);
+        await jest.advanceTimersByTimeAsync(1500);
+        const urls = h.trace.map(row => row.url);
+        expect(urls).toContain('/api/dashboard/improvement/editor?planId=plan-a');
+        expect(urls).not.toContain(PLANS);
+        expect(h.elements.dashboardApp.textContent).toContain('Synthetic assigned action');
+        expect(h.elements.dashboardApp.textContent).toContain('Owner: ' + owner);
+        h.window.dispatch('pagehide');
     });
     test('a combined read without Actions keeps the assessment and reads the Actions card separately', async () => {
         const plans = { index: [{ planId: 'plan-a', planRevision: 1 }], lists: {
