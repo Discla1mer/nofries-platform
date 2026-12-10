@@ -24,7 +24,13 @@ const defaultRateLimits = {
     apiScopeVerify: { windowMs: 10 * 60 * 1000, max: 20 },
     apiScopeContent: { windowMs: 15 * 60 * 1000, max: 120 },
     apiProspectSession: { windowMs: 10 * 60 * 1000, max: 30 },
-    apiProspectChat: { windowMs: 10 * 60 * 1000, max: 20 }
+    apiProspectChat: { windowMs: 10 * 60 * 1000, max: 20 },
+    // Each sign-in start writes one short-lived transaction record to storage
+    // before anyone is signed in. One address gets a small allowance, and the
+    // whole instance has a ceiling so many addresses together cannot make
+    // unbounded storage writes.
+    authLoginStart: { windowMs: 10 * 60 * 1000, max: 30 },
+    authLoginStartTotal: { windowMs: 10 * 60 * 1000, max: 3000 }
 };
 
 const defaultBlockedUserAgentFragments = [

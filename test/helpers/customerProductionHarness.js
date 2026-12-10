@@ -8,6 +8,7 @@ const request = require('supertest');
 const { createInvitation } = require('../../api/shared/customerSignup/invitationAcceptance');
 const { subjectHash, scheduleArchiveKey, termsOfferKey } = require('../../api/shared/customerSignup/customerAuthority');
 const { createProductionApplication } = require('../../lib/productionApplication');
+const { resetAbuseProtectionForTests } = require('../../api/shared/abuseProtection');
 const { preparationFixture } = require('./customerPreparationFixture');
 const { activationKey, activationReferenceKey, activationReference } = require('../../api/shared/customerSignup/customerActivation');
 const uid = n => `60000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -92,6 +93,8 @@ function signupSql() {
 function customerProductionHarness({ pool = signupSql(), identity, instanceId = uid(4), restoreEpoch = uid(5), now = Date.parse('2026-09-19T00:00:00.000Z'), adminSubject = null, starter = false, organisationSetup = starter, customerSignup = true, customerClientId = null, external = false, configureExternal = null, applicationFactory = createProductionApplication } = {}) {
     identity ||= { identityTenantId: uid(1), oid: uid(3), audience: uid(2), policyId: 'customer-policy', policyRevision: 0 };
     const state = { now, oid: identity.oid, acrs: ['c1'], delivered: [], authRequests: [], policyEnabled: true, containers: new Map(), blobServiceUrls: [], blobContainerClients: [] };
+    // Each harness is a fresh instance, so it starts with fresh rate-limit allowances.
+    resetAbuseProtectionForTests();
     const getContainer = (name, account) => {
         account ||= ['customer-authority','starter-authority','external-starter-authority'].includes(name) ? env.AZURE_STORAGE_ACCOUNT_NAME : env.NOFRIES_BROWSER_AUTH_STORAGE_ACCOUNT;
         const key = account + '/' + name;
