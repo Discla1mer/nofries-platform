@@ -116,9 +116,9 @@ main { width: min(1440px, 100%); margin: 0 auto; padding: clamp(28px, 4vw, 56px)
 .admin-tools > .admin-help { margin-top: 6px; }
 .admin-tool-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start; gap: 16px; }
 .admin-tool-grid .admin-card { margin: 0; background: #fbf8f2; }
-#accountActionsForm, #frameworkAccessForm, #consultantAssignmentForm, #accountWipeForm { display: grid; gap: 12px; }
-:is(#accountActionsForm, #frameworkAccessForm, #consultantAssignmentForm, #accountWipeForm, #accountWipePanel) label { display: grid; gap: 6px; font-weight: 700; }
-:is(#accountActionsForm, #frameworkAccessForm, #consultantAssignmentForm, #accountWipeForm, #accountWipePanel) :is(input, select) { width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+#accountActionsForm, #frameworkAccessForm, #consultantAssignmentForm, #siteLinkForm, #colleagueForm, #accountWipeForm { display: grid; gap: 12px; }
+:is(#accountActionsForm, #frameworkAccessForm, #consultantAssignmentForm, #siteLinkForm, #colleagueForm, #accountWipeForm, #accountWipePanel) label { display: grid; gap: 6px; font-weight: 700; }
+:is(#accountActionsForm, #frameworkAccessForm, #consultantAssignmentForm, #siteLinkForm, #colleagueForm, #accountWipeForm, #accountWipePanel) :is(input, select) { width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 :is(#accountActionsPanel, #frameworkAccessPanel, #consultantAssignmentPanel, #accountWipePanel, #contactRequestsPanel) button { min-height: 44px; padding: 10px 16px; border: 1px solid var(--teal-dark); border-radius: 8px; background: var(--teal-dark); color: white; font: inherit; font-weight: 700; cursor: pointer; }
 :is(#accountActionsPanel, #frameworkAccessPanel, #consultantAssignmentPanel, #accountWipePanel, #contactRequestsPanel) button:disabled { opacity: .5; cursor: default; }
 #accountWipeDelete, #accountWipePanel button[aria-pressed="true"] { border-color: var(--red); }

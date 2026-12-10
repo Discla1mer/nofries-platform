@@ -68,6 +68,17 @@ describe('optional staff administration navigation', () => {
         expect(css).toMatch(/@media\s*\(max-width:\s*700px\)[\s\S]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
     });
 
+    test('styles every staff tool form like the others (#1397 live test)', () => {
+        const css = fs.readFileSync(path.join(root, 'app/operator.css'), 'utf8');
+        const forms = [...operatorDocument.matchAll(/<form id="(\w+Form)"/g)].map(match => match[1]);
+        expect(forms).toEqual(expect.arrayContaining(['colleagueForm', 'siteLinkForm', 'consultantAssignmentForm']));
+        const grid = css.split('\n').find(line => line.includes('{ display: grid; gap: 12px; }') && line.includes('#accountActionsForm'));
+        const labels = css.split('\n').find(line => line.includes(') label {') && line.includes('#accountActionsForm'));
+        const fields = css.split('\n').find(line => line.includes(') :is(input, select) {') && line.includes('#accountActionsForm'));
+        for (const id of ['colleagueForm', 'siteLinkForm', 'consultantAssignmentForm', 'frameworkAccessForm', 'accountActionsForm'])
+            for (const rule of [grid, labels, fields]) expect(rule).toContain('#' + id);
+    });
+
     test('never discovers admin capability before genuine session verification', async () => {
         const h = navigationHarness();
         h.event('focus'); h.event('pageshow', { persisted: true }); await flush();
