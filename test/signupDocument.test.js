@@ -178,6 +178,29 @@ test.each([
     listeners.pagehide();
 });
 
+test.each([
+    ['?account=choose', '/api/external-customer-auth/login?account=choose'],
+    ['', '/dashboard']
+])('Switch account (%s) with a still-valid session asks for a fresh account instead of reopening the dashboard', async (search, destination) => {
+    const { runtime } = buildSignupDocument({ ...sources(), customerLogin: true, customerTransport: 'external' });
+    const dom = createDom(), create = dom.document.createElement;
+    dom.document.createElement = tag => Object.assign(create(tag), { style: {} });
+    dom.document.getElementById = id => id === 'signup' ? dom.root : null;
+    const replace = jest.fn(), assign = jest.fn(), listeners = {};
+    const fetch = jest.fn(async () => new Response(JSON.stringify({ state: { status: 'continue_to_dashboard', accountType: 'company' }, csrfToken: token }), {
+        status: 200, headers: { 'content-type': 'application/json' }
+    }));
+    vm.runInNewContext(runtime, { document: dom.document,
+        window: { fetch, sessionStorage: { getItem: () => null, setItem() {} }, location: { replace, assign, search },
+            addEventListener(name, fn) { listeners[name] = fn; } },
+        AbortController, URLSearchParams, TextDecoder, setTimeout, clearTimeout });
+    for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    expect(replace.mock.calls).toEqual([[destination]]);
+    expect(assign).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/external-customer-signup/state']);
+    listeners.pagehide?.();
+});
+
 test('production document exchanges the invitation fragment through HTTP before loading state', async () => {
     const { customerProductionHarness } = require('./helpers/customerProductionHarness');
     const h = customerProductionHarness(), user = h.addUser();
