@@ -3295,6 +3295,15 @@
                 }
             }
             panel.append(node('p', 'dashboard-muted', 'Describe what actually happens, who manages it, and what information supports it. Unknown is a valid answer.' + (assisted ? ' AI suggestions need your review and do not verify evidence.' : '')));
+            // #1506: without AI this is plain guidance, so it goes inside the one
+            // "Help with this question" section instead of a second button beside it.
+            const help = !assisted && Array.from(side.children).find(child => child.classList.contains('ncsc-question-help'));
+            if (help) {
+                const anchor = help.children[1] || null;
+                [node('h3', '', 'How to answer')].concat(Array.from(panel.children).slice(1))
+                    .forEach(part => anchor ? help.insertBefore(part, anchor) : help.append(part));
+                return;
+            }
             side.append(panel);
             if (!assisted) return;
             const label = node('label', '', 'Describe your setup or paste relevant information');
