@@ -795,9 +795,13 @@
             if (!name && !label) account.append(element('p', '', 'You are signed in.'));
             if (model.currentUser.jobTitle) account.append(element('p', '', model.currentUser.jobTitle));
             // #1397: No Fries staff add colleagues; say so where people look for invites.
-            const colleagues = element('p', 'dashboard-muted', 'No Fries adds colleagues for you. They sign in with their own email. ');
-            const ask = element('a', '', 'Ask No Fries to add a colleague'); ask.href = '/contact.html';
-            colleagues.append(ask); account.append(colleagues);
+            // #1540: not for consultants or No Fries staff, who are No Fries.
+            const noFriesPerson = clientName !== null || /@nofries\.nz$/i.test(typeof label === 'string' ? label.trim() : '');
+            if (!noFriesPerson) {
+                const colleagues = element('p', 'dashboard-muted', 'No Fries adds colleagues for you. They sign in with their own email. ');
+                const ask = element('a', '', 'Ask No Fries to add a colleague'); ask.href = '/contact.html';
+                colleagues.append(ask); account.append(colleagues);
+            }
             // #922: show the name and role saved under "Add your details", which the
             // board summary uses. Saved details are locked, so changes go to No Fries.
             if (options.representativeDetails && typeof options.representativeDetails.read === 'function') {
