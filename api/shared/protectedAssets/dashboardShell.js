@@ -346,25 +346,18 @@
             ai_governance: ['How your team uses AI tools and the rules around them.', '12 questions · about 10 min'],
             it_optimisation: ['Your devices and software licences, and what is due for renewal.', 'About 15 min']
         };
-        // Mockup match (9 Dec): hub cards carry small drawn pictures, a mustard wash under brown pencil lines.
+        // Art set (#1488): hub cards carry drawn pictures from the generated art set (ink over a mustard wash).
         const HUB_ART = {
-            cyber_security: [['M24 4l15 6v11c0 10-7 16-15 22-8-6-15-12-15-22V10z', 1], ['M17 23l5 5 10-11']],
-            essential_eight_ml1: [['M13 22h22v18H13z', 1], ['M17 22v-6a7 7 0 0 1 14 0v6'], ['M24 29v5'], ['M5 14l3 2m35-2l-3 2M8 6l3 3m29-3l-3 3M24 2v3']],
-            nz_privacy: [['M9 4h18l7 7v31H9z', 1], ['M27 4v7h7'], ['M14 16h10m-10 5h8'], ['M30 36a6 6 0 1 0-1-1l7 7']],
-            au_privacy: [['M8 4h24v34H8z', 1], ['M13 11h14m-14 5h14m-14 5h9'], ['M36 30a6 6 0 1 1-12 0 6 6 0 0 1 12 0z', 1], ['M27 35l-2 9 5-3 5 3-2-9']],
-            ai_governance: [['M14 34l20-20 4 4-20 20-6 2z', 1], ['M30 18l4 4'], ['M9 9l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM38 30l1 3 3 1-3 1-1 3-1-3-3-1 3-1z']],
-            it_optimisation: [['M4 8h34v22H4z', 1], ['M21 30v6m-8 0h16'], ['M33 25l9 9a3 3 0 0 1-4 4l-9-9m-1-7a6 6 0 0 0 7 8']]
+            cyber_security: 'shield', essential_eight_ml1: 'padlock', nz_privacy: 'doc-search',
+            au_privacy: 'certificate', ai_governance: 'pen-sparkle', it_optimisation: 'monitor-spanner'
         };
         function checkSymbol(key) {
-            if (!HUB_ART[key] || typeof doc.createElementNS !== 'function') return null;
-            const ns = 'http://www.w3.org/2000/svg', svg = doc.createElementNS(ns, 'svg');
-            svg.setAttribute('viewBox', '0 0 48 48'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
-            svg.setAttribute('class', 'check-hub-icon');
-            for (const [d, wash] of HUB_ART[key]) {
-                const path = doc.createElementNS(ns, 'path');
-                path.setAttribute('d', d); if (wash) path.setAttribute('class', 'check-hub-wash'); svg.append(path);
-            }
-            return svg;
+            if (!HUB_ART[key]) return null;
+            const image = doc.createElement('img');
+            image.setAttribute('src', '/images/dashboard/icons/' + HUB_ART[key] + '.svg');
+            image.setAttribute('alt', ''); image.setAttribute('width', '48'); image.setAttribute('height', '48');
+            image.setAttribute('class', 'check-hub-icon');
+            return image;
         }
         // Small progress ring; decorative, the status line carries the figure.
         function progressRing(percent) {
@@ -373,7 +366,13 @@
             svg.setAttribute('viewBox', '0 0 40 40'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
             svg.setAttribute('class', 'check-hub-ring');
             const value = Math.max(0, Math.min(100, Math.round(percent || 0)));
-            for (const [stroke, dash, width] of [['#cbb994', null, 7.5], ['#f1e7d0', null, 6], ['#d29f36', value, 6]]) {
+            // Art set (#1488): the filled part is drawn in wax crayon; the flat mustard stays under it if the picture fails.
+            const defs = doc.createElementNS(ns, 'defs'), pattern = doc.createElementNS(ns, 'pattern'), base = doc.createElementNS(ns, 'rect'), crayon = doc.createElementNS(ns, 'image');
+            for (const [k, v] of Object.entries({ id: 'nf-ring-crayon', patternUnits: 'userSpaceOnUse', width: 40, height: 40 })) pattern.setAttribute(k, String(v));
+            for (const [k, v] of Object.entries({ width: 40, height: 40, fill: '#d29f36' })) base.setAttribute(k, String(v));
+            for (const [k, v] of Object.entries({ href: '/images/dashboard/art/crayon-fill.webp', width: 40, height: 40, preserveAspectRatio: 'xMidYMid slice' })) crayon.setAttribute(k, String(v));
+            pattern.append(base, crayon); defs.append(pattern); svg.append(defs);
+            for (const [stroke, dash, width] of [['#cbb994', null, 7.5], ['#f1e7d0', null, 6], ['url(#nf-ring-crayon)', value, 6]]) {
                 if (dash === 0) continue;
                 const ring = doc.createElementNS(ns, 'circle');
                 for (const [k, v] of Object.entries({ cx: 20, cy: 20, r: 15, fill: 'none', stroke, 'stroke-width': width, pathLength: 100, transform: 'rotate(-90 20 20)' })) ring.setAttribute(k, String(v));
