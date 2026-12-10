@@ -631,8 +631,8 @@ progress.ncsc-saved-progress::-moz-progress-bar { background: var(--dashboard-bl
 .ncsc-review .ncsc-review-item > .ncsc-review-answer { margin: 0; }
 .ncsc-review .ncsc-review-item > button { padding: .2rem .4rem; }
 .ncsc-review .ncsc-edit-number, .ncsc-review-answer-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.ncsc-review-answer { display: inline-flex; align-items: center; gap: .35rem; padding: .1rem .6rem; border: 1px solid #c9b48a; border-radius: 999px; background: #fffdf8; font-size: .875rem; white-space: nowrap; }
-.ncsc-review-answer::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; border: 1px solid #c9b48a; background: #fffdf8; }
+.ncsc-review-answer { display: inline-flex; align-items: center; gap: .35rem; max-width: min(14rem, 100%); padding: .1rem .6rem; border: 1px solid #c9b48a; border-radius: .8rem; background: #fffdf8; font-size: .875rem; line-height: 1.3; overflow-wrap: anywhere; }
+.ncsc-review-answer::before { content: ""; flex: 0 0 auto; width: .6rem; height: .6rem; border-radius: 50%; border: 1px solid #c9b48a; background: #fffdf8; }
 .ncsc-review-answer[data-answer="yes"]::before { background: #5b6b2f; border-color: #5b6b2f; }
 .ncsc-review-answer[data-answer="partial"]::before { background: #dbb157; border-color: #b98a2a; }
 .ncsc-review-answer[data-answer="no"]::before { background: #8a2b21; border-color: #8a2b21; }
