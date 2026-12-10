@@ -1825,10 +1825,12 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
    so cards never stack inside cards. Panels with their own art (Overview, All checks, Board Reports) are left out. */
 @media screen {
     .nofries-dashboard .dashboard-layout :is(.dashboard-panel, .answer-section-map, .answer-dot-map, .ai-answer-tally, .answer-save-bar):not(.overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card) {
-        position: relative; background: #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px;
+        background: #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px;
         border-color: rgb(75 58 36 / 20%); box-shadow: 0 1px 0 rgb(255 255 255 / 60%) inset, 0 10px 22px rgb(72 54 22 / 9%); }
     .nofries-dashboard .dashboard-layout .dashboard-panel :is(.dashboard-panel, .answer-section-map, .answer-dot-map, .answer-save-bar):not(.overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card) {
         background: rgb(255 253 246 / 55%); box-shadow: none; }
+    /* Only top-level panels need a positioning box for the tape; answer maps and save bars keep their sticky positioning. */
+    .nofries-dashboard .dashboard-layout .dashboard-panel:not(.dashboard-panel .dashboard-panel, .overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card) { position: relative; }
     .nofries-dashboard .dashboard-layout .dashboard-panel:not(.dashboard-panel .dashboard-panel, .overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card)::before {
         content: ""; position: absolute; top: -.6rem; left: 1.4rem; width: 5.5rem; height: 1.45rem; transform: rotate(-4deg); pointer-events: none; border-radius: 0;
         background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; }
