@@ -10,10 +10,10 @@ const PAGES = ['index.html', 'roadmap.html', 'pricing.html', 'sample-result.html
 test('customer terms are short and keep the New Zealand law points', () => {
     const terms = read('terms.html');
     expect(terms).toMatch(/<h1>Dashboard terms<\/h1>/);
-    expect(terms).toContain('Last updated: 8 December 2026');
+    expect(terms).toContain('Last updated: 10 December 2026');
     expect(terms).toContain('This page doesn’t change it.');
     for (const text of [
-        'not for personal or household use',
+        'not personal or household use',
         'Consumer Guarantees Act 1993', 'section 43', 'fair and reasonable',
         'Fair Trading Act 1986', 'section 5D', 'sections 9, 12A and 13',
         'standard form small trade contracts', 'Privacy Act 2020', 'earlier valid ISC grants',
@@ -28,17 +28,17 @@ test('customer terms are short and keep the New Zealand law points', () => {
     // Joel, 5 Dec 2026: point people to No Fries, never to their existing IT provider.
     expect(terms).not.toMatch(/existing IT|IT provider|IT team/i);
     // Keep it short: the accepted agreement is the contract.
-    expect(terms.match(/<main[\s\S]*<\/main>/)[0].replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length).toBeLessThan(500);
+    expect(terms.match(/<main[\s\S]*<\/main>/)[0].replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length).toBeLessThan(300);
 });
 
 test('the privacy notice is short and keeps what the Privacy Act needs', () => {
     const privacy = read('privacy.html');
     for (const text of [
-        'No Fries Limited', 'Privacy Act 2020', 'principle 12', 'Privacy questions and requests go to',
-        'For our postal address, email us', 'Without them we can’t give you dashboard access',
+        'No Fries Limited', 'Privacy Act 2020', 'principle 12', 'Questions and requests:',
+        'for our postal address, email us', 'Without them we can’t give you dashboard access',
         'serious harm', 'as soon as practicable', '20 working days', 'Office of the Privacy Commissioner',
-        'New Zealand North', 'Australia East', 'Microsoft Entra External ID', 'Resend', 'OpenAI', 'Meta',
-        'may process information outside New Zealand', 'use it to train AI', 'The assessment does not use AI',
+        'New Zealand North', 'Microsoft Entra External ID', 'Resend', 'OpenAI', 'Meta',
+        'may process information outside New Zealand', 'used to train AI', 'The assessment does not use AI',
         'ask to see or correct', 'attach a note'
     ]) expect(privacy).toContain(text);
     expect(privacy).not.toMatch(/existing IT|IT provider/i);
@@ -46,7 +46,9 @@ test('the privacy notice is short and keeps what the Privacy Act needs', () => {
         expect(html).not.toContain('TODO');
         expect(html).not.toMatch(/still need to confirm|open point/i);
     }
-    expect(privacy.match(/<main[\s\S]*<\/main>/)[0].replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length).toBeLessThan(1300);
+    // 10 Dec 2026 (Joel): bare minimum, plain English, an At a glance table first.
+    expect(privacy).toContain('<caption>At a glance</caption>');
+    expect(privacy.match(/<main[\s\S]*<\/main>/)[0].replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length).toBeLessThan(700);
 });
 
 test('the privacy notice covers each place the product collects personal information', () => {
@@ -87,16 +89,14 @@ test('public Terms labels open the customer terms, and legal in-page links resol
 test('the privacy notice describes dashboard contact requests and their retention (#409)', () => {
     const privacy = read('privacy.html');
     expect(privacy).toContain('If you ask us to contact you from your dashboard, we record the request (your organisation, your sign-in, the topic and the date)');
-    expect(privacy).toContain('We keep contact requests for 24 months.');
-    expect(privacy).toContain('Last updated: 5 December 2026.');
+    expect(privacy).toContain('Contact requests: 24 months.');
+    expect(privacy).toContain('Last updated: 10 December 2026.');
 });
 
 test('the privacy notice states New Zealand storage and the Australian sign-in identity exactly (NZ move, 28 Nov 2026)', () => {
     const privacy = read('privacy.html');
-    expect(privacy).toContain('Your assessment data and uploaded files are stored in Microsoft Azure New Zealand North.');
-    expect(privacy).toContain('keeps your sign-in identity, including your email, in Australia.');
-    expect(privacy).toContain('stay in Azure Australia East until 5 December 2026 and are then deleted');
-    expect(privacy).not.toMatch(/all (?:your |customer )?data/i);
+    expect(privacy).toContain('Microsoft Azure New Zealand North. Sign-in identity in Australia.');
+            expect(privacy).not.toMatch(/all (?:your |customer )?data/i);
     const home = read('index.html');
     // #789 (owner approved 30 Nov 2026): the landing names both regions by data type.
     expect(home).toContain('Your answers are stored in New Zealand. Your sign-in email is handled by Microsoft in Australia.');

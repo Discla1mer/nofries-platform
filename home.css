@@ -900,6 +900,11 @@ body[data-dashboard-state="ready"] #dashboardMessage, body[data-dashboard-state=
 /* Roadmap shares the public navigation; keep wrapped rows close on phones. */
 body[data-page="product-roadmap"] .site-header nav { gap: 0 20px; }
 .signup-legal p { max-width: 78ch; margin: 0; color: var(--ink-soft); font-size: .9375rem; line-height: 1.75; white-space: pre-wrap; }
+.signup-legal-structured { display: grid; gap: 10px; max-width: 78ch; }
+.signup-legal-structured p { white-space: normal; }
+.signup-legal-structured h3 { margin: 12px 0 0; font-size: 1rem; color: var(--ink); }
+.signup-legal-structured h3:first-child { margin-top: 0; font-size: 1.1rem; }
+.signup-legal-structured ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; color: var(--ink-soft); font-size: .9375rem; line-height: 1.6; }
 .signup-schedule { border-top: 3px solid var(--green); }
 .access-layout:has(.signup-legal) { max-width: 66rem; grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 24px 48px; }
 .access-layout:has(.signup-legal) > .access-intro { display: none; }

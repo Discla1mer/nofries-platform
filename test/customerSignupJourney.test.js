@@ -919,3 +919,17 @@ describe('named progress while setup and acceptance run (F1 / D-013)', () => {
         finish(TERMS); await flush(); f.view.dispose();
     });
 });
+
+test('10 Dec 2026: the plain schedule shows open, and structured texts render as headings, lists and paragraphs', async () => {
+    const scheduleText = 'Your No Fries schedule\n\nOrganisation: Synthetic Ltd\nPrice: free (NZ$0).\n\nFree\n- Cyber security check\n- Report downloads\n';
+    const termsText = 'No Fries Dashboard Agreement\nVersion: synthetic\n\n1. The service\nThe dashboard helps you.\n';
+    const f = setup({ ...TERMS, termsText, scheduleId: 'schedule-v1', scheduleText, scheduleDigest: 'b'.repeat(64) }); await f.view.ready;
+    expect(f.root.querySelector('.signup-glance')).toBeNull();
+    const details = f.root.querySelectorAll('details');
+    expect(details[0].open).toBe(true); expect(details[1].open).not.toBe(true);
+    expect(details[0].querySelectorAll('h3').map(node => node.textContent)).toEqual(['Your No Fries schedule', 'Free']);
+    expect(details[0].querySelectorAll('li').map(node => node.textContent)).toEqual(['Cyber security check', 'Report downloads']);
+    expect(details[1].querySelectorAll('h3').map(node => node.textContent)).toEqual(['No Fries Dashboard Agreement', '1. The service']);
+    expect(details[1].querySelectorAll('p').map(node => node.textContent)).toEqual(['Version: synthetic', 'The dashboard helps you.']);
+    f.view.dispose();
+});

@@ -909,11 +909,11 @@ describe('consultant client setup', () => {
         const status = setup.querySelector('.client-workspace-status');
         expect(status.getAttribute('role')).toBe('status');
         expect(status.textContent).toBe('Draft saved. Two steps left before this client dashboard is created.');
-        expect(setup.textContent).toContain('Your consultancy’s agreement covers your own organisation.');
+        expect(setup.textContent).toContain('Your consultancy’s agreement covers only your own organisation.');
         expect(setup.querySelector('.client-draft-steps').querySelectorAll('li').map(item => item.textContent)).toEqual([
-            'Read the client schedule and dashboard terms below.',
-            'Tick that you accept them, then choose Accept and create client dashboard. We will check your recent sign-in before submitting; if confirmation is needed, return to this same client.']);
-        expect(setup.textContent).toContain('If you leave now, the draft stays in your organisation list as “Draft, not yet set up”. Choose Resume to return to it.');
+            'Read the schedule and agreement below.',
+            'Tick to accept, then choose Accept and create client dashboard. We may ask you to confirm your sign-in first.']);
+        expect(setup.textContent).toContain('If you leave, the draft stays in your list as “Draft, not yet set up”. Choose Resume to come back.');
         const accept = buttons(h).find(b => b.textContent === 'Accept and create client dashboard');
         accept.click(); await flush(); expect(h.requests).toHaveLength(5);
         expect(status.textContent).toBe('Read and accept the terms to continue.');

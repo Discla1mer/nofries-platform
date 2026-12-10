@@ -518,6 +518,10 @@ body[data-page="contact"] .public-header nav a { display: inline-flex; align-ite
 #clientSetupControls button { margin: .5rem .5rem .5rem 0; min-height: 44px; }
 #clientSetupControls input[type="checkbox"] { width: 22px; height: 22px; margin-right: .6rem; vertical-align: middle; }
 .client-signup-terms { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 28rem; overflow: auto; padding: 1rem; border: 1px solid #b9c5d0; font: inherit; }
+.client-legal-structured { white-space: normal; display: grid; gap: 8px; }
+.client-legal-structured h5 { margin: 8px 0 0; font-size: 1rem; }
+.client-legal-structured p, .client-legal-structured ul { margin: 0; }
+.client-legal-structured ul { padding-left: 1.2em; }
 
 /* Keep public recovery pages readable without changing legal or account screens. */
 body[data-page="public-error"] .public-shell { min-height: 100svh; align-content: center; padding: clamp(16px, 5vw, 48px); }
@@ -552,6 +556,14 @@ body.legal-page .public-panel > h2 { margin-top: 28px; }
 body.legal-page .public-panel > :is(p, ul, ol) { margin-bottom: 0; }
 body.legal-page .public-panel p,
 body.legal-page .public-panel li { max-width: 68ch; }
+/* 10 Dec 2026: a short "At a glance" table opens each legal page and the sign-up terms. */
+.legal-glance { width: 100%; max-width: 68ch; border-collapse: collapse; }
+.legal-glance caption { text-align: left; font-weight: 800; color: #261f17; padding: 0 0 6px; }
+.legal-glance th, .legal-glance td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-top: 1px solid rgb(75 58 36 / 20%); }
+.legal-glance tr:first-child > * { border-top: 0; }
+.legal-glance th { width: 9rem; color: #4b3a24; font-weight: 800; }
+.legal-glance td { color: #261f17; }
+@media (max-width: 520px) { .legal-glance th, .legal-glance td { display: block; width: auto; } .legal-glance td { border-top: 0; padding-top: 0; } }
 .legal-contents { display: grid; gap: 4px; margin: 0; padding-left: 1.2em; }
 body.legal-page .public-panel ol:not(.legal-contents) { margin: 0; padding-left: 1.4em; }
 

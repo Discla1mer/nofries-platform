@@ -29,6 +29,28 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         if (text !== undefined) node.textContent = text;
         return node;
     };
+    // 10 Dec 2026: show the accepted text with its own structure (headings,
+    // lists, paragraphs). Only presentation changes: every line is shown
+    // verbatim as text, and texts without blank lines keep the old layout.
+    const legalText = text => {
+        if (!text.includes('\n\n')) { const body = element('p', text); body.className = 'signup-legal-text'; return body; }
+        const box = element('div'); box.className = 'signup-legal-text signup-legal-structured';
+        const lines = text.split('\n'); let list = null;
+        lines.forEach((line, index) => {
+            const value = line.trim();
+            if (!value) { list = null; return; }
+            if (value.startsWith('- ')) {
+                if (!list) { list = element('ul'); box.append(list); }
+                list.append(element('li', value.slice(2))); return;
+            }
+            list = null;
+            const next = (lines[index + 1] || '').trim();
+            const heading = /^\d{1,2}\. [^.]{1,60}$/.test(value) ||
+                value.length <= 40 && !/[.:;,]$/.test(value) && (index === 0 || next.startsWith('- '));
+            box.append(element(heading ? 'h3' : 'p', value));
+        });
+        return box;
+    };
     // A plain summary quoting the schedule's own offer lines, so people can see
     // the price, period and limits before the full schedule and agreement.
     function scheduleSummary(text) {
@@ -291,11 +313,11 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             setupSignOut();
         } else if (state.status === 'terms' && validTerms(state)) {
             heading.textContent = 'Review your terms';
-            root.append(element('p', 'Your email has been verified. Review the applicable organisation schedule and agreement before continuing.'));
+            root.append(element('p', 'Your email is verified. Check your schedule and agreement, then tick the box below to accept.'));
             const scheduled = Object.hasOwn(state, 'scheduleId');
             // #735: the summary and the full texts come first, then the accept
             // control. The legal wording in the expanders is unchanged and hashed.
-            const glance = scheduled ? scheduleSummary(state.scheduleText) : null;
+            const glance = scheduled && !state.scheduleText.startsWith('Your No Fries schedule\n') ? scheduleSummary(state.scheduleText) : null;
             if (glance) root.append(glance);
             const label = element('label'), consent = element('input');
             label.className = 'organisation-authority-check signup-consent';
@@ -324,13 +346,17 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             consent.addEventListener('change', () => { if (consent.checked) hint.hidden = true; });
             root.append(element('p', 'Read the full ' + (scheduled ? 'schedule and agreement' : 'terms') + ' here before you accept. The accept box is underneath.'));
             const expander = (title, text, className, ariaLabel) => {
-                const details = element('details'), summary = element('summary', title), body = element('p', text);
-                body.className = 'signup-legal-text';
+                const details = element('details'), summary = element('summary', title), body = legalText(text);
                 details.className = 'signup-legal ' + className; details.setAttribute('aria-label', ariaLabel);
                 details.append(summary, body);
                 return details;
             };
-            if (scheduled) root.append(expander('Organisation schedule: read the full text', state.scheduleText, 'signup-schedule', 'Organisation schedule'));
+            if (scheduled) {
+                const schedule = expander('Organisation schedule: read the full text', state.scheduleText, 'signup-schedule', 'Organisation schedule');
+                // The plain schedule is short: show it open.
+                if (state.scheduleText.startsWith('Your No Fries schedule\n')) schedule.open = true;
+                root.append(schedule);
+            }
             root.append(expander('Dashboard agreement: read the full text', state.termsText, 'signup-agreement', 'Terms'));
             const view = doc.defaultView;
             // Let the representative keep a copy of exactly what they are asked to accept.
