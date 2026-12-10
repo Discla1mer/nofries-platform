@@ -143,9 +143,18 @@ async function publicHeader(page, route, width) {
         await page.locator('#dashboardSkipLink').focus();
         await page.keyboard.press('Tab');
         // The small brand is hidden here, so the first header stop is the first visible header link (#670).
-        // On phones (700px and narrower) the header keeps only Log in; the page links are in the footer (Joel, 6 Dec 2026).
+        // On phones (700px and narrower) the header keeps Menu and Log in; the page links are in the footer (Joel, 6 Dec 2026).
+        // #1519 (Joel, 11 Dec): Menu comes first and jumps to that footer list.
         const phone = width <= 700;
-        const firstLink = !hiddenBrand ? brand : phone ? login : header.locator('nav[aria-label="Main navigation"] > a').first();
+        const menu = header.locator('nav[aria-label="Main navigation"] > a.site-menu');
+        assert.equal(await menu.isVisible(), phone, route + ': Menu link shows only on phones at ' + width + 'px');
+        if (phone) {
+            const box = await menu.boundingBox();
+            assert.ok(box.height >= 44 && box.width >= 44, route + ': Menu is a 44px target at ' + width + 'px');
+            assert.equal(await menu.getAttribute('href'), '#site-links');
+            assert.ok(await page.locator('nav[aria-label="Footer links"]#site-links').count() === 1, route + ': Menu target exists');
+        }
+        const firstLink = !hiddenBrand ? brand : phone ? menu : header.locator('nav[aria-label="Main navigation"] > a').first();
         if (hiddenBrand) for (const name of ['Home', 'Pricing', 'Managed IT', 'Roadmap', 'Contact']) {
             const link = header.getByRole('link', { name, exact: true });
             if (phone) {
