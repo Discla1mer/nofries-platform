@@ -1618,8 +1618,9 @@ test('scoring v2 (#399): top gaps rank by weight × gap factor, count "I don\'t 
     assert.deepEqual(picture.topGaps(result, metadata, 5).map(gap => gap.itemId), ['NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1',
         'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1']);
     // v2 shows up to five by default (#399, 18 Nov); the accepted profile keeps three.
+    // #1520: text or email codes take the last visible place when no MFA gap in the five names them.
     assert.deepEqual(picture.topGaps(result, metadata).map(gap => gap.itemId), ['NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1',
-        'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1']);
+        'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-MCSS-MF-01-Q2']);
     // Every I don't know is confirmed next, in gap order, including email (top five) and logging (#877).
     assert.deepEqual(picture.confirmNext(result, metadata).map(gap => gap.itemId), ['NF-NCSC-CC-EM-01-Q1', 'NF-NCSC-MCSS-DU-01-Q1']);
     const supplier = picture.topGaps(result, metadata, 4)[3];
