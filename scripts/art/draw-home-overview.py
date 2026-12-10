@@ -9,6 +9,8 @@ import math, os, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 TEXTURE = 'file://' + os.path.join(ROOT, 'images', 'paper-texture.webp')
+ART = 'file://' + os.path.join(ROOT, 'images', 'dashboard', 'art')
+ICONS = 'file://' + os.path.join(ROOT, 'images', 'dashboard', 'icons')
 FONT = 'file://' + os.path.join(ROOT, 'assets', 'fonts', 'fraunces-latin-opsz-normal.woff2')
 
 W, H = 1100, 780
@@ -55,21 +57,30 @@ def ring(cx, cy, r, w, segments):
     return '\n'.join(out)
 
 
-def card(x, y, w, h, rot, fill, body, tape=True):
+def card(x, y, w, h, rot, fill, body, tape=1):
+    # Art set (#1488): generated card paper and torn masking tape from images/dashboard/art.
     cx, cy = x + w / 2, y + h / 2
     tape_svg = ''
     if tape:
-        tape_svg = (f'<rect x="{cx - 46}" y="{y - 16}" width="92" height="30" fill="#efe3c4" opacity=".82" '
-                    f'transform="rotate({-rot * 2 + 3} {cx} {y})" filter="url(#tape)"/>')
+        tape_svg = (f'<image href="{ART}/tape-{tape}.webp" x="{cx - 58}" y="{y - 20}" width="116" height="38" preserveAspectRatio="none" '
+                    f'transform="rotate({-rot * 2 + 3} {cx} {y})"/>')
     return f'''
 <g transform="rotate({rot} {cx} {cy})">
   <rect x="{x + 4}" y="{y + 9}" width="{w}" height="{h}" rx="6" fill="#3a2a12" opacity=".16" filter="url(#shadow)"/>
   <rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{fill}"/>
-  <rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="url(#paper)" opacity=".3" style="mix-blend-mode:multiply"/>
+  <rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="url(#cardpaper)"/>
   <rect x="{x + 1.5}" y="{y + 1.5}" width="{w - 3}" height="{h - 3}" rx="6" fill="none" stroke="{INK}" stroke-width="2.2" opacity=".8" filter="url(#rough)"/>
   {body}
   {tape_svg}
 </g>'''
+
+
+def icon(name, x, y, size):
+    return f'<image href="{ICONS}/{name}.svg" x="{x}" y="{y}" width="{size}" height="{size}"/>'
+
+
+def underline(x, y, w):
+    return f'<image href="{ART}/pencil-line.svg" x="{x}" y="{y}" width="{w}" height="9" preserveAspectRatio="none"/>'
 
 
 def label(x, y, text, size=19, weight=600, colour=INK, family='Inter', anchor='start', extra=''):
@@ -118,8 +129,8 @@ card1 = '\n'.join([
     serif(c1x + 26, c1y + 52, 'NCSC cyber', 27, weight=600),
     serif(c1x + 26, c1y + 84, 'security check', 27, weight=600),
     stroke_arc(gcx, gcy, gr, 180, 360, '#efe2c2', 36, 'stroke-linecap="butt"'),
-    stroke_arc(gcx, gcy, gr, a_ip, a_up, MUSTARD, 36, 'stroke-linecap="butt" mask="url(#hatchMask)"'),
-    stroke_arc(gcx, gcy, gr, 180, a_ip, 'url(#mustard)', 36, 'stroke-linecap="butt" filter="url(#crayon)"'),
+    stroke_arc(gcx, gcy, gr, a_ip, a_up, 'url(#hatchart)', 36, 'stroke-linecap="butt"'),
+    stroke_arc(gcx, gcy, gr, 180, a_ip, 'url(#crayonart)', 36, 'stroke-linecap="butt" filter="url(#rough)"'),
     f'<path d="{arc(gcx, gcy, gr + 18, 180, 360)}" fill="none" stroke="{INK}" stroke-width="2" opacity=".75" filter="url(#rough)"/>',
     f'<path d="{arc(gcx, gcy, gr - 18, 180, 360)}" fill="none" stroke="{INK}" stroke-width="2" opacity=".75" filter="url(#rough)"/>',
     f'<path d="M{tick0[0]:.1f},{tick0[1]:.1f} L{tick1[0]:.1f},{tick1[1]:.1f}" stroke="{INK}" stroke-width="4" stroke-linecap="round" filter="url(#rough)"/>',
@@ -128,9 +139,8 @@ card1 = '\n'.join([
     label(c1x + 26, c1y + 284, 'Up to 51.1% once', 18, 500, '#4d3f2c'),
     label(c1x + 26, c1y + 308, 'answers are confirmed.', 18, 500, '#4d3f2c'),
     button(c1x + 26, c1y + 330, 160, 'View results →'),
-    # rosette doodle
-    f'<circle cx="{c1x + 262}" cy="{c1y + 350}" r="20" fill="#f1dfae" stroke="{INK}" stroke-width="2" filter="url(#rough)"/>',
-    f'<path d="M{c1x + 252},{c1y + 350} l7,7 l12,-14 M{c1x + 252},{c1y + 368} l-6,22 l10,-6 l6,10 l4,-22 M{c1x + 272},{c1y + 368} l6,22 l-10,-6" fill="none" stroke="{INK}" stroke-width="2" stroke-linecap="round" filter="url(#rough)"/>',
+    underline(c1x + 24, c1y + 94, 190),
+    icon('shield', c1x + 232, c1y + 318, 62),
 ])
 # ---------- card 2: checks status ----------
 c2x, c2y, c2w, c2h = 368, 170, 312, 404
@@ -143,7 +153,8 @@ for i, (name, done) in enumerate(checks):
     rows.append(checkbox(x, y, done) + label(x + 26, y, name, 16, 600 if done else 500))
 card2 = '\n'.join([
     serif(c2x + 26, c2y + 54, 'Cyber checks status', 25, weight=600),
-    ring(rcx, rcy, 62, 20, [(1 / 6, 'url(#mustard)', 'filter="url(#crayon)"')]),
+    ring(rcx, rcy, 62, 20, [(1 / 6, 'url(#crayonart)', 'filter="url(#rough)"')]),
+    underline(c2x + 24, c2y + 64, 220),
     serif(rcx, rcy + 8, '1 / 6', 32, 'middle'),
     label(rcx, rcy + 32, 'done', 15, 600, '#4d3f2c', anchor='middle'),
     *rows,
@@ -163,8 +174,8 @@ for i, name in enumerate(gaps):
 card3 = '\n'.join([
     serif(c3x + 28, c3y + 56, 'Priority gaps', 28, weight=600),
     *items,
-    # pencil doodle
-    f'<path d="M{c3x + 300},{c3y + 340} l-34,34 l-8,2 l2,-8 l34,-34 z" fill="#f1dfae" stroke="{INK}" stroke-width="2" filter="url(#rough)"/>',
+    underline(c3x + 26, c3y + 66, 170),
+    icon('pen-sparkle', c3x + 262, c3y + 330, 64),
 ])
 
 svg = f'''<!doctype html><html><head><meta charset="utf-8"><style>
@@ -176,6 +187,16 @@ svg {{ display: block; }}
 <defs>
   <pattern id="paper" patternUnits="userSpaceOnUse" width="418" height="418">
     <image href="{TEXTURE}" width="418" height="418"/>
+  </pattern>
+  <pattern id="cardpaper" patternUnits="userSpaceOnUse" width="300" height="300">
+    <image href="{ART}/paper-card.webp" width="300" height="300"/>
+  </pattern>
+  <pattern id="crayonart" patternUnits="userSpaceOnUse" width="{W}" height="{H}">
+    <rect width="{W}" height="{H}" fill="url(#mustard)"/>
+    <image href="{ART}/crayon-fill.webp" width="{W}" height="{H}" preserveAspectRatio="none"/>
+  </pattern>
+  <pattern id="hatchart" patternUnits="userSpaceOnUse" width="330" height="105">
+    <image href="{ART}/hatch.webp" width="330" height="105"/>
   </pattern>
   <pattern id="hatch" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(40)">
     <rect width="9" height="9" fill="black"/>
@@ -201,9 +222,9 @@ svg {{ display: block; }}
     <feColorMatrix in="t" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -.6 1.05" result="ta"/>
     <feComposite in="SourceGraphic" in2="ta" operator="in"/></filter>
 </defs>
-{card(c2x, c2y, c2w, c2h, 3, CARD, card2)}
-{card(c1x, c1y, c1w, c1h, -4, CARD, card1)}
-{card(c3x, c3y, c3w, c3h, 5, CARD, card3)}
+{card(c2x, c2y, c2w, c2h, 3, CARD, card2, 2)}
+{card(c1x, c1y, c1w, c1h, -4, CARD, card1, 1)}
+{card(c3x, c3y, c3w, c3h, 5, CARD, card3, 4)}
 </svg></body></html>'''
 
 open(sys.argv[1] if len(sys.argv) > 1 else 'overview.html', 'w').write(svg)
