@@ -180,7 +180,9 @@ test.each([
 
 test.each([
     ['?account=choose', '/api/external-customer-auth/login?account=choose'],
-    ['', '/dashboard']
+    ['', '/dashboard'],
+    // A failed switch comes back with a recovery marker; never loop back to the provider.
+    ['?provider=external&signin=retry&account=choose', '/dashboard']
 ])('Switch account (%s) with a still-valid session asks for a fresh account instead of reopening the dashboard', async (search, destination) => {
     const { runtime } = buildSignupDocument({ ...sources(), customerLogin: true, customerTransport: 'external' });
     const dom = createDom(), create = dom.document.createElement;
