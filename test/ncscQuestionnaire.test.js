@@ -1546,7 +1546,9 @@ describe('question assistance source integration', () => {
         const h = await backend(), ui = await createInUi(h);
         for (let i = 0; i < metadata().questions.length; i++) {
             navigate(ui, i);
-            expect(ui.root.textContent).toContain('How to answer this question');
+            // #1506: without AI the guidance sits inside the one help section.
+            expect(ui.root.querySelector('.ncsc-question-help').textContent).toContain('How to answer');
+            expect(ui.root.textContent).not.toContain('How to answer this question');
             expect(ui.root.textContent).not.toContain('Help me answer this question');
             expect(ui.root.textContent).not.toContain('AI suggestions need your review');
             expect(ui.root.textContent).not.toContain('not enabled');
