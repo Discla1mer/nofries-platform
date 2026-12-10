@@ -1841,6 +1841,10 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .nofries-dashboard .dashboard-layout .dashboard-panel:not(.overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card, details:not([open])) > h2 { width: fit-content; padding-bottom: .45rem;
         background: url("/images/dashboard/art/pencil-line.svg") left bottom / 100% .5rem no-repeat; }
     .nofries-dashboard .dashboard-rail { background-image: url("/images/dashboard/art/paper-card.webp"); background-size: 320px; }
+    /* Button rows that replace drop-downs (#1500): paper buttons, the pressed one marked with the highlighter swash. */
+    .nofries-dashboard .panel-tabs > button { background: #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px; }
+    .nofries-dashboard .panel-tabs > button[aria-pressed="true"] { box-shadow: none; color: #261f17;
+        background: url("/images/dashboard/art/highlight.webp") center / 100% 85% no-repeat, #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px; }
     /* IT review sections and the AI use questions sit on the same paper cards. */
     .nofries-dashboard .dashboard-layout details.ncsc-scorecard { background: #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px; border-color: rgb(75 58 36 / 20%); }
     .nofries-dashboard .ai-answer-list.ncsc-result-metrics { position: relative; padding: .4rem 1.5rem 1rem; border: 1px solid rgb(75 58 36 / 20%); border-radius: 14px;
