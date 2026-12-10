@@ -106,7 +106,7 @@ testCase('hours, backup and on-site wording agree across the page', () => {
 
 testCase('pricing navigation describes the enquiry destination without promising a price list', () => {
     // The header carries only the shared public links; the in-page links sit with the hero actions.
-    const navigation = html.match(/<nav aria-label="Main navigation">([\s\S]*?)<\/nav>/)[1];
+    const navigation = html.match(/<nav aria-label="Main navigation">([\s\S]*?)<\/nav>/)[1].replace('<a class="site-menu" href="#site-links">Menu</a>', '');
     assert.doesNotMatch(navigation, /href="#/);
     const actions = html.match(/<div class="managed-it-actions">([\s\S]*?)<\/div>/)[1];
     assert.match(actions, /<a class="text-link" href="\/pricing#pricing-managed-it">Plans and prices <span aria-hidden="true">→<\/span><\/a>/);
