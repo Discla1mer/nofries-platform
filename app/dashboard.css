@@ -1837,3 +1837,36 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="ready"]:not(:has(#dashboardStatus[data-access-warning])):not(:has(.consultant-navigation)) .dashboard-account-identity { max-width: 11rem; }
     html:has(.nofries-dashboard .dashboard-topbar):has(body[data-dashboard-state="ready"]):not(:has(.consultant-navigation)) { scroll-padding-top: 8px; }
 }
+
+/* Paper look on every dashboard page (10 Dec 2026, Joel: carry the approved look through the whole dashboard).
+   Every top-level panel is a cream paper card with tape on two corners; panels nested inside a card stay flat
+   so cards never stack inside cards. Panels with their own art (Overview, All checks, Board Reports) and closed drop-downs (#1500 shows them as plain buttons) are left out. */
+@media screen {
+    .nofries-dashboard .dashboard-layout :is(.dashboard-panel, .answer-section-map, .answer-dot-map, .ai-answer-tally, .answer-save-bar):not(.overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card, details:not([open])) {
+        background: #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px;
+        border-color: rgb(75 58 36 / 20%); box-shadow: 0 1px 0 rgb(255 255 255 / 60%) inset, 0 10px 22px rgb(72 54 22 / 9%); }
+    .nofries-dashboard .dashboard-layout .dashboard-panel :is(.dashboard-panel, .answer-section-map, .answer-dot-map, .answer-save-bar):not(.overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card, details:not([open])) {
+        background: rgb(255 253 246 / 55%); box-shadow: none; }
+    /* Only top-level panels need a positioning box for the tape; answer maps and save bars keep their sticky positioning. */
+    .nofries-dashboard .dashboard-layout .dashboard-panel:not(.dashboard-panel .dashboard-panel, .overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card, details:not([open])) { position: relative; }
+    .nofries-dashboard .dashboard-layout .dashboard-panel:not(.dashboard-panel .dashboard-panel, .overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card, details:not([open]))::before {
+        content: ""; position: absolute; top: -.6rem; left: 1.4rem; width: 5.5rem; height: 1.45rem; transform: rotate(-4deg); pointer-events: none; border-radius: 0;
+        background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; }
+    .nofries-dashboard .dashboard-layout .dashboard-panel:not(.dashboard-panel .dashboard-panel, .overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card, details:not([open]))::after {
+        content: ""; position: absolute; bottom: -.5rem; right: 1.2rem; width: 4.5rem; height: 1.35rem; transform: rotate(5deg); pointer-events: none;
+        background: url("/images/dashboard/art/tape-3.webp") center / 100% 100% no-repeat; }
+    .ncsc-scorecard::before, .improvement-action-card::before { background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; border-radius: 0; height: 1.45rem; }
+    .nofries-dashboard .dashboard-layout .dashboard-panel:not(.overview-check, .overview-priorities, .overview-managed, .board-report-current, .check-hub-card, details:not([open])) > h2 { width: fit-content; padding-bottom: .45rem;
+        background: url("/images/dashboard/art/pencil-line.svg") left bottom / 100% .5rem no-repeat; }
+    .nofries-dashboard .dashboard-rail { background-image: url("/images/dashboard/art/paper-card.webp"); background-size: 320px; }
+    /* Button rows that replace drop-downs (#1500): paper buttons, the pressed one marked with the highlighter swash. */
+    .nofries-dashboard .panel-tabs > button { background: #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px; }
+    .nofries-dashboard .panel-tabs > button[aria-pressed="true"] { box-shadow: none; color: #261f17;
+        background: url("/images/dashboard/art/highlight.webp") center / 100% 85% no-repeat, #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px; }
+    /* IT review sections and the AI use questions sit on the same paper cards. */
+    .nofries-dashboard .dashboard-layout details.ncsc-scorecard { background: #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px; border-color: rgb(75 58 36 / 20%); }
+    .nofries-dashboard .ai-answer-list.ncsc-result-metrics { position: relative; padding: .4rem 1.5rem 1rem; border: 1px solid rgb(75 58 36 / 20%); border-radius: 14px;
+        background: #fbf6ea url("/images/dashboard/art/paper-card.webp") 0 0 / 320px; box-shadow: 0 10px 22px rgb(72 54 22 / 9%); }
+    .nofries-dashboard .ai-answer-list.ncsc-result-metrics::before { content: ""; position: absolute; top: -.6rem; left: 1.4rem; width: 5.5rem; height: 1.45rem; transform: rotate(-4deg);
+        background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; pointer-events: none; }
+}

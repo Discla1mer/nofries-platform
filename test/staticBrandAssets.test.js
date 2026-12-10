@@ -33,6 +33,6 @@ describe('static build brand assets', () => {
 
 test('no page type turns off the card-stock paper texture on the body', () => {
     const css = fs.readFileSync(path.resolve(__dirname, '..', 'style.css'), 'utf8');
-    expect(css).toMatch(/body \{[^}]*background: var\(--page\) var\(--paper-texture\) repeat;/);
+    expect(css).toMatch(/body \{[^}]*background: var\(--paper-wash\), var\(--paper-texture\) repeat var\(--page\);/);
     expect(css).not.toMatch(/body[^{]*\{[^}]*background-image:\s*none/);
 });

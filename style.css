@@ -38,6 +38,8 @@
     --red-soft: #f6ddd6;
     --focus: #181b1a;
     --paper-texture: url("/images/paper-texture.webp");
+    /* Warm cream wash over the paper texture (approved homepage look, 10 Dec 2026). */
+    --paper-wash: linear-gradient(rgb(250 238 212 / 46%), rgb(250 238 212 / 46%));
     --shadow: 0 24px 60px rgba(72, 54, 22, .14);
     --radius: 14px;
     --radius-small: 8px;
@@ -70,7 +72,7 @@ body {
     min-height: 100vh;
     margin: 0;
     color: var(--ink);
-    background: var(--page) var(--paper-texture) repeat;
+    background: var(--paper-wash), var(--paper-texture) repeat var(--page);
     font-family: var(--font-sans);
     line-height: 1.55;
 }
