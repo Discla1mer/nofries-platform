@@ -16,6 +16,7 @@ function createDom() {
         get textContent() { return this._text + this.children.map(child => child.textContent).join(' '); }
         append(...children) { children.forEach(child => { child.parentElement = this; this.children.push(child); }); }
         prepend(...children) { children.forEach(child => { child.parentElement = this; }); this.children.unshift(...children); }
+        insertBefore(child, reference) { child.parentElement = this; this.children.splice(Math.max(0, this.children.indexOf(reference)), 0, child); return child; }
         contains(element) { return this === element || this.children.some(child => child.contains(element)); }
         remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(child => child !== this); this.parentElement = null; }
         replaceChildren(...children) { this.children.forEach(child => { child.parentElement = null; }); this.children = []; this._text = ''; this.append(...children); }

@@ -135,3 +135,15 @@ test('the public Brightwater sample shows the seat calculation before managed IT
     demo.mountOptions(win, {}).mountItOptimisation(dom.root, {});
     expect(dom.root.textContent).toMatch(/14 paid − 10 in use[\s\S]*NZ\$26\.40[\s\S]*renewal terms[\s\S]*Have No Fries manage this/);
 });
+test('parts show as a row of buttons with one part open at a time (no arrow drop-downs, Joel 10 Dec 2026)', () => {
+    const {root, getButton} = setup({inputs: {}});
+    const parts = Array.from(root.querySelectorAll('details')).filter(el => el.classList.contains('panel-tab-body'));
+    expect(parts.map(part => part.querySelector('summary').textContent)).toEqual(['Devices (0)', 'Licences (0)', 'Other subscriptions (0)', 'Support and backups']);
+    expect(parts.map(part => Boolean(part.open))).toEqual([true, false, false, false]);
+    expect(getButton('Devices (0)').getAttribute('aria-pressed')).toBe('true');
+    getButton('Licences (0)').click();
+    expect(parts.map(part => Boolean(part.open))).toEqual([false, true, false, false]);
+    expect(getButton('Licences (0)').getAttribute('aria-pressed')).toBe('true');
+    getButton('Add licence').click();
+    expect(getButton('Licences (1)').getAttribute('aria-pressed')).toBe('true');
+});

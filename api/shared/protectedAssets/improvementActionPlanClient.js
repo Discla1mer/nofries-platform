@@ -422,6 +422,31 @@
         let selected = null, selectedRevision = null, generatedPlanId = null, pending = null, rendered = null, message = '', controller;
         let model = null, editor = null, selectedAction = null, draft = null, draftForm = null, staleDraft = false;
         const content = doc.createElement('div'); content.className = 'improvement-plan-content';
+        // Joel, 10 Dec 2026: no arrow drop-downs. The action groups get a row of buttons above them
+        // and one group shows at a time. The view stays inert, so the client adds the buttons.
+        const groupTabs = [];
+        function addGroupTabs() {
+            groupTabs.length = 0;
+            const groups = Array.from(content.querySelectorAll('details')).filter(el => el.classList.contains('improvement-action-group'));
+            if (groups.length < 2) return;
+            const row = doc.createElement('div'); row.className = 'panel-tabs';
+            row.setAttribute('aria-label', 'Action groups');
+            if (!groups.some(group => group.open)) groups[0].open = true;
+            for (const group of groups) {
+                group.classList.add('panel-tab-body');
+                const tab = doc.createElement('button'); tab.type = 'button';
+                tab.textContent = group.children[0].textContent;
+                tab.addEventListener('click', function () { for (const other of groups) other.open = other === group; syncGroupTabs(); });
+                group.addEventListener('toggle', function () {
+                    if (group.open) for (const other of groups) if (other !== group) other.open = false;
+                    syncGroupTabs();
+                });
+                groupTabs.push({ tab, group }); row.append(tab);
+            }
+            syncGroupTabs();
+            groups[0].parentElement.insertBefore(row, groups[0]);
+        }
+        function syncGroupTabs() { for (const { tab, group } of groupTabs) tab.setAttribute('aria-pressed', String(group.open)); }
         // #878: the selected plan's assessment may have a later submitted one.
         // Checked after the plan shows, so it never slows the plan down.
         const readNewest = typeof options.latestSource === 'function' ? options.latestSource : null;
@@ -963,7 +988,7 @@
                     if (!active() || token !== serial) return false;
                     controlTitles = wording.titles; itemFollowUps = wording.followUps;
                 }
-                selected = planId; selectedRevision = value.planRevision; clearView(); rendered = view.mount(content, value, viewOptions());
+                selected = planId; selectedRevision = value.planRevision; clearView(); rendered = view.mount(content, value, viewOptions()); addGroupTabs();
                 try { timestamp(value.source.scoreAsOf); planNames.set(planId, 'Plan: ' + when(value.source.scoreAsOf).split(',')[0]); }
                 catch (_) { /* The renderer below withholds an invalid presentation. */ }
                 // The reused renderer withholds invalid presentations. An editor
@@ -997,7 +1022,7 @@
                 // Name the signed-in person's own actions "You" once the editor
                 // confirms who they are; re-render the already validated plan.
                 const self = editor.ownerChoices.length === 1 ? editor.ownerChoices[0].subjectKey : null;
-                if (self !== currentOwner || reviewsOffered()) { currentOwner = self; if (rendered) rendered.destroy(); rendered = view.mount(content, model, viewOptions()); }
+                if (self !== currentOwner || reviewsOffered()) { currentOwner = self; if (rendered) rendered.destroy(); rendered = view.mount(content, model, viewOptions()); addGroupTabs(); }
                 if (exactTarget) selectedAction = exactTarget.actionId;
                 else if (!editor.actions.some(action => action.actionId === selectedAction)) selectedAction = null;
                 message = exactTarget ? value.planRevision !== exactTarget.planRevision ?

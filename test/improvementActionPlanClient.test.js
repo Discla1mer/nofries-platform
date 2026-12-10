@@ -1661,3 +1661,17 @@ describe('recurring evidence reviews', () => {
         expect(h.request.mock.calls.some(([path]) => path.endsWith('/execute'))).toBe(false);
     });
 });
+
+test('action groups show as a row of buttons with one group open at a time (no arrow drop-downs, Joel 10 Dec 2026)', async () => {
+    const h = harness(); expect(await h.controller.ready).toBe(true);
+    const groups = h.root.querySelectorAll('details').filter(node => node.classList.contains('improvement-action-group'));
+    expect(groups.length).toBeGreaterThan(1);
+    const row = groups[0].parentElement.children.find(node => node.className === 'panel-tabs');
+    expect(row).toBeDefined();
+    expect(row.children.map(tab => tab.textContent)).toEqual(groups.map(group => group.children[0].textContent));
+    expect(row.children.map(tab => tab.getAttribute('aria-pressed'))).toEqual(groups.map(group => String(group.open)));
+    row.children[1].click();
+    expect(groups.map(group => group.open)).toEqual(groups.map((_, index) => index === 1));
+    expect(row.children[1].getAttribute('aria-pressed')).toBe('true');
+    expect(row.children[0].getAttribute('aria-pressed')).toBe('false');
+});
