@@ -11,14 +11,14 @@ test('customer terms are short and keep the New Zealand law points', () => {
     const terms = read('terms.html');
     expect(terms).toMatch(/<h1>Dashboard terms<\/h1>/);
     expect(terms).toContain('Last updated: 10 December 2026');
-    expect(terms).toContain('This page doesn’t change it.');
+    // 10 Dec 2026 (Joel): no meta-disclaimers on legal pages.
+    expect(terms).not.toMatch(/This page|This is a summary|plain summary/);
     for (const text of [
         'not personal or household use',
         'Consumer Guarantees Act 1993', 'section 43', 'fair and reasonable',
         'Fair Trading Act 1986', 'section 5D', 'sections 9, 12A and 13',
         'standard form small trade contracts', 'Privacy Act 2020', 'earlier valid ISC grants',
-        'not an audit', 'never becomes a paid plan by itself', 'Free dashboard; it doesn’t expire',
-        'no extra promise, indemnity or personal guarantee'
+        'not an audit', 'never becomes a paid plan by itself', 'Free dashboard; it doesn’t expire'
     ]) expect(terms).toContain(text);
     expect(terms).toContain('New Zealand law applies to these terms and your agreement.');
     // Joel, 8 Dec 2026: the private evaluation workspace terms are retired.

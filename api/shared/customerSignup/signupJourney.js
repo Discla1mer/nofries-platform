@@ -68,8 +68,6 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         if (lines.some(line => line.startsWith('Included:'))) {
             section.append(element('p', 'A module marked “Coming next” in your dashboard is not available yet. It becomes available when it is released.'));
         }
-        section.append(
-            element('p', 'These points summarise your organisation schedule below. The full schedule and agreement are what you accept.'));
         return section;
     }
     // What testers met on the Microsoft-hosted pages, said before they get there.
@@ -344,7 +342,6 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
                     accepted: true }, { signal }), undefined, false, SAVING_ACCEPTANCE);
             });
             consent.addEventListener('change', () => { if (consent.checked) hint.hidden = true; });
-            root.append(element('p', 'Read the full ' + (scheduled ? 'schedule and agreement' : 'terms') + ' here before you accept. The accept box is underneath.'));
             const expander = (title, text, className, ariaLabel) => {
                 const details = element('details'), summary = element('summary', title), body = legalText(text);
                 details.className = 'signup-legal ' + className; details.setAttribute('aria-label', ariaLabel);
