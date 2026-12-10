@@ -1516,7 +1516,6 @@ body[data-page="public-error"] .public-shell { min-height: 0; }
     }
     body .home-footer nav a[aria-current="page"] { text-decoration: underline; text-underline-offset: 6px; }
     body .home-footer nav a[href^="/privacy.html"] { grid-column: 1; }
-    body .home-footer nav a:is([href^="/privacy.html"], [href^="/terms.html"]) { border-bottom: 0; color: var(--ink-soft); font-size: .875rem; font-weight: 500; }
     body .home-footer > div { color: var(--muted); font-size: .8125rem; }
     body:is([data-page="dashboard-home"], [data-page="product-roadmap"]) .home-footer > div { color: var(--ink); font-size: 1rem; }
 }
