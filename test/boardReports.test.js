@@ -178,13 +178,13 @@ test('downloads issued at the same instant have distinct file labels', () => {
 test.each([true, false])('includes the same dated saved line on paper, clipboard and print with NCSC present: %s', async hasNcsc => {
     const savedChecks = [{ label: 'Essential Eight ML1', headline: '18 of 29 practices in place', updatedAt: '2026-12-08T20:00:00.000Z' }];
     const { root, window, copied, button } = setup({ savedChecks, checksUnavailable: true,
-        latest: hasNcsc ? { ...sample.latest, headline: { headline: '62% in place', note: 'Up to 75% once 2 answers are confirmed' } } : null,
+        latest: hasNcsc ? { ...sample.latest, headline: { headline: '62% in place', note: 'Up to 75% if your 2 Unknown answers are Yes' } } : null,
         previous: null });
     const paper = root.querySelector('article');
     const dated = 'Essential Eight ML1: 18 of 29 practices in place · 9 Dec 2026';
     expect(paper.textContent).toContain(dated);
     expect(paper.textContent).toContain('Some saved checks could not load.');
-    if (hasNcsc) expect(paper.textContent).toContain('Up to 75% once 2 answers are confirmed');
+    if (hasNcsc) expect(paper.textContent).toContain('Up to 75% if your 2 Unknown answers are Yes');
     else expect(button('Download detailed assessment report')).toBeUndefined();
     window.print.mockImplementation(() => expect(root.querySelector('.picture-print-only').textContent).toContain(dated));
     button('Print board summary').click();

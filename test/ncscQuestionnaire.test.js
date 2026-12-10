@@ -1752,7 +1752,7 @@ describe('submitted assessment results', () => {
         const panel = ui.root.querySelector('.ncsc-results');
         const reported = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Reported implementation');
         expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46% in place');
-        expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 61% once 2 answers are confirmed');
+        expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 61% if your 2 Unknown answers are Yes');
         // The bar sits under the figure; it is drawn from the same text figures and hidden from screen readers.
         expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper']);
         expect(reported.querySelector('.ncsc-meter').getAttribute('aria-hidden')).toBe('true');
@@ -3438,7 +3438,7 @@ describe('final submission review step', () => {
             // The server evaluator's submitted result matches the preview.
             // The headline leads with the lower figure (#266); the upper figure follows.
             expect(ui.root.querySelector('.ncsc-result-value').textContent).toBe('64% in place');
-            expect(ui.root.querySelector('.ncsc-result-upper').textContent).toBe('Up to 79% once 2 answers are confirmed');
+            expect(ui.root.querySelector('.ncsc-result-upper').textContent).toBe('Up to 79% if your 2 Unknown answers are Yes');
         } finally { ui.controller.destroy(); }
     });
 

@@ -17,7 +17,7 @@
         const low = percentage(model.lowerDisplay), high = percentage(model.upperDisplay);
         if (!(low >= 0 && low <= high && high <= 100)) return null;
         return { headline: Math.round(low) + '% in place', note: model.unknown
-            ? 'Up to ' + Math.round(high) + '% once ' + model.unknown + (model.unknown === 1 ? ' answer is' : ' answers are') + ' confirmed'
+            ? 'Up to ' + Math.round(high) + '% if your ' + model.unknown + ' Unknown ' + (model.unknown === 1 ? 'answer is' : 'answers are') + ' Yes'
             : '' };
     }
     function practices(key, questions, answers) {
