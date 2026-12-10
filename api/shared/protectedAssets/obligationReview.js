@@ -203,7 +203,7 @@
             const intro = node('div', '', 'dashboard-panel');
             intro.append(node('h2', 'Monthly review'), node('p',
                 'Link a requirement to a No Fries review guide and record when you last checked it. Each check is due again a month later. ' +
-                'These are your own records for readiness, not legal advice or proof of compliance.', 'dashboard-intro'), queueBox);
+                'Your readiness records. Not legal advice or proof of compliance.', 'dashboard-intro'), queueBox);
             content.replaceChildren(intro);
             renderQueue();
             if (canWrite) content.append(linkForm(), scopeForm());

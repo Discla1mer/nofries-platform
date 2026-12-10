@@ -1337,6 +1337,27 @@
             return captureForm ? captureForm() : null;
         };
         function element(tag, text) { const node = document.createElement(tag); if (text) node.textContent = text; return node; }
+        // 10 Dec 2026: show accepted text with its own headings and lists,
+        // every line verbatim as text. Texts without blank lines keep the old box.
+        function legalText(text) {
+            if (text.indexOf('\n\n') === -1) { const plain = element('p', text); plain.className = 'client-signup-terms'; return plain; }
+            const box = element('div'); box.className = 'client-signup-terms client-legal-structured';
+            const lines = text.split('\n'); let list = null;
+            lines.forEach(function (line, index) {
+                const value = line.trim();
+                if (!value) { list = null; return; }
+                if (value.indexOf('- ') === 0) {
+                    if (!list) { list = element('ul'); box.append(list); }
+                    list.append(element('li', value.slice(2))); return;
+                }
+                list = null;
+                const next = (lines[index + 1] || '').trim();
+                const heading = /^\d{1,2}\. [^.]{1,60}$/.test(value) ||
+                    value.length <= 40 && !/[.:;,]$/.test(value) && (index === 0 || next.indexOf('- ') === 0);
+                box.append(element(heading ? 'h5' : 'p', value));
+            });
+            return box;
+        }
         function button(label, action) { const node = element('button', label); node.type = 'button'; node.className = 'client-action'; node.addEventListener('click', action); return node; }
         function available() { return current(cycle) && !cycle.busy && !cycle.authorityPending && !unresolved; }
         function envelope(result) {
@@ -1718,21 +1739,21 @@
             } else if (state?.status === 'terms' && typeof state.termsText === 'string' && typeof state.scheduleText === 'string' &&
                 DIGEST.test(state.termsDigest) && DIGEST.test(state.scheduleDigest) && typeof state.scheduleId === 'string' && UUID.test(responseRequestId)) {
                 content.append(element('h3', 'Review the schedule and terms for ' + (clientNames.get(responseRequestId) || 'this client')));
-                content.append(element('p', 'This draft has its own schedule. Your consultancy’s agreement covers your own organisation. To create this client’s dashboard, review and accept the schedule and terms for this client.'));
+                content.append(element('p', 'Each client has its own schedule and agreement. Your consultancy’s agreement covers only your own organisation.'));
                 const steps = element('ol'); steps.className = 'client-draft-steps';
-                steps.append(element('li', 'Read the client schedule and dashboard terms below.'),
-                    element('li', 'Tick that you accept them, then choose Accept and create client dashboard. We will check your recent sign-in before submitting; if confirmation is needed, return to this same client.'));
+                steps.append(element('li', 'Read the schedule and agreement below.'),
+                    element('li', 'Tick to accept, then choose Accept and create client dashboard. We may ask you to confirm your sign-in first.'));
                 content.append(element('p', 'Steps left:'), steps,
-                    element('p', 'If you leave now, the draft stays in your organisation list as “Draft, not yet set up”. Choose Resume to return to it.'));
+                    element('p', 'If you leave, the draft stays in your list as “Draft, not yet set up”. Choose Resume to come back.'));
                 const schedule = element('section'); schedule.className = 'client-terms-section';
-                const scheduleHeading = element('h4', 'Client schedule'); scheduleHeading.id = 'clientScheduleHeading';
+                const scheduleHeading = element('h4', 'Schedule'); scheduleHeading.id = 'clientScheduleHeading';
                 schedule.setAttribute('aria-labelledby', scheduleHeading.id);
-                const scheduleText = element('p', state.scheduleText); scheduleText.className = 'client-signup-terms';
+                const scheduleText = legalText(state.scheduleText);
                 schedule.append(scheduleHeading, scheduleText);
                 const terms = element('details'); terms.className = 'client-terms-section'; terms.open = true;
-                const termsHeading = element('summary', 'Dashboard terms'); termsHeading.id = 'clientTermsHeading';
+                const termsHeading = element('summary', 'Agreement'); termsHeading.id = 'clientTermsHeading';
                 terms.setAttribute('aria-labelledby', termsHeading.id);
-                const termsText = element('p', state.termsText); termsText.className = 'client-signup-terms';
+                const termsText = legalText(state.termsText);
                 terms.append(termsHeading, termsText); content.append(schedule, terms);
                 const label = element('label', 'I have read and accept this client’s schedule and dashboard terms.');
                 label.className = 'client-consent';

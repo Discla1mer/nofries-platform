@@ -233,7 +233,7 @@ describe('trust pages (#675)', () => {
         // Session length matches the server limit.
         expect(security).toContain('You stay signed in for up to 4 hours.');
         expect(read('api/shared/browserAuth.js')).toContain('const SESSION_ABSOLUTE_TTL_MS = 4 * 60 * 60 * 1000;');
-        expect(security).toContain('does not hold a security certification');
+        expect(security).toContain('does not hold ISO 27001 or SOC 2 certification');
         expect(security).not.toMatch(/\bcertified\b|\bcompliant\b|guarantee|bank-grade|military-grade|24\s*\/\s*7/i);
         expect(security).toContain('href="/privacy.html#requests"'); expect(privacy).toContain('id="requests"');
     });
