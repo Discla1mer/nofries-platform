@@ -1,0 +1,128 @@
+-- 0061, owner request 10 Dec 2026 (Joel): new starter sign-ups and client setups
+-- accept the plain-English dashboard agreement nf-dashboard-2026-12-r5.
+-- guard_starter_scope() is the 0045 function with one change: the activation
+-- acceptance may also name r5, with its exact digest. Every other rule is
+-- unchanged. Existing acceptances keep the version they accepted.
+-- Forward-only, idempotent, rewrites no rows.
+-- Rollback, only while no activation names r5: apply the 0045 function again.
+DO $precheck$
+BEGIN
+    IF position('nf-dashboard-2026-12-r4' IN pg_catalog.pg_get_functiondef('nofries.guard_starter_scope()'::regprocedure)) = 0 THEN
+        RAISE EXCEPTION 'plain_terms_precondition: migration 0045 is not applied';
+    END IF;
+END
+$precheck$;
+
+CREATE OR REPLACE FUNCTION nofries.guard_starter_scope() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, nofries AS $guard$
+DECLARE start_at timestamptz; stop_at timestamptz; actual_at timestamptz; a jsonb; grant_value jsonb; membership_value jsonb; consent jsonb; usage_value jsonb;
+BEGIN
+    -- 0036 (#730): archive or restore an activated client. The only change is
+    -- archived_at, made by the owning subject; nothing is deleted.
+    IF OLD.archived_at IS DISTINCT FROM NEW.archived_at THEN
+        IF (to_jsonb(NEW)-'archived_at') IS DISTINCT FROM (to_jsonb(OLD)-'archived_at')
+            OR OLD.activation IS NULL OR OLD.ordinal < 1 OR OLD.discarded_at IS NOT NULL
+            OR NOT (NEW.subject_key = NULLIF(current_setting('nofries.subject_key',true),'')) IS TRUE
+            OR NEW.archived_at IS NOT NULL AND (OLD.archived_at IS NOT NULL
+                OR NOT (NEW.archived_at >= date_trunc('milliseconds',transaction_timestamp())
+                    AND NEW.archived_at <= clock_timestamp()) IS TRUE) THEN
+            RAISE EXCEPTION 'starter_scope_archive_invalid';
+        END IF;
+        RETURN NEW;
+    END IF;
+    -- Discard: the only change is discarded_at, set once by the owning subject
+    -- on a client draft that has not been activated.
+    IF OLD.discarded_at IS NULL AND NEW.discarded_at IS NOT NULL THEN
+        IF (to_jsonb(NEW)-'discarded_at') IS DISTINCT FROM (to_jsonb(OLD)-'discarded_at')
+            OR OLD.activation IS NOT NULL OR OLD.ordinal < 1
+            OR NOT (NEW.subject_key = NULLIF(current_setting('nofries.subject_key',true),'')
+                AND NEW.discarded_at >= date_trunc('milliseconds',transaction_timestamp())
+                AND NEW.discarded_at <= clock_timestamp()) IS TRUE THEN
+            RAISE EXCEPTION 'starter_scope_discard_invalid';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF (to_jsonb(NEW)-'activation') IS DISTINCT FROM (to_jsonb(OLD)-'activation')
+        OR OLD.activation IS NOT NULL OR NEW.activation IS NULL THEN
+        RAISE EXCEPTION 'starter_scope_transition_invalid';
+    END IF;
+    IF OLD.discarded_at IS NOT NULL THEN RAISE EXCEPTION 'starter_scope_discarded'; END IF;
+    a := NEW.activation;
+    -- Lock the account row before counting so two client activations of one
+    -- account run one after the other. Under READ COMMITTED each statement in
+    -- this function takes a new snapshot, so the count below sees any
+    -- activation committed while this transaction waited for the lock. A
+    -- REPEATABLE READ or SERIALIZABLE snapshot would not, so they are refused.
+    SELECT activated_at INTO start_at FROM nofries.dashboard_starter_accounts
+        WHERE account_id = NEW.account_id AND subject_key = NEW.subject_key FOR UPDATE;
+    IF NEW.ordinal > 0 THEN
+        IF current_setting('transaction_isolation') <> 'read committed' THEN
+            RAISE EXCEPTION 'starter_activation_isolation_invalid';
+        END IF;
+        -- 0036 (#721, owner decision 29 Nov 2026): no product limit on activated
+        -- clients. The ordinal bound (0 to 200) is the abuse ceiling.
+    END IF;
+    stop_at := start_at + interval '336 hours';
+    actual_at := (a->>'occurredAt')::timestamptz;
+    -- An organisation activated after the account's recorded period records the
+    -- same 336-hour period from its own activation; before it, the shared end.
+    IF actual_at >= stop_at THEN stop_at := actual_at + interval '336 hours'; END IF;
+    IF NOT (start_at IS NOT NULL AND actual_at >= date_trunc('milliseconds',transaction_timestamp()) AND actual_at <= clock_timestamp()
+        AND actual_at >= start_at
+        AND a->>'planId' = 'nf-starter-2026-09-r1'
+        AND a->>'subjectKey' = NEW.subject_key
+        AND a->>'bindingId' = NEW.binding_id::text
+        AND a->'scope' = jsonb_build_object('tenantId',NEW.tenant_id,'organisationId',NEW.organisation_id)
+        AND (a->>'validFrom')::timestamptz = start_at AND (a->>'validUntil')::timestamptz = stop_at
+        AND a#>>'{admission,authorityId}' = NEW.authority_id::text
+        AND a#>>'{admission,payload,decision}' = 'eligible'
+        AND a#>'{admission,revision}' = '0'::jsonb
+        AND a#>>'{admission,payload,actorSubjectKey}' = NEW.subject_key
+        AND a#>'{admission,scope}' = a->'scope'
+        AND (a#>>'{admission,payload,validFrom}')::timestamptz = actual_at
+        AND (a#>>'{admission,payload,validUntil}')::timestamptz = stop_at) IS TRUE THEN
+        RAISE EXCEPTION 'starter_activation_invalid';
+    END IF;
+    -- Independently bound the canonical product being admitted by this lane.
+    SELECT payload->'grants' INTO grant_value FROM nofries.dashboard_entitlement_states
+        WHERE tenant_id = NEW.tenant_id AND organisation_id = NEW.organisation_id;
+    SELECT payload->'memberships' INTO membership_value FROM nofries.dashboard_membership_states
+        WHERE tenant_id = NEW.tenant_id AND organisation_id = NEW.organisation_id;
+    SELECT payload->'receipt' INTO consent FROM nofries.signup_acceptance_receipts
+        WHERE tenant_id = NEW.tenant_id AND organisation_id = NEW.organisation_id
+        AND invitation_id = NEW.preparation->>'invitationId' AND subject_key = NEW.subject_key;
+    SELECT payload->'counters' INTO usage_value FROM nofries.dashboard_usage
+        WHERE tenant_id = NEW.tenant_id AND organisation_id = NEW.organisation_id
+        AND grant_id = NEW.preparation#>>'{slot,grantId}';
+    IF NOT (jsonb_array_length(grant_value) = 1
+        AND consent = a->'acceptance'
+        AND (consent->>'termsVersion' = 'nf-dashboard-2026-09-r2'
+            AND consent->>'termsDigest' = '257fdd66a5359392428c0e5f16734a7ac64ff886e9b359218e4e87b4c7f68acc'
+            OR consent->>'termsVersion' = 'nf-dashboard-2026-12-r4'
+            AND consent->>'termsDigest' = '37f5a24be6ed46a4dba703de50599ea3ebc2ba616843b8994da1e18c9c676266'
+            OR consent->>'termsVersion' = 'nf-dashboard-2026-12-r5'
+            AND consent->>'termsDigest' = 'af63995d11ebcbf3cc4429814164c01834940841f0e6bd3b3dcd4846d1f15511')
+        AND consent->>'scheduleId' = NEW.preparation#>>'{schedule,scheduleId}'
+        AND consent->>'scheduleDigest' = NEW.preparation#>>'{schedule,scheduleDigest}'
+        AND consent->>'status' = 'pending_admission' AND consent->'dashboardAccess' = 'false'::jsonb
+        AND usage_value = '{"assessment_runs":0,"memberships":1,"ai_requests":0,"evidence_bytes":0,"report_exports":0}'::jsonb
+        AND grant_value#>>'{0,grantId}' = NEW.preparation#>>'{slot,grantId}'
+        AND grant_value#>>'{0,agreementRef}' = consent->>'scheduleId'
+        AND grant_value#>>'{0,code}' = 'dashboard_score' AND grant_value#>>'{0,status}' = 'active'
+        AND (grant_value#>>'{0,validFrom}')::timestamptz = start_at
+        AND (grant_value#>>'{0,validUntil}')::timestamptz = stop_at
+        AND grant_value#>'{0,limits}' = '{"assessment_runs":5,"memberships":1,"ai_requests":0,"evidence_bytes":0,"report_exports":0}'::jsonb
+        AND grant_value#>'{0,modules}' @> '["overview","cyber_security","improvement_plan"]'::jsonb
+        AND jsonb_array_length(grant_value#>'{0,modules}') = 3
+        AND grant_value#>'{0,actions}' = '[]'::jsonb AND grant_value#>'{0,coverage}' = '[]'::jsonb
+        AND jsonb_array_length(membership_value) = 1
+        AND membership_value#>>'{0,subjectKey}' = NEW.subject_key
+        AND membership_value#>>'{0,status}' = 'active'
+        AND membership_value#>'{0,roles}' = '["admin"]'::jsonb
+        AND (membership_value#>>'{0,validFrom}')::timestamptz = actual_at
+        AND (membership_value#>>'{0,validUntil}')::timestamptz = stop_at) IS TRUE THEN
+        RAISE EXCEPTION 'starter_product_invalid';
+    END IF;
+    RETURN NEW;
+END
+$guard$;

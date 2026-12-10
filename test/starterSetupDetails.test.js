@@ -185,3 +185,12 @@ test('#1106: new External ID sign-ups on the original plan get report downloads 
     assert.match(current.offer.schedule.scheduleText, /Report downloads: included\./);
     assert.doesNotMatch(current.offer.schedule.scheduleText, /report exports: disabled/);
 });
+test('owner request 10 Dec 2026: with plain terms on, new External ID sign-ups get the plain schedule and r5', async () => {
+    const external = fixture('company'), service = createStarterSetupDetails({ ...external.options, nzProviders: true, plainTerms: true });
+    const current = await service.save(external.proof, DATA);
+    assert.equal(current.offerInput.termsPolicy, 'plain-2026-12-v2');
+    assert.equal(Object.hasOwn(current.offerInput, 'extrasPolicy'), false);
+    assert.equal(current.offer.terms.termsVersion, 'nf-dashboard-2026-12-r5');
+    assert.match(current.offer.schedule.scheduleText, /^Your No Fries schedule\n/);
+    assert.deepEqual(await service.read(external.proof), current);
+});

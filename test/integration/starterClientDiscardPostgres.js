@@ -20,6 +20,8 @@ const migration = fs.readFileSync(path.join(MIGRATIONS, '0019_starter_client_dis
 const latest = fs.readFileSync(path.join(MIGRATIONS, '0036_consultant_unlimited_clients_archive.sql'), 'utf8');
 // 0045 (owner decision 5 Dec 2026) re-applies that guard body, also accepting the one-page agreement r4.
 const shortAgreement = fs.readFileSync(path.join(MIGRATIONS, '0045_short_dashboard_agreement.sql'), 'utf8');
+// 0061 (owner request 10 Dec 2026) re-applies the 0045 guard body, also accepting the plain agreement r5.
+const plainAgreement = fs.readFileSync(path.join(MIGRATIONS, '0061_plain_dashboard_agreement.sql'), 'utf8');
 const ARCHIVE = "UPDATE nofries.dashboard_starter_scopes SET archived_at=date_trunc('milliseconds',clock_timestamp()) WHERE tenant_id=$1";
 const RESTORE = 'UPDATE nofries.dashboard_starter_scopes SET archived_at=NULL WHERE tenant_id=$1';
 const DAY = 86400000;
@@ -195,7 +197,7 @@ test('migration 0036 removes only the client count, adds the archive branch and 
             policies: await rows(db, "SELECT policyname,cmd,roles,qual,with_check FROM pg_policies WHERE schemaname='nofries' AND tablename='dashboard_starter_scopes' ORDER BY policyname") });
         const before = await snapshot();
         await db.query('BEGIN');
-        try { await db.query(latest); await db.query(shortAgreement); expect(await snapshot()).toBe(before); }
+        try { await db.query(latest); await db.query(shortAgreement); await db.query(plainAgreement); expect(await snapshot()).toBe(before); }
         finally { await db.query('ROLLBACK'); }
     });
 
@@ -205,6 +207,13 @@ test('migration 0036 removes only the client count, adds the archive branch and 
             .replace("AND (consent->>'termsVersion' = 'nf-dashboard-2026-09-r2'\n            AND consent->>'termsDigest'", "AND consent->>'termsVersion' = 'nf-dashboard-2026-09-r2'\n        AND consent->>'termsDigest'"))
             .toBe(before);
         expect(shortAgreement.replace(/--[^\n]*\n/g, '')).not.toMatch(/\bGRANT\b|\bREVOKE\b|CREATE TABLE|CREATE ROLE|SECURITY\s+DEFINER/i);
+    });
+
+    test('0061 changes only the accepted agreement versions in the guard', () => {
+        const before = guardOf(shortAgreement), after = guardOf(plainAgreement);
+        expect(after.replace("'37f5a24be6ed46a4dba703de50599ea3ebc2ba616843b8994da1e18c9c676266'\n            OR consent->>'termsVersion' = 'nf-dashboard-2026-12-r5'\n            AND consent->>'termsDigest' = 'af63995d11ebcbf3cc4429814164c01834940841f0e6bd3b3dcd4846d1f15511')",
+            "'37f5a24be6ed46a4dba703de50599ea3ebc2ba616843b8994da1e18c9c676266')")).toBe(before);
+        expect(plainAgreement.replace(/--[^\n]*\n/g, '')).not.toMatch(/\bGRANT\b|\bREVOKE\b|CREATE TABLE|CREATE ROLE|SECURITY\s+DEFINER/i);
     });
 
     test('the owner discards a draft once, before activation, and nobody else can', async () => {

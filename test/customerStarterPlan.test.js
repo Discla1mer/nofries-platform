@@ -287,3 +287,38 @@ test('owner decision 6 Dec 2026 (#1106): new free schedules include report downl
     const { termsPolicy, ...withoutTerms } = source;
     assert.throws(() => compileStarterSchedule({ ...withoutTerms, extrasPolicy: EXTRAS_POLICY }));
 });
+test('owner request 10 Dec 2026: new schedules can offer the plain schedule and agreement r5; retained ones keep theirs', () => {
+    const fs = require('node:fs'), path = require('node:path');
+    const { TERMS_POLICY, EXTRAS_POLICY, SHORT_TERMS_VERSION, PLAIN_TERMS_POLICY, PLAIN_TERMS_VERSION, PLAIN_TERMS_DIGEST } = require('../api/shared/customerSignup/customerStarterPlan');
+    const text = fs.readFileSync(path.join(__dirname, '../api/shared/customerSignup/terms', PLAIN_TERMS_VERSION + '.txt'), 'utf8');
+    assert.equal(crypto.createHash('sha256').update(text).digest('hex'), PLAIN_TERMS_DIGEST);
+    assert.ok(text.startsWith('No Fries Dashboard Agreement\nVersion: ' + PLAIN_TERMS_VERSION + '\n'));
+    assert.ok(text.split(/\s+/).length < 500);
+    // The protections of r4 stay.
+    for (const point of ['section 43', 'section 5D', 'sections 9, 12A and 13', 'NZ$100', 'unfair contract terms', 'earlier valid ISC grants',
+        '30 days', '14 days', '12 months', '7 years', '13 months', '35 days', 'New Zealand law', 'mediation', 'indirect loss'])
+        assert.ok(text.includes(point), point);
+    const source = offerInput({ accessPolicy: 'no-fixed-end-v1', providersPolicy: 'nz-north-v1' });
+    const retained = compileStarterSchedule({ ...source, termsPolicy: TERMS_POLICY, extrasPolicy: EXTRAS_POLICY });
+    const current = compileStarterSchedule({ ...source, termsPolicy: PLAIN_TERMS_POLICY });
+    assert.equal(retained.terms.termsVersion, SHORT_TERMS_VERSION);
+    assert.deepEqual(current.terms, { termsVersion: PLAIN_TERMS_VERSION, termsDigest: PLAIN_TERMS_DIGEST });
+    const schedule = current.schedule.scheduleText;
+    assert.ok(schedule.startsWith('Your No Fries schedule\n'));
+    assert.ok(schedule.split(/\s+/).length < 200);
+    assert.match(schedule, /\nPrice: free \(NZ\$0\)\. Never turns into paid access automatically\.\n/);
+    assert.match(schedule, /\n- AI use check and other free self-checks\n- Report downloads\n/);
+    assert.match(schedule, /NZ\$9\.90 \+ GST a month/);
+    assert.match(schedule, /Assessments: up to 5 per organisation\./);
+    assert.ok(schedule.includes(`Reference: schedule ${source.scheduleId}; agreement ${PLAIN_TERMS_VERSION} (SHA-256 ${PLAIN_TERMS_DIGEST}).`));
+    // No internal identifiers or machine wording in what people read.
+    assert.doesNotMatch(schedule, /AI and evidence uploads: not included|canonical|lawful-hold|deterministic|authority evidence|Organisation ID/);
+    assert.ok(!schedule.includes(source.organisationId) && !schedule.includes(source.contact.authorityEvidenceId));
+    // Only with New Zealand providers, an open access period and the original plan, and never with the extras wording.
+    const { providersPolicy, ...withoutProviders } = source;
+    assert.throws(() => compileStarterSchedule({ ...withoutProviders, termsPolicy: PLAIN_TERMS_POLICY }));
+    const { accessPolicy, ...withoutAccess } = source;
+    assert.throws(() => compileStarterSchedule({ ...withoutAccess, termsPolicy: PLAIN_TERMS_POLICY }));
+    assert.throws(() => compileStarterSchedule({ ...source, termsPolicy: PLAIN_TERMS_POLICY, extrasPolicy: EXTRAS_POLICY }));
+    for (const termsPolicy of ['plain', 'plain-2026-12-v1', 'plain-2026-12-v3']) assert.throws(() => compileStarterSchedule({ ...source, termsPolicy }));
+});

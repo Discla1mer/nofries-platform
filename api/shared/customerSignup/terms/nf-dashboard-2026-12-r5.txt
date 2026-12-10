@@ -1,0 +1,32 @@
+No Fries Dashboard Agreement
+Version: nf-dashboard-2026-12-r5
+
+This agreement is between No Fries Limited, Auckland ("we") and the organisation in your schedule ("you"). Only accept if you can bind that organisation. Please read clause 6: it limits liability and consumer law rights.
+
+1. The service
+The dashboard helps you check and improve your cyber security. Results depend on your answers. They are not an audit, certification or guarantee.
+
+2. Fees
+Free unless your schedule or a written order says otherwise. Nothing becomes paid automatically. We give 14 days' written notice before suspending for an overdue payment.
+
+3. Fair use
+Use your own sign-in. Don't share access, enter another organisation's data, bypass security, upload anything unlawful or harmful, or enter passwords. Only add other people's personal information if you are allowed to.
+
+4. Your data
+Your data is yours. We use it only to run the service, keep it confidential and follow our privacy notice (nofries.nz/privacy.html). We keep it up to 12 months after you leave, unless you ask us to delete it sooner or the law requires otherwise. Acceptance records are kept 7 years, security logs 13 months, backups 35 days. Ask and we will send you a copy.
+
+5. Ending
+Either of us can end this on 30 days' written notice, with a refund of unused prepaid fees, or if a serious breach isn't fixed within 14 days of notice. We can pause access immediately for a security risk or misuse, and will tell you why when safe.
+
+6. Liability and consumer law
+Neither of us is liable for lost profit, revenue, savings, opportunity or goodwill, business interruption or indirect loss. Each party's liability per contract year is capped at the fees paid or payable for the previous 3 months of the affected paid service, or NZ$100 for free access. The caps don't cover fraud, deliberate misconduct, unpaid fees or anything the law won't let us limit.
+You use the dashboard in trade, for business. Where fair and reasonable and the law allows, the Consumer Guarantees Act 1993 (section 43) and sections 9, 12A and 13 of the Fair Trading Act 1986 (section 5D) do not apply. Rights that can't be excluded, including unfair contract terms protections, still apply. You may get legal advice before accepting.
+
+7. Ownership
+We own the dashboard, its methods and templates. You can use your results internally and share them with your board, advisers, insurers and partners. Existing licences and grants, including earlier valid ISC grants, are unchanged.
+
+8. Disputes
+Email hello@nofries.nz. We will try to resolve it within 20 business days; then either of us can propose mediation. New Zealand law and courts apply.
+
+9. Acceptance
+You accept by ticking the box, not by signing in or viewing. We record who accepted, for which organisation, which version and when.
