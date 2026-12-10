@@ -5,15 +5,62 @@
     if (!panel || !form || document.body.dataset.page !== 'operator') return;
     const apply = document.getElementById('colleagueApply'), target = document.getElementById('colleagueTarget');
     const status = document.getElementById('colleagueStatus');
-    let selection, approval, controller, expiry, generation = 0;
+    const picker = document.getElementById('colleagueWorkspace'), pickerLabel = document.getElementById('colleagueWorkspaceLabel');
+    let selection, approval, controller, expiry, generation = 0, account = null, workspaces = [], reading = null;
     function clear() { approval = null; apply.disabled = true; clearTimeout(expiry); }
+    function show(text, ready) { target.textContent = text; form.hidden = !ready; }
+    // The panel targets one company of the selected account: its own, or for a consultant
+    // one of its client companies (as Paid assessment access). A client company is read
+    // first, so the form only opens for this account's active membership there.
+    async function choose() {
+        generation++; controller?.abort(); controller = null; reading?.abort(); reading = null;
+        clear(); form.reset(); status.textContent = ''; selection = null;
+        const workspace = workspaces[Number(picker ? picker.value : 0)];
+        if (!account || !workspace) { show('Choose Show dashboard access for the intended company.', false); return; }
+        const name = workspace.name || workspace.selector.organisationId, client = workspace.kind === 'client';
+        const ready = revision => {
+            selection = { email: account.email, selector: workspace.selector, membershipRevision: revision };
+            show('Company: ' + name + (client ? ' (client company)' : '') + ' (' + workspace.selector.organisationId + '). Account: ' + account.email, true);
+        };
+        const local = !client && workspace.selector.tenantId === account.selector.tenantId && workspace.selector.organisationId === account.selector.organisationId;
+        if (local) {
+            if (Number.isSafeInteger(account.membershipRevision) && account.memberships?.some(m => m.status === 'active')) ready(account.membershipRevision);
+            else show(account.email + ' is not an active member of ' + name + ', so colleagues cannot be changed there.', false);
+            return;
+        }
+        show('Reading ' + name + '…', false);
+        const cycle = generation, active = new AbortController(); reading = active;
+        const timer = setTimeout(() => active.abort(), 12000);
+        try {
+            const response = await fetch('/api/dashboard-admin/lookup', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+                redirect: 'error', signal: active.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify(workspace.selector) });
+            const value = response.ok ? (await response.json()).result : null;
+            if (generation !== cycle) return;
+            if (!value || !['found', 'not_found'].includes(value.status)) throw new Error();
+            if (value.status === 'found' && value.memberships.some(m => m.status === 'active') && Number.isSafeInteger(value.revisions?.membership)) ready(value.revisions.membership);
+            else show(account.email + ' is not an active member of ' + name + ', so colleagues cannot be changed there.', false);
+        } catch (_) {
+            if (generation === cycle) show('Could not read ' + name + '. Choose it again to retry.', false);
+        } finally {
+            clearTimeout(timer);
+            if (reading === active) reading = null;
+        }
+    }
     function select() {
-        generation++; controller?.abort(); controller = null; clear(); form.reset(); status.textContent = '';
-        const row = window.nofriesAccountSelection;
-        selection = row?.selector && Number.isSafeInteger(row.membershipRevision) && row.memberships?.some(m => m.status === 'active') ? row : null;
-        form.hidden = !selection;
-        target.textContent = selection ? 'Company: ' + (selection.organisation || selection.selector.organisationId) +
-            ' (' + selection.selector.organisationId + '). Account: ' + selection.email : 'Choose Show dashboard access for the intended company.';
+        const row = window.nofriesAccountSelection?.selector ? window.nofriesAccountSelection : null;
+        // The same account again (re-selected or re-read) keeps the chosen company and reads it again.
+        if (row && row === account) { choose(); return; }
+        account = row;
+        workspaces = !row ? [] : Array.isArray(row.workspaces) && row.workspaces.length ? row.workspaces
+            : [{ name: row.organisation, kind: 'own', selector: row.selector }];
+        if (picker) {
+            picker.replaceChildren(...workspaces.map((workspace, index) => Object.assign(document.createElement('option'), {
+                value: String(index), textContent: (workspace.name || workspace.selector.organisationId) + (workspace.kind === 'client' ? ' (client)' : ' (own)') })));
+            picker.value = '0';
+        }
+        if (pickerLabel) pickerLabel.hidden = workspaces.length < 2;
+        choose();
     }
     function enable(enabled) {
         for (const field of form.elements) field.disabled = !enabled;
@@ -22,7 +69,7 @@
     function syncRole() { form.elements.role.required = form.elements.action.value === 'add'; }
     async function run(execute) {
         syncRole();
-        if (controller || !selection || !form.reportValidity()) return;
+        if (controller || reading || !selection || !form.reportValidity()) return;
         const prior = approval, cycle = generation, action = form.elements.action.value;
         if (execute && (!prior || Date.parse(prior.approvalExpiresAt) <= Date.now())) { clear(); return; }
         const input = { selector: selection.selector, expectedMembershipRevision: selection.membershipRevision, action,
@@ -65,10 +112,11 @@
             if (generation === cycle) { controller = null; enable(true); }
         }
     }
+    if (picker) picker.addEventListener('change', () => { choose(); enable(true); });
     form.addEventListener('input', () => { clear(); syncRole(); });
     form.addEventListener('submit', event => { event.preventDefault(); run(false); });
     apply.addEventListener('click', () => run(true));
     window.addEventListener('nofries-account-selection', () => { select(); enable(true); });
-    window.addEventListener('pagehide', () => { window.nofriesAccountSelection = null; select(); panel.hidden = true; });
+    window.addEventListener('pagehide', () => { window.nofriesAccountSelection = null; account = null; select(); panel.hidden = true; });
     select(); panel.hidden = false;
 }());
