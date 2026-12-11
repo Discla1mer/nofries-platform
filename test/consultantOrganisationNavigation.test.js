@@ -665,6 +665,20 @@ test('signing out forgets the remembered organisation', async () => {
     expect(store.values.size).toBe(0);
 });
 
+test.each([
+    ['Microsoft sign-out page', 'https://synthetic.ciamlogin.com/t/oauth2/v2.0/logout?post_logout_redirect_uri=' + encodeURIComponent('https://nofries.example.test/login?provider=external'), true],
+    ['foreign host', 'https://evil.example.test/oauth2/v2.0/logout?post_logout_redirect_uri=' + encodeURIComponent('https://nofries.example.test/login?provider=external'), false],
+    ['foreign return', 'https://synthetic.ciamlogin.com/t/oauth2/v2.0/logout?post_logout_redirect_uri=' + encodeURIComponent('https://evil.example.test/'), false]
+])('#1566 external sign-out follows only %s', async (_name, signOutUrl, followed) => {
+    const h = harness('#organisations', undefined, 'external'); h.window.location.origin = 'https://nofries.example.test'; await flush();
+    await h.reply(0, 200, state()); await h.reply(1, 200, listing([row(A, 'Own consultancy'), row(B, 'Client')]));
+    h.elements.dashboardSignOut.click(); await flush();
+    expect(h.requests[2].url).toBe('/api/dashboard/logout');
+    await h.reply(2, 200, { schemaVersion: 1, loggedOut: true, signOutUrl });
+    if (followed) expect(h.window.location.assign).toHaveBeenCalledWith(signOutUrl);
+    else expect(h.window.location.assign).not.toHaveBeenCalled();
+});
+
 test('a 5xx or network failure on the automatic reopen shows unavailable, and Retry shows the chooser without reopening', async () => {
     for (const fail of [h => h.reply(2, 503, { code: 'dashboard_unavailable' }), async h => { h.requests[2].resolve(Promise.reject(new TypeError('network'))); await flush(); }]) {
         const store = memoryStorage(B);

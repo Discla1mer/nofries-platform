@@ -981,15 +981,28 @@
         }
         const value = requireSuccess(result);
         const valid = pending.kind === 'initialize' ? fields(value, ['schemaVersion', 'initialized']) && value.initialized === true :
-            pending.kind === 'logout' ? fields(value, ['schemaVersion', 'loggedOut']) && value.loggedOut === true :
+            pending.kind === 'logout' ? (fields(value, ['schemaVersion', 'loggedOut']) ||
+                externalCustomer && fields(value, ['schemaVersion', 'loggedOut', 'signOutUrl']) && providerSignOut(value.signOutUrl)) && value.loggedOut === true :
                 fields(value, ['schemaVersion', 'generation', 'selectedBindingId']) && typeof value.generation === 'string' && DIGEST.test(value.generation) &&
                 typeof value.selectedBindingId === 'string' && UUID.test(value.selectedBindingId) && value.selectedBindingId === pending.body.bindingId;
         if (!valid || value.schemaVersion !== 1) throw invalid();
         if (unresolved === pending) unresolved = null;
-        if (pending.kind === 'logout') { forgetLastOrganisation(); window.location.assign(externalCustomer ? '/login?provider=external' : '/'); return; }
+        if (pending.kind === 'logout') {
+            forgetLastOrganisation();
+            // #1566: end the Microsoft sign-in too when the server offers its sign-out page.
+            window.location.assign(externalCustomer ? providerSignOut(value.signOutUrl) || '/login?provider=external' : '/');
+            return;
+        }
         if (pending.kind === 'selection') cycle.openSelection = true;
         // Original receipts acknowledge commands; they never supply current authority.
         await reconcile(cycle, 0, false);
+    }
+    // Only Microsoft's own customer sign-out page, returning to this site's login.
+    function providerSignOut(value) {
+        if (typeof value !== 'string' || typeof window.location.origin !== 'string') return '';
+        const back = encodeURIComponent(window.location.origin + '/login?provider=external');
+        const match = /^https:\/\/[a-z0-9-]+\.ciamlogin\.com\/[A-Za-z0-9.-]+\/oauth2\/v2\.0\/logout\?post_logout_redirect_uri=([^&#]+)$/.exec(value);
+        return match && match[1] === back ? value : '';
     }
     // #695: /dashboard?org=<bindingId> names the organisation to open. Read it
     // once and remove it from the address. The server decides access: a refused
