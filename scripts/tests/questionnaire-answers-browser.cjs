@@ -221,8 +221,8 @@ async function main() {
         await mapped.click();
         assert.equal(await page.evaluate(() => document.activeElement.id), 'ncsc-improvement-NF-NCSC-MCSS-DR-01-Q1');
         assert.equal(await page.locator('#ncsc-improvement-NF-NCSC-MCSS-DR-01-Q1').isVisible(), true);
-        await section.locator('[data-answer-id="endpoint"] a').click();
-        assert.equal(await page.locator('#ncsc-pack-next-endpoint').isVisible(), true);
+        // Questions the check never asked (such as EDR) are left out of the list.
+        assert.equal(await section.locator('[data-answer-id="endpoint"]').count(), 0);
         const downloadPromise = page.waitForEvent('download');
         await section.getByRole('link', { name: 'Download CSV' }).click();
         const download = await downloadPromise;

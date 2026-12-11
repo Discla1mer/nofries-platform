@@ -12,21 +12,28 @@ const withValue = (assessment, id, value) => ({ ...assessment,
 test('a submitted fixture yields plain answers and a next step only where needed', () => {
     const before = JSON.stringify(fixture), result = pack(fixture);
     expect(result.supported).toBe(true);
-    expect(new Set(result.items.map(r => r.id)).size).toBe(21);
-    expect(result.items).toHaveLength(21);
+    // v2 asks 20 of the insurer questions; EDR is never asked, so it is left out.
+    expect(new Set(result.items.map(r => r.id)).size).toBe(20);
+    expect(result.items).toHaveLength(20);
+    expect(item(fixture, 'endpoint')).toBeUndefined();
     expect(result.licenceUrl).toBe('https://creativecommons.org/licenses/by/4.0/');
     expect(result.attribution).toMatch(/CC BY 4.0/);
     expect(result.note).toContain('self-assessed');
     expect(item(fixture, 'mfa')).toMatchObject({ status: 'in_place', followUp: null });
-    expect(item(fixture, 'mfa-method').answer).toContain('a code from an authenticator app');
-    expect(item(fixture, 'email-protection')).toMatchObject({ status: 'partly', answer: expect.stringContaining('Only sometimes') });
-    expect(item(fixture, 'restore-timing')).toMatchObject({ status: 'not_in_place', followUp: expect.stringContaining('dates') });
-    expect(item(fixture, 'isolated-backup').status).toBe('not_confirmed');
-    expect(item(fixture, 'supplier-access').status).toBe('check_applicability');
-    expect(item(fixture, 'payment').status).toBe('not_confirmed');
+    expect(item(fixture, 'mfa').answer).toBe('Yes.');
+    expect(item(fixture, 'mfa-method').answer).toBe('Weakest method we use: a code from an authenticator app.');
+    expect(item(fixture, 'email-protection')).toMatchObject({ status: 'partly', answer: 'Only sometimes.' });
+    expect(item(fixture, 'restore-timing')).toMatchObject({ status: 'not_in_place', answer: 'No.', followUp: expect.stringContaining('dates') });
+    expect(item(fixture, 'isolated-backup')).toMatchObject({ status: 'partly', answer: 'Partly.' });
+    expect(item(fixture, 'supplier-access')).toMatchObject({ status: 'check_applicability', answer: 'Not applicable.' });
+    expect(item(fixture, 'payment')).toMatchObject({ status: 'not_confirmed', answer: 'Not sure.' });
     for (const row of result.items) {
         expect(row.question).toMatch(/\?$/);
-        expect(row.answer).toEqual(expect.any(String));
+        expect(row.sourceQuestionId).toEqual(expect.any(String));
+        // Plain answers: a short lead word and at most one short clause, no caveat sentences.
+        expect(row.answer).toMatch(/^(Yes|Partly|Only sometimes|No|None|Not sure|Not applicable|Weakest method we use)\b/);
+        expect(row.answer.length).toBeLessThanOrEqual(90);
+        expect(row.answer).not.toMatch(/did not ask|does not tell us|broader check|—/);
         if (!positives.includes(row.status)) expect(row.followUp).toMatch(/\.$/);
     }
     expect(JSON.stringify(result)).not.toMatch(/\b(certified|compliant|audit)\b|NCSC-approved/i);
@@ -44,11 +51,10 @@ test.each([['v1', v1()], ['v2', v2Meta]])('%s rejects every negative, partial, a
     for (const row of pack(make(meta, () => 'yes')).items) {
         if (row.sourceQuestionId) expect(meta.questions.some(q => q.id === row.sourceQuestionId)).toBe(true);
     }
+    // Questions this version of the check never asked are left out, not padded with a "did not ask" row.
     const yes = make(meta, () => 'yes');
-    for (const id of meta === v2Meta ? ['endpoint'] : ['endpoint', 'patch-deadline']) {
-        expect(item(yes, id)).toMatchObject({ status: 'not_covered', sourceQuestionId: null,
-            answer: 'This check did not ask for that detail.' });
-    }
+    for (const id of meta === v2Meta ? ['endpoint'] : ['endpoint', 'patch-deadline']) expect(item(yes, id)).toBeUndefined();
+    expect(pack(yes).items.every(row => row.sourceQuestionId && row.status === (row.id === 'mfa-method' ? 'not_confirmed' : 'in_place'))).toBe(true);
 });
 
 // #702: the v2 patching question asks for the 2-day and 2-week targets, so it answers the
@@ -57,22 +63,23 @@ test('v2 answers the patch-deadline row from the patching question; v1 does not'
     const patching = 'NF-NCSC-MCSS-PA-01-Q1';
     const row = value => item(make(v2Meta, q => q.id === patching ? value : 'yes'), 'patch-deadline');
     expect(row('yes')).toMatchObject({ status: 'in_place', sourceQuestionId: patching,
-        answer: 'We install critical updates within two days on anything internet-facing or already being attacked, and within two weeks on other systems.',
+        answer: 'Yes, critical fixes within 2 days on internet-facing systems, 2 weeks elsewhere.',
         followUp: 'Compare dated patch records with the deadline on this particular form.' });
-    expect(row('partly')).toMatchObject({ status: 'partly', answer: 'Only partly. We need to confirm what is still missing.' });
-    expect(row('ad_hoc')).toMatchObject({ status: 'partly', answer: 'Only sometimes. We have not checked this consistently.' });
-    expect(row('no')).toMatchObject({ status: 'not_in_place' });
-    expect(row('unknown')).toMatchObject({ status: 'not_confirmed' });
-    expect(item(make(v1(), () => 'yes'), 'patch-deadline')).toMatchObject({ status: 'not_covered', sourceQuestionId: null });
-    // The broader "kept up to date" row now answers a v2 Partly directly too.
-    expect(item(make(v2Meta, q => q.id === patching ? 'partly' : 'yes'), 'patches').answer).toBe('Only partly. We need to confirm what is still missing.');
+    expect(row('partly')).toMatchObject({ status: 'partly', answer: 'Partly.' });
+    expect(row('ad_hoc')).toMatchObject({ status: 'partly', answer: 'Only sometimes.' });
+    expect(row('no')).toMatchObject({ status: 'not_in_place', answer: 'No.' });
+    expect(row('unknown')).toMatchObject({ status: 'not_confirmed', answer: 'Not sure.' });
+    expect(item(make(v1(), () => 'yes'), 'patch-deadline')).toBeUndefined();
+    expect(item(make(v2Meta, q => q.id === patching ? 'partly' : 'yes'), 'patches').answer).toBe('Partly.');
 });
 
-test('previous versions cannot claim the isolated backup type, restore frequency, mail settings or a particular MFA method', () => {
+test('previous versions leave out the isolated backup type, restore frequency, mail settings and MFA method', () => {
     const old = make(v1(), () => 'yes'), current = make(v2(), () => 'yes');
-    for (const id of ['isolated-backup', 'restore-timing', 'email-protection', 'phishing-refresher', 'mfa-method', 'supplier-access']) {
-        expect(item(old, id).status).toBe('not_covered');
+    for (const id of ['isolated-backup', 'restore-timing', 'email-protection', 'phishing-refresher', 'mfa-method', 'supplier-access', 'incident-practice']) {
+        expect(item(old, id)).toBeUndefined();
     }
+    expect(pack(old).items.map(row => row.id)).toEqual(['mfa', 'backups', 'restore', 'patches', 'admin-logins', 'staff-access',
+        'incident-plan', 'training', 'payment', 'alerts', 'inventory', 'passwords']);
     expect(item(old, 'restore').sourceQuestionId).toBe('NF-NCSC-MCSS-DR-01-Q1');
     expect(item(current, 'restore').sourceQuestionId).toBe('NF-NCSC-MCSS-DR-01-Q2');
     expect(item(current, 'isolated-backup').status).toBe('in_place');
@@ -87,7 +94,10 @@ test('editing an answer changes only related statements; contradictory MFA answe
     expect(positives).not.toContain(item(noMfa, 'mfa-method').status);
     const noMethod = withValue(fixture, 'NF-NCSC-MCSS-MF-01-Q2', 'mfa_none');
     expect(item(noMethod, 'mfa-method').status).toBe('not_in_place');
-    expect(item(noMethod, 'mfa').status).toBe('not_confirmed');
+    expect(item(noMethod, 'mfa-method').answer).toBe('None.');
+    expect(item(noMethod, 'mfa')).toMatchObject({ status: 'not_confirmed', answer: 'Not sure. Our sign-in answers disagree.' });
+    // A plain No is reported as No, without a caveat about which parts are missing.
+    expect(item(make(v2Meta, q => q.id === 'NF-NCSC-MCSS-AI-01-Q1' ? 'no' : 'yes'), 'inventory')).toMatchObject({ status: 'not_in_place', answer: 'No.' });
 });
 
 test('drafts, unknown or mismatched profile references, and malformed inputs return no suggestions', () => {
@@ -110,16 +120,15 @@ test('duplicates, missing options and extra notes are not evidence; ordering can
     expect(pack(noisy)).toEqual(pack(fixture));
 });
 
-test('#874: partial MFA coverage still names the reported method, with a coverage caveat', () => {
+test('#874: partial MFA coverage still names the reported method', () => {
     const partly = withValue(fixture, 'NF-NCSC-MCSS-MF-01-Q1', 'partly');
     const mixed = withValue(partly, 'NF-NCSC-MCSS-MF-01-Q2', 'mfa_mixed');
     expect(item(mixed, 'mfa-method')).toMatchObject({ status: 'partly',
-        answer: expect.stringContaining('a mix of methods, including text or email codes'),
+        answer: 'Partly. Weakest method we use: a mix of methods, including text or email codes.',
         followUp: expect.stringMatching(/\.$/) });
-    expect(item(mixed, 'mfa-method').answer).toContain('confirm which accounts are covered');
     expect(positives).not.toContain(item(mixed, 'mfa-method').status);
     const unknownMethod = withValue(partly, 'NF-NCSC-MCSS-MF-01-Q2', 'unknown');
-    expect(item(unknownMethod, 'mfa-method')).toMatchObject({ status: 'not_confirmed', answer: 'We have not confirmed this detail.' });
+    expect(item(unknownMethod, 'mfa-method')).toMatchObject({ status: 'not_confirmed', answer: 'Not sure.' });
     const unknownCoverage = withValue(mixed, 'NF-NCSC-MCSS-MF-01-Q1', 'unknown');
     expect(item(unknownCoverage, 'mfa-method').status).toBe('not_confirmed');
 });
