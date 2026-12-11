@@ -184,9 +184,10 @@
         const tip = at(70), [tickOuter, tickInner] = [at(113), at(79)];
         const band = { d: arc, fill: 'none', 'stroke-width': 28, pathLength: 100, filter: 'url(#' + rough + ')' };
         const figure = centre ? String(centre.value).replace(/\.0%$/, '%') : '';
+        // Spacing pass 12 Dec: the figure stays inside the arc's inner edge (radius 82) at every width.
         const pointer = centre ? [
-            svgNode('text', { x: 120, y: 104, 'text-anchor': 'middle', 'font-family': 'Fraunces, Georgia, serif', 'font-size': figure.length > 4 ? 36 : 44, 'font-weight': 650, fill: CHART_TONES.ink, 'data-centre': 'value' }, [figure]),
-            svgNode('text', { x: 120, y: 126, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 500, fill: '#4b3a24' }, [String(centre.note || '')])
+            svgNode('text', { x: 120, y: 107, 'text-anchor': 'middle', 'font-family': 'Fraunces, Georgia, serif', 'font-size': figure.length > 4 ? 28 : 34, 'font-weight': 650, fill: CHART_TONES.ink, 'data-centre': 'value' }, [figure]),
+            svgNode('text', { x: 120, y: 125, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 500, fill: '#4b3a24' }, [String(centre.note || '')])
         ] : [
             svgNode('line', { x1: 120, y1: 120, x2: tip[0], y2: tip[1], stroke: CHART_TONES.ink, 'stroke-width': 4, 'stroke-linecap': 'round' }),
             svgNode('circle', { cx: 120, cy: 120, r: 8, fill: CHART_TONES.ink })
