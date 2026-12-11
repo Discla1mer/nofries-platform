@@ -1188,7 +1188,7 @@ test('design review 9 Dec: the Overview NCSC card leads with the gauge the pictu
     const picture = (_root, options) => {
         figure = _root.ownerDocument.createElement('svg');
         figure.setAttribute('class', 'nf-chart nf-chart-gauge');
-        options.summary.report({ headline: '32% in place', note: 'Up to 41% if your 3 Unknown answers are Yes', figure }, () => {});
+        options.summary.report({ headline: '32% in place', band: { key: 'low', label: 'Needs work', percent: 32 }, note: 'Up to 41% if your 3 Unknown answers are Yes', figure }, () => {});
         return { destroy() {}, requestLeave(commit) { commit(); return Promise.resolve(true); } };
     };
     const dom = mount(readyCyber(), { mountPicture: picture, readOverviewCheck: () => Promise.resolve(null) });
@@ -1197,11 +1197,15 @@ test('design review 9 Dec: the Overview NCSC card leads with the gauge the pictu
     assert.equal(card.children[1], figure);
     assert.equal(figure.getAttribute('aria-hidden'), 'true');
     assert.equal(card.querySelector('.overview-headline').textContent, '32% in place');
+    // #1551: a plain verdict sits beside the score, coloured by its band.
+    assert.equal(card.querySelector('.score-band').className, 'score-band score-band-low');
+    assert.equal(card.querySelector('.score-band').textContent, 'Needs work');
     const plain = mount(readyCyber(), { mountPicture: (_root, options) => {
         options.summary.report({ headline: 'In progress', note: '3 of 16 answered' }, () => {});
         return { destroy() {}, requestLeave(commit) { commit(); return Promise.resolve(true); } };
     }, readOverviewCheck: () => Promise.resolve(null) });
     assert.ok(!plain.root.querySelector('.overview-check').classList.contains('has-figure'));
+    assert.equal(plain.root.querySelector('.score-band'), null);
     // Mockup match: the headline stays for screen readers, the action is a small arrow button.
     assert.match(card.querySelector('.overview-headline').className, /visually-hidden/);
     assert.equal(card.querySelector('a').textContent, 'View results →');

@@ -68,7 +68,8 @@ test('a v2 plan renders its action cards in gap order and says so; a v1 plan kee
     v2Model.actions.forEach((action, index) => { action.itemId = QUESTIONS[index % QUESTIONS.length].id; });
     expect(new Set(v2Model.actions.map(action => action.rationale.kind)).size).toBeGreaterThan(1);
     const ranked = view.gapOrder(v2Model.actions);
-    const expected = [['implementation'], ['assessment', 'applicability'], ['evidence']].flatMap(kinds =>
+    // #1551: "I don't know" answers count as gaps on v2 Results, so they sit with the gaps.
+    const expected = [['implementation', 'assessment'], ['applicability'], ['evidence']].flatMap(kinds =>
         ranked.filter(a => kinds.includes(a.rationale.kind)).map(a => a.actionId));
     expect(expected).not.toEqual(v2Model.actions.map(action => action.actionId));
     const dom = createDom(); view.mount(dom.root, v2Model, { controlTitles: {}, itemFollowUps: {} });
@@ -78,6 +79,18 @@ test('a v2 plan renders its action cards in gap order and says so; a v1 plan kee
     expect(dom.root.textContent).toContain('Gaps come first, biggest first, then answers to confirm and records to keep.');
     expect(dom.root.textContent).not.toContain('Ordered by due date, then action ID.');
     expect(titles(dom)).toHaveLength(v2Model.actions.length);
+    // #1551: given the Results ranking for its submission, the gaps follow it exactly, and an
+    // "I don't know" answer among them keeps "Answer to check" in its title.
+    const ranking = [...new Set(ranked.filter(a => ['implementation', 'assessment'].includes(a.rationale.kind)).map(a => a.itemId))].reverse();
+    const byRanking = view.gapOrder(v2Model.actions, ranking).filter(a => ['implementation', 'assessment'].includes(a.rationale.kind));
+    expect(byRanking.map(a => ranking.indexOf(a.itemId))).toEqual(byRanking.map(a => ranking.indexOf(a.itemId)).sort((a, b) => a - b));
+    const again = createDom(); view.mount(again.root, v2Model, { controlTitles: {}, itemFollowUps: {}, gapRanking: ranking });
+    const cards = again.root.querySelectorAll('article').map(card => [card.querySelector('h3').textContent, [...card.querySelectorAll('dd')].map(dd => dd.textContent)]);
+    const gapCards = cards.filter(([, values]) => byRanking.some(a => values.includes(a.actionId)));
+    expect(gapCards.map(([, values]) => byRanking.find(a => values.includes(a.actionId)).actionId)).toEqual(byRanking.map(a => a.actionId));
+    const unknown = byRanking.find(a => a.rationale.kind === 'assessment' && a.status !== 'completed');
+    expect(unknown).toBeDefined();
+    expect(gapCards.find(([, values]) => values.includes(unknown.actionId))[0]).toMatch(/ · Answer to check$/);
 });
 
 test('a filtered view keeps the server order, so a filtered v1 plan never passes for v2', () => {

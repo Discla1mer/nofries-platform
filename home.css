@@ -1639,7 +1639,8 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
 
 /* Homepage visuals: the demo dashboard drawn as paper cards (Dec 2026), with marks, one NCSC figure and a three-step path. */
 .homepage-shot { margin: 0; align-self: center; }
-@media (min-width: 1181px) { .homepage-shot { margin-right: -40px; } }
+/* #1551: reach up to 40px into the right gutter, but never past it, so the page cannot scroll sideways (1181-1279px). */
+@media (min-width: 1181px) { .homepage-shot { margin-right: calc(-1 * clamp(0px, (100vw - 1180px) / 2 - 10px, 40px)); } }
 .homepage-shot-frame { position: relative; overflow: visible; }
 .homepage-shot-frame img { display: block; width: 100%; height: auto; }
 /* #1076 (Fry persona test): the invoice scam check sat only in the footer, ~2,900px down on a phone. */
@@ -1752,8 +1753,10 @@ body[data-page="product-roadmap"] .public-roadmap .roadmap-counts a:not(.button)
 #gatewayPublic .homepage-intro > .homepage-health-link { background-image: url("/images/home/tag-health.svg"); }
 #gatewayPublic .homepage-intro > .homepage-scam-check::before { background: rgb(236 222 186 / 85%); }
 
-/* Homepage hero closer to the approved mockup (#1488 follow-up): larger cards (the lighter paper is site-wide via --paper-wash). */
-@media (min-width: 1440px) { #gatewayPublic .homepage-shot-frame { transform: scale(1.3); transform-origin: 30% 0; } }
+/* Homepage hero closer to the approved mockup (#1488 follow-up): larger cards (the lighter paper is site-wide via --paper-wash).
+   #1551: at 1.3 the priority gaps card grows about 21% of its width to the right, which only fits the gutter from about 1545px;
+   below that the 1.2 scale above applies, so the page does not scroll sideways at 1440. */
+@media (min-width: 1560px) { #gatewayPublic .homepage-shot-frame { transform: scale(1.3); transform-origin: 30% 0; } }
 
 /* Organisation chooser page: a plain heading, not a drop-down arrow (no arrow drop-downs, #1500). */
 body[data-dashboard-state="selection"] #dashboardChooser > summary { display: block; list-style: none; pointer-events: none; margin: 0 0 .5rem; font-family: var(--font-display, inherit); font-size: 1.25rem; font-weight: 600; line-height: 1.35; }

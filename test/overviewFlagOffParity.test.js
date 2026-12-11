@@ -100,18 +100,18 @@ const { renderV1Parity } = require('./fixtures/overviewParity');
 // #1473 redraws the gauge as a crayon arc (outline, gradient, filter, tick) in the three DOMs that
 // draw it; with main's gaugeSpec all three digests match. Models, requests and actions are unchanged.
 // #1488 adds the wax crayon and hatching pictures as gauge patterns in the same three DOMs; nothing else changes.
-// #1551 (owner direction, 11 Dec 2026) updates the four result-bearing DOM digests only: the
-// "This self-reported assessment..." paragraph is removed and the "Self-reported gaps" line in the printed
-// follow-ups becomes "Based on your own answers." A dump of the rendered DOM against main shows no other change.
-// Draft, empty, models, requests and actions are unchanged.
+// #1551 shows the headline score as a whole number with a verdict badge in the three DOMs that show a saved
+// score (the gauge centre, the Reported implementation card and the grid lead). Models, requests and actions are unchanged.
+// #1551 item 6 then removes the "This self-reported assessment..." paragraph and turns the printed "Self-reported gaps" line
+// into "Based on your own answers." in the four result-bearing DOMs.
 const EXPECTED_V1 = {
-    "mixed single result": {"dom": "8021b5b226a66cb6506ac356cd02dd62fbdbfa267c4766577da2f963adb55acf", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "three results and a draft, compared": {"dom": "e55c98b06df41a6ea965717b8053d75b4ff1e54e1b24fa075cca37b7baebeb54", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "mixed single result": {"dom": "e732bb3312cdf832c302a6226912bdee7556885c68276e4eb100e063db210e33", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "three results and a draft, compared": {"dom": "2d9eba162cc3d74bf39905a1d2389f9c219b01c6bbd9ad43a7ab8269e3776782", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     "draft only": {"dom": "798fb7b186cc77431a0884a8117f858a6e6b9e58000b7bd66c868791f3d25899", "models": "2772bcc0d42c03eee0cc71978e76ca33cba06678d81d480bce411aae65809881", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     "empty organisation": {"dom": "90e39954e3ee18d1c4fe64549e5a90c422fd9f898c2477b38af14a14c222ddb4", "models": "3780390742e7759777266b571cc73e3936831d9932af25d137babd5ca79c5934", "requests": "9d958ad5c85eeed7346a66959c79d22e6c4551a3b2f3a623487e26109fa09d0c", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     // #1333 adds the whole-plan explanation beside Plan this in saved NCSC details.
     "mostly unknown, with actions and plan links": {"dom": "a7ff01e4410d514da8c4b8506a0f97b285f52575c4554fbb8a9466e2507f9351", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "two gaps only": {"dom": "36ed56c6b51ef5458665c837f070857ee4213b25ba16c677269ba757ffe5d967", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "two gaps only": {"dom": "00d63d856033d0729471308ab4fb1fdf3ca6a02cdbe979a3d5419e17a3b5f178", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
 };
 
 test('flag off: v1 Overview, Actions summary, client models and requests match the recorded v1 baseline', async () => {

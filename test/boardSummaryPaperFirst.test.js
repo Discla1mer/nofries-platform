@@ -55,3 +55,15 @@ test('the report is a cream paper card on screen, and /try loads the same styles
     const tryDocument = fs.readFileSync(path.join(__dirname, '..', 'demo', 'try', 'document.js'), 'utf8');
     expect(tryDocument).toContain("read('board-paper.css')");
 });
+
+test('#1551: the paper states the in-place figure as a whole number with its verdict', () => {
+    const dom = createDom();
+    const node = (tag, className, text) => { const el = dom.document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; };
+    const button = (text, onClick) => { const el = node('button', '', text); el.addEventListener('click', onClick); return el; };
+    const score = { lowerDisplay: '39.4%', upperDisplay: '53.6%', total: 14, completed: 12 };
+    const root = questionnaire.boardSummaryBlock(node, button, null, detail, metadata, 'overview-board-summary', node('p'), undefined, undefined, [], null,
+        'Kauri Builders (synthetic)', score);
+    const paper = root.querySelector('.board-paper-preview').textContent;
+    expect(paper).toContain('Reported in place: 39% (Needs work), up to 54% if outstanding answers are confirmed.');
+    expect(paper).not.toContain('39.4%');
+});
