@@ -2833,6 +2833,11 @@ describe('ready Cyber composition', () => {
             v1.controls.forEach(item => expect(wording.controlTitles[item.id]).toBe(item.title));
             expect(Object.keys(wording.controlTitles)).toHaveLength(v1.controls.length);
             expect(wording.controlTitles).not.toHaveProperty('NF-NCSC-CC-SU-01');
+            // #1551: with it, the Results gap order for that submission, tied to its evaluation output.
+            const read = stored.read('assessment-plan').assessment, questionnaire = require('../api/shared/protectedAssets/ncscQuestionnaire');
+            expect(wording.gapRanking).toEqual({ outputSha256: read.submission.evaluation.outputSha256,
+                itemIds: questionnaire.topGaps(questionnaire.resultModel(read, v1, read.submission.evaluation.provenance.organisationId), v1, v1.questions.length).map(gap => gap.itemId) });
+            expect(wording.gapRanking.itemIds.length).toBeGreaterThan(0);
             // Known after one read.
             const count = h.requests.length;
             expect(await input.planWording(record.assessmentId)).toBe(wording);

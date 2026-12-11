@@ -2420,8 +2420,13 @@
                         return stored[key] === candidate.profileRef[key];
                     });
                 });
-                return metadata ? { controlTitles: Object.assign(planTitles(metadata), questionnaire.splitQuestionTitles(metadata)),
-                    itemFollowUps: planFollowUps(metadata) } : null;
+                if (!metadata) return null;
+                // #1551: the plan lists its gaps in the order Results ranks them for this submission.
+                const model = questionnaire.resultModel(read.assessment, metadata, organisationId);
+                const gapRanking = model ? { outputSha256: read.assessment.submission.evaluation.outputSha256,
+                    itemIds: questionnaire.topGaps(model, metadata, metadata.questions.length).map(function (gap) { return gap.itemId; }) } : null;
+                return { controlTitles: Object.assign(planTitles(metadata), questionnaire.splitQuestionTitles(metadata)),
+                    itemFollowUps: planFollowUps(metadata), ...(gapRanking ? { gapRanking: gapRanking } : {}) };
             };
             mountCyber.planWording = function (assessmentId) {
                 if (!current(cycle) || cycle.authorityPending) return Promise.reject(invalid());

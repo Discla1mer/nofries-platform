@@ -849,15 +849,22 @@
     // The accepted profile shows three gaps; v2 shows up to five.
     // #1520: the visible list always names text or email codes (or no extra login step)
     // when that is the weakest method on an important account. If neither MFA question
-    // made the list with that method named, the method gap takes the last place.
+    // made the top five with that method named, the method gap moves up to fifth place.
+    // #1551: that move is made in the one full ranking, so Results, the board summary,
+    // Board Reports and the Improvement Plan all read the same gaps in the same order,
+    // whatever length each one shows.
     const WEAK_MFA = Object.freeze(['mfa_text_code', 'mfa_mixed', 'mfa_none']);
-    function topGaps(result, metadata, limit) {
+    function orderedGaps(result, metadata) {
         const ranked = rankedGaps(result, metadata);
-        const top = ranked.slice(0, limit === undefined ? isV2(metadata) ? V2_GAP_LIMIT : GAP_LIMIT : limit);
-        if (limit !== undefined || !isV2(metadata) || !top.length) return top;
+        if (!isV2(metadata)) return ranked;
+        const top = ranked.slice(0, V2_GAP_LIMIT);
         const weak = ranked.find(gap => gap.itemId === MFA_METHOD && WEAK_MFA.includes(gap.responseOptionId));
-        if (!weak || top.includes(weak) || top.some(gap => gap.itemId === MFA_COVERAGE && gap.methodLabel)) return top;
-        return top.slice(0, top.length - 1).concat(weak);
+        if (!weak || top.includes(weak) || top.some(gap => gap.itemId === MFA_COVERAGE && gap.methodLabel)) return ranked;
+        const rest = ranked.filter(gap => gap !== weak);
+        return rest.slice(0, V2_GAP_LIMIT - 1).concat(weak, rest.slice(V2_GAP_LIMIT - 1));
+    }
+    function topGaps(result, metadata, limit) {
+        return orderedGaps(result, metadata).slice(0, limit === undefined ? isV2(metadata) ? V2_GAP_LIMIT : GAP_LIMIT : limit);
     }
     // Scoring v2 only: every "I don't know" answer, in gap order, so the list
     // matches the unresolved-answer count (#877). Empty for the accepted
