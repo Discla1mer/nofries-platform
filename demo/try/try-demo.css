@@ -41,4 +41,7 @@ body:has(#try-demo-dashboard [data-module="overview"][aria-current="page"]) .try
 .try-demo-example-record { border-inline-start: .25rem solid var(--dashboard-yellow, #e5b53b); padding-inline-start: 1rem; }
 .try-demo-example dt:not(:first-child) { margin-top: .5rem; }
 .try-demo-example a { display: inline-flex; align-items: center; min-block-size: 2.875rem; margin-block-start: .375rem; color: inherit; font-weight: 650; }
+.try-demo-path { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: .75rem 0 0; padding: 0; list-style: none; counter-reset: try-step; }
+.try-demo-path li { counter-increment: try-step; }
+.try-demo-path li::before { content: counter(try-step) ". "; font-weight: 650; }
 .try-demo-example a:focus-visible { outline: 3px solid var(--dashboard-focus, #17140f); outline-offset: 2px; }

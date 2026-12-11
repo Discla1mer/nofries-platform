@@ -62,8 +62,8 @@
     ]);
     // Public SRI pins for the fixed, separately admitted package files.
     const rendererIntegrity = Object.freeze({
-        collection: 'sha256-QebWqFmAQvaLCGbEQTRfi0BOfaFRZ2bGa0qsuxznbNg=',
-        questionnaire: 'sha256-q4HSkK0GHbSRVDjPNJSOG7KP0oaxnxWzBt//SSEaThY=',
+        collection: 'sha256-bfBWJGPGlE3Bs8CqbP9HvY1U9HRrRxlLJtsNGJPZ6CE=',
+        questionnaire: 'sha256-Am4UpPcIj5Ppo+zgFVZYK92R6ygZqhng9PD4bCK6jIE=',
         results: 'sha256-8oY/n5f6eSvEMKCcCHSiXoGOSCyfpvKPyUWauoHU+Y8='
     });
     function rendererAsset(ref, name) {
@@ -72,7 +72,7 @@
             return { integrity: 'sha256-cop9Gh6BcFy5XQZkKIAMBWOi871s+wYVenRWJLKEI2s=', healthResults: true };
         }
         const withIsoTerms = name === 'questionnaire' && ref.profileId === isoProfileId;
-        const integrity = withIsoTerms ? 'sha256-Oh4u6oFb5vGTk6YZa3P2KXMgGeOMlf0YOEvEBoFVHF8=' : rendererIntegrity[name];
+        const integrity = withIsoTerms ? 'sha256-Kycg/6fYjw1Q6vR+6BWSCoIk/mzLY7mHVBI0kzKcP+k=' : rendererIntegrity[name];
         // #948 L13: the results asset is the live category grid, the related NIST outcomes, then the results renderer.
         return { integrity, withIsoTerms, withLiveGrid: name === 'results' };
     }

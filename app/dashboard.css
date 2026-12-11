@@ -644,7 +644,8 @@ progress.ncsc-saved-progress::-moz-progress-bar { background: var(--dashboard-bl
 .ncsc-review-problem { color: #8f2a20; font-weight: 600; }
 .ncsc-review-badge { display: table; margin: .5rem 0; padding: .15rem .6rem; border: 1px solid #c29221; border-radius: 999px; background: #f2e4bc; color: var(--dashboard-ink); font-size: var(--dashboard-font-small); }
 /* Usability pass (Joel, 10 Dec 2026): the answer review is one compact row per question, with a coloured answer chip. */
-.ncsc-review .ncsc-review-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 0 1.5rem; }
+/* #1566: one row per question, so the question keeps the width and is not squeezed beside its answer chip. */
+.ncsc-review .ncsc-review-list { grid-template-columns: minmax(0, 1fr); max-width: 52rem; gap: 0; }
 .ncsc-review .ncsc-review-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: .6rem; align-items: center; padding: .45rem .25rem; border: 0; border-bottom: 1px solid #e3d6b9; border-radius: 0; background: transparent; }
 .ncsc-review .ncsc-review-item > :not(.ncsc-review-question, .ncsc-review-answer, button) { grid-column: 1 / -1; }
 #dashboardApp .ncsc-review .ncsc-review-question > summary { min-height: 0; margin: 0; padding: .15rem 0; border: 0; background: none; font-weight: 600; }

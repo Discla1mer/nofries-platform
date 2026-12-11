@@ -649,8 +649,15 @@
             if (submitted.length > 1) {
                 const label = node('label', '', 'Saved assessment');
                 const picker = node('select'); picker.id = id; label.htmlFor = id;
+                // Usability review 12 Dec: "7 Dec, 9:25 am · latest", not the scope and the record ID.
+                const short = value => new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+                    timeZone: 'Pacific/Auckland' }).format(new Date(value));
+                const newest = submitted.reduce((top, row) => row.updatedAt > top.updatedAt ? row : top, submitted[0]);
+                const seen = new Map();
                 submitted.forEach(row => {
-                    const caption = [row.scopePopulation?.description, displayDate(row.updatedAt), row.assessmentId].filter(Boolean).join(' · ');
+                    let caption = short(row.updatedAt) + (row === newest ? ' · latest' : '');
+                    const repeat = (seen.get(caption) || 0) + 1; seen.set(caption, repeat);
+                    if (repeat > 1) caption += ' (' + repeat + ')';
                     const item = node('option', '', caption); item.value = row.assessmentId; picker.append(item);
                 });
                 picker.value = selected; picker.disabled = loading;
@@ -708,16 +715,20 @@
                 }
                 slot.append(list);
             }
+            // Usability review 12 Dec: say where the actions came from once, not on every row.
+            const earlier = entry => entry.source && rows.some(row => row.status === 'submitted' && row.updatedAt > entry.source.scoreAsOf);
+            const older = Boolean(actions?.next.length) && actions.next.some(earlier);
             if (actions?.next.length) {
+                const anyMeta = actions.next.some(entry => entry.owner || entry.dueDate);
+                if (older) slot.append(node('p', 'picture-next-source', 'From an earlier check. Your latest check may change these.'));
+                if (!anyMeta) slot.append(node('p', 'picture-next-source', 'No owners or due dates yet.'));
                 const list = node('ol');
                 for (const entry of actions.next) {
                     const item = node('li');
                     const open = () => entry.planId && Number.isSafeInteger(entry.planRevision) && options.openAction
                         ? options.openAction(entry) : openImprovement();
-                    item.append(summary.link(entry.title, 'improvement-plan', open),
-                        node('p', '', (entry.owner ? 'Owner: ' + entry.owner : 'Unassigned') + ' · ' + (entry.dueDate ? 'Due ' + displayDay(entry.dueDate) : 'No due date')));
-                    if (entry.source && rows.some(row => row.status === 'submitted' && row.updatedAt > entry.source.scoreAsOf))
-                        item.append(node('p', '', 'From an earlier assessment. Check this action against your latest result.'));
+                    item.append(summary.link(entry.title, 'improvement-plan', open));
+                    if (anyMeta) item.append(node('p', '', (entry.owner ? 'Owner: ' + entry.owner : 'Unassigned') + ' · ' + (entry.dueDate ? 'Due ' + displayDay(entry.dueDate) : 'No due date')));
                     list.append(item);
                 }
                 slot.append(list);
@@ -725,7 +736,7 @@
                 slot.append(...gapPlanControls(null, true)); return;
             } else if (!gaps.length && !starting) slot.append(node('p', '', actions ? 'No open plan actions.' : 'Open the plan to check your actions.'));
             if (actions?.more) slot.append(node('p', '', 'Showing priorities from the first five saved plans.'));
-            slot.append(summary.link('Open the plan', 'improvement-plan', () => openImprovement()));
+            slot.append(summary.link(older ? 'Review actions against your latest check' : 'Open the plan', 'improvement-plan', () => openImprovement()));
         }
         function render() {
             if (summary) { if (live()) { renderCheck(); renderPriorities(); } }
@@ -1431,7 +1442,7 @@
                     try { saved = await options.downloadReport(assessmentId); } catch (_) { saved = false; }
                     if (!live(token)) return;
                     download.disabled = false;
-                    status.textContent = saved ? 'Report downloaded. It is a self-assessment that No Fries has not reviewed.'
+                    status.textContent = saved ? 'Report downloaded.'
                         : 'The report could not be downloaded. Try again in a moment.';
                 });
                 download.classList.add('dashboard-button-secondary'); handoff.append(download);
@@ -1761,7 +1772,7 @@
                 renderFilter(domain);
             });
             root.append(follow);
-            calculation.append(summary, node('p', '', 'This self-reported assessment helps you plan improvements. It does not establish risk priority, control effectiveness, audit assurance or certification.'), v2
+            calculation.append(summary, v2
                 // v2 (#399): weighted questions and graded credit, held in hundredths.
                 ? node('p', '', 'Each question has a weight of 1, 2 or 3. Your answer earns all, part or none of that weight: Yes, in place and checked earns all of it, Partly in place half, Sometimes but not written down or checked a quarter, and No nothing. The extra login method question earns part of its weight by method. I don\'t know and missing answers earn nothing in the lower figure and all of the weight in the upper figure. ' + questionnaire.notApplicableRule(true))
                 : node('p', '', 'No Fries gives each question equal weight: Yes = 1, Partial = 0.5 and No = 0. Unknown, missing and Not applicable answers contribute 0 to the lower figure and 1 to the higher figure. A Not applicable answer stays in the count. There is no review that takes it out.'),
