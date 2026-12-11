@@ -2468,7 +2468,10 @@
                 if (!metadata) return null;
                 // #1551: the plan lists its gaps in the order Results ranks them for this submission.
                 const model = questionnaire.resultModel(read.assessment, metadata, organisationId);
-                const gapRanking = model ? { outputSha256: read.assessment.submission.evaluation.outputSha256,
+                // An older submission may have no evaluation digest: keep the wording, skip the ranking.
+                const submission = read.assessment.submission;
+                const outputSha256 = submission && submission.evaluation && submission.evaluation.outputSha256;
+                const gapRanking = model && typeof outputSha256 === 'string' ? { outputSha256: outputSha256,
                     itemIds: questionnaire.topGaps(model, metadata, metadata.questions.length).map(function (gap) { return gap.itemId; }) } : null;
                 return { controlTitles: Object.assign(planTitles(metadata), questionnaire.splitQuestionTitles(metadata)),
                     itemFollowUps: planFollowUps(metadata), ...(gapRanking ? { gapRanking: gapRanking } : {}) };
