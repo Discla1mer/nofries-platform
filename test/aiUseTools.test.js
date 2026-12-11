@@ -17,11 +17,20 @@ const tool = { id: 'sample', name: '<b>Kōwhai</b>', usedFor: 'Draft notices', o
     data: 'Public notices', account: 'company', approved: false, reviewDate: '2027-03-01' };
 
 test('scores only explicit answers, including uncertainty, with weighted half credit', () => {
-    expect(new Set(questions.map(q => q.id)).size).toBe(12);
+    expect(new Set(questions.map(q => q.id)).size).toBe(13);
     expect(score({ owner: 'later', madeUp: 'yes' })).toEqual({ score: null, answered: 0, gaps: [] });
     expect(score({ human_review: 'partly', purpose: 'yes' })).toMatchObject({ score: 63, answered: 2 });
     expect(score({ purpose: 'not_sure' })).toMatchObject({ score: 0, answered: 1, gaps: [{ questionId: 'purpose' }] });
-    expect(score(Object.fromEntries(questions.map(q => [q.id, 'yes'])))).toEqual({ score: 100, answered: 12, gaps: [] });
+    expect(score(Object.fromEntries(questions.map(q => [q.id, 'yes'])))).toEqual({ score: 100, answered: 13, gaps: [] });
+});
+
+test('answers saved before the add-ons question keep their score and leave it unanswered (F22)', () => {
+    const saved = Object.fromEntries(questions.filter(q => q.id !== 'add_ons').map(q => [q.id, 'yes']));
+    expect(score(saved)).toEqual({ score: 100, answered: 12, gaps: [] });
+    const byId = Object.fromEntries(questions.map(q => [q.id, q]));
+    expect(byId.add_ons.prompt).toMatch(/connector, plug-in, browser extension and meeting note-taker/);
+    expect(byId.information.nextStep).toContain('Privacy Act 2020');
+    expect(byId.privacy.nextStep).toContain('privacy impact assessment');
 });
 
 test('orders five by weight times distance, breaking ties by question order', () => {
@@ -40,12 +49,12 @@ test('the dashboard leads with the saved headline and shows the highest-ranked s
     const text = root.textContent;
     expect(text).toContain(first.nextStep);
     expect(text.split(first.title)).toHaveLength(2);
-    expect(text).toContain('1 of 12 in place');
-    expect(text.indexOf(first.nextStep)).toBeGreaterThan(text.indexOf('1 of 12 in place'));
+    expect(text).toContain('1 of 13 in place');
+    expect(text.indexOf(first.nextStep)).toBeGreaterThan(text.indexOf('1 of 13 in place'));
     expect(text.indexOf(second.nextStep)).toBeGreaterThan(text.indexOf(first.nextStep));
 });
 
-test.each([[{ owner: 'no' }, '0 of 12 in place'], [{ owner: 'yes' }, 'No gaps'], [{}, 'Answer a question']])(
+test.each([[{ owner: 'no' }, '0 of 13 in place'], [{ owner: 'yes' }, 'No gaps'], [{}, 'Answer a question']])(
     'the dashboard handles a single step or no gaps for %j', (answers, expected) => {
         const { root } = createDom();
         check.mount(root, { answers: { answers }, layout: 'action-first', canWrite: false });
@@ -60,13 +69,13 @@ test('saves and clears answers while retaining module actions and version', asyn
     check.mount(root, { answers: draft, canWrite: true, save });
     button(root, 'Edit answers').click();
     const fields = all(root, 'select');
-    expect(fields).toHaveLength(12);
-    fields[9].value = '';
+    expect(fields).toHaveLength(13);
+    fields[10].value = '';
     fields[0].value = 'partly';
     button(root, 'Save answers').click();
     await flush();
     expect(save).toHaveBeenCalledWith({ ...draft, answers: { inventory: 'partly', review: 'yes' } });
-    expect(root.textContent).toContain('1 of 12 in place');
+    expect(root.textContent).toContain('1 of 13 in place');
     expect(draft.answers.owner).toBe('not_sure');
 });
 
@@ -179,7 +188,7 @@ test('a host remount while a write is pending keeps the newer view', async () =>
     check.mount(root, { answers: draft, canWrite: false });
     finish();
     await flush();
-    expect(root.textContent).toContain('1 of 12 in place');
+    expect(root.textContent).toContain('1 of 13 in place');
     expect(button(root, 'Edit answers')).toBeUndefined();
 });
 
@@ -190,7 +199,7 @@ test('the public Brightwater sample places its first AI action after the headlin
     const win = { document: dom.document, NoFriesAiUseCheck: check, NoFriesAiToolRegister: register,
         NoFriesNcscAssessmentClient: { createClient: () => ({}) } };
     demo.mountOptions(win, {}).mountAiGovernance(dom.root, {});
-    expect(dom.root.textContent).toMatch(/1 of 12 in place[\s\S]*Start here[\s\S]*Set limits on what goes in[\s\S]*Other next steps/);
+    expect(dom.root.textContent).toMatch(/1 of 13 in place[\s\S]*Start here[\s\S]*Set limits on what goes in[\s\S]*Other next steps/);
 });
 
 test('sorting read-only rows leaves host order intact and identifies one active column', () => {
