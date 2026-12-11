@@ -114,6 +114,9 @@ function normaliseLive(input) {
 const AMENDMENTS_PER_DAY = 200, HISTORY_PAGE = 20;
 // #948 extras: answers an organisation can confirm as still true in any 24 hours (shared with NCSC).
 const CONFIRMATIONS_PER_DAY = 2000;
+// #1545: paid submissions per organisation in any 24 hours (all paid frameworks). This replaces the
+// starter grant's assessment_runs charge, so the paid plan isn't held to five free runs.
+const SUBMISSIONS_PER_DAY = 20;
 
 function paidAccess(authority, context, write, ref, at) {
     try {
@@ -404,7 +407,13 @@ async function paidRequest(pair, context, { registry, profile, profileRef, asses
                 if (measured.rows.length !== 1 || !Number.isSafeInteger(measured.rows[0].bytes) || measured.rows[0].bytes <= 0) fail();
                 if (measured.rows[0].bytes > 1048576) fail('too_large');
                 // #1545: the paid plan covers its checks, so a submission uses none of the starter grant's
-                // five assessment_runs. Access is still checked by paidAccess on every write.
+                // five assessment_runs. Access is still checked by paidAccess, and submissions have a daily cap.
+                if (command.action === 'submit') {
+                    const recent = await tx.query(`SELECT count(*)::integer AS count FROM ${TABLE} WHERE tenant_id=$1
+                        AND organisation_id=$2 AND record#>>'{state,status}' = 'submitted'
+                        AND (record#>>'{state,updatedAt}')::timestamptz > $3::timestamptz - interval '1 day'`, [keys[0], keys[1], now]);
+                    if (recent.rows[0].count >= SUBMISSIONS_PER_DAY) fail('quota_exceeded');
+                }
                 await tx.query(`INSERT INTO ${TABLE} (tenant_id,organisation_id,profile_id,profile_version,assessment_id,
                     revision,idempotency_key,intent_sha256,record_sha256,record) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
                 [...keys, record.state.revision, command.idempotencyKey, intent, hash(record), encoded]);
@@ -418,4 +427,4 @@ async function paidRequest(pair, context, { registry, profile, profileRef, asses
         return result;
     });
 }
-module.exports = { PaidAssessmentError, parsePaidRoute, prepareRequest, paidAccess, paidRequest, requirePublication };
+module.exports = { SUBMISSIONS_PER_DAY, PaidAssessmentError, parsePaidRoute, prepareRequest, paidAccess, paidRequest, requirePublication };
