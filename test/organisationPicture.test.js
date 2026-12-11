@@ -1568,7 +1568,8 @@ test('top three gaps put priority-tier controls first, then not-in-place before 
     // the board summary below keeps the one statement.
     const printed = section.querySelector('.picture-summary-print');
     assert.match(printed.textContent, /^Cyber security assessment\nScope: [^\n]+\nSubmitted: [^\n]+\n/);
-    assert.doesNotMatch(printed.textContent, /certif|complian|Self-reported gaps/i);
+    assert.doesNotMatch(printed.textContent, /complian|Self-reported gaps/i);
+    assert.match(printed.textContent, /Self-assessment, not certification\./);
     // #441: the board or insurer summary carries one disclaimer of its own.
     const boardPrinted = section.querySelector('.board-paper');
     assert.match(boardPrinted.querySelector('footer').textContent, /Source: self-assessment [^\n]*Not certification or independent assurance\./);

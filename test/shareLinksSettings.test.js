@@ -48,8 +48,7 @@ test('an admin creates a link with the chosen expiry, sees it once and can revok
     const h = mount(port); await flush();
     expect(h.byId('share-link-expiry').value).toBe('90');
     expect(h.dom.root.textContent).toContain('not your answers or notes');
-    expect(h.dom.root.textContent).toContain('Readers can work out which controls are not listed.');
-    expect(h.dom.root.textContent).not.toContain('not a certification');
+    expect(h.dom.root.textContent).toContain('Readers can work out which controls are not listed. Self-assessment, not certification.');
     h.byId('share-link-expiry').value = '30';
     h.submit(); await flush();
     expect(calls).toEqual([['create', 30]]);

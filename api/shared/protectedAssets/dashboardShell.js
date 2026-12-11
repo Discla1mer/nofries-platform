@@ -919,7 +919,7 @@
         function renderShareLinks(section, port) {
             const status = element('p', 'dashboard-muted', 'Loading your share links…');
             status.setAttribute('role', 'status'); status.id = 'share-links-status'; status.tabIndex = -1;
-            const note = element('p', 'dashboard-muted', 'Readers can work out which controls are not listed.');
+            const note = element('p', 'dashboard-muted', 'Readers can work out which controls are not listed. Self-assessment, not certification.');
             const list = element('ul', 'dashboard-share-links'); list.id = 'share-links-list';
             const created = element('div', 'dashboard-share-created'); created.hidden = true;
             const formSlot = element('div', '');

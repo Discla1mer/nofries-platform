@@ -415,7 +415,7 @@
                     owner: ownerStart ? 'You can start this with your team.' : '' });
             });
         });
-        const lines = ['Cyber security assessment', 'Scope: ' + assessment.scopePopulation.description, 'Submitted: ' + localDate(assessment.submission.submittedAt), 'Based on your own answers.'];
+        const lines = ['Cyber security assessment', 'Scope: ' + assessment.scopePopulation.description, 'Submitted: ' + localDate(assessment.submission.submittedAt), 'Self-assessment, not certification.'];
         return { items: items, text: lines.concat(items.map(function (item) { return item.title + ': ' + (item.owner ? item.owner + ' ' : '') + item.action; })).join('\n') };
     }
     // Plain-text summary of a submitted assessment for a board or insurer
@@ -543,7 +543,7 @@
     // v2, report the actual question and its saved label, not its scoring credit.
     function questionnaireAnswers(assessment, metadata) {
         const title = 'Answers for your insurer or customer questionnaire';
-        const footer = 'Based on your own answers. Check them before you submit.';
+        const footer = 'Self-assessment, not certification. Check these answers before you submit.';
         const v2 = isV2(metadata);
         const supported = assessment.status === 'submitted' && profileMatches(assessment.profileRef, metadata.profileRef) &&
             (v2 || metadata.profileRef.catalogueSha256 === '32c3f8d154ffe2be9b1270f8fa1234427a05cdea96b231588cce0b147e7d5375');

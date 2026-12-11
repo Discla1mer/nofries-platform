@@ -45,7 +45,7 @@ test('preview links the requirement, sends only the selection, then confirm send
     await flush();
     expect(confirm).toHaveBeenCalledWith({ ...selection, confirmed: true, review });
     // #1551: the printed pack keeps one short basis line.
-    expect(root.textContent).toContain('Based on your own review of this supplier. Expires 17 Dec 2026. Reference d.');
+    expect(root.textContent).toContain('Self-assessment, not certification. Expires 17 Dec 2026. Reference d.');
     expect(root.textContent).toContain('Supplier: Harbour · Practice Cloud (Main clinic)');
     expect(root.textContent).toContain('Requirement: Review practice software evidence');
 });

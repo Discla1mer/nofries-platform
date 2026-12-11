@@ -3940,7 +3940,7 @@ describe('insurer and customer questionnaire answers', () => {
             expect(blocks[index]).toBe(lines.join('\n'));
         });
         expect(report.text.endsWith(report.footer)).toBe(true);
-        expect(report.footer).toBe('Based on your own answers. Check them before you submit.');
+        expect(report.footer).toBe('Self-assessment, not certification. Check these answers before you submit.');
         expect(assessment).toEqual(before); expect(display).toEqual(metadata());
     });
     test('each unanswered item points to evidence for its own control', () => {
