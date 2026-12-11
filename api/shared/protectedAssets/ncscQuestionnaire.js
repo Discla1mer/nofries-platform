@@ -620,11 +620,12 @@
                 : 'Based on your saved ' + (option === 'partial' ? 'Partial' : answer) + ' answer; check the exact coverage before using it.';
             const methods = supported && id === 'mfa' ? assessment.responses.filter(r => r.itemId === MFA_METHOD) : [];
             const label = methods.length === 1 && methodLabel(metadata, methods[0].optionId);
-            return { id: id, question: question, answer: answer, basis: basis + (label ? ' Weakest method: ' + label + '.' : ''), action: 'To answer Yes: ' + action,
-                evidence: answer === 'Yes' ? '' : 'What to gather: ' + evidence };
+            return { id: id, question: question, answer: answer, basis: basis + (label ? ' Weakest method: ' + label + '.' : ''), action: (answer === 'Yes' ? 'What good looks like: ' : 'Do this first: ') + action,
+                // Usability review 12 Dec: a first step is not the whole answer, so it is not labelled "To answer Yes".
+                evidence: answer === 'Yes' ? '' : 'What to keep as proof: ' + evidence };
         });
         const scope = 'Scope: ' + assessment.scopePopulation.description;
-        // v2 copies the answers only; "To answer Yes" and evidence stay on screen (#702).
+        // v2 copies the answers only; the first step and proof stay on screen (#702).
         const lines = [title, scope, ...items.map(item => item.question + '\nSuggested answer: ' + item.answer + '\n' + item.basis +
             (v2 ? '' : '\n' + item.action + (item.evidence ? '\n' + item.evidence : ''))), footer];
         return { title: title, scope: scope, items: items, footer: footer, text: lines.join('\n\n') };
