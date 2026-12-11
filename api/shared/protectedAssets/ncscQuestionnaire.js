@@ -917,6 +917,8 @@
             // #714: the help line shows once above the list, not on every card.
             if (ownerStart) item.append(node('p', 'picture-gap-owner', 'You can start this with your team.'));
             item.append(why, next);
+            // #1551: one short Managed IT link on each gap, without the details gate.
+            if (options.fixLink === true) item.append(gapFixLink(node, gap.title));
             if (controls) item.append(...controls(gap));
             list.append(item);
         });
@@ -956,6 +958,16 @@
     // #657: the standing offer and its price, as on /pricing. One place for the dashboard copy.
     const MANAGED_SECURITY_PRICE = 'NZ$39 + GST per user / month';
     const MANAGED_SECURITY_OFFER = 'No Fries can fix these with you through Managed IT, from ' + MANAGED_SECURITY_PRICE + '.';
+    // #1551: the same short link beside each gap on Results and under the board
+    // summary (the Improvement Plan builds its own). It only opens the public contact page.
+    const GAP_FIX_LABEL = 'Want us to fix this?';
+    function gapFixLink(node, title, text = GAP_FIX_LABEL) {
+        const line = node('p', 'picture-gap-fix');
+        const link = node('a', '', text); link.href = '/contact.html?service=managed_it';
+        if (title) link.setAttribute('aria-label', text + ' ' + title);
+        line.append(link);
+        return line;
+    }
     function managedSecurityOffer(node, gated, win, stillCurrent, campaign) {
         const help = node('div', 'picture-next-steps-help'); help.hidden = true;
         const link = node('a', 'dashboard-button', 'Fix these with No Fries'); link.href = '/contact.html?service=managed_it';
@@ -2703,6 +2715,8 @@
                 if (options.boardExportGate) section.append(node('p', 'dashboard-muted',
                     'Your profile identifies who prepared the copy or printout of this assessment.'));
                 section.append(boardExportGate(details => boardSummaryBlock(node, button, win, acknowledged, metadata, 'ncsc-board-summary', copied, undefined, undefined, topGaps(results, metadata), previousSubmission(), options.displayName, results, details, options.liveAssessmentAvailable)), copied);
+                // #1551: screen only, outside the details gate, the printed paper and the copied text.
+                if (showOffer && results && topGaps(results, metadata).length) section.append(gapFixLink(node, '', 'Want us to fix these?'));
                 if (campaign === 'board' && topGaps(results, metadata, 1).length) {
                     section.append(node('p', '', 'Use a reported gap to agree a next action, an owner and a date with your board.'),
                         button('Go to your top gaps', function () {
@@ -2734,7 +2748,7 @@
             if (results) {
                 // #657: one offer block straight after the gaps, not a button on every gap.
                 // The offer straight after the cards says how No Fries helps, so the intro does not say it too.
-                panel.append(rankedGapSection(node, results, metadata, 'ncsc-results-top-gaps', undefined, undefined, showOffer ? '' : gapHelp(doc), { introduction: false }));
+                panel.append(rankedGapSection(node, results, metadata, 'ncsc-results-top-gaps', undefined, undefined, showOffer ? '' : gapHelp(doc), { introduction: false, fixLink: showOffer }));
                 if (showOffer && !offered) { panel.append(resultHelp('', true)); offered = true; }
             }
             if (results) appendPlanFollowUp(panel);
@@ -3817,7 +3831,7 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, submittedCount, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut,
+    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapFixLink, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, submittedCount, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut,
         notApplicableRule: notApplicableRule, notApplicableWeight: notApplicableWeight, notApplicableWeightNote: notApplicableWeightNote,
         notApplicableNotConfirmedItemIds: V2_NA_NOT_CONFIRMED });
 }));
