@@ -209,7 +209,9 @@ function consumeEntitlementLimit(stateInput, aggregate, usageInput, commandInput
     const amount = integer(command.amount);
     if (!amount) fail('amount_invalid');
     const next = counters[command.limit] + amount;
-    if (!Number.isSafeInteger(next) || decision.product.limits[command.limit] !== null &&
+    // Joel, 11 Dec 2026 (#1580): checks are live assessments with no limit on submitting or changing
+    // them, so assessment_runs is counted but never refused. The other limits still apply.
+    if (!Number.isSafeInteger(next) || command.limit !== 'assessment_runs' && decision.product.limits[command.limit] !== null &&
         next > decision.product.limits[command.limit]) fail('limit_exceeded', 403);
     if (!Number.isSafeInteger(revision + 1)) fail('revision_exhausted', 409);
     return freeze({ schemaVersion: SCHEMA_VERSION, ...scope, grantId,

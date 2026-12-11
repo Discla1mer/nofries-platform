@@ -87,6 +87,9 @@
                     (!iso || annex) && typeof reason === 'string' && reason.trim().length > 0);
                 const row = { id: control.id, domainId: control.domainId, title: control.title, status: option.label, reason, applies: option.applicable,
                     factor: option.implementationFactor, weight: question.weight, action: question.guidance.startingActions[0] };
+                // Clauses 4 to 10 also get an evidenced figure: In place without evidence counts as half there.
+                // On screen only. The published factors, saved answers and issued outputs are unchanged.
+                if (iso && !annex) row.evidenceFactor = option.id === 'in_place' ? 0.5 : option.implementationFactor;
                 groups.get(control.domainId).rows.push(row);
                 if (annex) statement.push(row);
                 if ((row.applies || !iso) && row.factor !== 1) gaps.push(row);
@@ -125,7 +128,8 @@
     }
 
     function groupSummary(domain, iso) {
-        let weight = 0, credit = 0, unknown = 0, excluded = 0;
+        let weight = 0, credit = 0, unknown = 0, excluded = 0, evidenced = 0;
+        const clause = iso && domain.rows.length > 0 && domain.rows.every(row => row.evidenceFactor !== undefined);
         for (const row of domain.rows) {
             if (!row.applies) {
                 excluded++;
@@ -134,17 +138,24 @@
             weight += row.weight;
             if (row.factor === null) unknown += row.weight;
             else credit += row.weight * row.factor;
+            if (clause) evidenced += row.weight * row.evidenceFactor;
         }
         const percent = value => (iso ? Math.round(100 * value / weight) : (100 * value / weight).toFixed(1)) + '%';
         let readiness = 'No applicable controls';
         if (weight) readiness = unknown ? percent(credit) + '–' + percent(credit + unknown) : percent(credit);
         const applicable = domain.rows.length - excluded;
-        return { title: domain.id + ' · ' + domain.title, readiness,
+        const summary = { title: domain.id + ' · ' + domain.title, readiness,
             detail: iso ? applicable + ' applicable · ' + excluded + ' marked not applicable' :
                 functionPurpose[domain.id] + ' · ' + domain.rows.length + ' outcomes · ' +
                     domain.rows.filter(row => row.applies && row.factor === null).length + ' unknown · ' + excluded + ' marked not applicable' };
+        if (clause && weight) summary.evidenced = percent(evidenced);
+        return summary;
     }
 
+    const evidenceNote = 'For clauses 4 to 10, Working counts In place in full. Evidenced counts it as half, and only In place with evidence in full. ' +
+        'A certification auditor will ask to see evidence for each clause. An answer without evidence won’t pass an audit.';
+    const annexNote = 'Annex A is a list of possible controls to compare against, not a complete checklist. ' +
+        'Your own Statement of Applicability covers all 93 Annex A controls and any extra controls your risks require.';
     const boardKind = 'iso_board_summary', statementKind = 'iso_statement_of_applicability';
     const reportIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/;
     const gapLabel = gap => gap.id + ' · ' + gap.title + ' — ' + gap.status;
@@ -226,10 +237,12 @@
         const list = node('ul', undefined, 'paid-readiness-groups');
         for (const group of model.groups) {
             const item = node('li');
-            item.append(node('strong', group.title), node('span', group.readiness), node('small', group.detail));
+            item.append(node('strong', group.title),
+                node('span', group.evidenced ? 'Working ' + group.readiness + ' · Evidenced ' + group.evidenced : group.readiness),
+                node('small', group.detail));
             list.append(item);
         }
-        if (model.iso) board.append(list, node('p', explanation));
+        if (model.iso) board.append(list, node('p', explanation), node('p', evidenceNote));
         else board.append(node('p', explanation), list);
         board.append(node('h4', 'Top gaps'));
         const gapList = node('ol');
@@ -292,7 +305,7 @@
         exportControls(board, 'Board summary', boardKind);
         if (model.iso) {
             const section = node('section'), title = 'Statement of Applicability';
-            section.append(node('h3', title));
+            section.append(node('h3', title), node('p', annexNote));
             exportControls(section, title, statementKind);
             for (const row of model.statement) {
                 const label = row.id + ' · ' + row.title;

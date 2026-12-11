@@ -74,6 +74,7 @@
             'data:text/html;charset=utf-8,' + encodeURIComponent(content.officerBrief()));
         brief.download = 'nz-privacy-officer-brief.html';
         section.append(brief);
+        for (const note of content.scopeNotes) section.append(node('p', note));
         if (!valid) {
             section.append(node('p', 'The saved answers could not be read. Reload the dashboard before editing.'));
             return;
@@ -170,7 +171,7 @@
             row.append(help);
             section.append(row);
         }
-        section.append(status, link('Privacy Act 2020, sections 22, 25A, 112–116 and 201', content.act));
+        section.append(status, link('Privacy Act 2020, sections 22, 25A, 112–118 and 201', content.act));
     }
     function breachDrill(node, link, checkAccess) {
         const panel = node('section', null, 'dashboard-panel');
@@ -230,7 +231,7 @@
                         node('p', 'Exercise only. A person must confirm the facts, notification status and contact details before sending a real notice.'),
                         node('blockquote', 'A payroll file containing your identity details was exposed through a shared link. A copy was downloaded. We have not identified who holds it. We removed the link and are reviewing access. Watch for unexpected identity checks and contact your bank through its usual channel if you see unfamiliar activity. [Confirm after notification: We have notified the Privacy Commissioner.] You may complain to the Commissioner. For help, contact our privacy officer at [verified contact details].'));
                 }
-                result.append(node('p', 'Sections 114–116: notify as soon as practicable once aware of a notifiable breach. Check any exception or permitted delay for notifying individuals. OPC expects notice to its office within 72 hours.'),
+                result.append(node('p', 'Sections 114–116: the Act requires notice as soon as practicable once you are aware of a notifiable breach. Check any exception or permitted delay for notifying individuals. The Commissioner asks for notice to its office ideally within 72 hours. Failing to notify the Commissioner is an offence under section 118.'),
                     link('Privacy Commissioner guidance on notifiable breaches', 'https://www.privacy.org.nz/resources-and-learning/knowledge-base/view/536/'),
                     link('Privacy Act 2020, sections 112–117', content.act));
                 result.tabIndex = -1;

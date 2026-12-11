@@ -1639,10 +1639,10 @@ function registerRealPostgresTests() {
                     expect((await assessmentPost(createCommand(id, 'create-' + n))).status).toBe(201);
                     expect((await assessmentPost(saveCommand(id, 0, 'save-' + n))).status).toBe(200);
                     const final = await assessmentPost(submitCommand(id, 1, 'submit-' + n));
-                    expect(final.status).toBe(n <= 5 ? 200 : 409);
-                    if (n === 6) expect(final.body.code).toBe('ncsc_quota_exceeded');
+                    // #1580: checks are live, so a sixth submission is accepted and counted.
+                    expect(final.status).toBe(200);
                 }
-                expect((await ownerPool.query('SELECT payload FROM nofries.dashboard_usage')).rows[0].payload.counters.assessment_runs).toBe(5);
+                expect((await ownerPool.query('SELECT payload FROM nofries.dashboard_usage')).rows[0].payload.counters.assessment_runs).toBe(6);
             }
             if (accountType === 'company') {
                 const denied = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie); expect(denied.status).toBeGreaterThanOrEqual(400);
@@ -5019,9 +5019,10 @@ function registerRealPostgresTests() {
                 expect(listed.body.assessments.map(value => value.assessmentId)).toEqual(['assessment-a']);
                 httpJson(await h.ncscPost(createCommand('assessment-b', 'create-b')), 201);
                 httpJson(await h.ncscPost(saveCommand('assessment-b', 0, 'save-b')), 200);
-                const full = await exportAll();
-                httpJson(await h.ncscPost(submitCommand('assessment-b', 1, 'submit-b')), 409, 'ncsc_quota_exceeded');
-                expect(await exportAll()).toEqual(full); await loginClean();
+                // #1580: checks are live, so a second submission past the recorded capacity is accepted and counted.
+                httpJson(await h.ncscPost(submitCommand('assessment-b', 1, 'submit-b')), 200);
+                expect((await exportAll()).dashboard_usage.find(row => row.grant_id === 'synthetic-base-grant').payload.counters.assessment_runs).toBe(2);
+                await loginClean();
             });
             test('HTTP NCSC rejects absent parent, foreign origin and stale tenant selection without mutation', async () => {
                 const h = await ncscHttpSetup();

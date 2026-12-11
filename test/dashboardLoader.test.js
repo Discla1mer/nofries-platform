@@ -2354,6 +2354,29 @@ describe('ready Cyber composition', () => {
             expect(error.code).toBe(kept);
         }
     });
+    test('#1551 tool reads start the current assessment and first plan page beside the assessment list', async () => {
+        const h = harness({ cyber: true, hash: '#cyber-security' });
+        await ready(h, 'editable', {}, state(A, GA, { purpose: 'customer', liveAssessmentAvailable: true }));
+        const json = value => ({ headers: { get: key => key.toLowerCase() === 'content-type' ? 'application/json; charset=utf-8' : null },
+            text: async () => JSON.stringify(value) });
+        const cyber = h.mounts[0].config.mountCyber, before = h.requests.length;
+        const plans = deferred(), read = jest.fn(() => plans.promise);
+        const result = cyber.readToolActions(read); await flush();
+        expect(read.mock.calls).toEqual([['/api/dashboard/improvement/plans?limit=20']]);
+        // Both are in flight together, before either answers.
+        const LIST = '/api/dashboard/ncsc/assessments?limit=100', CURRENT = '/api/dashboard/ncsc/assessments?view=current';
+        expect(h.requests.slice(before).map(row => row.url).sort()).toEqual([LIST, CURRENT].sort());
+        const at = (url, from) => h.requests.findIndex((row, index) => index >= from && row.url === url);
+        const list = { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null }, live = { schemaVersion: 1, current: null, draft: null, answeredAt: null };
+        await h.reply(at(CURRENT, before), 200, live, json(live)); await h.reply(at(LIST, before), 200, list, json(list));
+        await expect(result).resolves.toBeNull();
+        expect(read).toHaveBeenCalledTimes(1);
+        // A failed list still fails the read; the early current read is not used on its own.
+        const again = cyber.readBoardChecks().then(() => null, error => error); await flush();
+        const next = h.requests.length - 2;
+        await h.reply(at(CURRENT, next), 200, live, json(live)); await h.reply(at(LIST, next), 503, { code: 'dashboard_unavailable' }, json({ code: 'dashboard_unavailable' }));
+        expect(await again).toBeInstanceOf(Error);
+    });
     test.each([['flag off', null], ['free only', []]])('Overview %s does not request a paid script or record', async (_label, grants) => {
         const h = await pick(grants, true, '#overview');
         expect(h.elements.dashboardApp.textContent).toContain('Overview');
@@ -2596,7 +2619,7 @@ describe('ready Cyber composition', () => {
             const device = { kind: 'device_group', recordId: 'sample', updatedAt: NOW, payload: { warranty: 'Expired' } };
             await h.reply(h.requests.indexOf(toolReads[1]), 200, { schemaVersion: 1, module: 'it_optimisation', answers: null,
                 records: [{ ...device, archived: false }, { ...device, recordId: 'past', archived: true }] });
-            expect(h.elements.dashboardApp.textContent).toContain('NZ Privacy check: 1 of 16 practices in place · 9 Sept 2026');
+            expect(h.elements.dashboardApp.textContent).toContain('NZ Privacy check: 1 of 17 practices in place · 9 Sept 2026');
             expect(h.elements.dashboardApp.textContent).toContain('IT review: 1 thing to review · 9 Sept 2026');
         } else expect(h.elements.dashboardApp.textContent).toContain('Submit a cyber check');
         h.window.dispatch('pagehide');
@@ -2919,7 +2942,7 @@ describe('ready Cyber composition', () => {
     const control = (h, label) => h.elements.dashboardApp.querySelectorAll('button').find(button => button.textContent === label);
     function inputEvent(input, event = 'input') { for (const callback of input.events[event] || []) callback(); }
     function unsavedScope(h) {
-        control(h, 'Start an assessment').click();
+        control(h, 'Change scope').click();
         const input = h.elements.dashboardApp.querySelector('textarea'); input.value = 'Synthetic unsaved scope';
         inputEvent(input); input.focus(); return input;
     }
@@ -3356,7 +3379,7 @@ describe('ready Cyber composition', () => {
         prototype.close = function () { this.open = false; };
         prototype.removeChild = function (node) { this.children = this.children.filter(item => item !== node); node.parentElement = null; };
         const button = label => app.querySelectorAll('button').find(item => item.textContent === label);
-        button('Start an assessment').click();
+        button('Change scope').click();
         const input = app.querySelector('textarea'); input.value = 'Synthetic HQ scope';
         for (const callback of input.events.input) callback();
         if (action === 'sign-out') h.click('dashboardSignOut');
@@ -3376,7 +3399,7 @@ describe('ready Cyber composition', () => {
     test.each(['network', '503', 'timeout'])('uncertain focus %s hides and locks draft until same-generation retry', async failure => {
         const h = harness({ cyber: true, hash: '#cyber-security' }); await ready(h);
         const app = h.elements.dashboardApp;
-        app.querySelectorAll('button').find(item => item.textContent === 'Start an assessment').click();
+        app.querySelectorAll('button').find(item => item.textContent === 'Change scope').click();
         const input = app.querySelector('textarea'); input.value = 'Retained synthetic scope';
         for (const callback of input.events.input) callback();
         h.window.dispatch('focus'); await flush();
@@ -3398,7 +3421,7 @@ describe('ready Cyber composition', () => {
         const h = harness({ cyber: true, hash: '#cyber-security' }); await ready(h);
         const app = h.elements.dashboardApp;
         const button = label => app.querySelectorAll('button').find(item => item.textContent === label);
-        button('Start an assessment').click();
+        button('Change scope').click();
         const input = app.querySelector('textarea'); input.value = 'Synthetic scope with uncertain save';
         for (const callback of input.events.input) callback();
         button('Create assessment').click(); await flush();
@@ -3540,7 +3563,10 @@ test.each(['return', 'navigation'])('a consultant resumes the selected organisat
     await h.reply(first, 200, selected); await h.reply(first + 1, 200, listing());
     expect(h.status).toBe('selection');
     h.elements.dashboardChoices.children[1].click(); await flush();
-    expect(h.elements.dashboardStatus.textContent).toContain('Opening ');
+    // #1551: a signed-in switch shows one small line, not the full opening screen.
+    expect(h.elements.dashboardHeading.textContent).toBe('Opening Organisation 2');
+    expect(h.elements.dashboardMessage.textContent).toBe('Loading…');
+    expect(h.document.body.dataset.dashboardLoading).toBe('inline');
     const accountMenu = h.document.getElementById('dashboardAccountMenu');
     expect(accountMenu.hidden).toBe(false);
     expect(h.document.getElementById('dashboardAccountIdentity').textContent).toContain('switch-test@example.invalid');
@@ -4558,7 +4584,7 @@ describe('Consultant paging view', () => {
         return first;
     }
     function editScope(h) {
-        button(h, 'Start an assessment').click();
+        button(h, 'Change scope').click();
         const input = h.elements.dashboardApp.querySelector('textarea'); input.value = 'Synthetic retained scope';
         for (const callback of input.events.input) callback();
         return input;
@@ -4797,6 +4823,35 @@ test('dashboard startup shows one steady progress message instead of changing st
     expect(SOURCE).toContain("const OPENING_MESSAGE = 'Getting your dashboard ready. This can take up to 20 seconds.';");
     expect(SOURCE.match(/loadingStage\(cycle, OPENING_MESSAGE, OPENING_DETAIL\)/g)).toHaveLength(2);
     expect(SOURCE.match(/sessionForReconcile\(cycle, OPENING_MESSAGE, OPENING_DETAIL\)/g)).toHaveLength(2);
+});
+
+test('#1551 the first open shows the opening screen, a signed-in switch to Organisations shows one small line', async () => {
+    const h = harness({ accountMenu: true }); await flush();
+    expect(h.elements.dashboardMessage.textContent).toBe('Getting your dashboard ready. This can take up to 20 seconds.');
+    expect(h.document.body.dataset.dashboardLoading).toBeUndefined();
+    const selected = state(A, GA, { purpose: 'customer', accountType: 'consultant' });
+    await h.open(selected, 'First client');
+    expect(h.status).toBe('ready');
+    const first = h.requests.length;
+    h.elements.dashboardStatusPanel.querySelector('.consultant-navigation').querySelector('button').click(); await flush();
+    const line = () => [h.elements.dashboardHeading, h.elements.dashboardMessage, h.elements.dashboardStatus].map(node => node.textContent);
+    expect(h.status).toBe('loading');
+    expect(line()).toEqual(['Organisations', 'Loading…', '']);
+    expect(h.document.body.dataset.dashboardLoading).toBe('inline');
+    // The session is still read again before the list; the small line stays.
+    expect(h.requests[first].url).toBe('/api/dashboard/session');
+    await h.reply(first, 200, selected);
+    expect(line()).toEqual(['Organisations', 'Loading…', '']);
+    expect(h.elements.dashboardApp.hidden).toBe(true);
+    await h.reply(first + 1, 200, listing());
+    expect(h.status).toBe('selection');
+    expect(h.document.body.dataset.dashboardLoading).toBeUndefined();
+});
+
+test('#1551 the small loading line has its own compact style', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../home.css'), 'utf8');
+    expect(css).toMatch(/body\[data-dashboard-loading="inline"\] #dashboardEntry #dashboardStatusPanel \{[^}]*padding: 0;/);
+    expect(SOURCE).toContain("const INLINE_MESSAGE = 'Loading…';");
 });
 
 describe('#653 an unfinished sign-up is offered its set-up form, not an access refusal', () => {

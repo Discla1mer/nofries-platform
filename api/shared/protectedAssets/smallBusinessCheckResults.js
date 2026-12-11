@@ -6,7 +6,7 @@
     'use strict';
     // Only these two published No Fries profiles use this view. No runtime lookup or registration.
     const pins = new Map([
-        ['ai_use', ['f3a5ae75ef87d070603dd28dbf406803d6d0d7a1a2ccb9457c9fac61f6b8a45a', '8218e413c822654c86eb42521bffe069b7468401b5f89b018b54a01ec09055d4']],
+        ['ai_use', ['6873486d47d8ffeda48d8d74e93146a2f872b87ee3a5f6c762c6e8f2b7f63fcf', '44397a8435f937b5a01cf59c567bfc33513f798d226218af6e68d4d2f387cbaf']],
         ['it_optimisation', ['3690d7be0e6d80eca7473856e91ac4634d9346c9625b9b0e524da0cf8a0a2d14', '858535fde7c3accf22e265d80e9b3559b29b3a2c4879d409991659954597edc0']]
     ]);
     const labels = new Map([['yes', 'Yes'], ['partial', 'Partly'], ['no', 'No'], ['unknown', 'Unknown']]);

@@ -31,7 +31,7 @@
             'Route the request to the privacy officer. Verify identity before release. Find the relevant information and decide what can be provided or corrected. Notify the requester of the decision as soon as reasonably practicable, normally within 20 working days. Check the statutory grounds before extending and explain the duration, reasons and complaint right in time. If refusing correction, explain why, the right to request attachment of a correction statement, and how to complain to the Commissioner.',
             'Request-handling procedure and response checklist'),
         briefRule('breach', 'Suspected privacy breach', 'resources-and-learning/knowledge-base/view/536/',
-            'Contain the incident and assess serious harm. Consider sensitivity, who can access the information, protection and mitigation. If there are reasonable grounds to believe serious harm has occurred or is likely, notify the Commissioner and affected people as soon as practicable. Check sections 115–116 for public notice, exceptions or delay for individuals. OPC expects initial notice to its office within 72 hours of awareness of a notifiable breach. The Act can require earlier action.',
+            'Contain the incident and assess serious harm. Consider sensitivity, who can access the information, protection and mitigation. If there are reasonable grounds to believe serious harm has occurred or is likely, notify the Commissioner and affected people as soon as practicable. Check sections 115–116 for public notice, exceptions or delay for individuals. The Act requires notice as soon as practicable. The Commissioner asks for notice to its office ideally within 72 hours of becoming aware of a notifiable breach. Failing to notify the Commissioner of a notifiable breach is an offence under section 118, with a fine of up to $10,000.',
             'Harm decision and notification responsibilities')
     ];
     const briefCatalogue = briefSections.map(section => section.edition);
@@ -104,9 +104,12 @@
             'Review an overseas recipient’s safeguards. If relying on individual authorisation, explain any potential lack of comparable protection first.'),
         principle('13', 'Unique identifiers', 'Do you assign identifiers only when necessary for efficient operations and guard against misuse?',
             'Check identity before assigning an ID. Review reuse of another agency’s ID and mask identifiers on receipts.'),
-        { id: 'breach', title: 'Breach notification', prompt: 'Can staff recognise a notifiable breach and promptly notify the right people?',
-            action: 'Rehearse a fictional breach. Assess potential harm, name who contacts the Commissioner and affected people, and test the contact route.',
-            source: 'https://www.privacy.org.nz/' },
+        { id: 'breach', title: 'Breach assessment', prompt: 'Can you assess quickly whether a privacy breach is likely to cause serious harm?',
+            action: 'Rehearse a fictional breach. Name who contains it and who decides whether serious harm is likely.',
+            source: 'https://www.privacy.org.nz/resources-and-learning/knowledge-base/view/536/' },
+        { id: 'breach_notify', title: 'Breach notification', prompt: 'Do you know to notify the Privacy Commissioner and affected people as soon as practicable?',
+            action: 'Name who notifies the Commissioner and affected people about a notifiable breach, and test the contact route.',
+            source: 'https://www.privacy.org.nz/responsibilities/privacy-breaches/notify-us/' },
         { id: 'officer', title: 'Privacy officer', prompt: 'Has your organisation appointed at least one privacy officer?',
             action: 'Name the officer and tell staff how to reach them about requests, privacy duties and Commissioner investigations.',
             source: 'https://www.privacy.org.nz/resources-and-learning/knowledge-base/view/179/' }
@@ -118,11 +121,19 @@
             'Check clauses (3)–(7) before relying on an exception. Examples include prior awareness of every required detail, publicly available information, or notification being impracticable on reasonable grounds in the particular case. Record the specific grounds internally.'
         ],
         breach: [
-            'Sections 112–115 require notification when it is reasonable to believe a breach has caused serious harm to someone affected or is likely to do so. Assess sensitivity, likely harm, who has the information, protections, mitigation and other relevant factors.',
+            'Sections 112–115 require notification when it is reasonable to believe a breach has caused serious harm to someone affected or is likely to do so. Assess sensitivity, likely harm, who has the information, protections, mitigation and other relevant factors.'
+        ],
+        breach_notify: [
             'Notify the Commissioner and affected people as soon as practicable after becoming aware of a notifiable breach. Where direct notice is impracticable, check the public notice requirement. Section 116 sets out exceptions and permitted delays for notifying individuals.',
-            'The Commissioner expects notice to its office within 72 hours of awareness of a notifiable breach. That is guidance. The statutory duty can require earlier action.'
+            'The Act requires notice as soon as practicable. The Commissioner asks for notice to its office ideally within 72 hours of becoming aware of a notifiable breach, even while you are still investigating. The 72 hours is guidance, not the law.',
+            'Failing to notify the Commissioner of a notifiable breach is an offence under section 118 of the Privacy Act 2020, with a fine of up to $10,000.'
         ]
     };
+    // Codes of practice that change the rules for some information.
+    const scopeNotes = [
+        'Health agencies, such as doctors, pharmacists and health insurers, follow the Health Information Privacy Code 2020 for health information. Its 13 rules apply instead of the IPPs for that information.',
+        'The Biometric Processing Privacy Code 2025 sets the privacy rules for biometric processing. It applies to new processing from 3 November 2025, and from 3 August 2026 to processing that began before then.'
+    ];
     const systemExamples = [
         { system: 'IT service desk', metadata: {
             'Information kinds': 'Work contact details and device identifiers',
@@ -152,9 +163,9 @@
                 ids.has(id) && typeof answer === 'string' && Object.hasOwn(choices, answer));
     }
     function prioritise(answers) {
-        const first = ['breach', 'officer', 'ipp5'];
+        const first = ['breach', 'breach_notify', 'officer', 'ipp5'];
         return [...first.map(id => questions.find(q => q.id === id)), ...questions.filter(q => !first.includes(q.id))]
             .filter(q => Object.hasOwn(answers, q.id) && ['no', 'unknown', 'partly'].includes(answers[q.id])).slice(0, 3);
     }
-    return { briefCatalogue, officerBrief, questions, choices, notes, systemExamples, act, isValidPayload, prioritise };
+    return { briefCatalogue, officerBrief, questions, choices, notes, scopeNotes, systemExamples, act, isValidPayload, prioritise };
 }));

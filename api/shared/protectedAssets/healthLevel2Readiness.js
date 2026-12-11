@@ -20,7 +20,7 @@
         ['SC', 'Secure configuration of software', 'secure-configuration-of-software', 'Compare one critical system with your agreed secure settings and record any exceptions and follow-up.'],
         ['PA', 'Patching', 'patching-minimum-standards', 'Compare a recent security update with your patching plan. Check dates and exceptions for critical and internet-facing systems.'],
         ['DU', 'Detect unusual behaviour', 'detect-unusual-behaviour', 'Follow one test alert from a critical system to the person responsible. Record whether the alert reached them.'],
-        ['DR', 'Data recovery', 'data-recovery', 'Find the latest restore exercise. Check that someone opened the restored data and recorded the outcome without copying patient records.'],
+        ['DR', 'Data recovery', 'data-recovery', 'Check that important systems and data are backed up regularly, and that at least one copy is offline or cannot be changed and is protected by a separate administrator sign-in that uses MFA. Then find the latest restore exercise. Check that someone opened the restored data and recorded the outcome without copying patient records.'],
         ['RP', 'Response planning', 'response-planning', 'Find a dated practice run of your incident plan. Check who owned the follow-up actions and whether they were completed.']
     ];
     const labels = new Map(Object.entries({ yes: 'Reported in place', partial: 'Reported partly in place',
@@ -47,7 +47,7 @@
         const section = el('section');
         section.setAttribute('aria-label', 'Health Level 2 readiness');
         section.append(el('h2', 'Health Level 2 readiness'),
-            el('p', 'For organisations that access, collect, manage or share personal health information. The 2 March 2026 health sector letter expects at least CS-CMM Level 2 and highlights access controls and multi-factor authentication.'),
+            el('p', 'For organisations that access, collect, manage or share personal health information. The 2 March 2026 health sector letter says these organisations must, as a minimum, comply with CS-CMM Level 2, with a specific focus on access controls and multi-factor authentication.'),
             el('p', 'Level 2 means planned and tracked: the practice is established and repeatable in the teams in scope. Your cyber check suggests where to look for evidence; it does not establish a maturity level.'));
         const provenance = assessment?.submission?.evaluation?.provenance;
         const version = assessment?.profileRef?.profileVersion;

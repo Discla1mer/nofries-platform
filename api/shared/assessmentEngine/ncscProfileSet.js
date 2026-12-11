@@ -14,6 +14,7 @@ const { createFrameworkRegistry } = require('./frameworkProfileRegistry');
 const { createAcceptedNcscFrameworkProfile } = require('./ncscAcceptedFrameworkProfile');
 const { MODULE_ID, ACCEPTED_PROFILE_REF, evaluateAcceptedNcscAssessment } = require('./ncscAssessmentEvaluator');
 const { createNcscFrameworkProfileV2 } = require('./ncscFrameworkProfileV2');
+const { createNcscFrameworkProfileV3 } = require('./ncscFrameworkProfileV3');
 
 const REF_FIELDS = Object.freeze(['frameworkId', 'frameworkVersion', 'profileId', 'profileVersion',
     'catalogueSha256', 'sourceCatalogueSha256']);
@@ -47,7 +48,10 @@ function context(profile, engine, evaluatorSourceSha256, evaluate, approvesNotAp
 const ACCEPTED_NCSC_CONTEXT = context(createAcceptedNcscFrameworkProfile(), v1Engine,
     ASSESSMENT_EVALUATOR_SOURCE_SHA256, input => evaluateAcceptedNcscAssessment(input));
 const NCSC_V2_CONTEXT = context(createNcscFrameworkProfileV2(), v2Engine, ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256, null, true);
-const CONTEXTS = Object.freeze([ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT]);
+// The 20-question profile 2026-12-11.1 sits beside 2026-11-28.1, so results
+// saved under 2026-11-28.1 keep resolving. Nothing selects it yet.
+const NCSC_V3_CONTEXT = context(createNcscFrameworkProfileV3(), v2Engine, ASSESSMENT_EVALUATOR_V2_SOURCE_SHA256, null, true);
+const CONTEXTS = Object.freeze([ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, NCSC_V3_CONTEXT]);
 if (REF_FIELDS.some(field => ACCEPTED_NCSC_CONTEXT.profileRef[field] !== ACCEPTED_PROFILE_REF[field])) {
     throw new Error('Accepted NCSC profile reference does not match its pinned adapter');
 }
@@ -74,10 +78,20 @@ function ncscProfileV2Enabled(env = process.env) {
     return Boolean(env) && env.NOFRIES_NCSC_PROFILE_V2 === 'true';
 }
 
-/** Like ncscProfileContext, but the v2 profile resolves only while its flag is on. */
+/** Off unless NOFRIES_NCSC_PROFILE_V3 is exactly `true` and the v2 flag is on too. */
+function ncscProfileV3Enabled(env = process.env) {
+    return ncscProfileV2Enabled(env) && env.NOFRIES_NCSC_PROFILE_V3 === 'true';
+}
+
+/** Like ncscProfileContext, but the v2 and v3 profiles resolve only while their flags are on. */
 function readableNcscProfileContext(profileRef, env = process.env) {
     const found = ncscProfileContext(profileRef);
-    return found && (found === ACCEPTED_NCSC_CONTEXT || ncscProfileV2Enabled(env)) ? found : null;
+    return found && contextEnabled(found, env) ? found : null;
+}
+
+function contextEnabled(candidate, env) {
+    if (candidate === NCSC_V3_CONTEXT) return ncscProfileV3Enabled(env);
+    return candidate === ACCEPTED_NCSC_CONTEXT || ncscProfileV2Enabled(env);
 }
 
 /** The answers a question may take in any profile that is switched on, for shape
@@ -100,7 +114,7 @@ function maximumNcscResponses(env = process.env) {
 }
 
 function enabledContexts(env) {
-    return ncscProfileV2Enabled(env) ? CONTEXTS : [ACCEPTED_NCSC_CONTEXT];
+    return CONTEXTS.filter(candidate => contextEnabled(candidate, env));
 }
 
 /** True when `frameworks` (entitlement or flag rows of `{ moduleId, profileId, version }`)
@@ -120,10 +134,11 @@ function listsEnabledNcscProfile(frameworks, env = process.env) {
 }
 
 // An answer id shared by two profiles must mean the same thing for applicability in both.
-ACCEPTED_NCSC_CONTEXT.profile.responseOptions.forEach(option => {
-    const other = NCSC_V2_CONTEXT.profile.responseOptions.find(candidate => candidate.id === option.id);
+CONTEXTS.forEach(first => CONTEXTS.forEach(second => first.profile.responseOptions.forEach(option => {
+    const other = second.profile.responseOptions.find(candidate => candidate.id === option.id);
     if (other && other.applicable !== option.applicable) throw new Error('NCSC profiles disagree on a shared answer');
-});
+})));
 
-module.exports = { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, knownNcscQuestionOptions, listsEnabledNcscProfile, listsNcscProfile,
-    maximumNcscResponses, ncscProfileContext, ncscProfileV2Enabled, readableNcscProfileContext };
+module.exports = { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, NCSC_V3_CONTEXT, knownNcscQuestionOptions, listsEnabledNcscProfile,
+    listsNcscProfile, maximumNcscResponses, ncscProfileContext, ncscProfileV2Enabled, ncscProfileV3Enabled,
+    readableNcscProfileContext };

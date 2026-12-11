@@ -232,7 +232,8 @@ function validateUsage(input, entitlement) {
     const counters = fields(usage.counters, Object.keys(LIMIT_MODULES), false);
     for (const [key, value] of Object.entries(counters)) {
         integer(value);
-        if (!own(grant.limits, key) || grant.limits[key] !== null && value > grant.limits[key]) fail('stored_record_invalid', 409);
+        // #1580: assessment_runs is counted, never capped, so it may pass the grant's recorded limit.
+        if (!own(grant.limits, key) || key !== 'assessment_runs' && grant.limits[key] !== null && value > grant.limits[key]) fail('stored_record_invalid', 409);
     }
     return freeze(usage);
 }

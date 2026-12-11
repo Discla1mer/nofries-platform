@@ -11,8 +11,8 @@ const profile = createEssentialEightFrameworkProfile();
 const numbered = prefix => Array.from({ length: 13 }, (_, index) => prefix + (index + 1));
 const answerKeys = {
     essential_eight_ml1: profile.questions.map(question => question.id),
-    nz_privacy: [...numbered('ipp'), 'ipp3a', 'breach', 'officer'],
-    au_privacy: [...numbered('app'), 'ndb', 'scope']
+    nz_privacy: [...numbered('ipp'), 'ipp3a', 'breach', 'breach_notify', 'officer'],
+    au_privacy: [...numbered('app'), 'ndb', 'tfn', 'scope']
 };
 const e8Options = profile.responseOptions.map(option => option.id);
 const privacyOptions = ['yes', 'partly', 'no', 'unknown'];

@@ -80,7 +80,7 @@ async function submittedV2(answers = EXAMPLE, id = 'assessment-a') {
 function mountUi(h, settings = {}) {
     const dom = createDom(); dom.root = dom.document.createElement('div');
     const controller = questionnaire.mount(dom.root, { metadata: V1(), profileMetadata: [V2()], client: h.client,
-        organisationId: h.organisationId, presentationMode: 'editable', window: dom.window, autosaveIdleMs: 0, ...settings });
+        organisationId: h.organisationId, presentationMode: 'editable', window: dom.window, autosaveIdleMs: 0, autoAdvanceMs: 0, ...settings });
     return { ...dom, controller };
 }
 async function until(predicate) {
@@ -724,4 +724,65 @@ test('#1522: the MFA answer tiles, shown at every width, say which methods are p
     expect(tiles).toContain("mfa_key: 'Passkey or physical key. Phishing-resistant.'");
     const meanings = source.slice(source.indexOf('const ANSWER_GUIDANCE = {'), source.indexOf('const TALKING_POINTS'));
     expect(meanings).toMatch(/mfa_number_matching: '[^']*not phishing-resistant\.'/);
+});
+
+describe('#1551: plain words on every question, and moving on once an answer is picked', () => {
+    const find = (ui, tag, id) => ui.root.querySelectorAll(tag).find(item => item.id === id);
+    const shown = (ui, name) => ui.root.querySelectorAll('button').find(item => item.textContent === name && !item.hidden);
+    const legend = ui => ui.root.querySelector('legend');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    async function open(settings = {}) {
+        const h = await backend(); await h.execute(createCommand());
+        const ui = mountUi(h, settings); await until(() => listButton(ui)); listButton(ui).click();
+        await until(() => ui.root.querySelector('fieldset'));
+        return ui;
+    }
+    function pick(ui, question, optionId, key) {
+        if (key) for (const handler of ui.root.querySelector('.ncsc-answer-tiles').events.keydown || []) handler({ key });
+        const input = find(ui, 'input', 'ncsc-answer-' + question.id + '-' + optionId);
+        input.checked = true; for (const handler of input.events.change || []) handler({ currentTarget: input, target: input });
+    }
+
+    test('every v2 question has a short "In plain words" line under it, in place of the framework summary', async () => {
+        const md = V2();
+        md.questions.forEach(question => expect(question.plainWords).toMatch(/^[^—–]{20,120}\.$/));
+        expect(() => clientModule.createClient({ metadata: V1(), profileMetadata: [md], fetch: jest.fn() })).not.toThrow();
+        const ui = await open();
+        for (let index = 0; index < 16; index++) {
+            const question = md.questions[index], hint = find(ui, 'p', 'ncsc-input-guidance-' + question.id);
+            expect(hint.textContent).toBe('In plain words: ' + question.plainWords);
+            expect(ui.root.querySelector('fieldset').getAttribute('aria-describedby')).toBe(hint.id);
+            expect(ui.root.querySelectorAll('.ncsc-plain-meaning')).toHaveLength(1);
+            if (index < 15) shown(ui, 'Next question').click();
+        }
+        ui.controller.destroy();
+    });
+
+    test('a picked answer moves to the next question and focuses its heading; Previous goes back and the answer can change', async () => {
+        const md = V2(), [first, second] = md.questions, ui = await open({ autoAdvanceMs: 300 });
+        pick(ui, first, 'partly');
+        expect(legend(ui).textContent).toBe(first.prompt);
+        await until(() => legend(ui).textContent === second.prompt);
+        expect(ui.document.activeElement).toBe(legend(ui));
+        shown(ui, 'Previous question').click();
+        expect(find(ui, 'input', 'ncsc-answer-' + first.id + '-partly').checked).toBe(true);
+        pick(ui, first, 'no');
+        await until(() => legend(ui).textContent === second.prompt);
+        shown(ui, 'Previous question').click();
+        expect(find(ui, 'input', 'ncsc-answer-' + first.id + '-no').checked).toBe(true);
+        ui.controller.destroy();
+    });
+
+    test('an arrow key, Not applicable or the last question does not move on; the last question offers Review', async () => {
+        const md = V2(), ui = await open({ autoAdvanceMs: 20 });
+        pick(ui, md.questions[0], 'yes', 'ArrowDown'); await wait(80);
+        expect(legend(ui).textContent).toBe(md.questions[0].prompt);
+        pick(ui, md.questions[0], 'not_applicable'); await wait(80);
+        expect(legend(ui).textContent).toBe(md.questions[0].prompt);
+        for (let index = 0; index < 15; index++) shown(ui, 'Next question').click();
+        pick(ui, md.questions[15], 'yes'); await wait(80);
+        expect(legend(ui).textContent).toBe(md.questions[15].prompt);
+        expect(shown(ui, 'Review and submit')).toBeDefined();
+        ui.controller.destroy();
+    });
 });

@@ -169,8 +169,8 @@ const profile = require('../api/shared/assessmentEngine/essentialEightFrameworkP
 const questions = prefix => Array.from({ length: 13 }, (_, i) => prefix + (i + 1));
 test.each([
     ['essential_eight_ml1', profile.questions.map(q => q.id), ['yes', 'partial', 'no', 'unknown']],
-    ['nz_privacy', [...questions('ipp'), 'ipp3a', 'breach', 'officer'], ['yes', 'partly', 'no', 'unknown']],
-    ['au_privacy', [...questions('app'), 'ndb'], ['yes', 'partly', 'no', 'unknown']]
+    ['nz_privacy', [...questions('ipp'), 'ipp3a', 'breach', 'breach_notify', 'officer'], ['yes', 'partly', 'no', 'unknown']],
+    ['au_privacy', [...questions('app'), 'ndb', 'tfn'], ['yes', 'partly', 'no', 'unknown']]
 ])('%s stores canonical answers, rejects stale saves and supports clearing', async (module, keys, options) => {
     const h = harness();
     for (const option of options) {
@@ -201,6 +201,17 @@ test.each([
     expect(() => normaliseToolCommand(module, command)).toThrow(ToolRecordsError);
     const h = harness([row(1, { module, record_kind: 'answers', display_order: 0, payload: command.payload })]);
     await expect(h.run(module)).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });
+});
+
+test('Essential Eight answers saved before the two-part questions were split still load', async () => {
+    // The 29 question IDs of profile 2026-11-26.1. Every one is still published, so no saved row is stranded.
+    const earlier = ['apps-find', 'apps-scan', 'apps-online', 'apps-staff', 'apps-retire', 'os-find', 'os-scan', 'os-online',
+        'os-internal', 'os-retire', 'mfa-staff', 'mfa-other', 'mfa-customers', 'mfa-factors', 'admin-approve', 'admin-dedicated',
+        'admin-online', 'admin-separate', 'app-control-allow', 'app-control-folders', 'macros-need', 'macros-internet',
+        'macros-settings', 'browser-legacy', 'browser-block', 'browser-lock', 'backup-schedule', 'backup-protect', 'backup-restore'];
+    const answers = Object.fromEntries(earlier.map((id, i) => ['ml1-' + id, ['yes', 'partial', 'no', 'unknown'][i % 4]]));
+    const h = harness([row(1, { module: 'essential_eight_ml1', record_kind: 'answers', display_order: 0, payload: { answers } })]);
+    expect((await h.run('essential_eight_ml1')).answers.payload).toEqual({ answers });
 });
 
 // #1417: NZ privacy registers keep the page's field rules and migration 0059's limits.

@@ -86,6 +86,20 @@ describe('protected exact lookup controller', () => {
         expect(h.document.activeElement.id).toBe('adminResultHeading');
     });
 
+    test.each([['all', 'All given: NIST CSF 2.0, ISO 27001 and Health Level 2'], ['not_all', 'Not all given'], ['no_plan', 'No dashboard plan']])
+    ('shows whether every paid check is given (%s)', async (value, words) => {
+        const fetch = jest.fn().mockResolvedValueOnce(reply({ lookup: true, recovery: [] })).mockResolvedValueOnce(reply(found({ paidChecks: value })));
+        const h = harness(fetch); await h.ready(); h.fill(); h.emit('adminLookupForm', 'submit'); await h.ready();
+        const content = h.nodes.get('adminLookupResult').textContent;
+        expect(content).toContain('Paid checks'); expect(content).toContain(words);
+    });
+
+    test('says nothing about paid checks when the read does not report them', async () => {
+        const fetch = jest.fn().mockResolvedValueOnce(reply({ lookup: true, recovery: [] })).mockResolvedValueOnce(reply(found({ paidChecks: 'maybe' })));
+        const h = harness(fetch); await h.ready(); h.fill(); h.emit('adminLookupForm', 'submit'); await h.ready();
+        expect(h.nodes.get('adminLookupResult').textContent).not.toContain('Paid checks');
+    });
+
     test('round trips mixed-case non-UUID scope through the actual service and canonical domain projection without case folding', async () => {
         const selected = { ...selection, tenantId: 'Synthetic-Tenant_A.1', organisationId: 'Synthetic-Workshop_A.1' };
         const fixture = dashboardFixture({ organisationId: selected.organisationId });

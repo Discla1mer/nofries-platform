@@ -43,7 +43,7 @@ test('each questionnaire serves only the reviewed bytes for its exact tuple', as
     const terms = fs.readFileSync(require.resolve('../api/shared/protectedAssets/isoQuestionnaireGlossary.js'));
     for (const [asset, expected, size, sri] of [
         [nistAsset, shared, 20510, 'sha256-ednEERv7KGltwPraCO5+hReIee2t83TF1xOX3kcIdBs='],
-        [isoAsset, Buffer.concat([shared, terms]), 24404, 'sha256-BywbLtnj0Hfq1KT0IfwrB9bgW29mIdvvIlOtXmZ4e/o=']
+        [isoAsset, Buffer.concat([shared, terms]), 26434, 'sha256-Zmpdy7xpLFQy8RIQOMyrAsmGG6H4iV/AfeN3NexrtQM=']
     ]) {
         const response = packagedAsset(asset);
         expect(response.status).toBe(200);
@@ -79,6 +79,8 @@ test('the host serves the reviewed board reader with the same groups available t
     // 3e5611cb3f4a23494713b3f118cedc95f951912f4b879cdb072156325b379967), independent of the host registry.
     // #948 L13: the asset now starts with the live category grid and the related NIST outcomes, and the reader
     // hands both over. Removing exactly those additions gives back the reviewed reader, so nothing else changed.
+    // The ISO review then added on-screen evidenced figures for clauses 4 to 10 and two notes
+    // (before: 5b9e94df9265448df5fd138ce8d1bb36f870edb7e69467ad5bea5601132c2c89). Issued output bytes are unchanged.
     const read = name => require('node:fs').readFileSync(require.resolve('../api/shared/protectedAssets/' + name), 'utf8');
     const prefix = read('paidCategoryGrid.js') + '\n' + read('paidRelatedOutcomes.js') + '\n';
     expect(response.body.startsWith(prefix)).toBe(true);
@@ -100,7 +102,7 @@ test('the host serves the reviewed board reader with the same groups available t
         relatedOutcomes: relatedOutcomes && typeof relatedOutcomes.mount === 'function' ? relatedOutcomes : null });`, ' });');
     expect(createHash('sha256').update(reader.replace(
         'mount, projectIsoOutput, groups: (record, publication) => project(record, publication).groups', 'mount, projectIsoOutput')).digest('hex'))
-        .toBe('5b9e94df9265448df5fd138ce8d1bb36f870edb7e69467ad5bea5601132c2c89');
+        .toBe('c8417c704648c0f23342414fe8ad19ac13c1e1efbdf2d739cb715add04369d16');
 });
 
 test('the collection screen is a separate pinned script, absent from the free bundle', async () => {

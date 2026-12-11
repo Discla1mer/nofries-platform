@@ -149,3 +149,61 @@ test('a saved paid scope cannot borrow a submission from its description or its 
     }
     expect(input.target.responses).toEqual([]);
 });
+
+describe('a free check answered on the v2 profile', () => {
+    const { NCSC_V2_CONTEXT } = require('../api/shared/assessmentEngine/ncscProfileSet');
+    const { createTenantAggregate } = require('../api/shared/appLifecycle/tenantDomain');
+    const v2On = { ...flag, NOFRIES_NCSC_PROFILE_V2: 'true' };
+    const AT = ['2026-11-28T08:00:00.000Z', '2026-11-28T09:00:00.000Z', '2026-11-28T10:00:00.000Z'];
+    const ACTOR = '10000000-0000-4000-8000-000000000000:10000000-0000-4000-8000-000000000001';
+    function v2History(option = 'yes') {
+        const scope = { tenantId: 'synthetic-tenant', organisationId: 'synthetic-v2-owner', assessmentId: 'assessment-v2' };
+        const aggregate = createTenantAggregate({ tenant: { tenantId: scope.tenantId, displayName: 'Synthetic tenant' },
+            organisations: [{ tenantId: scope.tenantId, organisationId: scope.organisationId, displayName: 'Synthetic organisation' }] });
+        const responses = NCSC_V2_CONTEXT.questionIds.map(itemId => ({ itemId, rationale: null,
+            optionId: itemId === 'NF-NCSC-MCSS-MF-01-Q2' ? 'mfa_key' : option })).sort((a, b) => (a.itemId < b.itemId ? -1 : 1));
+        const intent = (action, expectedRevision, payload) => ({ ...scope, actorSubjectKey: ACTOR, action, expectedRevision, payload });
+        const original = process.env.NOFRIES_NCSC_PROFILE_V2;
+        process.env.NOFRIES_NCSC_PROFILE_V2 = 'true';
+        try {
+            const created = makeVersion(intent('create', null, { scopePopulation: { description: 'Synthetic office systems.' } }),
+                'create-v2', null, aggregate, AT[0], NCSC_V2_CONTEXT);
+            const saved = makeVersion(intent('save', 0, { responses }), 'save-v2', created, aggregate, AT[1]);
+            return makeVersion(intent('submit', 1, {}), 'submit-v2', saved, aggregate, AT[2]);
+        } finally {
+            if (original === undefined) delete process.env.NOFRIES_NCSC_PROFILE_V2;
+            else process.env.NOFRIES_NCSC_PROFILE_V2 = original;
+        }
+    }
+
+    test('uses the v2 crosswalk, one suggestion per outcome', () => {
+        const input = inputs(v2History());
+        const hints = read(input, v2On);
+        expect(hints.map(h => [h.sourceQuestionId, h.targetQuestionId])).toEqual([
+            ['NF-NCSC-MCSS-AI-01-Q1', 'ID.AM-01-Q1'],
+            ['NF-NCSC-MCSS-PA-01-Q1', 'PR.PS-02-Q1'],
+            ['NF-NCSC-MCSS-DR-01-Q1', 'PR.DS-11-Q1']
+        ]);
+        const backup = hints.find(h => h.targetQuestionId === 'PR.DS-11-Q1');
+        expect(backup).toMatchObject({ label: 'Needs confirmation', suggestedOptionId: 'partial', sourceOptionId: 'yes',
+            source: { ...input.selectedSource, submittedAt: AT[2] } });
+        expect(backup.furtherCheck).toMatch(/Testing/);
+        // The v1 wording is not reused for a v2 answer.
+        expect(backup.furtherCheck).not.toBe('The wider data population and the full maintenance of backups are not expressly covered.');
+    });
+
+    test('gives nothing while the v2 profile flag is off, and infers nothing from other answers', () => {
+        expect(read(inputs(v2History()))).toEqual([]);
+        for (const option of ['partly', 'ad_hoc', 'no', 'unknown']) expect(read(inputs(v2History(option)), v2On)).toEqual([]);
+    });
+
+    test('gives no ISO starting points, which were reviewed against v1 questions only', () => {
+        const iso = require('./fixtures/paidIsoSuggestionPublication.json');
+        const isoTuple = { moduleId: 'cyber_security', profileId: iso.profileId, version: iso.profileVersion };
+        const input = inputs(v2History());
+        input.target.profileRef = iso;
+        input.access.entitledFrameworks = [isoTuple];
+        input.access.frameworkFlags = [isoTuple];
+        expect(read(input, v2On)).toEqual([]);
+    });
+});

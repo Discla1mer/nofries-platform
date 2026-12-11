@@ -183,7 +183,7 @@ test('historical consultant schedules reproduce their original exact digests for
     assert.match(current.schedule.scheduleText, /3 calendar months/);
     assert.match(current.schedule.scheduleText, /Price: NZ\$0/);
 });
-test('the first member consumes the only seat and the existing quota engine permits exactly five submissions', () => {
+test('the first member consumes the only seat and submissions are counted without a cap (#1580)', () => {
     const f = fixture(), { nextState: s } = f.activate(), grant = s.entitlementState.grants[0];
     assert.deepEqual(grant.limits, { assessment_runs: 5, memberships: 1, ai_requests: 0, evidence_bytes: 0, report_exports: 0 });
     let usage = s.usage[0]; assert.equal(usage.counters.memberships, 1); assert.equal(usage.revision, 1);
@@ -193,10 +193,9 @@ test('the first member consumes the only seat and the existing quota engine perm
             expectedUsageRevision: usage.revision, moduleId, limit, amount: 1, framework }, LATER, s.flags);
     };
     assert.throws(() => spend('memberships', 'overview', null), /limit_exceeded/);
-    for (let i = 0; i < 5; i++) spend('assessment_runs', 'cyber_security', { profileId: 'synthetic-cyber', version: '1.0' });
-    assert.throws(() => spend('assessment_runs', 'cyber_security', { profileId: 'synthetic-cyber', version: '1.0' }), /limit_exceeded/);
+    for (let i = 0; i < 6; i++) spend('assessment_runs', 'cyber_security', { profileId: 'synthetic-cyber', version: '1.0' });
     assert.throws(() => spend('ai_requests', 'cyber_security', null), /feature_disabled/);
-    assert.equal(usage.counters.assessment_runs, 5);
+    assert.equal(usage.counters.assessment_runs, 6);
 });
 test('foreign or altered consent and pre-consent activation are rejected', () => {
     const f = fixture();
@@ -309,7 +308,7 @@ test('owner request 10 Dec 2026: new schedules can offer the plain schedule and 
     assert.match(schedule, /\nPrice: free \(NZ\$0\)\. Never turns into paid access automatically\.\n/);
     assert.match(schedule, /\n- AI use check and other free self-checks\n- Report downloads\n/);
     assert.match(schedule, /NZ\$9\.90 \+ GST a month/);
-    assert.match(schedule, /Assessments: up to 5 per organisation\./);
+    assert.match(schedule, /Assessments: no limit\. Change and resubmit your answers at any time\./);
     assert.ok(schedule.includes(`Reference: schedule ${source.scheduleId}; agreement ${PLAIN_TERMS_VERSION} (SHA-256 ${PLAIN_TERMS_DIGEST}).`));
     // No internal identifiers or machine wording in what people read.
     assert.doesNotMatch(schedule, /AI and evidence uploads: not included|canonical|lawful-hold|deterministic|authority evidence|Organisation ID/);

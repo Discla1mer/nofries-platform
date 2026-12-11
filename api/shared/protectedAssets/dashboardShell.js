@@ -340,10 +340,10 @@
         // Question counts are the checks' own; times are rough at about a minute a question.
         const CHECK_GUIDES = {
             cyber_security: ['The NCSC’s baseline practices for New Zealand organisations.', '16 questions · about 15 min'],
-            essential_eight_ml1: ['Australia’s Essential Eight mitigation strategies at Maturity Level 1.', '29 questions · about 20 min'],
-            nz_privacy: ['How you meet the information privacy principles in the Privacy Act 2020.', '16 questions · about 10 min'],
-            au_privacy: ['The Australian Privacy Principles and data breach readiness.', '14 questions · about 10 min'],
-            ai_governance: ['How your team uses AI tools and the rules around them.', '12 questions · about 10 min'],
+            essential_eight_ml1: ['Australia’s Essential Eight mitigation strategies at Maturity Level 1.', '36 questions · about 25 min'],
+            nz_privacy: ['How you meet the information privacy principles in the Privacy Act 2020.', '17 questions · about 10 min'],
+            au_privacy: ['The Australian Privacy Principles and data breach readiness.', '15 questions · about 10 min'],
+            ai_governance: ['How your team uses AI tools and the rules around them.', '13 questions · about 10 min'],
             it_optimisation: ['Your devices and software licences, and what is due for renewal.', 'About 15 min']
         };
         // Art set (#1488): hub cards carry drawn pictures from the generated art set (ink over a mustard wash).

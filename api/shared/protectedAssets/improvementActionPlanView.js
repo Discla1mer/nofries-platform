@@ -302,6 +302,7 @@
         if (!root || !root.ownerDocument || typeof root.replaceChildren !== 'function') throw new Error('improvement_view_root_required');
         if (mounted.has(root)) mounted.get(root).destroy();
         const doc = root.ownerDocument, actionCards = new Map(), updateButtons = new Map();
+        const consultant = Boolean(doc.body && doc.body.dataset && doc.body.dataset.dashboardAccountType === 'consultant');
         const controller = Object.freeze({ destroy() {
             actionCards.clear(); updateButtons.clear();
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
@@ -487,6 +488,13 @@
                     fact(detailFacts, 'Completion meaning', 'Workflow completed; control implementation has not been verified.');
                 }
                 card.append(facts);
+                // #1551: one short Managed IT link on each open action. Public contact page only,
+                // so no details gate; a consultant plans with the organisation instead.
+                if (action.status !== 'completed' && !consultant) {
+                    const fix = node('p', 'improvement-action-fix'), link = node('a', '', 'Want us to fix this?');
+                    link.href = '/contact.html?service=managed_it'; link.setAttribute('aria-label', 'Want us to fix this? ' + heading);
+                    fix.append(link); card.append(fix);
+                }
                 if (typeof options?.updateButton === 'function') {
                     const update = options.updateButton(action.actionId, heading, () => mounted.get(root) === controller);
                     updateButtons.set(action.actionId, update); card.append(update);

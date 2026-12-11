@@ -114,9 +114,9 @@ function normaliseLive(input) {
 const AMENDMENTS_PER_DAY = 200, HISTORY_PAGE = 20;
 // #948 extras: answers an organisation can confirm as still true in any 24 hours (shared with NCSC).
 const CONFIRMATIONS_PER_DAY = 2000;
-// #1545: paid submissions per organisation in any 24 hours (all paid frameworks). This replaces the
-// starter grant's assessment_runs charge, so the paid plan isn't held to five free runs.
-const SUBMISSIONS_PER_DAY = 20;
+// #1545/#1580: paid submissions per organisation in any 24 hours (all paid frameworks), an abuse
+// guard only, set like AMENDMENTS_PER_DAY so no real use reaches it. Checks have no plan limit.
+const SUBMISSIONS_PER_DAY = 200;
 
 function paidAccess(authority, context, write, ref, at) {
     try {

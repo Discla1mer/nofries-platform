@@ -34,7 +34,7 @@ const COOKIE_ID = Buffer.alloc(32, 9).toString('base64url');
 // canonical snapshot loader, finite audit writer and transaction wrapper run.
 // This double does not establish PostgreSQL RLS, constraints or lock behavior.
 async function setup() {
-    const state = { now: NOW, allowed: true, trace: [], audit: [], before: null, after: null, lostCommit: false };
+    const state = { now: NOW, allowed: true, trace: [], audit: [], before: null, after: null, lostCommit: false, paid: [] };
     const policy = { policyId: 'synthetic-administration-policy', policyRevision: 1,
         issuer: 'https://login.microsoftonline.com/' + uid(1) + '/v2.0', identityTenantId: uid(1), audience: uid(2) };
     const identity = { ...policy, oid: uid(3) }, actorSubjectKey = identity.identityTenantId + ':' + identity.oid;
@@ -86,6 +86,9 @@ async function setup() {
             } else if (sql === 'ROLLBACK') audit = null;
             else if (/^(SET LOCAL |SELECT (set_config\(|pg_advisory_))/.test(sql)) { /* fixed controls */ }
             else if (sql.includes('FROM nofries.dashboard_runtime_instance')) result.rows = state.instance ? [projectCurrentRow('instance', clone(state.instance), { receiptId: uid(7) })] : [];
+            else if (sql.includes('FROM nofries.dashboard_paid_framework_access')) result.rows = state.paid.filter(row =>
+                params[0] === selector.tenantId && params[1] === selector.organisationId && row.grantId === params[2])
+                .map(({ grantId, ...row }) => clone(row));
             else if (sql.includes('FROM nofries.dashboard_session_gates')) result.rows = state.gate ? [projectCurrentRow('session', clone(state.gate))] : [];
             else if (sql.includes('FROM nofries.dashboard_runtime_audit')) result.rows = audit.filter(row =>
                 row.instance_id === params[0] && row.session_sha256 === params[1] && row.request_id === params[2] &&
@@ -175,7 +178,7 @@ describe('finite native administration capability', () => {
         const result = await h.repo.readAuthoritySnapshot(h.request, h.selector);
         expect(result).toEqual({ snapshot: { ...h.snapshot,
             entitlementState: normaliseEntitlementState(h.snapshot.entitlementState, h.snapshot.tenantAggregate) },
-        revisions: dataCodec.revisionVector(h.snapshot), evaluatedAt: NOW });
+        revisions: dataCodec.revisionVector(h.snapshot), evaluatedAt: NOW, paidChecks: 'not_all' });
         expect(h.state.trace.filter(({ sql }) => /^BEGIN/.test(sql))).toHaveLength(1);
         expect(h.state.trace.find(({ sql }) => sql.includes('FROM nofries.dashboard_tenants')).sql).toContain('FOR SHARE');
         expect(h.state.trace.some(({ sql }) => /^(INSERT|UPDATE|DELETE|TRUNCATE)/i.test(sql))).toBe(false);
@@ -186,6 +189,28 @@ describe('finite native administration capability', () => {
         const observed = h.state.trace.length;
         await expect(retained.database.withTenantTransaction(h.selector.tenantId, async () => {})).rejects.toMatchObject({ statusCode: 403 });
         expect(h.state.trace).toHaveLength(observed);
+    });
+
+    test('snapshot says whether every paid check is already given, from the same facts as a staff grant', async () => {
+        const { tuples } = require('../api/shared/appLifecycle/paidFrameworkDecisions');
+        const decision = (tuple, granted, revision = 1) => ({ ...tuple, revision, granted, grantId: 'synthetic-product' });
+        const read = async (paid, enabled) => {
+            const h = await setup();
+            h.state.paid = paid;
+            h.snapshot.flags.frameworks.push(...enabled);
+            const result = await h.repo.readAuthoritySnapshot(h.request, h.selector);
+            const query = h.state.trace.find(({ sql }) => sql.includes('FROM nofries.dashboard_paid_framework_access'));
+            expect(query.sql).toMatch(/^SELECT DISTINCT ON/);
+            expect(query.params).toEqual([h.selector.tenantId, h.selector.organisationId, 'synthetic-product']);
+            expect(h.state.trace.some(({ sql }) => /^(INSERT|UPDATE|DELETE|TRUNCATE)/i.test(sql))).toBe(false);
+            return result.paidChecks;
+        };
+        expect(await read(tuples.map(tuple => decision(tuple, true)), tuples)).toBe('all');
+        expect(await read(tuples.map(tuple => decision(tuple, true)), [tuples[0]])).toBe('not_all');
+        expect(await read([decision(tuples[0], true), decision(tuples[1], false, 2)], tuples)).toBe('not_all');
+        expect(await read([decision(tuples[0], true)], tuples)).toBe('not_all');
+        // Another product's decisions never count for the current one.
+        expect(await read(tuples.map(tuple => ({ ...decision(tuple, true), grantId: 'another-product' })), tuples)).toBe('not_all');
     });
 
     test.each(['customer', 'onboarding_discovery', 'missing proof', 'missing gate', 'revoked gate', 'fenced ingress', 'gate proof mismatch', 'restore epoch'])('refuses %s without snapshot or audit writes', async mode => {

@@ -76,6 +76,14 @@ const groupedOrder = actions => ['implementation', 'answers', 'evidence', 'compl
     actions.filter(a => (a.status === 'completed' ? a.status : ['assessment', 'applicability'].includes(a.rationale.kind) ?
         'answers' : a.rationale.kind) === kind));
 const card = (dom, actionId) => cards(dom).find(value => cardFacts(value)['Action ID'] === actionId);
+// #1551: the only link is the fixed Managed IT contact link, one per open card; no retained text becomes a link.
+const FIX_HREF = '/contact.html?service=managed_it';
+function onlyFixLinks(dom) {
+    for (const link of dom.root.querySelectorAll('a')) {
+        expect(link.href).toBe(FIX_HREF); expect(link.textContent).toBe('Want us to fix this?');
+        expect(link.parentElement.className).toBe('improvement-action-fix');
+    }
+}
 
 test('real retained domain → list → presentation → DOM preserves order within groups and source identity', () => {
     const state = mixed(), model = presentation(state), before = clone(model), dom = render(model);
@@ -137,7 +145,8 @@ test('workflow completion, blocks and reopened history retain exact global revis
     expect(history(reopened).querySelectorAll('h5').map(value => value.textContent)).toEqual(action.history.map(event => event.label + ' · ' + nzDateTime(event.at)));
     expect(action.history[0].revision).toBeGreaterThan(1); // Global revisions retain gaps from other actions.
     expect(history(reopened).textContent).not.toContain('Plan revision'); expect(history(reopened).textContent).not.toContain('(UTC)');
-    for (const tag of ['a', 'img', 'script', 'svg', 'iframe', 'button', 'input', 'select', 'form']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
+    for (const tag of ['img', 'script', 'svg', 'iframe', 'button', 'input', 'select', 'form']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
+    onlyFixLinks(dom);
 });
 
 test('native details/summary history controls preserve default browser keyboard semantics', () => {
@@ -256,7 +265,8 @@ test('read-only next steps explain each current status without changing ownershi
         'Owner': 'Unassigned', 'Due date': 'Not set' });
     expect(history(unassigned).textContent).toContain('No updates recorded for this action.');
     expect(cards(dom).map(value => cardFacts(value)['Action ID'])).toEqual(groupedOrder(model.actions).map(action => action.actionId));
-    for (const tag of ['button', 'input', 'select', 'form', 'a']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
+    for (const tag of ['button', 'input', 'select', 'form']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
+    onlyFixLinks(dom);
 });
 
 const LABEL = '<b>Aroha</b> Ngata 證據';
@@ -319,7 +329,8 @@ test('HTML-looking IDs remain literal text without attribute, link or element in
     const dom = render(model), values = cardFacts(card(dom, model.actions[0].actionId));
     expect(values['Action ID']).toBe(model.actions[0].actionId); expect(values['Control ID']).toBe('<img src=x>');
     expect(values['Item ID']).toBe(model.actions[0].itemId); expect(values['Domain ID']).toBe(model.actions[0].domainId);
-    for (const tag of ['a', 'img', 'script', 'svg']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
+    for (const tag of ['img', 'script', 'svg']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
+    onlyFixLinks(dom);
 });
 
 test.each([
@@ -516,5 +527,29 @@ describe('plain action names, owners and plan summary', () => {
         expect(all.root.textContent).not.toContain('This plan has');
         const filtered = render(presentation(state, { filters: { status: 'completed' } }));
         expect(filtered.root.textContent).not.toContain('This plan has');
+    });
+});
+
+describe('Managed IT link on each open action (#1551)', () => {
+    const fixLinks = value => value.querySelectorAll('a').filter(link => link.href === FIX_HREF);
+    test('every open card has one short link to the Managed IT contact form; done cards have none', () => {
+        const dom = render(), model = presentation();
+        for (const action of model.actions) {
+            const links = fixLinks(card(dom, action.actionId));
+            expect(links).toHaveLength(action.status === 'completed' ? 0 : 1);
+            if (links.length) {
+                expect(links[0].textContent).toBe('Want us to fix this?');
+                expect(links[0].getAttribute('aria-label')).toMatch(/^Want us to fix this\? \S/);
+                // Outside the Details disclosure, so it shows without opening anything.
+                expect(links[0].parentElement.parentElement).toBe(card(dom, action.actionId));
+            }
+        }
+        expect(fixLinks(dom.root).length).toBe(model.actions.filter(action => action.status !== 'completed').length);
+    });
+    test('a consultant sees no sales link', () => {
+        const dom = createDom(); dom.document.body = { dataset: { dashboardAccountType: 'consultant' } };
+        mount(dom.root, presentation());
+        expect(dom.root.querySelectorAll('a')).toEqual([]);
+        expect(cards(dom).length).toBeGreaterThan(0);
     });
 });

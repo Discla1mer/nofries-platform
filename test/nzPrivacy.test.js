@@ -4,9 +4,9 @@ const { mount } = require('../api/shared/protectedAssets/nzPrivacy');
 const { createDom } = require('./fixtures/dashboardDom');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('covers all 14 principles, breach notification and the officer', () => {
+test('covers all 14 principles, breach assessment and notification, and the officer', () => {
     expect(questions.map(q => q.id)).toEqual(['ipp1', 'ipp2', 'ipp3', 'ipp3a', 'ipp4', 'ipp5', 'ipp6',
-        'ipp7', 'ipp8', 'ipp9', 'ipp10', 'ipp11', 'ipp12', 'ipp13', 'breach', 'officer']);
+        'ipp7', 'ipp8', 'ipp9', 'ipp10', 'ipp11', 'ipp12', 'ipp13', 'breach', 'breach_notify', 'officer']);
     for (const value of Object.keys(choices)) {
         expect(isValidPayload({ answers: Object.fromEntries(questions.map(q => [q.id, value])) })).toBe(true);
     }
@@ -20,6 +20,8 @@ test.each([null, {}, [], { answers: [] }, { answers: {}, note: 'extra' }, { answ
 test('limits actions to three answered gaps, with breach, ownership and safeguards first', () => {
     expect(prioritise({ ipp1: 'no', officer: 'unknown', ipp5: 'partly', breach: 'no' }).map(q => q.id))
         .toEqual(['breach', 'officer', 'ipp5']);
+    expect(prioritise({ ipp1: 'no', officer: 'no', breach_notify: 'unknown', breach: 'partly' }).map(q => q.id))
+        .toEqual(['breach', 'breach_notify', 'officer']);
     expect(prioritise({ ipp1: 'yes' })).toEqual([]);
 });
 test('restores answers, saves only choices and preserves edits for retry', async () => {
@@ -27,7 +29,7 @@ test('restores answers, saves only choices and preserves edits for retry', async
     const save = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     mount(root, { answers: { answers: { ipp1: 'no' } }, canWrite: true, save });
     const fields = root.querySelectorAll('select');
-    expect(fields).toHaveLength(16);
+    expect(fields).toHaveLength(17);
     expect(fields[0].value).toBe('no');
     fields[0].value = '';
     fields[1].value = 'unknown';
@@ -53,16 +55,22 @@ test('read-only view offers No Fries help and distinguishes statutory timing fro
     expect(root.textContent).toContain('1 May 2026');
     expect(root.textContent).toContain('as soon as practicable');
     expect(root.textContent).toContain('72 hours');
+    expect(root.textContent).toContain('not the law');
+    expect(root.textContent).toContain('section 118 of the Privacy Act 2020, with a fine of up to $10,000');
+    expect(root.textContent).toContain('Health Information Privacy Code 2020');
+    expect(root.textContent).toContain('Biometric Processing Privacy Code 2025');
+    expect(root.textContent).toContain('3 August 2026');
     expect(root.querySelectorAll('textarea')).toHaveLength(0);
     expect(root.querySelectorAll('input')).toHaveLength(0);
     const links = root.querySelectorAll('a');
-    expect(links.filter(el => el.href.startsWith('https://'))).toHaveLength(17);
+    expect(links.filter(el => el.href.startsWith('https://'))).toHaveLength(18);
     const brief = links.find(el => el.download === 'nz-privacy-officer-brief.html');
     const text = decodeURIComponent(brief.href.slice(brief.href.indexOf(',') + 1));
     expect(text).toContain('20 working days');
     expect(text).toContain('Section 11');
     expect(text).toContain('1 May 2026');
     expect(text).toContain('72 hours');
+    expect(text).toContain('section 118');
     expect(text).not.toContain('partly');
 });
 
