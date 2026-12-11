@@ -43,6 +43,15 @@ describe('Overview chart kit', () => {
         expect(charts.donutSpec([], 0, 'None').children.filter(child => child.attrs && child.attrs['data-tone'])).toHaveLength(0);
     });
 
+    test('spacing pass: the centre figure keeps clear space inside the arc and its tick mark', () => {
+        // The band's inner edge is radius 82 and the tick reaches radius 79 around (120, 120). A digit is about 0.62em wide.
+        for (const value of ['39%', '100%']) {
+            const text = find(charts.gaugeSpec(39, 51, 'x', { value, note: 'in place' }), node => node.attrs['data-centre'] === 'value').attrs;
+            const half = value.length * text['font-size'] * 0.62 / 2, top = text.y - text['font-size'] * 0.72;
+            expect(Math.hypot(half, 120 - top)).toBeLessThan(60);
+        }
+    });
+
     test('a "14 of 16" donut centre is split so it fits inside the ring', () => {
         const text = charts.donutSpec([{ value: 1, tone: 'solid' }], '14 of 16', 'Answers').children.find(child => child.tag === 'text');
         expect(text.children.map(span => [span.tag, span.attrs['font-size'], span.children[0]])).toEqual([['tspan', 34, '14'], ['tspan', 15, ' of 16']]);

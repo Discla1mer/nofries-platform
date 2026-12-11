@@ -1861,6 +1861,39 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 }
 @media (max-width: 30rem) { .board-report-plan-note { background-image: url("/images/dashboard/art/paper-card.webp") !important; background-size: 320px !important; background-repeat: repeat !important; } }
 
+/* Spacing pass (Joel, 12 Dec 2026: "some of the graphics are overlapping"). Tape lies almost flat and sits inside
+   each card's top and bottom edge, so it never reaches the card beside or below. Cards get room to breathe, every
+   check on the Overview uses the same paper card, and the cards fill each row instead of leaving an empty column. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; margin: -1px; padding: 0; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.overview-checks, .overview-priorities, .overview-managed { margin-block: 1.75rem; }
+.overview-check-heading { margin-bottom: .9rem; }
+.overview-check-grid { display: flex; flex-wrap: wrap; gap: 1.75rem 1.5rem; }
+.overview-check-grid > .overview-check { flex: 1 1 18rem; }
+.overview-check-grid > .overview-check.has-figure { flex-basis: 100%; }
+.overview-checks .overview-check { position: relative; padding: 1.25rem 1.5rem 1.4rem; background: #fbf6ea; border: 1px solid #e3d6b9; border-radius: .6rem;
+    box-shadow: 0 2px 0 rgb(75 58 36 / 8%), 0 8px 18px -12px rgb(75 58 36 / 45%); }
+.overview-check-body .score-band { margin-bottom: .75rem; }
+.board-report-side { gap: 2rem; }
+.dashboard-service-cards { gap: 1.75rem 1.5rem; }
+.overview-checks .overview-check::before, .overview-checks .overview-check.has-figure::before, .overview-priorities::before, .overview-managed::before, .check-hub-card::before,
+.board-report-current::before, .board-report-side > .ncsc-scorecard::before {
+    content: ""; position: absolute; top: -.5rem; left: 1.5rem; right: auto; width: 4.5rem; height: 1.1rem; transform: rotate(-3deg); pointer-events: none; }
+.overview-checks .overview-check::after, .overview-checks .overview-check.has-figure::after, .overview-priorities::after, .overview-managed::after, .check-hub-card::after,
+.board-report-current::after, .board-report-side > .ncsc-scorecard::after {
+    content: ""; position: absolute; top: auto; bottom: -.45rem; left: auto; right: 1.5rem; width: 4rem; height: 1rem; transform: rotate(4deg); pointer-events: none; }
+.board-report-current::before { left: calc(50% - 2.5rem); width: 5rem; }
+.board-paper ol.board-paper-gaps li::after { align-self: flex-start; margin-top: .5em; }
+@media screen {
+    .overview-checks .overview-check { background-image: url("/images/dashboard/art/paper-card.webp"); background-size: 320px; }
+    .overview-checks .overview-check::before { background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; box-shadow: none; }
+    .overview-checks .overview-check::after { background: url("/images/dashboard/art/tape-3.webp") center / 100% 100% no-repeat; box-shadow: none; }
+}
+@media print { .overview-checks .overview-check::before, .overview-checks .overview-check::after { display: none; } }
+@media (max-width: 30rem) {
+    .overview-checks .overview-check { padding: 1.1rem 1.1rem 1.2rem; }
+    .overview-check-grid { gap: 1.5rem; }
+}
+
 /* Compact top bar (mockup match, #1488): on wider screens the organisation and role move up into the
    site header row, between the brand and the Account menu, as "Viewing: organisation · role". The brand
    still links home, so the separate "Back to home" link is left out here. Narrower screens keep the two rows; phones keep #1226's header.
