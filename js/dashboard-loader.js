@@ -2576,7 +2576,15 @@
             let previous = submitted[1] ? await detail(submitted[1]) : null;
             // Scores from different question sets are never compared.
             if (previous && latest && previous.profileKey !== latest.profileKey) previous = null;
-            return { latest: latest, previous: previous, context,
+            // #1582: with live assessment, the board report compares the current record with how it
+            // stood on earlier NZ days. The trend is display only; a failed read says movement is unavailable.
+            const live = cycle.session?.liveAssessmentAvailable === true && Boolean(currentAssessment);
+            let trend = null;
+            if (live) {
+                try { trend = (await client.live(plain({ view: 'trend' }))).points; } catch (_) { trend = null; }
+                if (!current(cycle) || cycle.authorityPending) throw invalid();
+            }
+            return { latest: latest, previous: previous, context, ...(live ? { live: true, trend: trend } : {}),
                 submitted: submitted.map(function (row) { return { assessmentId: row.assessmentId, submittedAt: row.updatedAt, framework: framework, score: null }; }) };
         };
         const picture = window.NoFriesOrganisationPicture;
@@ -3222,6 +3230,7 @@
                     if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return;
                     root.replaceChildren();
                     handle = reports.mount(root, { latest: checks.latest, previous: checks.previous, submitted: checks.submitted, plan: plan,
+                        ...(checks.live === true ? { live: true, trend: checks.trend } : {}),
                         ...(planMissing ? { planMissing: true } : {}),
                         savedChecks: results.flatMap(result => result.value ? [result.value] : []),
                         checksUnavailable: results.some(result => result.status === 'rejected'),
