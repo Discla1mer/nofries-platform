@@ -84,6 +84,26 @@ describe('the paid access service', () => {
         expect((await other.paid.grantAll(target, 'customer_paid')).already).toBeUndefined();
     });
 
+    test.each([
+        ['all', found({ paidChecks: 'all' }), 'Synthetic Bakery already has all paid checks. Nothing was changed.'],
+        ['not_all', found({ paidChecks: 'not_all' }), ''],
+        ['no_plan', found({ paidChecks: 'no_plan' }), 'Synthetic Bakery has no active dashboard plan yet, so paid access cannot be given. Nothing was changed.'],
+        ['not_member', found({ paidChecks: 'all', memberships: [] }), 'owner@example.invalid is not an active member of Synthetic Bakery, so paid access cannot be given there. Nothing was changed.'],
+        ['unknown', found(), ''],
+        ['unknown', { status: 'unavailable' }, '']
+    ])('a check before asking reports %s from one staff read and changes nothing', async (state, read, text) => {
+        const s = service({ read });
+        expect(await s.paid.check(target)).toEqual({ state, text });
+        expect(s.sent()).toEqual([selector]);
+    });
+
+    test('a grant to an organisation the read shows has every paid check stops before approval', async () => {
+        const s = service({ read: found({ paidChecks: 'all' }) });
+        expect(await s.paid.grantAll(target, 'customer_paid')).toEqual({ done: false, already: true,
+            text: 'Synthetic Bakery already has all paid checks. Nothing was changed.' });
+        expect(s.sent()).toEqual([selector]);
+    });
+
     test('a failed apply is reported as unconfirmed, never as done', async () => {
         const s = service({ apply: () => reply(503, { code: 'dashboard_admin_unavailable' }) });
         expect(await s.paid.grantAll(target, 'complimentary')).toEqual({ done: false, text: 'Outcome unconfirmed. Check the staff record before retrying.' });
@@ -94,7 +114,7 @@ describe('Give paid access on the customer list', () => {
     const account = (extra = {}) => ({ provider: 'external', readable: true, email: 'owner@example.invalid', accountType: 'company', plan: 'starter',
         createdAt: null, activatedAt: '2026-12-11T01:00:00.000Z', signup: 'activated', signIn: 'active', organisationsComplete: true,
         organisations: [{ name: 'Synthetic Bakery', kind: 'own' }], selector, ...extra });
-    function list(rows, { paidOn = true, result = { done: true, text: 'Paid access given to Synthetic Bakery: NIST CSF 2.0, ISO 27001 and Health Level 2.' } } = {}) {
+    function list(rows, { paidOn = true, check = null, result = { done: true, text: 'Paid access given to Synthetic Bakery: NIST CSF 2.0, ISO 27001 and Health Level 2.' } } = {}) {
         const session = { status: 200, ok: true, redirected: false, headers: { get: () => 'application/json' }, json: async () => ({ authenticated: true, purpose: 'operator_dashboard' }) };
         const fetch = jest.fn(async url => url === '/api/dashboard/session' ? session
             : { status: 200, ok: true, redirected: false, headers: { get: () => 'application/json' }, json: async () => ({ rows, truncated: false }) });
@@ -112,7 +132,9 @@ describe('Give paid access on the customer list', () => {
         window.dispatchEvent = event => window.dispatch(event.type);
         const grantAll = jest.fn(async () => result);
         window.nofriesAccountWipe = { perform: jest.fn(), available: () => true };
-        if (paidOn) window.nofriesPaidAccess = { reasons: { customer_paid: 'Customer paid', test_organisation: 'Test organisation', complimentary: 'Complimentary' }, grantAll };
+        const checked = check ? jest.fn(async () => check) : null;
+        if (paidOn) window.nofriesPaidAccess = { reasons: { customer_paid: 'Customer paid', test_organisation: 'Test organisation', complimentary: 'Complimentary' }, grantAll,
+            ...(checked ? { check: checked } : {}) };
         vm.runInNewContext(listSource, { document, window, Event: class { constructor(type) { this.type = type; } }, fetch, AbortController,
             setTimeout: (fn, ms) => { timers.push([fn, ms]); return timers.length; }, clearTimeout: jest.fn() });
         const dialog = nodes.get('accountListPanel').querySelector('dialog');
@@ -121,7 +143,7 @@ describe('Give paid access on the customer list', () => {
         const reasons = () => dialog.querySelector('select').children.map(option => option.value);
         const pick = why => { const select = dialog.querySelector('select'); select.value = why; [...select.events.change].forEach(fn => fn({ currentTarget: select })); };
         const yes = label => dialog.querySelectorAll('button').find(item => item.textContent === label);
-        return { nodes, dialog, buttons, load, grantAll, reasons, pick, yes, window };
+        return { nodes, dialog, buttons, load, grantAll, checked, reasons, pick, yes, window };
     }
 
     test('only activated accounts with a selector get the button, and only when the service is loaded', async () => {
@@ -184,6 +206,37 @@ describe('Give paid access on the customer list', () => {
         expect(h.nodes.get('accountListResults').textContent).toContain('already has all paid checks');
         expect(h.buttons('Give paid access')).toHaveLength(0);
         expect(h.buttons('Has all paid checks')[0].disabled).toBe(true);
+    });
+
+    test('pressing the button first checks the organisation: one with every paid check says so on the button, with no confirmation', async () => {
+        const h = list([account()], { check: { state: 'all', text: 'Synthetic Bakery already has all paid checks. Nothing was changed.' } });
+        await h.load();
+        h.buttons('Give paid access')[0].click(); await flush();
+        expect(h.checked).toHaveBeenCalledWith({ email: 'owner@example.invalid', selector, name: 'Synthetic Bakery' });
+        expect(h.dialog.showModal).not.toHaveBeenCalled();
+        expect(h.grantAll).not.toHaveBeenCalled();
+        expect(h.nodes.get('accountListResults').textContent).toContain('already has all paid checks');
+        expect(h.buttons('Give paid access')).toHaveLength(0);
+        expect(h.buttons('Has all paid checks')[0].disabled).toBe(true);
+    });
+
+    test('an organisation without every paid check goes on to the confirmation', async () => {
+        const h = list([account()], { check: { state: 'not_all', text: '' } });
+        await h.load();
+        h.buttons('Give paid access')[0].click(); await flush();
+        expect(h.dialog.showModal).toHaveBeenCalled();
+        expect(h.dialog.textContent).toContain('Give Synthetic Bakery all paid checks?');
+        h.pick('customer_paid'); h.yes('Yes, give paid access').click(); await flush();
+        expect(h.grantAll).toHaveBeenCalledTimes(1);
+    });
+
+    test('a check that finds no plan says so on the row, asks nothing and leaves the button usable', async () => {
+        const h = list([account()], { check: { state: 'no_plan', text: 'Synthetic Bakery has no active dashboard plan yet, so paid access cannot be given. Nothing was changed.' } });
+        await h.load();
+        h.buttons('Give paid access')[0].click(); await flush();
+        expect(h.dialog.showModal).not.toHaveBeenCalled();
+        expect(h.nodes.get('accountListResults').textContent).toContain('has no active dashboard plan yet');
+        expect(h.buttons('Give paid access')[0].disabled).toBe(false);
     });
 });
 

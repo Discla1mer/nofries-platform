@@ -192,6 +192,9 @@ module.exports = function registerDashboardAdminPostgresTests() {
                 [f.selector.tenantId, f.selector.organisationId])).rows;
             const readProduct = async f => (await read(f)).entitlementState.grants.find(row => row.grantId === 'synthetic-product');
             const before = clone(await raw(h));
+            // The staff lookup reads paid decisions under the runtime role and RLS.
+            const paidChecks = async f => (await f.repository.readAuthoritySnapshot(f.request, f.selector)).paidChecks;
+            expect(await paidChecks(h)).toBe('not_all');
             const original = await readProduct(h);
             const untouched = await Promise.all([other, sibling].map(async f => ({ snapshot: clone(await raw(f)), decisions: await decisions(f) })));
             const first = await repo.frameworkDecision(input, null);
@@ -241,6 +244,8 @@ module.exports = function registerDashboardAdminPostgresTests() {
                             code: action === 'grant' ? 'dashboard_admin_framework_already_granted' : 'dashboard_admin_framework_not_granted' });
                     }
                 }
+                expect(await paidChecks(h)).toBe('all');
+                for (const f of [other, sibling]) expect(await paidChecks(f)).toBe('not_all');
                 expect((await h.repository.readAuthoritySnapshot(h.request, h.selector)).snapshot.entitlementState).toEqual(before.entitlementState);
                 expect((await h.repository.readAuthoritySnapshot(h.request, h.selector)).snapshot.usage).toEqual(before.usage);
                 const cmd = { ...input, action: 'revoke', operationId: nextId() };

@@ -114,6 +114,8 @@
             records('Entitlements', value.entitlements, row => [['Grant ID', row.grantId], ['Code', row.code], ['Status', row.status],
                 ['Valid from', row.validFrom], ['Valid until', row.validUntil]]);
             result.append(node('p', 'Plan details are unavailable in this view. Entitlement dates above are saved values; no trial duration is assumed.'));
+            const PAID = { all: 'All given: NIST CSF 2.0, ISO 27001 and Health Level 2', not_all: 'Not all given', no_plan: 'No dashboard plan' };
+            if (Object.hasOwn(PAID, String(value.paidChecks))) details(result, [['Paid checks', PAID[value.paidChecks]]]);
             result.append(node('h3', 'Feature flags'));
             const flags = value.flags?.enabled;
             if (flags && typeof flags === 'object' && !Array.isArray(flags) && Object.keys(flags).length)

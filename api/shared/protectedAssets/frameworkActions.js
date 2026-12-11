@@ -127,6 +127,30 @@
         if (code === 'dashboard_admin_access_denied') return 'Request refused. Refresh the list and try again; this account\'s sign-in record or membership may have changed. Nothing was changed.';
         return (REFUSALS[code] || 'Request refused. Check the organisation and its current access.') + ' Nothing was changed.';
     }
+    // One staff read of the account's own organisation, before any approval.
+    // Says what a grant of every paid check would meet, in staff words.
+    function readState(target, value) {
+        const label = target.name || target.selector.organisationId;
+        if (!value || !['found', 'not_found'].includes(value.status)) return null;
+        if (value.status !== 'found' || !value.memberships.some(m => m.status === 'active'))
+            return { state: 'not_member', text: target.email + ' is not an active member of ' + label + ', so paid access cannot be given there. Nothing was changed.' };
+        if (!value.entitlements.some(e => PLANS.includes(e.code) && e.status === 'active' && Date.parse(e.validFrom) <= Date.now()) ||
+            value.paidChecks === 'no_plan')
+            return { state: 'no_plan', text: label + ' has no active dashboard plan yet, so paid access cannot be given. Nothing was changed.' };
+        if (value.paidChecks === 'all') return { state: 'all', text: label + ' already has all paid checks. Nothing was changed.' };
+        return { state: value.paidChecks === 'not_all' ? 'not_all' : 'unknown', text: '' };
+    }
+    async function check(target) {
+        if (!target?.selector || typeof target.email !== 'string') return { state: 'unknown', text: '' };
+        if (granting) return { state: 'busy', text: 'Another paid access change is still running. Nothing was changed.' };
+        granting = true;
+        const active = new AbortController(), timer = setTimeout(() => active.abort(), 45000);
+        try {
+            const read = await post(target.selector, active.signal);
+            return readState(target, read.ok ? read.value?.result : null) || { state: 'unknown', text: '' };
+        } catch (_) { return { state: 'unknown', text: '' }; }
+        finally { clearTimeout(timer); granting = false; }
+    }
     async function grantAll(target, why) {
         const reason = Object.hasOwn(QUICK_REASONS, String(why)) ? QUICK_REASONS[why] : null;
         if (!reason || !target?.selector || typeof target.email !== 'string') return { done: false, text: 'Choose a reason. Nothing was changed.' };
@@ -138,11 +162,10 @@
         try {
             const read = await post(target.selector, active.signal);
             const value = read.ok ? read.value?.result : null;
-            if (!value || !['found', 'not_found'].includes(value.status)) throw new Error();
-            if (value.status !== 'found' || !value.memberships.some(m => m.status === 'active'))
-                return { done: false, text: target.email + ' is not an active member of ' + label + ', so paid access cannot be given there. Nothing was changed.' };
-            if (!value.entitlements.some(e => PLANS.includes(e.code) && e.status === 'active' && Date.parse(e.validFrom) <= Date.now()))
-                return { done: false, text: label + ' has no active dashboard plan yet, so paid access cannot be given. Nothing was changed.' };
+            const found = readState(target, value);
+            if (!found) throw new Error();
+            if (found.state === 'all') return { done: false, already: true, text: found.text };
+            if (['not_member', 'no_plan'].includes(found.state)) return { done: false, text: found.text };
             const [profileId, version] = profiles.plan;
             const base = { selector: target.selector, expectedMembershipRevision: value.revisions.membership,
                 tuple: { moduleId: 'cyber_security', profileId, version }, action: 'grant', confirmationEmail: target.email, reason };
@@ -162,7 +185,7 @@
                 : 'Paid access could not be given just now. Nothing was changed; try again.' };
         } finally { clearTimeout(timer); granting = false; }
     }
-    window.nofriesPaidAccess = Object.freeze({ reasons: QUICK_REASONS, grantAll });
+    window.nofriesPaidAccess = Object.freeze({ reasons: QUICK_REASONS, check, grantAll });
     if (typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('nofries-paid-access'));
     picker.addEventListener('change', () => { choose(); enable(true); });
     form.addEventListener('input', clear);

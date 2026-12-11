@@ -228,9 +228,24 @@
         pending = why => act(action, row, cells, why);
         dialog.showModal(); dialogNo.focus();
     }
-    function askPaid(row, cells) {
-        const service = paid();
+    // The button first reads the organisation, so one that already has every
+    // paid check says so on the button and no confirmation is asked for.
+    async function askPaid(row, cells) {
+        let service = paid();
         if (working || !service || !row.selector) return;
+        if (typeof service.check === 'function') {
+            working = true; setRowButtons(true); cells.status.textContent = 'Checking paid access…';
+            let found;
+            try { found = await service.check({ email: row.email, selector: row.selector, name: row.organisations?.[0]?.name || null }); }
+            finally { working = false; setRowButtons(false); }
+            cells.status.textContent = found?.text || '';
+            if (found?.state === 'all' && cells.paid) {
+                cells.paid.dataset.given = 'true'; cells.paid.textContent = 'Has all paid checks'; cells.paid.disabled = true;
+            }
+            if (['all', 'not_member', 'no_plan', 'busy'].includes(found?.state)) return;
+            service = paid();
+            if (working || !service) return;
+        }
         forget(); offer(Object.entries(service.reasons));
         const org = row.organisations?.[0]?.name || row.selector.organisationId;
         dialogTitle.textContent = 'Give ' + org + ' all paid checks?';
