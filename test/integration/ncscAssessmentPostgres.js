@@ -896,13 +896,13 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             expect(adapters.policySelections).toHaveLength(1);
         });
 
-        test('two submissions competing for the final finite quota unit cannot both commit', async () => {
+        // #1580: checks are live, so concurrent submissions past the recorded capacity both commit and are each counted once.
+        test('two concurrent submissions past the recorded capacity both commit and are each counted', async () => {
             const example = await seed({ capacity: 1 }); await ready(example, 'assessment-a'); await ready(example, 'assessment-b');
             const results = await Promise.all(['assessment-a', 'assessment-b'].map(id => capture(repository.executeNcscAssessment(example.context, submitCommand(id)))));
-            expect(results.filter(row => row.ok)).toHaveLength(1);
-            expect(results.find(row => !row.ok).error.code).toBe('ncsc_quota_exceeded');
-            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(1);
-            expect((await assessmentRows(example.scope)).dashboard_ncsc_assessment_revisions).toHaveLength(5);
+            expect(results.filter(row => row.ok)).toHaveLength(2);
+            expect((await usageOf(example.scope)).counters.assessment_runs).toBe(2);
+            expect((await assessmentRows(example.scope)).dashboard_ncsc_assessment_revisions).toHaveLength(6);
         });
 
         test('original submission replays after later charges and agreement renewal without selecting or charging the new grant', async () => {

@@ -5019,9 +5019,10 @@ function registerRealPostgresTests() {
                 expect(listed.body.assessments.map(value => value.assessmentId)).toEqual(['assessment-a']);
                 httpJson(await h.ncscPost(createCommand('assessment-b', 'create-b')), 201);
                 httpJson(await h.ncscPost(saveCommand('assessment-b', 0, 'save-b')), 200);
-                const full = await exportAll();
-                httpJson(await h.ncscPost(submitCommand('assessment-b', 1, 'submit-b')), 409, 'ncsc_quota_exceeded');
-                expect(await exportAll()).toEqual(full); await loginClean();
+                // #1580: checks are live, so a second submission past the recorded capacity is accepted and counted.
+                httpJson(await h.ncscPost(submitCommand('assessment-b', 1, 'submit-b')), 200);
+                expect((await exportAll()).dashboard_usage.find(row => row.grant_id === 'synthetic-base-grant').payload.counters.assessment_runs).toBe(2);
+                await loginClean();
             });
             test('HTTP NCSC rejects absent parent, foreign origin and stale tenant selection without mutation', async () => {
                 const h = await ncscHttpSetup();
