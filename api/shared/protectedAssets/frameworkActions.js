@@ -147,7 +147,8 @@
             const base = { selector: target.selector, expectedMembershipRevision: value.revisions.membership,
                 tuple: { moduleId: 'cyber_security', profileId, version }, action: 'grant', confirmationEmail: target.email, reason };
             const approval = await post({ frameworkAccess: { ...base, step: 'approve' } }, active.signal);
-            if ([400, 403, 409].includes(approval.status)) return { done: false, text: refusal(approval, label) };
+            if ([400, 403, 409].includes(approval.status)) return { done: false, text: refusal(approval, label),
+                ...(approval.value?.code === 'dashboard_admin_framework_already_granted' ? { already: true } : {}) };
             const granted = approval.value;
             if (!approval.ok || !granted?.operationId || granted.action !== 'grant' || granted.tuple?.profileId !== profileId ||
                 granted.tuple?.version !== version || !(Date.parse(granted.approvalExpiresAt) > Date.now())) throw new Error();

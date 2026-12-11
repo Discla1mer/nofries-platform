@@ -77,6 +77,13 @@ describe('the paid access service', () => {
         expect(s.sent().some(body => body.frameworkAccess?.step === 'apply')).toBe(false);
     });
 
+    test('an organisation that already has every paid check is flagged so the list can stop offering it', async () => {
+        const s = service({ approve: () => reply(409, { code: 'dashboard_admin_framework_already_granted' }) });
+        expect(await s.paid.grantAll(target, 'customer_paid')).toMatchObject({ done: false, already: true });
+        const other = service({ approve: () => reply(403, { code: 'dashboard_admin_access_denied' }) });
+        expect((await other.paid.grantAll(target, 'customer_paid')).already).toBeUndefined();
+    });
+
     test('a failed apply is reported as unconfirmed, never as done', async () => {
         const s = service({ apply: () => reply(503, { code: 'dashboard_admin_unavailable' }) });
         expect(await s.paid.grantAll(target, 'complimentary')).toEqual({ done: false, text: 'Outcome unconfirmed. Check the staff record before retrying.' });
@@ -161,12 +168,22 @@ describe('Give paid access on the customer list', () => {
     });
 
     test('a refusal is shown on the row and the button stays usable', async () => {
-        const h = list([account()], { result: { done: false, text: 'Synthetic Bakery already has all paid checks. Nothing was changed.' } });
+        const h = list([account()], { result: { done: false, text: 'Request refused. Refresh the list and try again. Nothing was changed.' } });
+        await h.load();
+        h.buttons('Give paid access')[0].click(); h.pick('test_organisation');
+        h.yes('Yes, give paid access').click(); await flush();
+        expect(h.nodes.get('accountListResults').textContent).toContain('Request refused');
+        expect(h.buttons('Give paid access')[0].disabled).toBe(false);
+    });
+
+    test('an organisation that already has every paid check turns the button into a disabled "Has all paid checks"', async () => {
+        const h = list([account()], { result: { done: false, already: true, text: 'Synthetic Bakery already has all paid checks. Nothing was changed.' } });
         await h.load();
         h.buttons('Give paid access')[0].click(); h.pick('test_organisation');
         h.yes('Yes, give paid access').click(); await flush();
         expect(h.nodes.get('accountListResults').textContent).toContain('already has all paid checks');
-        expect(h.buttons('Give paid access')[0].disabled).toBe(false);
+        expect(h.buttons('Give paid access')).toHaveLength(0);
+        expect(h.buttons('Has all paid checks')[0].disabled).toBe(true);
     });
 });
 

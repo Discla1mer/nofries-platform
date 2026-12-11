@@ -248,7 +248,11 @@
         try {
             const result = await service.grantAll({ email: row.email, selector: row.selector, name: row.organisations?.[0]?.name || null }, why);
             cells.status.textContent = result.text;
-            if (result.done && cells.paid) { cells.paid.dataset.given = 'true'; cells.paid.textContent = 'Paid access given'; }
+            // Granted now, or found to have every paid check already: either way the
+            // button stops offering a grant that would change nothing.
+            if ((result.done || result.already) && cells.paid) {
+                cells.paid.dataset.given = 'true'; cells.paid.textContent = result.done ? 'Paid access given' : 'Has all paid checks';
+            }
         } finally { working = false; setRowButtons(false); }
     }
     async function act(action, row, cells, why) {
