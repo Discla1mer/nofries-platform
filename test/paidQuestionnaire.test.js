@@ -251,3 +251,89 @@ test('a daily limit keeps the answers and does not claim the assessment changed'
     expect(view.root.textContent).not.toContain('This assessment has changed');
     expect(view.handle.hasUnsavedChanges()).toBe(true);
 });
+
+// #1582: a time estimate, a reachable Submit and a prompt for a not-applicable reason.
+function nearlyDone(iso = true) {
+    const data = fixture(iso);
+    // The NIST publication is frozen and already carries its own prompts.
+    if (iso) data.publication.questions.forEach(q => { q.prompt = 'Synthetic prompt for ' + q.id; });
+    const last = data.publication.questions[data.publication.questions.length - 1];
+    Object.assign(data.record.assessment, { status: 'in-progress', revision: 1, submission: null,
+        responses: data.record.assessment.responses.filter(row => row.itemId !== last.id) });
+    return { data, last };
+}
+const remainingLine = view => view.root.querySelector('.paid-questionnaire-remaining').textContent;
+const submitHint = view => view.root.querySelector('.paid-questionnaire-submit-hint');
+
+test('shows how many questions are left and roughly how long they take', () => {
+    const iso = render();
+    expect(remainingLine(iso)).toBe('113 questions · about 1 hr 55 min. Save as you go and come back any time.');
+    iso.choose('in_place');
+    expect(remainingLine(iso)).toBe('112 questions left · about 1 hr 50 min. Save as you go and come back any time.');
+    const nist = fixture(false);
+    Object.assign(nist.record.assessment, { status: 'in-progress', revision: 1, submission: null, responses: [] });
+    expect(remainingLine(render(nist))).toBe('106 questions · about 1 hr 45 min. Save as you go and come back any time.');
+    const { data } = nearlyDone(false);
+    expect(remainingLine(render(data))).toBe('1 question left · about 1 min. Save as you go and come back any time.');
+});
+
+test('the last question offers Submit, says what is left, and Submit works once every answer is saved', async () => {
+    const { data, last } = nearlyDone();
+    const view = render(data);
+    expect(view.root.querySelector('legend').textContent).toBe(last.prompt);
+    expect(view.button('Next')).toBeUndefined();
+    expect(view.button('Submit assessment').hidden).toBe(false);
+    expect(view.button('Submit assessment').disabled).toBe(true);
+    expect(submitHint(view).hidden).toBe(false);
+    expect(submitHint(view).textContent).toBe('1 question left to answer before you can submit.');
+    // The only open question is this one, so there is nowhere else to send them.
+    expect(view.button('Go to next unanswered').hidden).toBe(true);
+    view.choose('in_place');
+    expect(submitHint(view).textContent).toBe('Save progress, then submit.');
+    expect(view.button('Submit assessment').disabled).toBe(true);
+    view.button('Save progress').onclick(); await flush();
+    expect(remainingLine(view)).toBe('All questions answered.');
+    expect(view.button('Submit assessment').disabled).toBe(false);
+    expect(submitHint(view).hidden).toBe(true);
+    // Once complete, Submit stays in the action bar on any question.
+    view.button('Previous').onclick();
+    expect(view.button('Submit assessment').hidden).toBe(false);
+    expect(view.button('Submit assessment').disabled).toBe(false);
+});
+
+test('Submit stays out of the way mid-way, and the last question can jump to an earlier gap', () => {
+    const { data, last } = nearlyDone();
+    const gap = data.publication.questions.find(q => q.controlId === 'C5.1');
+    data.record.assessment.responses = data.record.assessment.responses.filter(row => row.itemId !== gap.id);
+    const view = render(data);
+    expect(view.root.querySelector('legend').textContent).toBe(gap.prompt);
+    expect(view.button('Submit assessment').hidden).toBe(true);
+    expect(submitHint(view).hidden).toBe(true);
+    const selects = view.root.querySelectorAll('select');
+    selects[0].selectedIndex = data.publication.domains.length - 1; selects[0].onchange();
+    expect(view.root.querySelector('legend').textContent).toBe(last.prompt);
+    expect(submitHint(view).textContent).toBe('2 questions left to answer before you can submit.');
+    expect(view.button('Go to next unanswered').hidden).toBe(false);
+    view.button('Go to next unanswered').onclick();
+    expect(view.root.querySelector('legend').textContent).toBe(gap.prompt);
+});
+
+test('choosing Not applicable says a reason is needed for the answer to count', () => {
+    const data = inProgress(), q = naQuestion(data);
+    const view = render(data);
+    view.root.querySelectorAll('select')[0].selectedIndex = data.publication.domains.findIndex(d => d.id === 'A.5');
+    view.root.querySelectorAll('select')[0].onchange();
+    const hint = () => view.root.querySelector('.paid-questionnaire-reason-hint');
+    expect(hint().hidden).toBe(true);
+    view.choose('not_applicable');
+    expect(view.root.querySelector('legend').textContent).toBe(q.prompt);
+    expect(hint().hidden).toBe(false);
+    expect(hint().textContent).toBe('Add a reason. Until you do, this question counts as unanswered.');
+    expect(view.reason().getAttribute('aria-describedby')).toBe(hint().id);
+    view.reason().value = '  '; view.reason().oninput();
+    expect(hint().hidden).toBe(false);
+    view.reason().value = NA_TEXT; view.reason().oninput();
+    expect(hint().hidden).toBe(true);
+    view.choose('in_place');
+    expect(hint().hidden).toBe(true);
+});
