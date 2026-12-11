@@ -181,7 +181,7 @@ test('account creation that outlives its attempt restarts sign-in once, then fal
     const resumed = await f.invoke(started, { cookies: CREATING });
     expect(resumed.status).toBe(303); expect(resumed.headers.Location).toBe('/api/external-customer-auth/login');
     expect(resumed.headers['Set-Cookie']).toBe(
-        '__Host-nofries-external-creating=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+        '__Host-nofries-external-creating=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0');
     expect(f.exchange).not.toHaveBeenCalled(); expect(f.store.sessions.size).toBe(0);
     // The marker was cleared, so a second miss is the ordinary recovery page.
     expect((await f.invoke(started, { missingCookie: true })).headers.Location).toMatch(withRef('/login?signin=retry&provider=external'));

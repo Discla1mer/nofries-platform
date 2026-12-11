@@ -73,7 +73,7 @@ test('confirmed401 keeps the exact session-clearing cookie while carrying an opt
     diagnostic = f.diagnostic;
     const response = await request(f.app).get(f.route + '/state');
     expect(response.status).toBe(401); expect(response.body).toEqual({ error: 'Signup is unavailable', code: 'signup_signin_required' });
-    expect(response.headers['set-cookie']).toEqual(['__Host-nofries-external-customer=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT']);
+    expect(response.headers['set-cookie']).toEqual(['__Host-nofries-external-customer=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0']);
     expect(response.headers['x-nofries-support-reference']).toBe(f.events[0].supportReference);
 });
 

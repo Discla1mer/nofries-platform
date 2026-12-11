@@ -1608,7 +1608,7 @@ function createDashboardRuntimeHandlers(configuration) {
             ...(externalBrowser ? ['__Host-nofries-external-customer'] : [])].filter(name => name !== chosenCookie);
         const cookies = [...(result.cookies || (Array.isArray(result.cookie) ? result.cookie : [result.cookie])),
             ...competing.map(name =>
-                `${name}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`)];
+                `${name}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`)];
         return { ...result, cookie: cookies, cookies };
     }
     const authServices = Object.freeze({

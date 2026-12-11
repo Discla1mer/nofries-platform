@@ -161,7 +161,7 @@ function createCustomerSignupRuntime(options = {}) {
 
 function customerSignupErrorResponse(error) {
     if (error instanceof CustomerSignupRuntimeError && error.statusCode === 401 && error.code === 'signup_signin_required') {
-        return { status: 401, headers: { 'Set-Cookie': '__Host-nofries-external-customer=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT' },
+        return { status: 401, headers: { 'Set-Cookie': '__Host-nofries-external-customer=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' },
             body: { error: 'Signup is unavailable', code: 'signup_signin_required' } };
     }
     const status = Number.isInteger(error?.statusCode) ? error.statusCode : 503;

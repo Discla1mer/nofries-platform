@@ -12,7 +12,7 @@ const RESUME_LOCATION = '/api/external-customer-auth/login';
 
 const registrationResumeCookie = () => `${NAME}=1; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${MAX_AGE_SECONDS}`;
 const clearRegistrationResumeCookie = () =>
-    `${NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+    `${NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0`;
 // Exactly one well-formed copy. Anything else is treated as absent.
 function hasRegistrationResumeMarker(header) {
     const copies = String(header || '').split(';').map(part => part.trim()).filter(part => part.startsWith(NAME + '='));
