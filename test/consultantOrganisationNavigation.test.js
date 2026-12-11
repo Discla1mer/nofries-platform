@@ -363,7 +363,7 @@ test('incomplete rows resume by request ID and current zero capacity remains vis
     await h.reply(2, 200, clients([client(B, 'Draft client', 'pending'),
         client(C, 'Details client', 'details_required'), client(D, 'Ready client', 'ready')], 0));
     expect(h.elements.dashboardChoices.children).toHaveLength(3);
-    expect(h.document.getElementById('clientSetupControls').textContent).toContain('No client slots remain.');
+    expect(h.document.getElementById('clientSetupControls').textContent).toContain('You cannot add more client organisations.');
     expect(h.document.getElementById('clientSetupControls').querySelector('form')).toBeNull();
     h.elements.dashboardChoices.children[1].querySelector('button').click(); await flush();
     expect(JSON.parse(h.requests[3].init.body)).toEqual({ action: 'resume', requestId: B });
