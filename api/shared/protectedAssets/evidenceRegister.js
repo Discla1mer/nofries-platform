@@ -70,7 +70,9 @@
         ]);
         const files = new Set(rows.filter(row => row.file).map(row => row.reference));
         const counts = node('ul', undefined, 'ncsc-review-counts');
-        for (const [label, value] of [['Files attached', files.size], ['Reviews due in the next 30 days', filters.get('Review due').length],
+        // Usability review 12 Dec: proof written down (a ticket number, a note) counts too, apart from files.
+        const written = rows.filter(row => row.reference !== null && !row.file).length;
+        for (const [label, value] of [['Proof written down', written], ['Files attached', files.size], ['Reviews due in the next 30 days', filters.get('Review due').length],
             ['Reviews overdue', filters.get('Overdue').length]]) {
             const metric = node('li');
             metric.append(node('strong', String(value), 'improvement-progress-headline'), node('div', label));

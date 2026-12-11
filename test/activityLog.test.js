@@ -70,4 +70,17 @@ describe('Settings > Your recent activity', () => {
         expect(down.byId('activity-status').textContent).toBe('Your recent activity could not be loaded just now.');
         down.controller.destroy();
     });
+    test('a run of the same change on one NZ day is one line with a count (#1594)', async () => {
+        const save = at => ({ at, action: 'ncsc.save', result: 'succeeded' });
+        const h = mount({ read: async () => ({ schemaVersion: 1, windowDays: 90, entries: [
+            save('2026-12-03T05:20:00.000Z'), save('2026-12-03T05:10:00.000Z'), save('2026-12-03T05:00:00.000Z'),
+            { at: '2026-12-03T04:00:00.000Z', action: 'ncsc.create', result: 'succeeded' },
+            save('2026-12-02T05:00:00.000Z')] }) });
+        await flush();
+        expect(h.byId('activity-list').children.map(node => node.textContent)).toEqual([
+            '3 Dec 2026, 6:20 pm: Saved assessment answers (3 times since 6:00 pm)',
+            '3 Dec 2026, 5:00 pm: Started an assessment',
+            '2 Dec 2026, 6:00 pm: Saved assessment answers']);
+        h.controller.destroy();
+    });
 });
