@@ -27,6 +27,9 @@ const AMEND_SAVE_BYTES = 32 * 1024;
 const CONFIRMATIONS_PER_DAY = 2000;
 // #1008: Not applicable review decisions an organisation can record in any 24 hours.
 const REVIEWS_PER_DAY = 500;
+// #1580: checks have no plan limit on submissions; this is only an abuse guard on first
+// submissions an organisation can make in any 24 hours, set like AMENDMENTS_PER_DAY.
+const SUBMISSIONS_PER_DAY = 200;
 // #948 extras: days shown on the score trend (the latest result of each NZ day).
 const TREND_POINTS = 30;
 
@@ -444,6 +447,8 @@ function createPostgresDashboardRepository(options) {
         await ncscStore.assertPersistableCandidate(tx, version);
         // The live assessment is edited in place: an amendment's sealed step
         // records no assessment_runs use (only a first submission counts).
+        if (command.action === 'submit' && options.amended !== true &&
+            await recentSubmissions(tx, context.scope, at) >= SUBMISSIONS_PER_DAY) ncscFail('ncsc_quota_exceeded', 409);
         const quota = command.action === 'submit' && options.amended !== true
             ? await selectQuota(snapshot, context, command, decision, version, at) : null;
         // Policy I/O must not let elapsed identity, membership or product
@@ -884,6 +889,13 @@ function createPostgresDashboardRepository(options) {
         if (found.rows.length > 1) ncscFail();
         return found.rows.length ? identifier(found.rows[0].assessment_id) : null;
     }
+    // #1580: submit receipts in the 24 hours before this write, by their recorded execution time.
+    async function recentSubmissions(tx, scope, at) {
+        const found = await tx.query(`SELECT count(*)::integer AS recent_submissions FROM nofries.dashboard_ncsc_assessment_receipts
+            WHERE tenant_id = $1 AND organisation_id = $2 AND payload->>'action' = 'submit'
+            AND (payload->>'executionAt')::timestamptz > $3::timestamptz - interval '1 day'`, [scope.tenantId, scope.organisationId, at]);
+        return integer(found.rows[0].recent_submissions);
+    }
     // Database time, like the 0041 stamp it counts.
     async function recentAmendments(tx, scope) {
         const found = await tx.query(`SELECT count(*)::integer AS count FROM nofries.dashboard_assessment_successions
@@ -940,4 +952,4 @@ function authoriseUsage(snapshot, command, at, initialMembership = false) {
     } else if (payload.framework !== null) fail('quota_scope_invalid');
 }
 
-module.exports = { DashboardPersistenceError, createPostgresDashboardRepository };
+module.exports = { DashboardPersistenceError, createPostgresDashboardRepository, SUBMISSIONS_PER_DAY };

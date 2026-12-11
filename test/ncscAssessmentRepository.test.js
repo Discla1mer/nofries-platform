@@ -51,6 +51,13 @@ function memoryDatabase(seed = {}) {
                 if (sql.includes("set_config('nofries.organisation_id'")) {
                     const answer = { rows: [{}], rowCount: 1 }; await hooks.afterQuery(call, draft, answer); return answer;
                 }
+                // #1580: the daily submission guard counts submit receipts by execution time.
+                if (sql.includes('AS recent_submissions')) {
+                    const since = Date.parse(args[2]) - 86400000;
+                    const count = (draft.dashboard_ncsc_assessment_receipts || []).filter(row => row.tenant_id === args[0] &&
+                        row.organisation_id === args[1] && row.payload.action === 'submit' && Date.parse(row.payload.executionAt) > since).length;
+                    const answer = { rows: [{ recent_submissions: count }], rowCount: 1 }; await hooks.afterQuery(call, draft, answer); return answer;
+                }
                 const table = sql.match(/nofries\.(dashboard_\w+)/)?.[1];
                 if (!table) throw new Error('Unexpected SQL contract');
                 const rows = draft[table] || (draft[table] = []);
@@ -657,6 +664,18 @@ describe('NCSC assessment durable facade contract', () => {
         expect(h.memory.rows(USAGE)[0].payload.counters.assessment_runs).toBe(2);
         expect(h.memory.rows(HEAD).map(row => row.revision).sort()).toEqual([2, 2]);
         expect(h.memory.rows(RECEIPT).filter(row => row.payload.action === 'submit')).toHaveLength(2);
+    });
+
+    test('the daily abuse guard refuses a first submission once an organisation reaches it (#1580)', async () => {
+        const h = await ready(), { SUBMISSIONS_PER_DAY } = require('../api/shared/appLifecycle/postgresDashboardRepository');
+        const receipts = h.memory.rows(RECEIPT), at = new Date(Date.parse(h.fixture.now) - 60000).toISOString();
+        for (let n = 0; n < SUBMISSIONS_PER_DAY; n += 1) receipts.push({ tenant_id: h.fixture.scope.tenantId,
+            organisation_id: h.fixture.scope.organisationId, idempotency_key: 'seed-' + n, payload: { action: 'submit', executionAt: at } });
+        const before = counts(h);
+        await expectCode(h.submit(), 'ncsc_quota_exceeded');
+        expect(counts(h)).toEqual(before);
+        receipts.splice(receipts.length - 1, 1);
+        expect((await h.submit()).assessment.status).toBe('submitted');
     });
 
     test('the list reports no submission allowance, read-only, without charging or writing', async () => {
