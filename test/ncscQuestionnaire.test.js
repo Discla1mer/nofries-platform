@@ -3992,10 +3992,17 @@ describe('insurer and customer questionnaire answers', () => {
         const ui = await resumeUi(h, { dom });
         try {
             const before = h.calls.length, input = byId(ui, 'ncsc-questionnaire-answer-text');
-            expect(ui.root.querySelector('.ncsc-questionnaire-answers').querySelectorAll('li')).toHaveLength(21);
+            // Only the 12 insurer questions this check asks are listed; none says "did not ask".
+            expect(ui.root.querySelector('.ncsc-questionnaire-answers').querySelectorAll('li')).toHaveLength(12);
             expect(input.readOnly).toBe(true);
             expect(input.hidden).toBe(true);
-            expect(input.value).toContain('The broader check is only partly in place.');
+            expect(input.value).toContain('?\nPartly, on the broader question. Check which part is missing.');
+            expect(input.value).not.toMatch(/did not ask|broader check|which parts are missing/);
+            // The CSV holds the same rows and answers as the on-screen list.
+            const csv = decodeURIComponent(ui.root.querySelector('.ncsc-questionnaire-answers').querySelectorAll('a')
+                .find(link => link.getAttribute('download') === 'questionnaire-answers.csv').getAttribute('href').split(',').slice(1).join(','));
+            expect(csv.split('\r\n')).toHaveLength(13);
+            expect(csv).toContain('"Partly, on the broader question. Check which part is missing."'); expect(csv).not.toMatch(/did not ask|broader check/);
             expect(input.value).not.toContain('View suggested improvement');
             control(ui, 'Copy all').click(); await until(() => ui.root.textContent.includes('Summary copied.'));
             expect(writeText).toHaveBeenCalledWith(input.value);
@@ -4030,7 +4037,7 @@ describe('insurer and customer questionnaire answers', () => {
         try {
             const section = ui.root.querySelector('.ncsc-questionnaire-answers');
             await until(() => control(ui, initial === 'unavailable' ? 'Retry' : 'Add your details'));
-            expect(section.querySelectorAll('li')).toHaveLength(21);
+            expect(section.querySelectorAll('li')).toHaveLength(12);
             expect(section.getAttribute('data-export-ready')).toBe('false');
             expect(byId(ui, 'ncsc-questionnaire-answer-text')).toBeFalsy();
             expect(section.querySelectorAll('a').some(link => link.getAttribute('download'))).toBe(false);
@@ -4161,7 +4168,9 @@ describe('campaign Results next steps', () => {
         } finally { ui.controller.destroy(); }
     });
     test('supplier Results links to the first existing evidence suggestion', async () => {
-        const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
+        // An all-Yes check has nothing to verify, so one saved No gives the first answer to check.
+        const responses = allResponses().map(row => row.itemId === 'NF-NCSC-MCSS-DR-01-Q1' ? { ...row, optionId: 'no' } : row);
+        const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand('assessment-a', 0, 'one-no', responses)); await h.execute(submitCommand());
         const ui = await resumeUi(h, { dom: campaignDom('supplier') });
         try {
             control(ui, 'Jump to the first answer to verify').click();
