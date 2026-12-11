@@ -311,7 +311,7 @@
         }
         function badge(label) { return element('span', 'dashboard-badge', label); }
         function stateFor(key) { return model.modules.find(function (item) { return item.key === key; }).state; }
-        function routeLink(item, className, availability) {
+        function routeLink(item, className, availability, open) {
             const link = element('a', className || 'dashboard-module-link');
             link.href = '#' + item.route;
             link.dataset.module = item.key;
@@ -320,7 +320,7 @@
             if (availability) label.append(element('span', 'dashboard-menu-state dashboard-muted', availability));
             link.append(icon, label);
             if (item.key === current.key) link.setAttribute('aria-current', 'page');
-            link.addEventListener('click', function (event) { event.preventDefault(); navigate(item.route, true); });
+            link.addEventListener('click', function (event) { event.preventDefault(); if (open) open(); else navigate(item.route, true); });
             return link;
         }
         const menuSymbols = {
@@ -392,8 +392,8 @@
             if (count && Number(count[2]) > 0) return Number(count[1]) / Number(count[2]) * 100;
             return null;
         }
-        function menuLink(item, mobile, availability) {
-            const link = routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null, availability);
+        function menuLink(item, mobile, availability, open) {
+            const link = routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null, availability, open);
             if (mobile || !menuSymbols[item.key] || typeof doc.createElementNS !== 'function') return link;
             const ns = 'http://www.w3.org/2000/svg';
             const svg = doc.createElementNS(ns, 'svg'), path = doc.createElementNS(ns, 'path');
@@ -426,8 +426,49 @@
             }
             appendGroup(mobile ? businessKeys.slice(1) : businessKeys, 'Your business', 'dashboard-menu-primary');
             appendGroup(mobile ? checkKeys.slice(1) : checkKeys, 'Checks', 'dashboard-menu-other');
+            appendPaidChecks(nav, mobile, idSuffix);
             const services = available.find(item => item.key === 'services');
             if (services) nav.append(menuLink(services, mobile, menuState(services)));
+        }
+        // #1566: checks that came with a paid plan sit in the menu beside the free ones.
+        const PAID_MENU_LABELS = { 'nf-nist-csf-2-0-core': 'NIST CSF 2.0', 'nf-iso-27001-2022-readiness': 'ISO 27001 readiness',
+            'nf-health-level-2-readiness': 'Health Level 2' };
+        function includedPaidChecks() {
+            if (!Array.isArray(options.paidFrameworks) || typeof options.paidHost !== 'function' ||
+                !available.some(item => item.key === 'cyber_security')) return [];
+            return registry.paidFrameworks.filter(ref => options.paidFrameworks.some(row => registry.sameFramework(ref, row)));
+        }
+        function openPaidCheck(ref) {
+            // Already in the checks area: leave the open check through its own guard, then open this one.
+            if (current.key === 'cyber_security' && child && !navigation) {
+                return child.requestLeave(function () {
+                    if (active() && current.key === 'cyber_security') { render({ ref }); updateNavigation(); }
+                });
+            }
+            return navigate('cyber-security', true, undefined, { ref });
+        }
+        function appendPaidChecks(nav, mobile, idSuffix) {
+            const refs = includedPaidChecks();
+            if (!refs.length) return;
+            let group = Array.from(nav.children).find(node => node.classList && node.classList.contains('dashboard-menu-other'));
+            if (!group) {
+                group = element('div', 'dashboard-menu-other');
+                const label = element('p', 'dashboard-eyebrow', 'Checks');
+                label.id = 'dashboard-menu-other' + idSuffix;
+                group.setAttribute('role', 'group');
+                group.setAttribute('aria-labelledby', label.id);
+                group.append(label);
+                nav.append(group);
+            }
+            for (const ref of refs) {
+                const item = { key: 'cyber_security', route: 'cyber-security', label: PAID_MENU_LABELS[ref.profileId] || ref.label, icon: '' };
+                const link = menuLink(item, mobile, 'Paid plan', () => openPaidCheck(ref));
+                // Not marked as the current page: it opens inside the cyber check area.
+                delete link.dataset.module;
+                link.removeAttribute('aria-current');
+                link.classList.add('dashboard-paid-menu-link');
+                group.append(link);
+            }
         }
         function mobilePagesBar() {
             const bar = element('div', 'dashboard-pages-bar');
@@ -1544,7 +1585,7 @@
                 const included = !lockedRefs.includes(ref);
                 if (included) {
                     const card = panel(ref.label, ref.description);
-                    card.append(badge('Included'), button('Open ' + ref.label, function () { openFramework(root, ref); }));
+                    card.append(badge('Included with your paid plan'), button('Open ' + ref.label, function () { openFramework(root, ref); }));
                     cards.append(card);
                 } else {
                     if (!lockedPanel) {
