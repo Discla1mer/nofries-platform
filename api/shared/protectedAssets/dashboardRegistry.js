@@ -62,7 +62,7 @@
     ]);
     // Public SRI pins for the fixed, separately admitted package files.
     const rendererIntegrity = Object.freeze({
-        collection: 'sha256-bfBWJGPGlE3Bs8CqbP9HvY1U9HRrRxlLJtsNGJPZ6CE=',
+        collection: 'sha256-NvoQzW88NjDJL4wrlwI6JTRyUfaxeH2AlRokITzBYcM=',
         questionnaire: 'sha256-X/ZPK8ejHvAxcP5twfsLxVY8V+ehGFDrXaXRj/P8TMY=',
         results: 'sha256-8oY/n5f6eSvEMKCcCHSiXoGOSCyfpvKPyUWauoHU+Y8='
     });
