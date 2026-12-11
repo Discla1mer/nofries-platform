@@ -319,11 +319,10 @@ test('the Services tab leads with the Managed IT offer as a plain contact link',
     const dom = mount(view(), { initialRoute: 'services' });
     const offer = dom.root.querySelector('.dashboard-offer-panel');
     assert.ok(offer);
-    assert.equal(offer.querySelector('h2').textContent, 'Managed IT');
-    assert.doesNotMatch(offer.textContent, /NZ\$/);
+    assert.equal(offer.querySelector('h2').textContent, 'Managed IT · from NZ$39 + GST per user / month');
     assert.match(offer.textContent, /fixes the gaps in your assessment with you/);
     const link = Array.from(offer.querySelectorAll('a')).find(item => item.textContent === 'Ask about Managed IT');
-    assert.equal(link.href, '/contact.html?service=managed_it_core');
+    assert.equal(link.href, '/contact.html?service=managed_it');
     const pricing = Array.from(offer.querySelectorAll('a')).find(item => item.href === '/pricing#pricing-managed-it');
     assert.ok(pricing);
     assert.equal(pricing.parentElement, link.parentElement, 'pricing stays with the Contact action');
@@ -356,7 +355,7 @@ test('Services offers MDR, patching, backups and remote break-fix as one-step re
     assert.match(panelNode.textContent, /Request sent/);
 });
 
-// #1582: with in-dashboard requests, "Want it done for you?" stays in the dashboard and asks about Managed IT without prices.
+// #1582: with in-dashboard requests, "Want it done for you?" stays in the dashboard and asks about Managed IT.
 test('"Want it done for you?" opens the Managed IT request on Services when requests are available', async () => {
     const sent = [];
     const dom = mount(view(), { contactRequest: async topic => { sent.push(topic); return 'requested'; } });
@@ -367,7 +366,6 @@ test('"Want it done for you?" opens the Managed IT request on Services when requ
     const offer = dom.root.querySelector('.dashboard-offer-panel');
     assert.ok(offer);
     assert.equal(dom.document.activeElement, offer);
-    assert.doesNotMatch(offer.textContent, /NZ\$/);
     assert.ok(!Array.from(offer.querySelectorAll('a')).some(link => String(link.href).startsWith('/contact.html')));
     const ask = Array.from(offer.querySelectorAll('button')).find(item => item.textContent === 'Ask about Managed IT');
     ask.click();
@@ -401,7 +399,7 @@ test('Services shows both paths to the offer before representative details are s
         const offer = dom.root.querySelector('.dashboard-offer-panel');
         assert.equal(offer.querySelector('.dashboard-details-gate'), null);
         assert.deepEqual(Array.from(offer.querySelectorAll('a')).map(link => link.href),
-            ['/contact.html?service=managed_it_core', '/pricing#pricing-managed-it']);
+            ['/contact.html?service=managed_it', '/pricing#pricing-managed-it']);
         dom.controller.destroy();
     }
 });
@@ -1063,7 +1061,7 @@ test('the plan uses a customer-friendly name, not the stored code', () => {
     // #1092: the plan card links to a Managed IT enquiry.
     const managed = freePlan.querySelector('a');
     assert.equal(managed.textContent, 'Want it done for you?');
-    assert.equal(managed.href, '/contact.html?service=managed_it_core');
+    assert.equal(managed.href, '/contact.html?service=managed_it');
     const help = [...freePlan.querySelectorAll('a')].find(link => link.textContent === 'Help');
     assert.equal(help.href, '/help.html');
     const services = mount(free, { initialRoute: 'services' });

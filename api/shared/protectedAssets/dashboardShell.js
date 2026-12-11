@@ -509,10 +509,10 @@
             // #1092: point people to No Fries for Managed IT.
             // Usability pass (Joel, 10 Dec 2026): one short link, not a sentence.
             // #1582: with in-dashboard requests it opens the Managed IT offer on Services, so the request
-            // carries the signed-in organisation and details; otherwise the public form, named without prices.
+            // carries the signed-in organisation and details; otherwise the public Managed IT form.
             const servicesPage = contactSend && available.find(item => item.key === 'services');
             const managed = element('a', '', 'Want it done for you?');
-            managed.href = servicesPage ? '#' + servicesPage.route : '/contact.html?service=managed_it_core';
+            managed.href = servicesPage ? '#' + servicesPage.route : '/contact.html?service=managed_it';
             if (servicesPage) managed.addEventListener('click', function (event) {
                 event.preventDefault();
                 navigate(servicesPage.route, true).then(function (moved) {
@@ -1832,9 +1832,9 @@
                 ? 'Each request asks No Fries to contact you by email. Nothing is installed or charged until you agree the scope and price.'
                 : 'Opens the contact form with this service named. Nothing is sent until you send the form.'));
             catalogue.append(help);
-            // The standing offer. #1582: no prices here (not yet confirmed); a signed-in request stays in the
-            // dashboard as a Managed IT contact request, otherwise the public form opens with Managed IT named.
-            const offer = panel('Managed IT', 'No Fries runs your computers, security and support, and fixes the gaps in your assessment with you.');
+            // The standing offer, with its public price. #1582: a signed-in request stays in the dashboard as a
+            // Managed IT contact request, otherwise the public form opens with Managed IT named.
+            const offer = panel('Managed IT · from NZ$39 + GST per user / month', 'No Fries runs your computers, security and support, and fixes the gaps in your assessment with you.');
             offer.classList.add('dashboard-offer-panel');
             const pricingLink = element('a', '', 'See pricing and what’s included');
             pricingLink.href = '/pricing#pricing-managed-it';
@@ -1847,7 +1847,7 @@
                 offer.append(offerActions, element('p', 'dashboard-muted', 'Asks No Fries to contact you by email. Nothing is installed or charged until you agree the scope and price.'));
             } else {
                 const offerLink = element('a', 'dashboard-button', 'Ask about Managed IT');
-                offerLink.href = '/contact.html?service=managed_it_core';
+                offerLink.href = '/contact.html?service=managed_it';
                 offerActions.append(offerLink, pricingLink);
                 offer.append(offerActions, element('p', 'dashboard-muted', 'Opens the contact form with this service named. Nothing is sent until you send the form.'));
             }
