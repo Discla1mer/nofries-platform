@@ -677,9 +677,33 @@
             const slot = summary.priorities;
             slot.replaceChildren();
             const available = !denied && openImprovement && (actions || loaded);
-            summary.showPriorities(available ? Boolean(actions?.next.length) : null, noPlan);
-            if (!available) return;
+            // #1551 item 9: before any submitted check, the first thing to do is the check itself.
+            const draft = rows.find(row => row.status !== 'submitted');
+            const starting = loaded && !denied && !message && summary.editable && typeof options.openCyber === 'function' &&
+                !rows.some(row => row.status === 'submitted');
+            summary.showPriorities(starting || (available ? Boolean(actions?.next.length) : null), noPlan);
+            if (!available && !starting) return;
             slot.append(node('h2', '', 'Do these next'));
+            if (starting) {
+                const target = draft?.assessmentId, start = button(draft ? 'Continue your free check' : 'Start your free check',
+                    () => target ? options.openCyber(target) : options.openCyber(undefined, { startNew: true }));
+                start.classList.add('picture-first-use-action'); start.classList.add('picture-start-check');
+                slot.append(start);
+                if (!available) return;
+            }
+            // Same ranked list and order as Results, cut to three.
+            const model = !actions?.next.length && detail?.status === 'submitted' && detail.assessmentId === selected
+                ? questionnaire.resultModel(detail, selectedMetadata(), organisationId) : null;
+            const gaps = model ? topGaps(model, selectedMetadata()).slice(0, 3) : [];
+            if (gaps.length) {
+                const list = node('ol', 'picture-next-gaps');
+                for (const gap of gaps) {
+                    const item = node('li');
+                    item.append(node('strong', '', gap.title), node('p', '', gap.firstCheck));
+                    list.append(item);
+                }
+                slot.append(list);
+            }
             if (actions?.next.length) {
                 const list = node('ol');
                 for (const entry of actions.next) {
@@ -695,7 +719,7 @@
                 slot.append(list);
             } else if (noPlan && !loading && !message && summary.editable && planGap && improvementSelection()) {
                 slot.append(...gapPlanControls(null, true)); return;
-            } else slot.append(node('p', '', actions ? 'No open plan actions.' : 'Open the plan to check your actions.'));
+            } else if (!gaps.length && !starting) slot.append(node('p', '', actions ? 'No open plan actions.' : 'Open the plan to check your actions.'));
             if (actions?.more) slot.append(node('p', '', 'Showing priorities from the first five saved plans.'));
             slot.append(summary.link('Open the plan', 'improvement-plan', () => openImprovement()));
         }

@@ -1210,6 +1210,7 @@
                 if (!absent.length) return;
                 const empty = absent.length === checks.size;
                 if (empty && noPlan && pictureAvailable && options.mountCyber?.canStartCheck && !clientName) {
+                    priorities.hidden = true; // this card already leads with the start button
                     const card = element('section', 'picture-first-use');
                     const start = button('Start your cyber check', () => {
                         if (here() && main.contains(start)) navigate('cyber-security', true, undefined, START_NEW_ASSESSMENT);
