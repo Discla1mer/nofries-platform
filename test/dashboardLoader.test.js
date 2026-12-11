@@ -2698,6 +2698,32 @@ describe('ready Cyber composition', () => {
         } else expect(h.elements.dashboardApp.textContent).toContain('Submit a cyber check');
         h.window.dispatch('pagehide');
     });
+    test('#1582: with live assessment, Board Reports dates the current record and reads the daily trend for movement', async () => {
+        const h = harness({ cyber: true, hash: '#board-reports' });
+        Object.assign(h.window, { NoFriesBoardReports: require('../api/shared/protectedAssets/boardReports'),
+            NoFriesCheckHeadlines: require('../api/shared/protectedAssets/checkHeadlines'), NoFriesDashboardRegistry: registry });
+        const stored = await records();
+        stored.execute(createCommand('assessment-live', 'create-live', 'Synthetic live scope.'));
+        stored.execute(saveCommand('assessment-live', 0, 'save-live', allResponses('yes')));
+        stored.execute(submitCommand('assessment-live', 1, 'submit-live'));
+        await ready(h, 'editable', {}, state(A, GA, { purpose: 'customer', liveAssessmentAvailable: true }), model => {
+            for (const item of model.modules) if (item.key === 'board_reports') item.state = 'ready';
+        });
+        const at = path => h.requests.findLastIndex(req => req.url === '/api/dashboard/ncsc/assessments' + path);
+        await ncscReply(h, at('?limit=100'), 200, stored.list());
+        const current = stored.read('assessment-live').assessment;
+        await ncscReply(h, at('?view=current'), 200, { schemaVersion: 1, current, draft: null,
+            answeredAt: Object.fromEntries(current.responses.map(row => [row.itemId, current.updatedAt])) });
+        const trend = at('?view=trend');
+        expect(h.requests[trend].init.method).toBe('GET');
+        expect(h.requests[trend].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+        await ncscReply(h, trend, 200, { schemaVersion: 1, points: [{ assessmentId: 'assessment-live', at: '2026-08-01T00:00:00.000Z', lower: 50, upper: 60 }] });
+        const paper = h.elements.dashboardApp.querySelector('article');
+        expect(paper.textContent).toContain('Answers as at');
+        expect(paper.textContent).toMatch(/Up \d+ points since your answers on 1 Aug \(50% in place then\)/);
+        expect(h.requests.every(req => req.init.method === 'GET')).toBe(true);
+        h.window.dispatch('pagehide');
+    });
     test('a Board Reports load failure offers Retry, which reloads only that panel (#1594)', async () => {
         const h = harness({ cyber: true, hash: '#board-reports' });
         Object.assign(h.window, { NoFriesBoardReports: require('../api/shared/protectedAssets/boardReports'),

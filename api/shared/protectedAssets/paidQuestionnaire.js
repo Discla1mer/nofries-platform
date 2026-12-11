@@ -63,6 +63,13 @@
             const value = answer(q);
             return !!value && (choices.get(value.optionId).applicable || !!value.rationale?.trim());
         };
+        // About a minute a question, as on the free checks' hub cards, rounded to 5 minutes past 10 (#1582).
+        const estimate = count => {
+            const minutes = count > 10 ? Math.round(count / 5) * 5 : Math.max(1, count);
+            const hours = Math.floor(minutes / 60), rest = minutes % 60;
+            return 'about ' + (hours ? hours + ' hr' + (rest ? ' ' + rest + ' min' : '') : minutes + ' min');
+        };
+        const left = count => count + (count === 1 ? ' question' : ' questions');
         const same = (a, b) => a?.optionId === b?.optionId && a?.rationale === b?.rationale;
         const hasUnsavedChanges = () => edits.size > 0;
         // Warn before the tab closes or reloads only while answers are unsaved.
@@ -175,6 +182,7 @@
             const status = node('p', '', 'ncsc-status');
             status.setAttribute('role', 'status');
             const progress = node('p', '', 'ncsc-navigation-summary');
+            const remainingLine = node('p', '', 'paid-questionnaire-remaining');
             const sectionLabel = node('label', 'Section');
             const select = node('select');
             sectionLabel.append(select);
@@ -201,6 +209,9 @@
                 select.selectedIndex = sections.indexOf(section);
                 const count = questions.filter(q => saved.has(q.id) && !edits.has(q.id)).length;
                 progress.textContent = count + ' of ' + questions.length + ' answers saved';
+                const open = questions.filter(q => !complete(q)).length;
+                remainingLine.textContent = !open ? 'All questions answered.' : (open === questions.length ? left(open) : left(open) + ' left') +
+                    ' · ' + estimate(open) + '. Save as you go and come back any time.';
                 status.textContent = message || (edits.size ? 'Unsaved changes (' + edits.size + ').' : '');
             }
             const filterLabel = node('label', undefined, 'ncsc-option');
@@ -224,7 +235,7 @@
             listed.forEach(q => questionList.append(node('option', q.id + ' · ' + q.prompt)));
             questionList.selectedIndex = listed.indexOf(current);
             questionList.onchange = () => selectQuestion(listed[questionList.selectedIndex]);
-            const actions = node('div', undefined, 'ncsc-actions');
+            const actions = node('div', undefined, 'ncsc-actions paid-questionnaire-actions');
             const remaining = questions.filter(q => !complete(q));
             const visible = !unanswered || !complete(current);
             const eligible = questions.filter(q => !unanswered || !complete(q) || q === current);
@@ -236,6 +247,13 @@
             const reasonLabel = node('label', 'Why does this not apply to your scope?');
             const reason = node('textarea');
             reasonLabel.append(reason);
+            const reasonHint = node('p', 'Add a reason. Until you do, this question counts as unanswered.', 'paid-questionnaire-reason-hint');
+            reasonHint.id = 'paid-questionnaire-reason-hint';
+            reason.setAttribute('aria-describedby', reasonHint.id);
+            const updateReasonHint = () => {
+                const row = answer(current);
+                reasonHint.hidden = !row || choices.get(row.optionId).applicable || !!row.rationale?.trim();
+            };
             reason.required = true;
             reason.maxLength = 4000;
             function updateReason() {
@@ -243,6 +261,7 @@
                 reasonLabel.hidden = !row || choices.get(row.optionId).applicable;
                 reason.value = row?.rationale || '';
                 reason.setCustomValidity('');
+                updateReasonHint();
             }
             const save = button(amending ? 'Save changes' : 'Save progress', () => write(amending ? 'amend' : 'save'));
             const submit = button('Submit assessment', () => ask('Submit this assessment?', liveAssessment === true ?
@@ -252,11 +271,20 @@
                 if (!edits.size) sealed();
                 else ask('Leave without saving?', 'Your unsaved changes on this page will be lost. Your saved answers stay as they are.', 'Discard changes', sealed, back);
             });
+            // Submit stays on the last question, and in the sticky action bar once every answer is in (#1582).
+            const submitHint = node('p', '', 'paid-questionnaire-submit-hint');
+            const following = () => questions.slice(questions.indexOf(current) + 1).concat(questions).find(q => q !== current && !complete(q));
+            const nextOpen = button('Go to next unanswered', () => { const q = following(); if (q) selectQuestion(q); });
             function refresh() {
                 updateCounts();
                 save.disabled = busy || !edits.size;
-                submit.hidden = amending || questions.some(q => !complete(q)) || edits.size > 0;
-                submit.disabled = back.disabled = busy;
+                const open = questions.filter(q => !complete(q)).length, ready = !open && !edits.size;
+                submit.hidden = amending || !ready && index < eligible.length - 1;
+                submit.disabled = busy || !ready;
+                back.disabled = busy;
+                submitHint.hidden = amending || ready || submit.hidden;
+                submitHint.textContent = open ? left(open) + ' left to answer before you can submit.' : 'Save progress, then submit.';
+                nextOpen.hidden = submitHint.hidden || !following();
             }
             if (visible) {
                 for (const optionId of current.responseOptionIds) {
@@ -279,9 +307,10 @@
                     if (!live() || busy || pending) return;
                     edit({ ...answer(current), rationale: reason.value });
                     reason.setCustomValidity('');
+                    updateReasonHint();
                     refresh();
                 };
-                question.append(reasonLabel);
+                question.append(reasonLabel, reasonHint);
                 if (appendQuestionHelp) appendQuestionHelp(question, current.id);
                 const examples = current.guidance?.evidenceExamples || [];
                 if (examples.length) {
@@ -297,10 +326,11 @@
             }
             if (index > 0) actions.append(button('Previous', () => selectQuestion(eligible[index - 1])));
             if (index < eligible.length - 1) actions.append(button('Next', () => selectQuestion(eligible[index + 1]), true));
-            actions.append(save, amending ? back : submit);
+            if (amending) actions.append(save, back);
+            else actions.append(save, submit, submitHint, nextOpen);
             const navigation = node('div', undefined, 'paid-questionnaire-navigation');
             sectionLabel.className = 'paid-questionnaire-section-picker';
-            navigation.append(progress, sectionLabel, categories, filterLabel, jump);
+            navigation.append(progress, remainingLine, sectionLabel, categories, filterLabel, jump);
             const pane = node('div', undefined, 'paid-questionnaire-question');
             const help = node('aside', undefined, 'assessment-desktop-only ncsc-talking-points');
             const guidance = current.guidance;
