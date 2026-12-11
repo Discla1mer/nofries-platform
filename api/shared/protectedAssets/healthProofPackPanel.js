@@ -135,7 +135,7 @@
         function done(selection, receipt) {
             heading();
             section.append(node('h3', 'Confirmed pack'), ...about(selection), rows(receipt.items),
-                node('p', 'Expires ' + when(receipt.expiresAt) + '. Reference ' + receipt.documentId + '.', 'dashboard-muted'));
+                node('p', 'Based on your own review of this supplier. Expires ' + when(receipt.expiresAt) + '. Reference ' + receipt.documentId + '.', 'dashboard-muted'));
             if (typeof doc.defaultView?.print === 'function') section.append(button('Print', () => printOnly(section), true));
             section.append(button('Prepare another', () => form(), true));
         }
