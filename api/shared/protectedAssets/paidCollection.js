@@ -192,8 +192,9 @@
                 const results = async sealed => {
                     const factory = await host.renderer('results');
                     if (!host.live()) return;
+                    // After a change the results show the newest assessment, so read that one.
                     const shown = factory.mount(display, { record: sealed, publication, isCurrent: host.live,
-                        reread: () => readRecord(id, 'read') });
+                        reread: () => readRecord(sealed.assessment.assessmentId, 'read') });
                     // #948 L13: the live category grid sits above the results, only for a live session.
                     let grid = null;
                     if (host.liveAssessment === true && factory.categoryGrid) {
@@ -203,22 +204,49 @@
                             publication, results: factory, isCurrent: host.live, host });
                         if (!grid) slot.remove();
                     }
+                    // #948: the live record can be changed at any time from its results.
+                    let change = null;
+                    if (host.liveAssessment === true && host.editable === true) {
+                        change = element('div', 'paid-change-answers');
+                        change.append(button('Change answers', () => { changeAnswers().catch(unavailable); }, 'dashboard-button dashboard-button-secondary'));
+                        display.prepend(change);
+                    }
                     // Leaving saves the grid's pending answers first (requestLeave below).
-                    mounted = grid ? { destroy() { grid.destroy(); shown.destroy(); }, requestLeave(commit) {
+                    mounted = { destroy() { change?.remove(); grid?.destroy(); shown.destroy(); }, requestLeave(commit) {
+                        if (!grid) { commit(); return Promise.resolve(true); }
                         return grid.requestLeave().then(saved => {
                             if (saved !== true) return false;
                             commit(); return true;
                         }, () => false);
-                    } } : shown;
+                    } };
                     focusRecord();
                 };
+                // Opens the current (newest) answers of this framework in the questionnaire;
+                // each save there seals a new assessment through the amend route.
+                async function changeAnswers() {
+                    if (busy || !host.live() || !mounted || !await mounted.requestLeave(() => {})) return;
+                    busy = true;
+                    try {
+                        const view = await host.request('/assessments?view=current');
+                        if (!host.live()) return;
+                        const current = view?.schemaVersion === 1 ? view.current : null;
+                        if (current?.status !== 'submitted' || !current.submission) throw host.invalid();
+                        const factory = await host.renderer('questionnaire');
+                        if (!host.live()) return;
+                        mounted.destroy(); mounted = null;
+                        mounted = factory.mount(display, { record: { schemaVersion: 1, assessment: current }, publication, isCurrent: host.live,
+                            amend: (source, body) => host.request('/assessments/' + encodeURIComponent(source) + '/amend', body),
+                            showResults: sealed => { results(sealed).catch(unavailable); } });
+                        focusRecord();
+                    } finally { busy = false; }
+                }
                 if (!host.editable && !record.assessment.submission) { unavailable(); return; }
                 list.replaceChildren(); controls.replaceChildren(); more.hidden = true; status.textContent = '';
                 if (record.assessment.submission) await results(record);
                 else {
                     const factory = form || await host.renderer('questionnaire');
                     if (!host.live()) return;
-                    mounted = factory.mount(display, { record, publication, isCurrent: host.live,
+                    mounted = factory.mount(display, { record, publication, isCurrent: host.live, liveAssessment: host.liveAssessment === true,
                         mutate: (path, body) => readRecord(id, path, body),
                         showResults: sealed => { results(sealed).catch(unavailable); } });
                     focusRecord();

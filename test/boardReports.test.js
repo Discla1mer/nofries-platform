@@ -276,3 +276,58 @@ test('the paper and its copy carry the assessment reference', async () => {
     await Promise.resolve();
     expect(copied.mock.calls[0][0]).toContain('Assessment reference: abcdef12');
 });
+
+describe('#1582: live assessment shows one current record per framework', () => {
+    // A correction 47 minutes after the first save seals a new version of the same live record.
+    const first = { ...sample.latest, assessmentId: 'live-v1', submittedAt: '2026-12-10T21:00:00Z', score: range(40.2, 55) };
+    const corrected = { ...sample.latest, assessmentId: 'live-v2', submittedAt: '2026-12-10T21:47:00Z', score: range(43.3, 55) };
+    const live = extra => setup({ live: true, latest: corrected, previous: first, submitted: [first, corrected], ...extra });
+    const change = root => root.querySelector('.board-paper-change').textContent;
+
+    test('a same-day correction is not movement and the paper dates the answers', () => {
+        const { root } = live({ trend: [{ at: corrected.submittedAt, lower: 43.3, upper: 55 }] });
+        const paper = root.querySelector('article');
+        expect(paper.textContent).toContain('NCSC cyber check · Answers as at 11 December 2026');
+        expect(change(root)).toBe('No answers from an earlier day to compare with yet.');
+        expect(root.textContent).not.toMatch(/previous check|Report \d of \d/);
+    });
+
+    test('movement compares with how the record stood at the end of an earlier NZ day', () => {
+        const trend = [{ at: '2026-12-01T03:00:00Z', lower: 30, upper: 50 }, { at: '2026-12-09T04:00:00Z', lower: 40.2, upper: 55 },
+            { at: corrected.submittedAt, lower: 43.3, upper: 55 }];
+        expect(change(live({ trend }).root)).toBe('Up 3 points since your answers on 9 Dec (40% in place then).');
+        expect(change(live({ trend: [{ ...trend[1], lower: 44 }, trend[2]] }).root)).toBe('Down 1 point since your answers on 9 Dec (44% in place then).');
+        expect(change(live({ trend: [{ ...trend[1], lower: 43 }] }).root)).toBe('No change since your answers on 9 Dec (43% in place then).');
+        expect(change(live({ trend: [{ at: '2025-12-09T04:00:00Z', lower: 40, upper: 50 }] }).root)).toContain('on 9 Dec 2025');
+        // 10:30 pm NZ on 10 Dec is an earlier NZ day than 10:47 am on 11 Dec, though both are 10 Dec in UTC.
+        expect(change(live({ trend: [{ at: '2026-12-10T09:30:00Z', lower: 38, upper: 50 }] }).root)).toContain('Up 5 points since your answers on 10 Dec');
+        expect(change(live({ trend: null }).root)).toBe('Movement since earlier answers is unavailable.');
+    });
+
+    test('one current report per framework, with earlier versions kept under Change history', () => {
+        const paid = { ...sample.previous, assessmentId: 'iso-1', framework: 'ISO 27001 readiness', submittedAt: '2026-12-02T01:00:00Z' };
+        const { root, button, downloadReport } = live({ trend: [], submitted: [first, corrected, paid] });
+        const side = root.querySelector('.board-report-detail');
+        const current = Array.from(side.querySelector('.dashboard-attention-list').children, item => item.querySelector('span').textContent);
+        expect(current).toEqual(['NCSC cyber check · Answers as at 11 December 2026', 'ISO 27001 readiness · Answers as at 2 December 2026']);
+        const changes = side.querySelector('.board-report-history');
+        expect(changes.tagName).toBe('DETAILS');
+        expect(changes.querySelector('summary').textContent).toBe('Change history (1 earlier version)');
+        const older = changes.querySelector('li');
+        expect(older.querySelector('span').textContent).toMatch(/^Saved 11 December 2026 · 10:00\s?am NZ time · NCSC cyber check/);
+        button('Download detailed assessment report').click();
+        chooseReport(older.querySelector('input'));
+        button('Download detailed assessment report').click();
+        expect(downloadReport.mock.calls.map(([id]) => id)).toEqual(['live-v2', 'live-v1']);
+    });
+
+    test('a single live record has no Change history and the session without live mode keeps check wording', () => {
+        const single = live({ previous: null, submitted: [corrected], trend: [] }).root;
+        expect(single.querySelector('.board-report-history')).toBeNull();
+        expect(single.querySelector('.board-report-detail').querySelector('h3').textContent).toBe('NCSC cyber check · Answers as at 11 December 2026');
+        const plain = setup({ latest: corrected, previous: first, trend: [] }).root;
+        expect(change(plain)).toContain('since the previous check');
+        expect(plain.textContent).toContain('Report 2 of 2');
+        expect(plain.textContent).not.toContain('Answers as at');
+    });
+});

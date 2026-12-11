@@ -9,6 +9,9 @@
 // planMissing: optional true when the read worked but the latest check has no plan yet.
 // savedChecks: eligible saved tool results { label, headline, updatedAt }; checksUnavailable: optional partial-read notice.
 // now: optional ISO timestamp or Date for NZ review dates. organisationName: optional display text.
+// live: optional true when each framework's assessment is one live record (#948). latest is then the current
+//   record, dated by its answers; movement compares with trend, the latest result of each NZ day
+//   [{ at, lower, upper }] oldest first (null when unavailable). Earlier versions sit under Change history.
 // Host actions: optional downloadSummary(html), downloadReport(assessmentId, issuedLabel), optional openShare(assessmentId), openCyber() and openPlan().
 // Returns { destroy() }. No reads, writes or exports are initiated on mount.
 (function (root, factory) {
@@ -22,6 +25,8 @@
     const dateFormat = new Intl.DateTimeFormat('en-NZ', { ...nz, dateStyle: 'long' });
     const savedDate = new Intl.DateTimeFormat('en-NZ', { ...nz, day: 'numeric', month: 'short', year: 'numeric' });
     const timeFormat = new Intl.DateTimeFormat('en-NZ', { ...nz, hour: 'numeric', minute: '2-digit' });
+    const dayParts = new Intl.DateTimeFormat('en-NZ', { ...nz, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const shortDate = new Intl.DateTimeFormat('en-NZ', { ...nz, day: 'numeric', month: 'short' });
     const text = value => typeof value === 'string' ? value.trim() : '';
     const validCheck = row => row && text(row.assessmentId) && (!row.status || row.status === 'submitted');
     function checkDate(row) {
@@ -54,6 +59,26 @@
         const unit = (range ? 'percentage point' : 'point') + (Math.abs(delta) === 1 ? '' : 's');
         const movement = delta === 0 ? ' is unchanged' : (delta > 0 ? ' rose by ' : ' fell by ') + Math.abs(delta) + ' ' + unit;
         return subject + movement + ' since the previous check (' + scoreLabel(prior) + ').';
+    }
+    // #1582: the NZ calendar day of a time, as YYYY-MM-DD, or '' when unknown.
+    function nzDay(at) {
+        if (!Number.isFinite(at)) return '';
+        const parts = Object.fromEntries(dayParts.formatToParts(at).map(part => [part.type, part.value]));
+        return parts.year + '-' + parts.month + '-' + parts.day;
+    }
+    // #1582: a correction is an edit to the same live record, so only answers from an earlier NZ day count as movement.
+    function liveChange(latest, trend) {
+        const current = scoreOf(latest), today = nzDay(Date.parse(latest.submittedAt));
+        if (!Array.isArray(trend) || current?.kind !== 'range' || !today) return 'Movement since earlier answers is unavailable.';
+        const earlier = trend.filter(point => Number.isFinite(point?.lower) && point.lower >= 0 && point.lower <= 100 &&
+            nzDay(Date.parse(point.at)) && nzDay(Date.parse(point.at)) < today).pop();
+        if (!earlier) return 'No answers from an earlier day to compare with yet.';
+        const then = Date.parse(earlier.at), was = headlines.wholePercent(earlier.lower);
+        const delta = headlines.wholePercent(current.lower) - was;
+        const year = nzDay(then).slice(0, 4) === today.slice(0, 4) ? '' : ' ' + nzDay(then).slice(0, 4);
+        const since = ' since your answers on ' + shortDate.format(then) + year + ' (' + was + '% in place then).';
+        if (delta === 0) return 'No change' + since;
+        return (delta > 0 ? 'Up ' : 'Down ') + Math.abs(delta) + ' point' + (Math.abs(delta) === 1 ? '' : 's') + since;
     }
     function planLines(plan, now, missing) {
         // #1449: a check with no plan yet is normal, not an error.
@@ -167,7 +192,9 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
         }
         const header = node('header');
         line(header, 'h2', 'Board summary');
-        const byline = [text(options.organisationName), ...(latest ? [text(latest.framework), checkDate(latest)] : [])].filter(Boolean);
+        const live = options.live === true;
+        const asAt = row => (live ? 'Answers as at ' : '') + checkDate(row);
+        const byline = [text(options.organisationName), ...(latest ? [text(latest.framework), asAt(latest)] : [])].filter(Boolean);
         if (byline.length) line(header, 'p', byline.join(' · '), 'dashboard-muted');
         // #1529: the same reference as the Results paper, so copies can be matched.
         if (latest && text(latest.assessmentId)) line(header, 'p', 'Assessment reference: ' + latest.assessmentId.slice(0, 8), 'dashboard-muted');
@@ -194,7 +221,7 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
                 line(copyText, 'p', score.lower === score.upper ? 'Reported in place.' :
                     'The lower figure is the share reported in place. The upper figure includes answers still to confirm.');
             }
-            line(copyText, 'p', change(latest, previous), 'board-paper-change');
+            line(copyText, 'p', live ? liveChange(latest, options.trend) : change(latest, previous), 'board-paper-change');
         }
         if (savedChecks.length) {
             line(paper, 'h3', 'Saved checks');
@@ -302,44 +329,69 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
         const past = node('section', '', 'ncsc-scorecard board-report-detail');
         past.append(node('h2', 'Detailed assessment report'));
         const list = node('ul', '', 'dashboard-attention-list');
-        const groupLabel = row => checkDate(row) + ' · ' + (text(row.framework) || 'Framework unavailable');
-        const totals = new Map();
-        for (const row of history) {
-            const key = groupLabel(row);
-            totals.set(key, (totals.get(key) || 0) + 1);
-        }
-        const remaining = new Map(totals);
         let selected = latest;
-        if (history.length > 1) past.append(node('p', 'Choose a submitted check to download.'));
-        for (const row of history) {
+        function choice(row, label) {
             const item = node('li', '', 'dashboard-attention-item');
-            let label = groupLabel(row);
-            const total = totals.get(label);
-            if (total > 1) {
-                const index = remaining.get(label);
-                remaining.set(label, index - 1);
-                const time = Number.isFinite(at(row)) ? ' · ' + timeFormat.format(at(row)) + ' NZ time' : '';
-                label += time + ' · Report ' + index + ' of ' + total;
-            }
-            if (row.assessmentId === latest.assessmentId) label += ' · Current report';
             if (history.length > 1) {
-                const choice = node('label');
+                const pick = node('label');
                 const radio = node('input');
                 radio.type = 'radio';
                 radio.name = 'board-assessment';
                 radio.checked = row.assessmentId === latest.assessmentId;
                 radio.addEventListener('change', () => { if (radio.checked) selected = row; });
-                choice.append(radio, node('span', label));
-                item.append(choice);
+                pick.append(radio, node('span', label));
+                item.append(pick);
             } else item.append(node('h3', label));
             if (row.headline || scoreOf(row)) item.append(node('p', row.headline?.headline || scoreLabel(scoreOf(row))));
-            list.append(item);
+            return item;
+        }
+        const time = row => Number.isFinite(at(row)) ? ' · ' + timeFormat.format(at(row)) + ' NZ time' : '';
+        if (live) {
+            // #1582: one report per framework, the current record; earlier versions stay under Change history.
+            const currents = new Map([[text(latest.framework), latest]]);
+            for (const row of history) if (!currents.has(text(row.framework))) currents.set(text(row.framework), row);
+            const kept = new Set(Array.from(currents.values(), row => row.assessmentId));
+            const earlier = history.filter(row => !kept.has(row.assessmentId));
+            if (earlier.length) past.append(node('p', 'Download the current answers, or choose an earlier version under Change history.'));
+            for (const row of currents.values()) list.append(choice(row, (text(row.framework) || 'Framework unavailable') + ' · ' + asAt(row)));
+            past.append(list);
+            if (earlier.length) {
+                const changes = node('details', '', 'board-report-history');
+                changes.append(node('summary', 'Change history (' + earlier.length + ' earlier version' + (earlier.length === 1 ? '' : 's') + ')'),
+                    node('p', 'Each earlier version is kept as the answers stood when they were saved.', 'dashboard-muted'));
+                const older = node('ul', '', 'dashboard-attention-list');
+                const several = currents.size > 1;
+                for (const row of earlier) older.append(choice(row, 'Saved ' + checkDate(row) + time(row) + (several ? ' · ' + (text(row.framework) || 'Framework unavailable') : '')));
+                changes.append(older);
+                past.append(changes);
+            }
+        } else {
+            const groupLabel = row => checkDate(row) + ' · ' + (text(row.framework) || 'Framework unavailable');
+            const totals = new Map();
+            for (const row of history) {
+                const key = groupLabel(row);
+                totals.set(key, (totals.get(key) || 0) + 1);
+            }
+            const remaining = new Map(totals);
+            if (history.length > 1) past.append(node('p', 'Choose a submitted check to download.'));
+            for (const row of history) {
+                let label = groupLabel(row);
+                const total = totals.get(label);
+                if (total > 1) {
+                    const index = remaining.get(label);
+                    remaining.set(label, index - 1);
+                    label += time(row) + ' · Report ' + index + ' of ' + total;
+                }
+                if (row.assessmentId === latest.assessmentId) label += ' · Current report';
+                list.append(choice(row, label));
+            }
+            past.append(list);
         }
         // Mockup match (#1475): say what the detailed report holds (its real sections).
         const inside = node('ul', '', 'board-report-inside');
         for (const value of ['Results for each framework area', 'Management follow-up prompts', 'Evidence state for every question', 'Scope and limitations'])
             inside.append(node('li', value));
-        past.append(list, node('p', 'What the report includes:', 'board-report-inside-label'), inside, button('Download detailed assessment report', typeof options.downloadReport === 'function' &&
+        past.append(node('p', 'What the report includes:', 'board-report-inside-label'), inside, button('Download detailed assessment report', typeof options.downloadReport === 'function' &&
             (() => options.downloadReport(selected.assessmentId, issuedLabels.get(selected.assessmentId))), typeof options.downloadSummary !== 'function'));
         page.classList.add('dashboard-overview-grid', 'board-report-layout');
         side.append(past);
