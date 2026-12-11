@@ -35,7 +35,7 @@ test('the button asks the host for the shown assessment and reports success', as
     button.click(); await settle();
     expect(downloadReport).toHaveBeenCalledWith(submitted.assessmentId);
     expect(button.disabled).toBe(false);
-    expect(statusText(button)).toBe('Report downloaded. It is a self-assessment that No Fries has not reviewed.');
+    expect(statusText(button)).toBe('Report downloaded.');
 });
 
 test.each([[async () => false], [async () => { throw new Error('offline'); }]])('a failed download says so', async impl => {

@@ -1431,7 +1431,7 @@
                     try { saved = await options.downloadReport(assessmentId); } catch (_) { saved = false; }
                     if (!live(token)) return;
                     download.disabled = false;
-                    status.textContent = saved ? 'Report downloaded. It is a self-assessment that No Fries has not reviewed.'
+                    status.textContent = saved ? 'Report downloaded.'
                         : 'The report could not be downloaded. Try again in a moment.';
                 });
                 download.classList.add('dashboard-button-secondary'); handoff.append(download);
@@ -1761,7 +1761,7 @@
                 renderFilter(domain);
             });
             root.append(follow);
-            calculation.append(summary, node('p', '', 'This self-reported assessment helps you plan improvements. It does not establish risk priority, control effectiveness, audit assurance or certification.'), v2
+            calculation.append(summary, v2
                 // v2 (#399): weighted questions and graded credit, held in hundredths.
                 ? node('p', '', 'Each question has a weight of 1, 2 or 3. Your answer earns all, part or none of that weight: Yes, in place and checked earns all of it, Partly in place half, Sometimes but not written down or checked a quarter, and No nothing. The extra login method question earns part of its weight by method. I don\'t know and missing answers earn nothing in the lower figure and all of the weight in the upper figure. ' + questionnaire.notApplicableRule(true))
                 : node('p', '', 'No Fries gives each question equal weight: Yes = 1, Partial = 0.5 and No = 0. Unknown, missing and Not applicable answers contribute 0 to the lower figure and 1 to the higher figure. A Not applicable answer stays in the count. There is no review that takes it out.'),

@@ -740,10 +740,9 @@
             const stamp = element('time');
             informationStamp = stamp; showInformationTime();
             stamp.hidden = true;
-            footer.append(stamp,
-                element('p', '', current.key === 'cyber_security' && options.paidFrameworks
-                    ? 'This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.'
-                    : 'Assessment indicators are not audit, assurance or certification.'));
+            // #1551 item 6: no caveat line on every page. The stamp stays for hosts and tests.
+            footer.append(stamp);
+            footer.hidden = true;
             main.append(footer);
         }
         // People read local time; keep the exact instant in the datetime attribute.
@@ -920,7 +919,7 @@
         function renderShareLinks(section, port) {
             const status = element('p', 'dashboard-muted', 'Loading your share links…');
             status.setAttribute('role', 'status'); status.id = 'share-links-status'; status.tabIndex = -1;
-            const note = element('p', 'dashboard-muted', 'Readers can work out which controls are not listed. This is a self-assessment, not a certification.');
+            const note = element('p', 'dashboard-muted', 'Readers can work out which controls are not listed. Self-assessment, not certification.');
             const list = element('ul', 'dashboard-share-links'); list.id = 'share-links-list';
             const created = element('div', 'dashboard-share-created'); created.hidden = true;
             const formSlot = element('div', '');

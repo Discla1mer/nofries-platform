@@ -2297,7 +2297,8 @@ describe('ready Cyber composition', () => {
     test('locked choices open the contact form and the free choice opens the existing questionnaire', async () => {
         const h = await pick([]), root = h.elements.dashboardApp;
         expect(root.textContent.match(/Locked/g)).toHaveLength(3);
-        expect(root.textContent).toContain('This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.');
+        // #1551 item 6: no caveat footer on dashboard pages.
+        expect(root.textContent).not.toContain('not certification');
         const link = root.querySelectorAll('a').find(a => a.textContent === 'Request access');
         expect(link.href).toBe('/contact.html?service=framework_readiness'); expect(h.requests).toHaveLength(6);
         pickButton(h, 'Start').click(); await flush();

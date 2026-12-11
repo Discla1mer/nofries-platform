@@ -88,7 +88,7 @@
         note.append(el('span', 'Adapted and grouped by No Fries from the Australian Signals Directorate’s '),
             link('Essential Eight maturity model (November 2023), Appendix A', source),
             el('span', ', © Commonwealth of Australia 2023, '), link('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'),
-            el('span', '. These self-reported answers do not establish a maturity level.'));
+            el('span', '. Your answers do not set a maturity level.'));
         section.append(buttons, feedback, note);
         update();
         root.replaceChildren(section);

@@ -30,7 +30,8 @@ test('uses current completed actions and distinguishes an upload, a location not
     expect(root.textContent).toContain('2 Mar 2027');
     expect(root.textContent).toContain('4 Apr 2027');
     expect(root.textContent).toContain('No review recorded');
-    expect(root.textContent.split(disclaimer)).toHaveLength(2);
+    // #1551 item 6: no caveat line under the register.
+    expect(root.textContent).not.toContain(disclaimer);
     for (const [filter, expected] of [
         ['Review due', [sample[0].title]], ['Overdue', [sample[1].title, 'No proof recorded']],
         ['No file yet', [sample[1].title, 'No proof recorded']], ['All', sample.map(row => row.title)]
