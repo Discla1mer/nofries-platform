@@ -64,15 +64,24 @@
         const questions = new Set(publication.questions.map(q => q.id));
         if (new Set(a.responses.map(row => row.itemId)).size !== a.responses.length ||
             a.responses.some(row => !questions.has(row.itemId))) throw host.invalid();
-        let headline = a.responses.length + ' of ' + questions.size + ' answered';
-        if (sealed) {
-            const reader = await host.renderer('results');
-            reader.groups(record, publication); // Validate the sealed answers against the published framework.
-            const inPlace = new Set(publication.responseOptions.filter(option => option.implementationFactor === 1 || option.id === 'yes').map(option => option.id));
-            headline = a.responses.filter(row => inPlace.has(row.optionId)).length + ' of ' + a.responses.length + ' reported in place';
-        }
-        return { headline, assessmentId: latest.assessmentId, updatedAt: latest.updatedAt,
-            link: sealed ? 'View results' : 'Resume assessment' };
+        // Every sealed answer must be one of the published options. The card needs only these
+        // counts, so it does not load the full results page (which differs by check).
+        const options = new Map((Array.isArray(publication.responseOptions) ? publication.responseOptions : []).map(option => [option?.id, option]));
+        if (sealed && a.responses.some(row => !options.has(row.optionId))) throw host.invalid();
+        const headline = sealed ? sealedHeadline(ref, options, a.responses) : a.responses.length + ' of ' + questions.size + ' answered';
+        return { headline, assessmentId: latest.assessmentId, updatedAt: latest.updatedAt, submitted: sealed,
+            answered: a.responses.length, total: questions.size, link: sealed ? 'View results' : 'Resume assessment' };
+    }
+    // Each check counts in its own terms: NIST outcomes, ISO controls that apply
+    // (not applicable ones are left out, as on its results page), Health practices.
+    function sealedHeadline(ref, options, responses) {
+        const iso = ref.profileId === 'nf-iso-27001-2022-readiness', health = ref.profileId === 'nf-health-level-2-readiness';
+        const counted = iso ? responses.filter(row => options.get(row.optionId)?.applicable !== false) : responses;
+        const inPlace = counted.filter(row => {
+            const option = options.get(row.optionId);
+            return option.implementationFactor === 1 || option.id === 'yes';
+        }).length;
+        return inPlace + ' of ' + counted.length + (iso ? ' applicable controls' : health ? ' practices' : ' outcomes') + ' in place';
     }
 
     // Collection pages are ordered by ID. Update the newest draft and submission

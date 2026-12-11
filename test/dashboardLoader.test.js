@@ -2147,7 +2147,7 @@ describe('ready Cyber composition', () => {
     }
     const registry = require('../api/shared/protectedAssets/dashboardRegistry');
     const tuple = ({ moduleId, profileId, version }) => ({ moduleId, profileId, version });
-    async function pick(grants, allowCollection = true, hash = '#cyber-security', mode = 'editable') {
+    async function pick(grants, allowCollection = true, hash = '#cyber-security', mode = 'editable', paidPage) {
         const h = harness({ cyber: true, hash });
         h.paidScripts = [];
         h.window.NoFriesDashboardRegistry = registry;
@@ -2168,10 +2168,29 @@ describe('ready Cyber composition', () => {
             expect(h.requests[5].init.method).toBe('GET');
             expect(h.requests[5].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
             await ncscReply(h, 5, 200, { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
+            // Each included paid card reads its saved progress; none is saved yet.
+            if (allowCollection) await answerPaidStatus(h, grants.length, paidPage);
         }
+        h.base = h.requests.length;
         return h;
     }
+    const paidPath = ref => '/api/dashboard/frameworks/' + ref.profileId + '/' + ref.version + '/assessments';
+    async function answerPaidStatus(h, count, page = ref => ({ schemaVersion: 1, publication: { status: 'published',
+        profile: { id: ref.profileId, version: ref.version } }, assessments: [], nextAfterAssessmentId: null })) {
+        await flush();
+        const reads = h.requests.map((row, index) => [row, index]).filter(([row]) => row.url.includes('/frameworks/'));
+        expect(reads).toHaveLength(count);
+        for (const [row, index] of reads) {
+            const ref = registry.paidFrameworks.find(item => row.url === paidPath(item));
+            expect(ref).toBeTruthy(); expect(row.init.method).toBe('GET');
+            expect(row.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+            await h.reply(index, 200, page(ref));
+        }
+    }
     const pickButton = (h, text) => h.elements.dashboardApp.querySelectorAll('button').find(button => button.textContent === text);
+    // A paid card's button reads Start, Continue or View results once its saved progress is known.
+    const paidButton = (h, ref) => h.elements.dashboardApp.querySelectorAll('button')
+        .find(button => button.getAttribute('aria-label')?.endsWith(' — ' + ref.label));
     const previewHref = '/fictional-iso-example.html';
     test('a read-only hub with a draft reports no submission and leaves the draft unread', async () => {
         const h = harness({ cyber: true, hash: '#cyber-security' });
@@ -2276,7 +2295,9 @@ describe('ready Cyber composition', () => {
                 if (links.length) expect([links[0].href, links[0].textContent]).toEqual(previews[ref.profileId]);
             }
             expect(root.querySelectorAll('a').filter(link => link.href?.startsWith('/fictional-'))).toHaveLength(2 - included.filter(index => index < 2).length);
-            expect(h.requests.some(row => row.url.includes('/frameworks/'))).toBe(false);
+            // Only the included checks read their own saved progress; locked ones read nothing.
+            expect(h.requests.filter(row => row.url.includes('/frameworks/')).map(row => row.url).sort())
+                .toEqual(included.map(index => paidPath(registry.paidFrameworks[index])).sort());
         });
     test('the flag-off Cyber Security view has no buyer example entry', async () => {
         const h = harness({ cyber: true, hash: '#cyber-security' });
@@ -2310,19 +2331,70 @@ describe('ready Cyber composition', () => {
         const h = await pick([tuple(ref)]), root = h.elements.dashboardApp;
         expect(root.textContent.match(/Locked/g)).toHaveLength(2);
         expect(pickButton(h, 'Open ' + registry.paidFrameworks.find(other => other !== ref).label)).toBeUndefined();
-        pickButton(h, 'Open ' + ref.label).click(); await flush();
-        const path = '/api/dashboard/frameworks/' + ref.profileId + '/' + ref.version + '/assessments';
-        expect(h.requests[6].url).toBe(path);
-        expect(h.requests[6].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+        expect(paidButton(h, ref).textContent).toBe('Start');
+        paidButton(h, ref).click(); await flush();
+        const path = paidPath(ref), at = h.base;
+        expect(h.requests[at].url).toBe(path);
+        expect(h.requests[at].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
         const page = { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version } },
             assessments: [{ assessmentId: 'saved-1', status: 'submitted', revision: 3, updatedAt: NOW }], nextAfterAssessmentId: 'saved-1' };
-        await h.reply(6, 200, page); expect(root.textContent).toContain('saved-1');
+        await h.reply(at, 200, page); expect(root.textContent).toContain('saved-1');
         pickButton(h, 'Load more assessments').click(); await flush();
-        expect(h.requests[7].url).toBe(path + '?afterAssessmentId=saved-1');
-        await h.reply(7, 403, {}); expect(root.textContent).not.toContain('saved-1');
+        expect(h.requests[at + 1].url).toBe(path + '?afterAssessmentId=saved-1');
+        await h.reply(at + 1, 403, {}); expect(root.textContent).not.toContain('saved-1');
         pickButton(h, 'Back to assessment choices').click(); await flush();
         expect(root.textContent).toContain('Choose an assessment');
         expect(h.requests.every(row => row.init.method === 'GET')).toBe(true);
+    });
+    // #1582: a submitted paid check reads as done, like the free checks, from its latest submission.
+    const SUBMITTED_AT = '2026-12-10T22:30:00.000Z';
+    const sealedPublication = ref => ({ status: 'published', profile: { id: ref.profileId, version: ref.version },
+        catalogueSha256: 'a'.repeat(64), sourceCatalogueSha256: 'b'.repeat(64), questions: [{ id: 'q1' }, { id: 'q2' }],
+        responseOptions: [{ id: 'yes', label: 'Yes', applicable: true, implementationFactor: 1 },
+            { id: 'no', label: 'No', applicable: true, implementationFactor: 0 }] });
+    const sealedPage = ref => ({ schemaVersion: 1, publication: sealedPublication(ref),
+        assessments: [{ assessmentId: 'sealed-1', status: 'submitted', revision: 2, updatedAt: SUBMITTED_AT }], nextAfterAssessmentId: null });
+    const sealedRecord = ref => ({ schemaVersion: 1, assessment: { assessmentId: 'sealed-1', revision: 2, status: 'submitted',
+        moduleId: ref.moduleId, profileRef: { profileId: ref.profileId, profileVersion: ref.version,
+            catalogueSha256: 'a'.repeat(64), sourceCatalogueSha256: 'b'.repeat(64) },
+        responses: [{ itemId: 'q1', optionId: 'yes' }, { itemId: 'q2', optionId: 'no' }] } });
+    test.each(registry.paidFrameworks)('a submitted $label shows as done on All checks and opens that submission', async ref => {
+        const h = await pick([tuple(ref)], true, '#cyber-security', 'editable', sealedPage), root = h.elements.dashboardApp;
+        expect(h.requests[h.base - 1].url).toBe(paidPath(ref) + '/sealed-1');
+        await h.reply(h.base - 1, 200, sealedRecord(ref));
+        const action = paidButton(h, ref), card = action.parentElement;
+        expect(action.textContent).toBe('View results');
+        expect(card.querySelector('h2').textContent).toBe(ref.label);
+        // The NZ day, as on the free checks: 10 Dec 22:30 UTC is 11 Dec in Auckland.
+        expect(card.querySelector('.check-hub-done').textContent).toBe('Done 11 Dec');
+        const kind = { 'nf-iso-27001-2022-readiness': 'applicable controls', 'nf-health-level-2-readiness': 'practices' }[ref.profileId] || 'outcomes';
+        expect(card.textContent).toContain('1 of 2 ' + kind + ' in place');
+        expect(card.textContent).not.toContain('Included');
+        action.click(); await flush();
+        // The listing, then that same submission.
+        expect(h.requests.slice(h.base).map(row => row.url)).toEqual([paidPath(ref)]);
+        await h.reply(h.base, 200, sealedPage(ref)); await flush();
+        expect(h.requests.at(-1).url).toBe(paidPath(ref) + '/sealed-1');
+        expect(h.requests.every(row => row.init.method === 'GET')).toBe(true);
+    });
+    test('Overview shows a card for each submitted paid check', async () => {
+        const grants = registry.paidFrameworks.map(tuple);
+        const h = await pick(grants, true, '#overview'), root = h.elements.dashboardApp;
+        await answerPaidStatus(h, grants.length, sealedPage);
+        await flush();
+        for (const ref of registry.paidFrameworks) {
+            const index = h.requests.findIndex(row => row.url === paidPath(ref) + '/sealed-1');
+            expect(index).toBeGreaterThan(4);
+            await h.reply(index, 200, sealedRecord(ref));
+        }
+        const cards = root.querySelectorAll('.overview-check').filter(card => !card.hidden);
+        for (const ref of registry.paidFrameworks) {
+            const card = cards.find(item => item.querySelector('h3')?.textContent === ref.label);
+            expect(card).toBeTruthy();
+            expect(card.textContent).toContain('Saved 11 Dec 2026');
+            expect(card.querySelector('a').textContent).toBe('View results');
+        }
+        expect(h.paidScripts.filter(src => src.includes('/assets/results.js'))).toHaveLength(0);
     });
     test('#948 extras: a refused live request keeps its framework error code, and only that', async () => {
         const ref = registry.paidFrameworks[0], h = harness({ cyber: true, hash: '#cyber-security' });
@@ -2442,46 +2514,46 @@ describe('ready Cyber composition', () => {
         const append = h.document.head.append;
         let complete;
         h.document.head.append = script => { complete = () => append(script); };
-        pickButton(h, 'Open ' + ref.label).click(); await flush();
+        paidButton(h, ref).click(); await flush();
         // Advance the wall clock without firing the scheduled session-expiry callback.
         jest.setSystemTime(new Date(state().expiresAt));
         complete(); await flush();
-        expect(h.requests).toHaveLength(6);
+        expect(h.requests).toHaveLength(h.base);
         expect(h.window.NoFriesPaidCollection).toBeUndefined();
         expect(h.elements.dashboardApp.textContent).not.toContain('Saved assessments');
     });
     test('paid collection data delivered at session expiry stays out of the document', async () => {
         const ref = registry.paidFrameworks[0], h = await pick([tuple(ref)]);
-        pickButton(h, 'Open ' + ref.label).click(); await flush();
-        expect(h.requests[6].url).toContain('/assessments');
+        paidButton(h, ref).click(); await flush();
+        expect(h.requests[h.base].url).toContain('/assessments');
         jest.setSystemTime(new Date(state().expiresAt));
-        await h.reply(6, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version } },
+        await h.reply(h.base, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version } },
             assessments: [{ assessmentId: 'synthetic-expired', status: 'submitted', revision: 1, updatedAt: NOW }], nextAfterAssessmentId: null });
         expect(h.elements.dashboardApp.textContent).not.toContain('synthetic-expired');
-        expect(h.requests).toHaveLength(7);
+        expect(h.requests).toHaveLength(h.base + 1);
     });
     test('a different publication cannot disclose saved assessment headers', async () => {
         const [nist, iso] = registry.paidFrameworks, h = await pick([tuple(nist)]);
-        pickButton(h, 'Open ' + nist.label).click(); await flush();
-        await h.reply(6, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: iso.profileId, version: iso.version } },
+        paidButton(h, nist).click(); await flush();
+        await h.reply(h.base, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: iso.profileId, version: iso.version } },
             assessments: [{ assessmentId: 'wrong-profile', status: 'submitted', revision: 1, updatedAt: NOW }], nextAfterAssessmentId: null });
         expect(h.elements.dashboardApp.textContent).toContain('This assessment is unavailable.');
         expect(h.elements.dashboardApp.textContent).not.toContain('wrong-profile');
     });
     test('a late read after returning to the picker cannot paint the previous collection', async () => {
         const ref = registry.paidFrameworks[1], h = await pick([tuple(ref)]);
-        pickButton(h, 'Open ' + ref.label).click(); await flush();
+        paidButton(h, ref).click(); await flush();
         pickButton(h, 'Back to assessment choices').click(); await flush();
-        await h.reply(6, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version } },
+        await h.reply(h.base, 200, { schemaVersion: 1, publication: { status: 'published', profile: { id: ref.profileId, version: ref.version } },
             assessments: [], nextAfterAssessmentId: null });
         expect(h.elements.dashboardApp.textContent).toContain('Choose an assessment');
         expect(h.elements.dashboardApp.textContent).not.toContain('No saved assessments yet.');
     });
     test('a revoked grant on focus clears the selected paid collection', async () => {
         const ref = registry.paidFrameworks[0], h = await pick([tuple(ref)]);
-        pickButton(h, 'Open ' + ref.label).click(); await flush();
-        h.window.dispatch('focus'); await flush(); await refreshToModule(h, 7);
-        await h.reply(10, 200, { ...h.cyberProjection, paidFrameworks: [] });
+        paidButton(h, ref).click(); await flush();
+        h.window.dispatch('focus'); await flush(); await refreshToModule(h, h.base + 1);
+        await h.reply(h.base + 4, 200, { ...h.cyberProjection, paidFrameworks: [] });
         expect(h.mounts[0].destroy).toHaveBeenCalledTimes(1);
         expect(h.elements.dashboardApp.textContent).not.toContain(ref.label);
     });

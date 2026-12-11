@@ -1462,8 +1462,8 @@
             const heading = element('h2', '', 'Choose an assessment');
             const cards = element('div', 'dashboard-service-cards');
             root.replaceChildren(heading, cards);
-            function checkCard(title, read, open, fallback, key) {
-                const card = panel(title);
+            function checkCard(title, read, open, fallback, key, copy) {
+                const card = panel(title, copy);
                 const status = element('p', 'dashboard-muted', 'Checking saved progress…');
                 const live = () => active() && main.contains(card);
                 let state;
@@ -1544,9 +1544,9 @@
             for (const ref of frameworks) {
                 const included = !lockedRefs.includes(ref);
                 if (included) {
-                    const card = panel(ref.label, ref.description);
-                    card.append(badge('Included'), button('Open ' + ref.label, function () { openFramework(root, ref); }));
-                    cards.append(card);
+                    // The check's current record: done with its date and result, in progress, or not started.
+                    checkCard(ref.label, live => readFrameworkStatus(ref, live),
+                        state => openFramework(root, ref, state?.id), 'Open ' + ref.label, undefined, ref.description);
                 } else {
                     if (!lockedPanel) {
                         lockedPanel = element('section', 'dashboard-panel dashboard-paid-checks');
@@ -1586,6 +1586,17 @@
                 lockedPanel.append(buy);
                 cards.append(lockedPanel);
             }
+        }
+        // Reuses the Overview summary: the latest submitted record, else (when editable) the latest draft.
+        function readFrameworkStatus(ref, live) {
+            const host = options.paidHost(ref, live);
+            overviewHosts.push(host);
+            return host.renderer('collection').then(factory => live() && factory.summary(ref, host)).then(result => {
+                if (result === null) return { state: host.editable ? 'empty' : 'no-submission', editable: host.editable };
+                if (!result) return result;
+                if (result.submitted) return { state: 'done', id: result.assessmentId, date: result.updatedAt, result: { headline: result.headline } };
+                return { state: 'draft', id: result.assessmentId, answered: result.answered, total: result.total };
+            });
         }
         function openFramework(root, ref, assessmentId) {
             const back = button('Back to assessment choices', backToFrameworkPicker, 'dashboard-text-button');
