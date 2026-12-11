@@ -267,8 +267,9 @@ describe('flag off: output unchanged', () => {
         // The paid projection is server-only and currently has no serving caller.
         expect(served.filter(([file, source]) => file !== paidHelper && /paidStartingSuggestions/.test(source))).toEqual([]);
         const paidSource = served.find(([file]) => file === paidHelper)[1];
+        // It keeps the fixed v1 crosswalk and reaches v2 only through the flag-checked selector.
         expect(paidSource.match(/require\(\s*['"][^'"]*nistNcscCrosswalk[^'"]*['"]\s*\)/g))
-            .toEqual(["require('./nistNcscCrosswalk')"]);
+            .toEqual(["require('./nistNcscCrosswalk')", "require('./nistNcscCrosswalkSet')"]);
         // Every other reference in the serving tree stays in the crosswalk internals.
         // #948 L8: the NIST live view lists NCSC question links for suggestions. It is
         // reachable only with the live assessment and paid frameworks on, and it reads

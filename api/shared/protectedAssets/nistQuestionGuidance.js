@@ -1,4 +1,4 @@
-// No Fries editorial coaching, edition 2026-12-07.1. For the protected NIST questionnaire.
+// No Fries editorial coaching, edition 2026-12-11.1. For the protected NIST questionnaire.
 // Official outcome text and IDs come from the admitted publication (CSWP 29, Appendix A):
 // https://doi.org/10.6028/NIST.CSWP.29
 // Actions and answer examples are original illustrations informed by the corresponding rows of
@@ -54,7 +54,21 @@
             review: 'Revisit when a supplier gains access or its fallback changes.',
             scopeNote: 'A list ordered by spend can miss a free but essential service.'
         },
+        'ID.AM-01-Q1': {
+            priority: true,
+            nextStep: 'List every laptop, phone, tablet, till, printer, router and server the business manages. Note who uses or looks after each one and when you last checked the list.',
+            examples: {
+                yes: 'Our device list covers every computer, phone, network device and till we manage. We update it when a device arrives, changes hands or is retired, and check it in full at least once a year.',
+                partial: 'The office laptops are listed. Staff phones that open work email and the router at the depot are missing.',
+                no: 'We have no list of our devices. We find out what we own when something breaks.',
+                unknown: 'Our IT provider may keep a device list. We have never seen it or checked it against what staff use.'
+            },
+            proof: 'Keep the dated device list with device type, owner role and status. Leave out personal details.',
+            review: 'Update the list when a device is bought, handed over, lost or retired, and check it in full at least once a year.',
+            scopeNote: 'A purchase record shows what was bought, not what is still in use. Include personal phones used for work email and network devices such as the router.'
+        },
         'ID.AM-02-Q1': {
+            priority: true,
             nextStep: 'Follow one order from booking to invoice. List each app, integration and system you manage, who looks after it and when the list was checked.',
             examples: {
                 yes: 'Our register covers the software, services and systems we manage, and we update it as tools come and go.',
@@ -90,7 +104,21 @@
             review: 'Review when a spare becomes the only dispatch device.',
             scopeNote: 'A low-cost device can hold the only dispatch copy.'
         },
+        'ID.RA-01-Q1': {
+            priority: true,
+            nextStep: 'Turn on update and security alerts for your devices, website and key online services, or ask your IT provider for regular scan results. Record each critical issue, the system it affects and its fix date: within 2 days on internet-facing systems and within 2 weeks on other systems.',
+            examples: {
+                yes: 'We get alerts or scan results for every system in scope, check whether each issue affects us and record it with a fix date. Critical issues on internet-facing systems are given 2 days to fix and others 2 weeks.',
+                partial: 'Laptops report missing updates, but nobody checks the website plugins or the router for known weaknesses.',
+                no: 'We only learn about a weakness when a supplier or the news tells us, and we keep no record of it.',
+                unknown: 'Our IT provider says it scans our systems. We have never seen the results or which issues it recorded.'
+            },
+            proof: 'Keep a dated list of issues found, with the system affected, severity, whether it applies to you and the fix date. Leave out technical exploit details.',
+            review: 'Check alerts at least weekly, and review the list when you add an internet-facing system or change IT provider.',
+            scopeNote: 'Automatic updates on laptops cover one kind of weakness. Include the website, remote access, network devices and weak settings, not only missing updates.'
+        },
         'ID.IM-04-Q1': {
+            priority: true,
             nextStep: 'Give the relief dispatcher a fictional booking outage. Ask which plan tells them who handles the incident, how deliveries continue and how bookings are restored. Fix any stale instructions and share the update.',
             examples: {
                 yes: 'Our incident response, continuity and recovery plans have owners, reach staff and their backups, and are updated after exercises or incidents.',
@@ -102,53 +130,96 @@
             review: 'Repeat after a roster or provider change.',
             scopeNote: 'One successful call tests one contact route. Check the other plans that keep the business operating.'
         },
-        'PR.AA-03-Q1': {
-            nextStep: 'Start with email, banking and the admin account for your critical service. Check that each person must use MFA. Ask how connected apps and devices prove their identity too.',
+        'PR.AA-01-Q1': {
+            priority: true,
+            nextStep: 'List everyone and everything that signs in to your important systems: staff, contractors, shared logins and connected apps. Give each person their own login, remove shared logins where you can and close accounts on the day someone leaves.',
             examples: {
-                yes: 'Across our service, each person signs in and high-risk accounts require MFA. Connected apps use their own credentials and devices must prove their identity before connecting.',
-                partial: 'The owner uses MFA for email. A second administrator can still sign in with a password alone.',
-                no: 'Our check covers the depot order system. It accepts any person, app or device on the network without checking identity.',
+                yes: 'Each person has their own named account, shared logins are removed or controlled, app and device credentials have an owner, and accounts are closed on the day someone leaves.',
+                partial: 'Staff have their own email accounts, but the booking system still uses one shared login and a former contractor still has an open account.',
+                no: 'We share logins and passwords, and nobody closes accounts when people leave.',
+                unknown: 'Our IT provider sets up accounts. We do not know whether leavers are removed or who holds the app passwords.'
+            },
+            proof: 'Keep a dated account review showing how many accounts were checked, leavers removed and shared logins remaining. Leave out passwords and account names.',
+            review: 'Check when someone joins, changes role or leaves, and review all accounts at least once a year.',
+            scopeNote: 'Staff email accounts are one group. Include admin accounts, contractors, service accounts and the keys that connected apps use.'
+        },
+        'PR.AA-03-Q1': {
+            priority: true,
+            nextStep: 'Turn on multi-factor authentication (MFA) for email, banking, remote access and every admin account. Use a passkey or security key for admin and email accounts, then check that nobody can still sign in with a password alone.',
+            examples: {
+                yes: 'Everyone uses MFA on email, remote access, finance tools and other important services. Admin and email accounts use a passkey or security key, and connected apps and devices use their own credentials.',
+                partial: 'Everyone uses MFA, but admins still approve sign-ins with text codes and the booking integration signs in with a shared password.',
+                no: 'Staff sign in to email and the booking system with a password alone.',
                 unknown: 'The provider offers MFA. I cannot tell who must use it or how the booking integration signs in.'
             },
-            proof: 'Note the service, date, number of accounts checked and how the integration authenticates. Omit names, keys and recovery codes.',
+            proof: 'Note the service, date, number of accounts checked, the MFA method on admin and email accounts and how the integration signs in. Omit names, keys and recovery codes.',
             review: 'Check when an administrator, integration or device is added or a sign-in policy changes.',
-            scopeNote: 'MFA on one mailbox covers one human sign-in. Service accounts and hardware use their own authentication methods.'
+            scopeNote: 'MFA on one mailbox covers one human sign-in. Text and email codes are weaker than a passkey or security key, and service accounts and hardware use their own methods.'
         },
         'PR.AA-05-Q1': {
-            nextStep: 'Compare a driver’s allowed tasks with their actual booking permissions. Check who can request an export, who approves it and what happens to access when someone changes roles.',
+            priority: true,
+            nextStep: 'Give people only the access their job needs. Keep admin rights in separate admin accounts that are never used for email or browsing, and keep full admin rights to the few people who need them.',
             examples: {
-                yes: 'Across scope, our role rules limit access to the job, separate conflicting duties and are enforced and reviewed.',
-                partial: 'Drivers see only their runs, but a relief dispatcher kept export access after cover ended.',
-                no: 'Everyone has the same unrestricted access, with no role rules or review.',
-                unknown: 'We have named logins but cannot see the permissions behind them.'
+                yes: 'Access follows each role and is reviewed when people join, change role or leave. Admins use separate admin accounts that are not used for email or browsing, and only a few people hold full admin rights.',
+                partial: 'Drivers see only their runs, but the owner reads email from a full admin account and a relief dispatcher kept export access after cover ended.',
+                no: 'Everyone has the same unrestricted access, and several staff use admin accounts every day.',
+                unknown: 'We have named logins but cannot see the permissions behind them or who holds admin rights.'
             },
-            proof: 'Keep a dated role-to-permission check and any removal, without account names.',
+            proof: 'Keep a dated role-to-permission check, the number of full admins and any access removed, without account names.',
             review: 'Recheck on role changes and at the agreed review interval.',
-            scopeNote: 'A successful login establishes identity only.'
+            scopeNote: 'A successful login establishes identity only. Check admin rights in email, cloud services, devices and the website as well.'
         },
         'PR.DS-11-Q1': {
-            nextStep: 'Restore a harmless sample from backup to a separate test folder. Open it and check its contents against the original. Record when the copy was taken and whether the test passed.',
+            priority: true,
+            nextStep: 'Make sure at least one backup copy is offline or immutable, so ransomware or a stolen login cannot change or delete it, and protect it with admin credentials separate from your everyday ones. Then restore a harmless sample to a test folder and check it against the original.',
             examples: {
-                yes: 'We create and protect backups for the data in scope, check that scheduled copies run and regularly open restored samples from each source.',
-                partial: 'The nightly job shows success. We have opened a restored invoice template, but have never tested the bookings backup.',
+                yes: 'Important data is backed up automatically. At least one copy is offline or immutable with separate admin credentials, and we regularly test a restore and check the result.',
+                partial: 'The nightly cloud backup runs, but our everyday admin login can delete it and we have never tested restoring the bookings data.',
                 no: 'Our only copy is in the working folder. Deleting a file there removes our only version.',
                 unknown: 'The provider says it keeps backups. We do not know which records are included or when a restore last worked.'
             },
-            proof: 'Keep the backup date, test date, harmless file type and pass/fail result. Leave customer files out of the note.',
+            proof: 'Keep the backup date, test date, harmless file type, pass or fail result and whether the offline or immutable copy was included. Leave customer files out of the note.',
             review: 'Repeat at your agreed interval and after a storage, provider or retention change.',
-            scopeNote: 'One readable file tests that copy. Check backup coverage, access restrictions and retention for each important data source.'
+            scopeNote: 'One readable file tests that copy. Check backup coverage, separate credentials and retention for each important data source.'
         },
         'PR.PS-02-Q1': {
-            nextStep: 'Pick the dispatch route planner. Check its version, support status and exposure. Decide when to update it, replace it or remove it, and check the result.',
+            priority: true,
+            nextStep: 'Check that automatic updates are on for every computer, phone and key app. On internet-facing systems such as your website, remote access and firewall, install critical security updates within 2 days. Plan to replace or remove anything that no longer gets updates.',
             examples: {
-                yes: 'Across scope, we maintain software according to risk and confirm unsupported or unused versions are replaced or removed.',
-                partial: 'Dispatch laptops update, but an unsupported route tool still opens delivery files.',
+                yes: 'Critical security updates go on internet-facing systems within 2 days and on other computers, phones and business systems within 2 weeks. Unsupported software is replaced or removed, and unused software is uninstalled.',
+                partial: 'Laptops update automatically, but the website plugins waited a month and an unsupported route tool still opens delivery files.',
                 no: 'We keep using installed software without checking updates or support.',
                 unknown: 'The supplier says updates are automatic. We cannot confirm which version our depot uses.'
             },
-            proof: 'Record the product, support date, action and checked version or removal.',
-            review: 'Review at a support deadline or significant security notice.',
-            scopeNote: 'One updated laptop covers only that installation.'
+            proof: 'Record the product, when the update was released and installed, its support end date and any replacement or removal.',
+            review: 'Check monthly that updates are landing, and review at a support end date or a critical security notice.',
+            scopeNote: 'One updated laptop covers only that installation. Include phones, network devices, the website and software a provider runs for you.'
+        },
+        'PR.PS-04-Q1': {
+            priority: true,
+            nextStep: 'Check that sign-in, admin, email and device activity logs are switched on for your important systems, such as your email service, firewall and security software. Keep them for 12 months somewhere your IT support can search.',
+            examples: {
+                yes: 'Sign-in, admin, email and device logs are switched on for our important systems, kept for 12 months and can be searched when an alert needs checking.',
+                partial: 'Our email service keeps sign-in logs for a short default period, and the firewall overwrites its logs after a week.',
+                no: 'Logging is off or never checked, so we could not tell who signed in last month.',
+                unknown: 'Our IT provider may collect logs. We do not know which systems are covered or how long they are kept.'
+            },
+            proof: 'Keep a dated note of which systems log, where the logs go and how long they are kept. Do not copy raw logs into the note.',
+            review: 'Check after adding a system, changing plan or changing IT provider.',
+            scopeNote: 'Logs that exist but cannot be reached when needed do not meet the outcome. Include cloud services, network devices and security tools.'
+        },
+        'DE.CM-01-Q1': {
+            priority: true,
+            nextStep: 'Find where your firewall, router, Wi-Fi and remote access raise alerts and who receives them. Agree that someone acts on each alert the same day, and keep the network logs for 12 months.',
+            examples: {
+                yes: 'Alerts from our firewall, remote access and network services reach someone who acts on them the same day, and the logs are kept for 12 months.',
+                partial: 'The firewall raises alerts, but they go to a shared inbox that is checked weekly.',
+                no: 'Nobody watches our network. We would only notice an attack when something stopped working.',
+                unknown: 'Our internet provider may monitor the connection. We do not know what it watches or whether it would tell us.'
+            },
+            proof: 'Keep a dated record of an alert, who received it, when it was acted on and the outcome. Omit IP addresses and raw logs.',
+            review: 'Recheck the alert route when the network, internet provider or person on call changes.',
+            scopeNote: 'Monitoring the office connection leaves other networks. Include remote access, Wi-Fi and network services you rely on, such as email filtering.'
         },
         'DE.CM-06-Q1': {
             nextStep: 'Choose an outside provider that runs part of your service. Find where its maintenance and unusual account activity are reported. Check who actually receives and reviews those notices.',
@@ -161,6 +232,19 @@
             proof: 'Keep a dated review note with provider role, alert type and disposition. Omit raw logs.',
             review: 'Recheck the alert route after changing support providers or the person on call.',
             scopeNote: 'A green status page says little about unplanned administration of your own account.'
+        },
+        'DE.CM-09-Q1': {
+            priority: true,
+            nextStep: 'Check that security software runs on every computer and server and that your email and cloud services alert you to unusual sign-ins. Make sure someone acts on each alert the same day, and keep the logs for 12 months.',
+            examples: {
+                yes: 'Security software covers every computer and server, our cloud services alert on unusual sign-ins and changes, alerts are acted on the same day and logs are kept for 12 months.',
+                partial: 'Antivirus runs on the office laptops, but nobody receives its alerts and the dispatch tablet is not covered.',
+                no: 'We have no security alerts and do not check for unusual activity on our devices or services.',
+                unknown: 'Our IT provider installed security software. We do not know who sees its alerts or how quickly they act.'
+            },
+            proof: 'Keep a dated alert record with device type, alert type, when it was acted on and the outcome. Omit user names and raw logs.',
+            review: 'Check coverage when a device is added, and the alert route when support or on-call staff change.',
+            scopeNote: 'One kind of device is one group. Include servers, phones, cloud services and the data they hold.'
         },
         'DE.AE-04-Q1': {
             nextStep: 'If a route sheet goes missing, check the booking history and ask dispatch which runs are affected. Record what is confirmed, the likely effect and what remains uncertain.',
@@ -175,6 +259,7 @@
             scopeNote: 'Label a rehearsal as a drill and keep delivery addresses out of the note.'
         },
         'DE.AE-08-Q1': {
+            priority: true,
             nextStep: 'Agree on an event that triggers an incident, such as a confirmed unauthorised payment change. Walk through that case and a normal supplier update with the person who makes the call.',
             examples: {
                 yes: 'The duty lead applies our agreed triggers and opens an incident when a report meets them.',
@@ -185,6 +270,19 @@
             proof: 'Date the decision. Note whether it was a drill or a real event, which trigger was checked, who decided by role and whether they declared an incident.',
             review: 'Review the triggers after a missed incident or a false alarm.',
             scopeNote: 'One payment trigger leaves other incidents to consider, including a lost device or an unavailable service.'
+        },
+        'RS.MA-01-Q1': {
+            priority: true,
+            nextStep: 'Write down who you call once an incident is declared, such as your IT provider, insurer, bank and key suppliers. Keep their numbers somewhere you can reach if email is down, and practise the first call with your IT provider.',
+            examples: {
+                yes: 'When an incident is declared, we follow our plan, contact the IT provider, insurer and other third parties it names, and record what each one did.',
+                partial: 'Our plan names the IT provider but not the insurer, and the contact numbers are only in email.',
+                no: 'We have no plan to follow and would decide who to call at the time.',
+                unknown: 'The IT contract mentions incident support. We do not know who we would call first or what they would do.'
+            },
+            proof: 'Keep the plan version, the third-party roles to contact and the date and result of the last drill or real incident. Omit phone and policy numbers.',
+            review: 'Update after an incident or drill, or when a provider, insurer or contract changes.',
+            scopeNote: 'One phone call tests one contact route. Check that each third party knows what you expect from them once an incident is declared.'
         },
         'RS.MA-02-Q1': {
             nextStep: 'Practise with a fictional change of bank details. If payment is pending, pause it while you call the supplier on a number you already trust. Decide whether the report needs incident response.',
@@ -235,6 +333,7 @@
             scopeNote: 'A completed rehearsal or one recovered system covers only that exercise or system.'
         },
         'RC.RP-03-Q1': {
+            priority: true,
             nextStep: 'Before restoring, ask your provider or recovery lead to check the chosen backup and recovery tools for damage or signs of compromise. Practise rejecting a suspect copy.',
             examples: {
                 yes: 'Before use, we check the chosen copy and recovery tools against trusted integrity records and assess whether the incident affected them.',
@@ -272,10 +371,22 @@
             ...entry,
             examples: {
                 ...entry.examples,
-                not_applicable: 'In the required reason, name what your assessment covers and explain why the whole outcome falls outside that scope. Choose Unknown if missing information leaves you unsure whether the outcome is met.'
+                not_applicable: alwaysApplies(itemId) ? ALWAYS_APPLIES : SCOPED_OUT
             }
         };
     }
 
-    return { get };
+    // Govern outcomes and the priority outcomes apply to every organisation. The
+    // published options still offer Not applicable, so the coaching steers away from it.
+    const SCOPED_OUT = 'In the required reason, name what your assessment covers and explain why the whole outcome falls outside that scope. Choose Unknown if missing information leaves you unsure whether the outcome is met.';
+    const ALWAYS_APPLIES = 'This outcome applies to every organisation, whatever its size, so Not applicable does not fit. Choose No if it is not in place yet, or Unknown if missing information leaves you unsure whether the outcome is met.';
+    function alwaysApplies(itemId) {
+        return itemId.startsWith('GV.') || questions[itemId].priority === true;
+    }
+
+    // The outcomes a small business should get in place first, in publication order.
+    const priorityOutcomes = Object.freeze(Object.keys(questions).filter(id => questions[id].priority === true)
+        .map(id => id.replace(/-Q1$/, '')));
+
+    return { get, priorityOutcomes };
 }));
