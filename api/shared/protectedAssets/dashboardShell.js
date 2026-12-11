@@ -916,7 +916,20 @@
             const when = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
             port.read().then(function (value) {
                 list.replaceChildren();
-                value.entries.forEach(function (item) { list.append(element('li', '', when(item.at) + ': ' + labels[item.action] + outcome[item.result])); });
+                // Usability review 12 Dec: a run of the same change on the same NZ day (autosaves) is one line with a count.
+                // Display only; every entry is still recorded.
+                const day = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+                const time = value => { try { return new Intl.DateTimeFormat('en-NZ', { timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+                const groups = [];
+                value.entries.forEach(function (item) {
+                    const last = groups[groups.length - 1];
+                    if (last && last.action === item.action && last.result === item.result && day(last.at) === day(item.at)) { last.count++; last.first = item.at; }
+                    else groups.push({ action: item.action, result: item.result, at: item.at, first: item.at, count: 1 });
+                });
+                groups.forEach(function (item) {
+                    list.append(element('li', '', when(item.at) + ': ' + labels[item.action] + outcome[item.result] +
+                        (item.count > 1 ? ' (' + item.count + ' times since ' + time(item.first) + ')' : '')));
+                });
                 status.textContent = value.entries.length ? 'Your changes in the last ' + value.windowDays + ' days, newest first.'
                     : 'You have made no changes in the last ' + value.windowDays + ' days.';
             }, function () { status.textContent = 'Your recent activity could not be loaded just now.'; });

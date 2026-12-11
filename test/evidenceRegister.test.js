@@ -20,8 +20,10 @@ function render(rows, options = {}) {
 
 test('uses current completed actions and distinguishes an upload, a location note, and missing proof', () => {
     const { root } = render([...sample, { title: 'No proof recorded', nextReviewDate: '2027-04-03' }, { title: 'Still open', open: true }]);
-    expect(counts(root)).toEqual(['1', '1', '2']);
+    expect(counts(root)).toEqual(['1', '1', '1', '2']);
     expect(titles(root)).toEqual(sample.map(row => row.title));
+    // #1594: proof written down is counted apart from attached files.
+    expect(root.querySelector('.ncsc-review-counts').textContent).toMatch(/1\s*Proof written down\s*1\s*Files attached/);
     expect(root.textContent).not.toContain(file);
     expect(root.textContent).toContain('Attached file');
     expect(root.textContent).toContain(sample[1].reference);
@@ -39,7 +41,7 @@ test('uses current completed actions and distinguishes an upload, a location not
         btn(root, filter).click();
         expect(btn(root, filter).getAttribute('aria-pressed')).toBe('true');
         expect(titles(root)).toEqual(expected);
-        expect(counts(root)).toEqual(['1', '1', '2']);
+        expect(counts(root)).toEqual(['1', '1', '1', '2']);
     }
 });
 
@@ -52,7 +54,7 @@ test.each([
     const { root } = render([today, end, later, '2027-03-02'].map(nextReviewDate => ({
         title: nextReviewDate, reference: file, nextReviewDate
     })), { now: new Date(now) });
-    expect(counts(root)).toEqual(['1', '2', '1']);
+    expect(counts(root)).toEqual(['0', '1', '2', '1']);
     btn(root, 'Review due').click();
     expect(titles(root)).toEqual([today, end]);
     btn(root, 'Overdue').click();
@@ -62,7 +64,7 @@ test.each([
 test('empty register opens the plan and no-file filter still finds completed work without a reference', () => {
     const openPlan = jest.fn();
     const { root } = render([{ title: 'Recovery log' }, { title: 'In progress', open: true }], { openPlan, readOnly: true });
-    expect(counts(root)).toEqual(['0', '0', '0']);
+    expect(counts(root)).toEqual(['0', '0', '0', '0']);
     expect(root.textContent).toContain(empty);
     btn(root, 'Open Improvement Plan').click();
     expect(openPlan).toHaveBeenCalledTimes(1);
