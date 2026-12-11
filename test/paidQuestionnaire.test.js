@@ -240,3 +240,14 @@ test('the pinned renderer integrity matches every packaged paid renderer file', 
     expect(rendererAsset(iso, 'questionnaire')).toEqual({ withIsoTerms: true, withLiveGrid: false,
         integrity: 'sha256-' + createHash('sha256').update(isoBytes).digest('base64') });
 });
+
+test('a daily limit keeps the answers and does not claim the assessment changed', async () => {
+    const data = inProgress(), view = render(data, { mutate: async () => {
+        throw Object.assign(new Error('synthetic'), { status: 409, code: 'framework_quota_exceeded' });
+    } });
+    view.choose('partly_in_place');
+    view.button('Save progress').onclick(); await flush();
+    expect(view.status().textContent).toBe('Daily limit reached. Your answers are kept on this page. Try again tomorrow.');
+    expect(view.root.textContent).not.toContain('This assessment has changed');
+    expect(view.handle.hasUnsavedChanges()).toBe(true);
+});

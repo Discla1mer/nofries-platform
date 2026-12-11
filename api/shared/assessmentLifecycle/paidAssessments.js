@@ -5,8 +5,6 @@ const { createNistFrameworkProfile } = require('../assessmentEngine/nistFramewor
 const { createAssessment, applyAssessmentCommand, normaliseAssessmentState, AssessmentDomainError } = require('./assessmentDomain');
 const { normaliseAssessmentWrite, NcscAssessmentError } = require('../ncscAssessmentService');
 const { resolveAssessmentAccess } = require('../appLifecycle/dashboardResourceAuthority');
-const { consumeEntitlementLimit } = require('../appLifecycle/entitlementDomain');
-const { dataStorage } = require('../appLifecycle/postgresDashboardBootstrap');
 const { hash, fields } = require('../appLifecycle/dashboardRuntimeRecords');
 
 const MODULE = 'cyber_security';
@@ -180,19 +178,6 @@ function advance(previous, scope, context, authority, ref, command, now, registr
         if (error instanceof AssessmentDomainError) fail(error.statusCode === 409 ? 'conflict' : 'input_invalid');
         throw error;
     }
-}
-async function chargeSubmission(tx, context, authority, decision, ref, at) {
-    const grantId = decision.product.grantId;
-    const usage = authority.usage.find(row => row.grantId === grantId);
-    if (!usage) fail('access_denied');
-    let after;
-    try {
-        after = consumeEntitlementLimit(authority.entitlementState, authority.tenantAggregate, usage, { ...context.scope,
-            grantId, expectedUsageRevision: usage.revision, expectedEntitlementRevision: authority.entitlementState.revision,
-            expectedFlagRevision: authority.flags.revision, moduleId: MODULE, limit: 'assessment_runs', amount: 1,
-            framework: { profileId: ref.profileId, version: ref.profileVersion } }, at, authority.flags);
-    } catch (error) { fail(error.code === 'entitlement_limit_exceeded' ? 'quota_exceeded' : 'access_denied'); }
-    await dataStorage.updateUsage(tx, after);
 }
 // The latest record of one paid assessment, checked like any other read.
 async function latestRecord(tx, keys, scope, profileRef, registry) {
@@ -386,7 +371,7 @@ async function paidRequest(pair, context, { registry, profile, profileRef, asses
     const keys = [scope.tenantId, scope.organisationId, profileRef.profileId, profileRef.profileVersion];
     return pair.database.withTenantTransaction(scope.tenantId, async (tx, authority) => {
         const now = pair.clock();
-        const decision = paidAccess(authority, context, Boolean(command), profileRef, now);
+        paidAccess(authority, context, Boolean(command), profileRef, now);
         let result;
         if (command && command.action === 'confirm') {
             result = await confirmPaid(tx, context, keys, profileRef, registry, command);
@@ -418,7 +403,8 @@ async function paidRequest(pair, context, { registry, profile, profileRef, asses
                 const measured = await tx.query('SELECT octet_length($1::jsonb::text) AS bytes', [encoded]);
                 if (measured.rows.length !== 1 || !Number.isSafeInteger(measured.rows[0].bytes) || measured.rows[0].bytes <= 0) fail();
                 if (measured.rows[0].bytes > 1048576) fail('too_large');
-                if (command.action === 'submit') await chargeSubmission(tx, context, authority, decision, profileRef, now);
+                // #1545: the paid plan covers its checks, so a submission uses none of the starter grant's
+                // five assessment_runs. Access is still checked by paidAccess on every write.
                 await tx.query(`INSERT INTO ${TABLE} (tenant_id,organisation_id,profile_id,profile_version,assessment_id,
                     revision,idempotency_key,intent_sha256,record_sha256,record) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
                 [...keys, record.state.revision, command.idempotencyKey, intent, hash(record), encoded]);
