@@ -577,12 +577,16 @@
             const low = draft ? asPercent(model.lowerPercentTenths) : percentNumber(model.lowerDisplay);
             const high = draft ? asPercent(model.upperPercentTenths) : percentNumber(model.upperDisplay);
             if (low !== null && high !== null && (draft || questionnaire.enoughAnswersToEstimate(model))) {
-                const value = low === high ? low + '%' : low + '–' + high + '%';
-                lead.append(draw(doc, gaugeSpec(low, high, value + ' reported in place')), node('strong', 'picture-large', value));
+                // #1551: one whole number and a verdict lead; the range is a quieter line under them.
+                const band = headlines.scoreBand(low), upper = headlines.wholePercent(high);
+                const range = upper > band.percent ? 'Up to ' + upper + '% once answers are confirmed.' : '';
+                lead.append(draw(doc, gaugeSpec(low, high, band.percent + '% in place' + (range ? ', up to ' + upper + '%' : ''))),
+                    node('strong', 'picture-large', band.percent + '% in place'), headlines.bandBadge(doc, band));
+                if (range) lead.append(node('p', 'picture-metric-upper', range));
             } else lead.append(node('p', '', 'Not enough answers to estimate yet.'));
             const points = !draft && extras.forId === detail.assessmentId ? extras.points : null;
             if (points && points.length >= 2) {
-                lead.append(draw(doc, sparkSpec(points, 'Score over time, ' + points[0].lower + '% to ' + points[points.length - 1].lower + '%')));
+                lead.append(draw(doc, sparkSpec(points, 'Score over time, ' + headlines.wholePercent(points[0].lower) + '% to ' + headlines.wholePercent(points[points.length - 1].lower) + '%')));
             }
             lead.append(node('p', '', draft ? detail.responses.length + ' of ' + profile.questions.length +
                 ' answered. Based on these answers only.' : 'Latest submitted assessment · ' + displayDate(detail.updatedAt)));
@@ -666,7 +670,7 @@
                 const low = result && /% in place$/.test(result.headline) ? percentNumber(model.lowerDisplay) : null;
                 // Mockup match: the figure sits inside the arc, so the gauge carries the number.
                 const figure = low === null ? null : draw(doc, gaugeSpec(low, percentNumber(model.upperDisplay) ?? low,
-                    result.headline + (result.note ? ', ' + result.note.toLowerCase() : ''), { value: model.lowerDisplay, note: 'in place' }));
+                    result.headline + (result.note ? ', ' + result.note.toLowerCase() : ''), { value: headlines.wholePercent(model.lowerDisplay) + '%', note: 'in place' }));
                 summary.report({ ...(result || { headline: 'Saved result unavailable' }), ...(figure ? { figure } : {}),
                     updatedAt: detail.updatedAt, link: saved ? 'View results' : 'Continue saved assessment' },
                 () => { if (live() && !denied && !loading && detail?.assessmentId === target) options.openCyber(target); }, root);
@@ -1514,11 +1518,13 @@
         // words add only the upper figure (and any left-out answers); "How to read
         // this" keeps the full explanation.
         function leadWithLowerBound(card, model) {
-            const value = card.querySelector('.picture-large');
-            if (!value || !model.lowerDisplay || model.lowerDisplay === model.upperDisplay || value.textContent !== model.attainment) return;
-            value.textContent = model.lowerDisplay + ' in place';
-            card.replaceChildren(card.querySelector('h3'), value,
-                node('p', 'picture-metric-upper', 'Up to ' + model.upperDisplay + ' once answers are confirmed.'),
+            const value = card.querySelector('.picture-large'), band = headlines.scoreBand(model.lowerDisplay);
+            if (!value || !band || value.textContent !== model.attainment) return;
+            const badge = headlines.bandBadge(doc, band), upper = headlines.wholePercent(model.upperDisplay);
+            value.textContent = band.percent + '% in place';
+            if (model.lowerDisplay === model.upperDisplay) return card.replaceChildren(...Array.from(card.children).flatMap(child => child === value ? [value, badge] : [child]));
+            card.replaceChildren(card.querySelector('h3'), value, badge,
+                ...(upper > band.percent ? [node('p', 'picture-metric-upper', 'Up to ' + upper + '% once answers are confirmed.')] : []),
                 ...(model.notApplicable && v2Profile(selectedMetadata()) ? [node('p', '', questionnaire.notApplicableLeftOut(model.notApplicable, model.notApplicableConfirmed))] : []));
         }
         function renderResult(result) {
@@ -1582,10 +1588,11 @@
             domains.append(node('h3', '', 'Implementation by NCSC function'), node('p', 'dashboard-muted', 'Dark: in place. Light: to confirm.'));
             leadWithLowerBound(implementationMetric, result);
             const lowerPercent = percentNumber(result.lowerDisplay), upperPercent = percentNumber(result.upperDisplay);
+            const lowerWhole = headlines.wholePercent(lowerPercent), upperWhole = headlines.wholePercent(upperPercent);
             if (showGrid) implementationMetric.remove();
             else if (lowerPercent !== null && upperPercent !== null && questionnaire.enoughAnswersToEstimate(result)) {
                 afterHeading(implementationMetric, draw(doc, gaugeSpec(lowerPercent, upperPercent,
-                    lowerPercent + ' percent in place' + (upperPercent > lowerPercent ? ', up to ' + upperPercent + ' percent once answers are confirmed' : ''))));
+                    lowerWhole + ' percent in place' + (upperWhole > lowerWhole ? ', up to ' + upperWhole + ' percent once answers are confirmed' : ''))));
             }
             const yes = Math.max(0, result.completed - result.partial - result.no), toConfirm = Math.max(0, result.total - result.completed);
             const answers = node('div', 'picture-answer-mix');

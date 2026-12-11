@@ -1756,7 +1756,9 @@ describe('submitted assessment results', () => {
         expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46% in place');
         expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 61% if your 2 Unknown answers are Yes');
         // The bar sits under the figure; it is drawn from the same text figures and hidden from screen readers.
-        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper']);
+        // #1551: a plain verdict sits under the whole-number figure.
+        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'score-band score-band-fair', 'ncsc-meter', 'ncsc-result-upper']);
+        expect(reported.querySelector('.score-band').textContent).toBe('Getting there');
         expect(reported.querySelector('.ncsc-meter').getAttribute('aria-hidden')).toBe('true');
         expect(panel.querySelector('.ncsc-result-method').textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
         const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions submitted');

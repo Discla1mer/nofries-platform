@@ -670,8 +670,9 @@
         const author = preparedBy && typeof preparedBy.name === 'string' && preparedBy.name.trim() && typeof preparedBy.role === 'string' && preparedBy.role.trim()
             ? preparedBy.name.trim() + ', ' + preparedBy.role.trim() : '';
         const reference = 'Assessment reference: ' + detail.assessmentId.slice(0, 8);
-        const reported = enoughAnswersToEstimate(score) && score.lowerDisplay ? 'Reported in place: ' + score.lowerDisplay +
-            (score.lowerDisplay !== score.upperDisplay ? ' (up to ' + score.upperDisplay + ' if outstanding answers are confirmed).' : '.') : '';
+        const [lowWhole, highWhole] = [score && score.lowerDisplay, score && score.upperDisplay].map(headlines.wholePercent);
+        const reported = enoughAnswersToEstimate(score) && lowWhole !== null ? 'Reported in place: ' + lowWhole + '% (' + headlines.scoreBand(lowWhole).label + ')' +
+            (highWhole > lowWhole ? ', up to ' + highWhole + '% if outstanding answers are confirmed.' : '.') : '';
         function render() {
             const model = boardSummary(detail, metadata, gaps, earlier);
             // #655: the copied text carries the same organisation, author and reference as the paper,
@@ -2840,6 +2841,7 @@
             const headline = headlines.ncsc(results);
             const main = metric('Reported implementation', headline?.headline || 'Result unavailable');
             main.classList.add('ncsc-result-metric-main');
+            if (headline?.band) main.append(headlines.bandBadge(doc, headline.band));
             if (headline && enoughAnswersToEstimate(results)) {
                 main.append(meter(displayTenths(results.lowerDisplay), displayTenths(results.upperDisplay)));
                 if (headline.note) main.append(node('p', 'ncsc-result-upper', headline.note));

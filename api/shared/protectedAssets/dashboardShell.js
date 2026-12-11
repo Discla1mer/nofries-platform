@@ -1247,6 +1247,8 @@
                             slot.append(element('h3', '', label), result.figure, body);
                             body.append(element('strong', 'overview-headline visually-hidden', result.headline));
                         } else slot.append(element('h3', '', label), element('strong', 'overview-headline', result.headline));
+                        // #1551: a plain verdict beside the score (NCSC check only).
+                        if (result.band) body.append(element('span', 'score-band score-band-' + result.band.key, result.band.label));
                         if (result.note) body.append(element('p', '', result.note));
                         if (result.updatedAt) body.append(element('p', '', 'Saved ' + new Intl.DateTimeFormat('en-NZ',
                             { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(result.updatedAt))));
