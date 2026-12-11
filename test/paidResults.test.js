@@ -269,3 +269,21 @@ test('each published NIST category has a board topic and a suggested next step f
     }
     expect(categories.size).toBe(22);
 });
+
+test('ISO clause groups show working and evidenced readiness separately, on screen only', () => {
+    const data = fixture(true);
+    const board = projectIsoOutput(data.record, data.publication, boardKind);
+    data.record.assessment.responses.find(row => row.itemId === 'C4.1-Q1').optionId = 'in_place';
+    const view = render(data);
+    const [c4] = view.root.querySelector('ul').children;
+    expect(c4.children[1].textContent).toBe('Working 67% · Evidenced 50%');
+    const annex = view.root.querySelector('ul').children.find(item => item.children[0].textContent.startsWith('A.5'));
+    expect(annex.children[1].textContent).not.toContain('Evidenced');
+    expect(view.root.textContent).toContain('A certification auditor will ask to see evidence for each clause. An answer without evidence won’t pass an audit.');
+    expect(view.root.textContent).toContain('Annex A is a list of possible controls to compare against, not a complete checklist.');
+    // The published readiness figure and the issued board summary keep their existing meaning.
+    expect(require('../api/shared/protectedAssets/paidResults').groups(data.record, data.publication)[0].readiness).toBe('67%');
+    data.record.assessment.responses.find(row => row.itemId === 'C4.1-Q1').optionId = 'partly_in_place';
+    expect(projectIsoOutput(data.record, data.publication, boardKind)).toBe(board);
+    expect(render(fixture(false)).root.textContent).not.toContain('Evidenced');
+});

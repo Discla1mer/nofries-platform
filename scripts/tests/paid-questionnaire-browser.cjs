@@ -44,9 +44,11 @@ async function checkGlossary(page, publication, iso, output) {
     });
     assert.equal(found.length, publication.questions.length);
     const expected = iso ? {
-        'C4.1-Q1': ['Information risk'], 'C4.3-Q1': ['Scope', 'ISMS'], 'C5.3-Q1': ['Risk owner'],
-        'C6.1.2-Q1': ['Likelihood'], 'C6.1.3-Q1': ['Annex A', 'Risk treatment', 'Statement of Applicability'],
-        'C9.2-Q1': ['Internal audit'], 'C9.3-Q1': ['Management review'], 'C10.2-Q1': ['Corrective action']
+        'C4.1-Q1': ['Information risk', 'Climate change'], 'C4.3-Q1': ['Scope', 'ISMS'], 'C5.3-Q1': ['Risk owner'],
+        'C6.1.2-Q1': ['Likelihood'], 'C6.1.3-Q1': ['Annex A', 'Risk treatment', 'Statement of Applicability', 'Risk treatment plan'],
+        'C9.2-Q1': ['Internal audit'], 'C9.3-Q1': ['Management review'], 'C10.2-Q1': ['Corrective action'],
+        'A.8.2-Q1': ['Admin account'], 'A.8.5-Q1': ['Phishing-resistant MFA'], 'A.8.8-Q1': ['Patching timeframes'],
+        'A.8.13-Q1': ['Offline or immutable backup'], 'A.8.15-Q1': ['Log retention'], 'A.8.16-Q1': ['Acting on alerts']
     } : {};
     const questions = new Map(publication.questions.map(q => [q.prompt, q.id]));
     assert.equal(questions.size, found.length);
