@@ -252,7 +252,7 @@ const blocked = [], errors = [], captures = [], requests = [], prints = [];
         section = page.locator('.ncsc-questionnaire-answers');
         await section.getByRole('button', { name: 'Copy all', exact: true }).waitFor();
         if (campaign === 'board') await page.locator('.ncsc-board-next-step').getByRole('button', { name: 'Copy board summary' }).waitFor();
-        if (campaign === 'scam') await page.locator('.ncsc-results .picture-next-steps-help').getByRole('link', { name: 'Fix these with No Fries' }).waitFor();
+        if (campaign === 'scam') await page.locator('.ncsc-results .picture-next-steps-help').getByRole('link', { name: 'Fix these with us' }).waitFor();
         assert.ok(detailReads > readsBeforeReload); assert.equal(fs.readFileSync(evidenceFile, 'utf8'), storedBytes);
         await copyAnswers(section); await printEvidence('questionnaire-after-reload', section, true);
         await page.goto(origin + '/dashboard#overview'); await page.locator('.picture-summary > summary').click();

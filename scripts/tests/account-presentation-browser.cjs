@@ -157,7 +157,7 @@ async function main() {
             await page.goto(base + '/dashboard'); await page.locator('.dashboard-attention-item').first().waitFor();
             await overflow(page, `dashboard-${width}`); await screenshot(page, `dashboard-${width}`);
             await page.goto(base + '/assessment?mode=scope');
-            await page.getByRole('button', { name: 'Start an assessment', exact: true }).click();
+            await page.getByRole('button', { name: 'Change scope', exact: true }).click();
             assert.equal(await page.locator('#ncsc-scope').inputValue(), '');
             await boundary(page, '#ncsc-scope', `empty-scope-${width}`);
             await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');

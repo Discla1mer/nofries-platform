@@ -55,17 +55,19 @@ async function checkSharedDetails(browser, origin, artifacts) {
                 assert.ok(Math.abs((await scorecard.boundingBox()).y - 16) < 2, 'summary stays in view');
             } else assert.ok(left.y + left.height <= right.y + 1, 'read the scorecard before reports on phones');
             const button = name => page.getByRole('button', { name, exact: true });
-            const openAnswerPack = async () => {
-                await page.locator('.ncsc-questionnaire-answers').waitFor({ state: 'attached' });
-                const disclosure = page.locator('details.ncsc-mobile-results').filter({ has: page.locator('.ncsc-questionnaire-answers') });
-                if (await disclosure.count() && !await disclosure.evaluate(el => el.open)) await button('Insurer answers').click();
+            // #1551: secondary results sit in closed drop-downs; the board summary comes first and holds the details prompt.
+            const openFold = async selector => {
+                await page.locator(selector).waitFor({ state: 'attached' });
+                const fold = page.locator('details.ncsc-results-fold').filter({ has: page.locator(selector) });
+                if (await fold.count() && !await fold.evaluate(el => el.open)) await fold.locator('summary').click();
             };
-            if (campaign === 'insurance') await openAnswerPack();
+            const openAnswerPack = () => openFold('.ncsc-questionnaire-answers');
+            await openFold('.ncsc-board-next-step');
             const prompt = button('Add your details to share reports');
             if (account === 'company') {
                 await prompt.waitFor();
                 assert.equal(await prompt.count(), 1);
-                const section = campaign === 'board' ? '.ncsc-board-next-step' : '.ncsc-questionnaire-answers';
+                const section = '.ncsc-board-next-step';
                 assert.equal(await page.locator(section).getByRole('button', { name: 'Add your details to share reports' }).count(), 1);
                 assert.equal(await page.locator('.picture-ranked-gaps .dashboard-details-gate').count(), 0);
                 assert.equal(await button('Copy board summary').count() + await button('Copy all').count(), 0);
@@ -80,7 +82,7 @@ async function checkSharedDetails(browser, origin, artifacts) {
                 await more.or(button('View results')).first().waitFor();
                 if (await more.isVisible()) await more.click();
                 await button('View results').click();
-                if (campaign === 'insurance') await openAnswerPack();
+                await openFold('.ncsc-board-next-step');
                 await prompt.click();
                 assert.equal(await page.getByLabel('Your name', { exact: true }).inputValue(), '');
                 await page.getByLabel('Your name', { exact: true }).fill('Synthetic Person');

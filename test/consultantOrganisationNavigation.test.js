@@ -363,7 +363,7 @@ test('incomplete rows resume by request ID and current zero capacity remains vis
     await h.reply(2, 200, clients([client(B, 'Draft client', 'pending'),
         client(C, 'Details client', 'details_required'), client(D, 'Ready client', 'ready')], 0));
     expect(h.elements.dashboardChoices.children).toHaveLength(3);
-    expect(h.document.getElementById('clientSetupControls').textContent).toContain('No client slots remain.');
+    expect(h.document.getElementById('clientSetupControls').textContent).toContain('You cannot add more client organisations.');
     expect(h.document.getElementById('clientSetupControls').querySelector('form')).toBeNull();
     h.elements.dashboardChoices.children[1].querySelector('button').click(); await flush();
     expect(JSON.parse(h.requests[3].init.body)).toEqual({ action: 'resume', requestId: B });
@@ -573,9 +573,9 @@ test('the last opened organisation ID is remembered and reopened on the next pla
     const first = lastOpened(harness(), store); await flush();
     await first.reply(0, 200, state()); await first.reply(1, 200, listing([row(A, 'Own consultancy'), row(B, 'Client')]));
     first.elements.dashboardChoices.children[1].click(); await flush();
-    expect(first.elements.dashboardStatus.textContent).toBe('Opening Client…');
+    expect(first.elements.dashboardHeading.textContent).toBe('Opening Client');
     await first.reply(2, 200, { schemaVersion: 1, generation: GB, selectedBindingId: B });
-    expect(first.elements.dashboardStatus.textContent).toBe('Opening Client…');
+    expect(first.elements.dashboardHeading.textContent).toBe('Opening Client');
     await first.reply(3, 200, state(B, GB));
     expect(store.values.size).toBe(0);
     await first.reply(4, 200, listing([row(B, 'Client')])); await first.mount(5, state(B, GB), 'Client');

@@ -70,30 +70,6 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         }
         return section;
     }
-    // What testers met on the Microsoft-hosted pages, said before they get there.
-    function handoffGuide() {
-        const section = element('section'); section.className = 'signup-handoff';
-        section.setAttribute('aria-labelledby', 'signup-handoff-title');
-        const title = element('h2', 'What happens on the Microsoft pages'); title.setAttribute('id', 'signup-handoff-title');
-        // Persona run (6 Dec 2026): the steps come first; problems and fixes wait in a closed list.
-        const steps = element('ol');
-        for (const line of [
-            'Microsoft sends a code to your email first. It comes from “No Fries Customers (via Microsoft)” and can take a few minutes.',
-            'Enter the code, then choose a password and add your details. Tap Next once and wait: it can take a few seconds. If a page asks you to type your email or password again, that is normal.',
-            'Microsoft may ask “Stay signed in?”. Either answer works. It may also ask to share your name and email with No Fries, and can say the app is “not published by Microsoft”. That is expected: No Fries made the app, and Microsoft runs the sign-in. Accept to continue.'
-        ]) steps.append(element('li', line));
-        const trouble = element('details'); trouble.className = 'signup-handoff-help';
-        const list = element('ul');
-        for (const line of [
-            'The Microsoft page address starts with nofriescustomers.ciamlogin.com.',
-            'No code? Check your junk or spam folder. After 5 minutes, use the resend option on the Microsoft page. Still nothing? Email hello@nofries.nz.',
-            'If Microsoft rejects the code and returns to email entry, use the same email. If you already finished creating your account, choose Sign in. If you did not finish and cannot get back to the code box, choose Create one with that same email.',
-            'If a Microsoft page shows an error after you chose a password, your account is usually already made. Go to nofries.nz and choose Sign in with the same email and password.'
-        ]) list.append(element('li', line));
-        trouble.append(element('summary', 'If something goes wrong'), list);
-        section.append(title, steps, trouble);
-        return section;
-    }
     // One tap opens an email that already quotes the reference shown on screen.
     // The reference is display-only and matches a fixed pattern before use.
     function helpLink(label) {
@@ -129,6 +105,7 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         if (setupDraft && (state.status === 'setup_details'
             ? !sameSetup(setupDraft.binding, state) : state.status !== 'unavailable')) setupDraft = null;
         if (state.status === 'create_account') {
+            const creating = !!customerTransport && entryIntent === 'create' && !chooseAccount && !signInRecovery;
             heading.textContent = chooseAccount ? 'Choose your account' : signInRecovery === 'account' ? 'Your account needs attention'
                 : signInRecovery === 'busy' ? 'New accounts are full for today'
                 : signInRecovery ? 'Restart secure sign-in'
@@ -161,16 +138,21 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
                 const help = helpLink('Get sign-in help');
                 root.append(reset, element('span', ' · '), help);
                 if (supportReference) root.append(element('p', 'If this keeps happening, email hello@nofries.nz and quote reference ' + supportReference + '.'));
+            } else if (creating) {
+                // #1551: the page opens Microsoft's create-account page by
+                // itself. This card only shows while that page loads, with
+                // one fallback action and no second Create account button.
+                const progress = element('p', 'Opening Microsoft to create your account. If nothing happens, choose Continue to Microsoft.');
+                progress.className = 'signup-progress'; progress.setAttribute('role', 'status'); root.append(progress);
             } else {
-                root.append(element('p', customerTransport ? entryIntent === 'create' ? 'Create an account with your email. Microsoft sends you a code, then asks you to choose a password.'
-                    : entryIntent === 'login' ? 'Sign in with your existing email and password.'
+                root.append(element('p', customerTransport ? entryIntent === 'login' ? 'Sign in with your existing email and password.'
                     : 'Create an account with your email, or sign in to your existing account.' : 'Continue secure sign-in with the email address you verified or that received your invitation.'));
             }
             // Browser cancellation backstop only. The server independently
             // enforces its own one-use authentication transaction deadline.
             const entry = button(chooseAccount ? 'Sign in with another account' : ['account', 'busy'].includes(signInRecovery) ? 'Try signing in again'
                 : signInRecovery ? 'Restart secure sign-in'
-                : entryIntent === 'create' ? 'Create account' : entryIntent === 'login' ? 'Log in' : 'Sign up or sign in',
+                : creating ? 'Continue to Microsoft' : entryIntent === 'login' ? 'Log in' : 'Sign up or sign in',
                 signal => client.createAccount({ signal }), 630000);
             entry.classList.add('signup-entry-action'); root.append(entry);
             const start = element('a', customerTransport ? signInRecovery || chooseAccount ? 'Return to No Fries' : 'Back to home' : 'Start with email verification');
@@ -182,10 +164,10 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             }
             // Explanations follow the action, so a small phone still shows the
             // button without scrolling.
-            if (customerTransport) root.append(element('p', 'You will continue to Microsoft’s secure sign-in page. Have your inbox ready; you can return here and restart if sign-in does not finish.'));
-            if (customerTransport && !chooseAccount && !signInRecovery && entryIntent !== 'login') root.append(handoffGuide());
-            if (customerTransport && entryIntent === 'create') root.append(element('p',
-                'After signing in, add your business name. You will review the applicable terms during setup.'));
+            if (customerTransport && !creating) root.append(element('p', 'You will continue to Microsoft’s secure sign-in page. Have your inbox ready; you can return here and restart if sign-in does not finish.'));
+            // One short line on the Microsoft pages replaces the old caveats box.
+            if (customerTransport && !chooseAccount && !signInRecovery && entryIntent !== 'login') root.append(element('p',
+                (creating ? '' : 'New here? ') + 'Microsoft emails you a code, then you choose a password.'));
         } else if (state.status === 'setup_details' && customerTransport && typeof client.completeSetup === 'function') {
             heading.textContent = 'Set up your organisation';
             root.append(element('p', 'Signed in as ' + state.email));

@@ -302,13 +302,13 @@ function choose(ui, index, option, rationale) {
     input.checked = true; event(input, 'change');
     if (rationale !== undefined) enter(byId(ui, `ncsc-rationale-${id}`), rationale);
 }
-// Automatic saving is off unless a test asks for it, so timing on a loaded
+// Automatic saving and moving on are off unless a test asks for them, so timing on a loaded
 // machine cannot add saves to tests about other behaviour.
 function mountUi(h, settings = {}) {
     const renderer = require('../api/shared/protectedAssets/ncscQuestionnaire');
     const dom = settings.dom || interactiveDom(); let sequence = 0;
     const controller = renderer.mount(dom.root, { metadata: metadata(), client: settings.client || h.client, organisationId: h.organisationId,
-        presentationMode: 'editable', generation: {}, window: dom.window, autosaveIdleMs: 0,
+        presentationMode: 'editable', generation: {}, window: dom.window, autosaveIdleMs: 0, autoAdvanceMs: 0,
         createId: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}`, ...settings });
     return { ...dom, controller };
 }
@@ -327,7 +327,7 @@ function submitUi(ui) {
 }
 async function createInUi(h, options = {}) {
     const ui = mountUi(h, options); await until(() => control(ui, 'Start an assessment'));
-    control(ui, 'Start an assessment').click(); enter(byId(ui, 'ncsc-scope'), '  Synthetic declared cloud scope.\n  ');
+    control(ui, 'Change scope').click(); enter(byId(ui, 'ncsc-scope'), '  Synthetic declared cloud scope.\n  ');
     control(ui, 'Create assessment').click(); await until(() => control(ui, 'Save progress'));
     return ui;
 }
@@ -482,7 +482,7 @@ describe('saved assessment list pagination and resume', () => {
         const h = await backend(), ui = mountUi(h);
         try {
             await until(() => control(ui, 'Start an assessment'));
-            control(ui, 'Start an assessment').click();
+            control(ui, 'Change scope').click();
             const bar = control(ui, 'Create assessment').parentElement;
             expect(bar.className).toBe('ncsc-actions ncsc-create-actions');
             expect(ui.root.querySelector('.ncsc-scope-builder')).not.toBeNull();
@@ -496,7 +496,7 @@ describe('saved assessment list pagination and resume', () => {
         const h = await backend(), ui = mountUi(h);
         try {
             await until(() => control(ui, 'Start an assessment'));
-            control(ui, 'Start an assessment').click(); control(ui, 'Create assessment').click();
+            control(ui, 'Change scope').click(); control(ui, 'Create assessment').click();
             expect(ui.root.querySelector('.ncsc-errors').hidden).toBe(false);
             control(ui, 'Back to assessments').click();
             await until(() => ui.root.textContent.includes('No saved assessments yet.'));
@@ -744,7 +744,7 @@ describe('saved assessment list pagination and resume', () => {
             expect(signal.aborted).toBe(true);
             await until(() => control(ui, 'Start an assessment'));
             expect(list).toHaveBeenCalledTimes(1);
-            control(ui, 'Start an assessment').click();
+            control(ui, 'Change scope').click();
             enter(byId(ui, 'ncsc-scope'), 'New unsent scope after cancelling the read.');
             gate.resolve(); await pause(); await pause();
             expect(byId(ui, 'ncsc-scope').value).toBe('New unsent scope after cancelling the read.');
@@ -836,7 +836,7 @@ describe('saved assessment list pagination and resume', () => {
         const ui = mountUi(h, { client });
         try {
             await until(() => listReads === 1 && control(ui, 'Start an assessment'));
-            control(ui, 'Start an assessment').click();
+            control(ui, 'Change scope').click();
             if (outcome === 'discard scope') enter(byId(ui, 'ncsc-scope'), 'Unsent scope to discard.');
             await h.execute(createCommand('saved-while-list-loading', 'create-during-list', 'Retained saved scope.'));
             control(ui, 'Back to assessments').click();
@@ -855,7 +855,7 @@ describe('saved assessment list pagination and resume', () => {
     test('saving a new scope while returning to assessments refreshes the list and reopens the exact saved creation', async () => {
         const h = await backend(), ui = mountUi(h), scope = 'Synthetic scope saved while returning to the list.';
         await until(() => control(ui, 'Start an assessment'));
-        control(ui, 'Start an assessment').click(); enter(byId(ui, 'ncsc-scope'), scope);
+        control(ui, 'Change scope').click(); enter(byId(ui, 'ncsc-scope'), scope);
         control(ui, 'Back to assessments').click(); control(ui, 'Save and leave').click();
         await until(() => h.records.length === 1 && !ui.root.querySelector('dialog'));
         await until(() => Boolean(control(ui, 'Start an assessment')));
@@ -878,7 +878,7 @@ describe('saved assessment list pagination and resume', () => {
             return h.client.list(...args);
         } };
         const ui = mountUi(h, { client }); await until(() => control(ui, 'Start an assessment'));
-        control(ui, 'Start an assessment').click(); enter(byId(ui, 'ncsc-scope'), 'Retained synthetic scope despite a list outage.');
+        control(ui, 'Change scope').click(); enter(byId(ui, 'ncsc-scope'), 'Retained synthetic scope despite a list outage.');
         if (origin === 'saved assessment') {
             control(ui, 'Create assessment').click(); await until(() => control(ui, 'Save progress'));
         }
@@ -1216,7 +1216,7 @@ describe('questionnaire draft progress and unanswered navigation', () => {
         const client = { ...h.client, save: async (command, settings) => { if (held) await gate.promise; return h.client.save(command, settings); } };
         const ui = mountUi(h, { client }); await until(() => control(ui, 'Start an assessment'));
         try {
-            control(ui, 'Start an assessment').click(); enter(byId(ui, 'ncsc-scope'), 'Synthetic declared cloud scope.');
+            control(ui, 'Change scope').click(); enter(byId(ui, 'ncsc-scope'), 'Synthetic declared cloud scope.');
             control(ui, 'Create assessment').click();
             await until(() => ui.root.textContent.includes('Setting up your assessment.'));
             expect(ui.root.textContent).not.toContain('Saving your answers');
@@ -1756,7 +1756,9 @@ describe('submitted assessment results', () => {
         expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46% in place');
         expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 61% if your 2 Unknown answers are Yes');
         // The bar sits under the figure; it is drawn from the same text figures and hidden from screen readers.
-        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper']);
+        // #1551: a plain verdict sits under the whole-number figure.
+        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'score-band score-band-fair', 'ncsc-meter', 'ncsc-result-upper']);
+        expect(reported.querySelector('.score-band').textContent).toBe('Getting there');
         expect(reported.querySelector('.ncsc-meter').getAttribute('aria-hidden')).toBe('true');
         expect(panel.querySelector('.ncsc-result-method').textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
         const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions submitted');
@@ -2069,7 +2071,7 @@ describe('questionnaire form accessibility', () => {
         const h = await backend(), create = jest.fn(async () => { throw { code: 'ncsc_request_too_large', statusCode: 413, ambiguous: false }; });
         const ui = mountUi(h, { client: { ...h.client, create } });
         await until(() => control(ui, 'Start an assessment'));
-        control(ui, 'Start an assessment').click(); control(ui, 'Create assessment').click();
+        control(ui, 'Change scope').click(); control(ui, 'Create assessment').click();
         expect(byId(ui, 'ncsc-scope').getAttribute('aria-invalid')).toBe('true');
         enter(byId(ui, 'ncsc-scope'), 'Synthetic corrected scope.');
         const start = control(ui, 'Create assessment'); start.focus(); start.click();
@@ -2085,7 +2087,7 @@ describe('questionnaire form accessibility', () => {
 
     test('D-004: a saved scope written on separate lines reads as a list on review; the saved declaration stays exact', async () => {
         const h = await backend(), ui = mountUi(h); await until(() => control(ui, 'Start an assessment'));
-        control(ui, 'Start an assessment').click();
+        control(ui, 'Change scope').click();
         const input = byId(ui, 'ncsc-scope');
         const text = 'Included: 12 staff and their laptops\nIncluded: Auckland office\nExcluded: warehouse systems';
         enter(input, text); control(ui, 'Create assessment').click(); await until(() => control(ui, 'Save progress'));
@@ -2148,7 +2150,7 @@ describe('questionnaire public controls and retained mutation intent', () => {
     test('starting an assessment focuses the first scope control, then the first question after create', async () => {
         const h = await backend(), ui = mountUi(h);
         await until(() => ui.root.textContent.includes('No saved assessments yet.'));
-        const start = control(ui, 'Start an assessment'); start.focus(); start.click();
+        const start = control(ui, 'Change scope'); start.focus(); start.click();
         expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-scope-headcount'));
         expect(ui.root.contains(ui.document.activeElement)).toBe(true);
         enter(byId(ui, 'ncsc-scope'), 'Fictional test organisation.');
@@ -2186,9 +2188,7 @@ describe('questionnaire public controls and retained mutation intent', () => {
         const h = await backend(), wait = deferred();
         const client = { ...h.client, create: async (...args) => { await wait.promise; return h.client.create(...args); } };
         const ui = mountUi(h, { client, startNew: true });
-        await until(() => byId(ui, 'ncsc-scope'));
-        enter(byId(ui, 'ncsc-scope'), 'Fictional test organisation.');
-        const create = control(ui, 'Create assessment'); create.focus(); create.click();
+        await until(() => ui.root.textContent.includes('Setting up your assessment'));
         const outside = ui.document.createElement('button'); outside.focus();
         wait.resolve(); await until(() => control(ui, 'Save progress'));
         expect(ui.document.activeElement).toBe(outside);
@@ -2264,7 +2264,7 @@ describe('questionnaire public controls and retained mutation intent', () => {
             : kind === 'length' ? 'Shorten the ' + (scope ? 'scope' : 'explanation') + ' to 4,000 characters or fewer. Some emoji count as two.'
                 : 'Re-enter the ' + (scope ? 'scope' : 'explanation') + ' to remove an unsupported character.';
         try {
-            control(ui, 'Start an assessment').click(); enter(byId(ui, 'ncsc-scope'), text); control(ui, 'Create assessment').click(); await pause();
+            control(ui, 'Change scope').click(); enter(byId(ui, 'ncsc-scope'), text); control(ui, 'Create assessment').click(); await pause();
             expect(h.records).toHaveLength(0); expect(byId(ui, 'ncsc-scope').value).toBe(text);
             expect(ui.root.querySelector('.ncsc-errors').textContent).toContain('Assessment scope: ' + expected(true));
             expect(ui.root.querySelector('.ncsc-errors').textContent).not.toMatch(/UTF-16|NUL|Unicode|nonblank/);
@@ -2283,7 +2283,7 @@ describe('questionnaire public controls and retained mutation intent', () => {
         const h = await backend(), ui = mountUi(h), text = '\uD83D\uDE80'.repeat(2000);
         try {
             await until(() => control(ui, 'Start an assessment'));
-            control(ui, 'Start an assessment').click(); enter(byId(ui, 'ncsc-scope'), text); control(ui, 'Create assessment').click();
+            control(ui, 'Change scope').click(); enter(byId(ui, 'ncsc-scope'), text); control(ui, 'Create assessment').click();
             await until(() => control(ui, 'Save progress'));
             expect(h.records[0].payload.scopePopulation.description).toBe(text);
             choose(ui, 0, 'not_applicable', text); control(ui, 'Save progress').click();
@@ -2628,7 +2628,7 @@ describe('questionnaire boundary and navigation regressions', () => {
                 presentationMode: 'editable', generation, window: dom.window,
                 createId: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}` }) });
         const ui = { ...dom, controller };
-        await until(() => control(ui, 'Start an assessment')); control(ui, 'Start an assessment').click();
+        await until(() => control(ui, 'Start an assessment')); control(ui, 'Change scope').click();
         enter(byId(ui, 'ncsc-scope'), 'Synthetic cross-module declaration'); control(ui, 'Create assessment').click();
         await until(() => control(ui, 'Save progress')); choose(ui, 0, 'unknown');
         let navigation;
@@ -2662,7 +2662,7 @@ describe('questionnaire boundary and navigation regressions', () => {
 
     test.each(['Synthetic unsent declaration', ' '])('Save and leave handles a new declaration without losing its intent: %p', async description => {
         const h = await backend(), ui = mountUi(h); await until(() => control(ui, 'Start an assessment'));
-        control(ui, 'Start an assessment').click(); enter(byId(ui, 'ncsc-scope'), description);
+        control(ui, 'Change scope').click(); enter(byId(ui, 'ncsc-scope'), description);
         const commit = jest.fn(), decision = ui.controller.requestLeave(commit); control(ui, 'Save and leave').click();
         expect(await decision).toBe(Boolean(description.trim()));
         expect(commit).toHaveBeenCalledTimes(description.trim() ? 1 : 0);
@@ -2690,7 +2690,7 @@ describe('questionnaire boundary and navigation regressions', () => {
         const h = await backend(), gate = deferred(); let entered = false;
         const create = jest.fn(async (...args) => { const result = await h.client.create(...args); entered = true; await gate.promise; return result; });
         const ui = mountUi(h, { client: { ...h.client, create } }); await until(() => control(ui, 'Start an assessment'));
-        control(ui, 'Start an assessment').click(); enter(byId(ui, 'ncsc-scope'), 'Immutable initial scope');
+        control(ui, 'Change scope').click(); enter(byId(ui, 'ncsc-scope'), 'Immutable initial scope');
         const old = byId(ui, 'ncsc-scope'); control(ui, 'Create assessment').click(); await until(() => entered);
         expect(byId(ui, 'ncsc-scope').readOnly).toBe(true); enter(old, 'Late attempted scope edit');
         gate.resolve(); await until(() => control(ui, 'Save progress'));
@@ -3196,7 +3196,7 @@ describe('questionnaire native unload lifecycle and task hierarchy', () => {
         try {
             await until(() => control(ui, 'Start an assessment'));
             expect(unload.handlers.size).toBe(0);
-            control(ui, 'Start an assessment').click();
+            control(ui, 'Change scope').click();
             enter(byId(ui, 'ncsc-scope'), ' \n\t');
             expect(unload.handlers.size).toBe(0);
             const decision = ui.controller.requestLeave();
@@ -3336,7 +3336,7 @@ describe('questionnaire native unload lifecycle and task hierarchy', () => {
             expect(unload.handlers.size).toBe(0);
             old.controller.destroy(); expect(unload.handlers.size).toBe(0);
             await until(() => control(fresh, 'Start an assessment'));
-            control(fresh, 'Start an assessment').click(); enter(byId(fresh, 'ncsc-scope'), 'New mounted scope');
+            control(fresh, 'Change scope').click(); enter(byId(fresh, 'ncsc-scope'), 'New mounted scope');
             expect(unload.handlers.size).toBe(1);
         } finally { gate.resolve(); fresh.controller.destroy(); }
         expect(unload.handlers.size).toBe(0); expect(unload.fire(stale).defaultPrevented).toBe(false);
@@ -3480,7 +3480,7 @@ describe('final submission review step', () => {
             // One plain call to action, not a third copy of the follow-up list in a drop-down.
             expect(ui.root.textContent).not.toContain('Assessment follow-ups (');
             expect(ui.root.querySelector('.ncsc-plan-followup').querySelector('details')).toBeNull();
-            expect(ui.root.querySelector('.ncsc-plan-followup').textContent).toContain('Turn these gaps into a plan');
+            expect(ui.root.querySelector('.ncsc-plan-followup').textContent).toBe('Make your improvement plan');
             expect(ui.root.textContent).not.toContain('with an owner and a due date for each item');
             expect(ui.root.textContent).not.toContain('improvement plan was built');
             const panel = ui.root.querySelector('.ncsc-results');
@@ -3820,25 +3820,42 @@ describe('reconciled persona journey', () => {
         } finally { ui.controller.destroy(); }
     });
 
-    test('opened from the first-use action with nothing saved, the questionnaire starts at the scope step', async () => {
+    test('#1551: opened from the first-use action with nothing saved, the check starts at question 1 for the whole organisation', async () => {
         const h = await backend(), ui = mountUi(h, { startNew: true });
         try {
-            await until(() => byId(ui, 'ncsc-scope'));
+            await until(() => control(ui, 'Save progress'));
+            expect(byId(ui, 'ncsc-scope-headcount')).toBeUndefined();
+            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-question-text'));
+            expect(byId(ui, 'ncsc-question-text').textContent).toBe(metadata().questions[0].smallBusiness.question);
+            expect(h.records).toHaveLength(1);
+            expect(h.records[0].payload.scopePopulation.description).toBe('Whole organisation: all our people, devices, places and online services.');
+        } finally { ui.controller.destroy(); }
+    });
+
+    test('#1551: Start opens question 1 straight away, and Change scope still opens the scope step', async () => {
+        const h = await backend(), ui = mountUi(h);
+        try {
+            await until(() => control(ui, 'Change scope'));
+            control(ui, 'Change scope').click();
             expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-scope-headcount'));
-            expect(control(ui, 'Create assessment')).toBeDefined();
             expect(ui.root.textContent).toContain('It is a snapshot of your IT. You can change it at any time, like your answers.');
-            expect(ui.root.textContent).not.toMatch(/check it carefully|verified inventory|Auckland office/);
             control(ui, 'Back to assessments').click(); await until(() => control(ui, 'Start an assessment'));
-            expect(byId(ui, 'ncsc-scope')).toBeUndefined();
+            expect(byId(ui, 'ncsc-scope')).toBeUndefined(); expect(h.records).toHaveLength(0);
+            control(ui, 'Start an assessment').click();
+            await until(() => control(ui, 'Save progress'));
+            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-question-text'));
+            expect(h.records).toHaveLength(1);
+            expect(h.records[0].payload.scopePopulation.description).toMatch(/^Whole organisation/);
+            expect(byId(ui, 'ncsc-scope-panel').textContent).toContain('Whole organisation');
         } finally { ui.controller.destroy(); }
     });
 
     test('the scope step links its note to the box, builds the statement from choices and creates with Ctrl+Enter or Cmd+Enter', async () => {
         const keydown = (element, init) => { for (const handler of element.events.keydown || []) handler({ preventDefault() {}, ...init }); };
         for (const modifier of ['ctrlKey', 'metaKey']) {
-            const h = await backend(), ui = mountUi(h, { startNew: true });
+            const h = await backend(), ui = mountUi(h);
             try {
-                await until(() => byId(ui, 'ncsc-scope'));
+                await until(() => control(ui, 'Change scope')); control(ui, 'Change scope').click();
                 const scope = byId(ui, 'ncsc-scope');
                 const described = scope.getAttribute('aria-describedby').split(' ');
                 expect(described).toEqual(['ncsc-scope-note', 'ncsc-scope-help']);
@@ -3866,9 +3883,9 @@ describe('reconciled persona journey', () => {
     });
 
     test('choices never overwrite a hand-edited scope statement without explicit replacement', async () => {
-        const h = await backend(), ui = mountUi(h, { startNew: true });
+        const h = await backend(), ui = mountUi(h);
         try {
-            await until(() => byId(ui, 'ncsc-scope'));
+            await until(() => control(ui, 'Change scope')); control(ui, 'Change scope').click();
             control(ui, 'Laptops').click();
             expect(byId(ui, 'ncsc-scope').value).toBe('Devices: laptops.');
             enter(byId(ui, 'ncsc-scope'), 'Synthetic own line.');
@@ -4001,7 +4018,8 @@ describe('insurer and customer questionnaire answers', () => {
                 expect(answers.querySelectorAll('.picture-print-hide')).toHaveLength(0);
             });
             control(ui, 'Print answers').click(); expect(dom.window.print).toHaveBeenCalledTimes(1);
-            expect(ui.root.querySelector('.ncsc-answer-list').open).toBe(true);
+            // Printing opens the closed drop-down that holds the answers.
+            expect(answers.closest('details').open).toBe(true);
             expect(answers.classList.contains('picture-print-only')).toBe(false);
             expect(ui.root.querySelectorAll('.picture-print-hide')).toHaveLength(0);
             expect(h.calls).toHaveLength(before);
@@ -4036,14 +4054,17 @@ describe('insurer and customer questionnaire answers', () => {
 describe('campaign Results next steps', () => {
     const renderer = require('../api/shared/protectedAssets/ncscQuestionnaire');
     const cases = [
-        // #657: one offer block, straight after the top gaps (after the payment step for scam).
-        ['insurance', ['ncsc-questionnaire-answers', 'ncsc-board-next-step picture-summary', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps']],
-        ['supplier', ['ncsc-questionnaire-answers', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary']],
-        ['board', ['ncsc-board-next-step picture-summary', 'picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-questionnaire-answers']],
-        ['scam', ['ncsc-payment-next-step', 'picture-next-steps-help', 'picture-ranked-gaps', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
-        ['', ['picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']],
-        ['unrecognised', ['picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-next-steps', 'ncsc-board-next-step picture-summary', 'ncsc-questionnaire-answers']]
+        // #1551: every campaign leads with the top gaps and one offer; the scam payment step follows them.
+        ['insurance', ['picture-ranked-gaps', 'picture-next-steps-help', 'dashboard-group-links']],
+        ['supplier', ['picture-ranked-gaps', 'picture-next-steps-help', 'dashboard-group-links']],
+        ['board', ['picture-ranked-gaps', 'picture-next-steps-help', 'dashboard-group-links']],
+        ['scam', ['picture-ranked-gaps', 'picture-next-steps-help', 'ncsc-payment-next-step', 'dashboard-group-links']],
+        ['', ['picture-ranked-gaps', 'picture-next-steps-help', 'dashboard-group-links']],
+        ['unrecognised', ['picture-ranked-gaps', 'picture-next-steps-help', 'dashboard-group-links']]
     ];
+    // Everything else is folded, closed, in this order (#1551).
+    const folds = [['Score by NCSC function', '.ncsc-function-bars'], ['Follow-ups', '.ncsc-next-steps'], ['Board summary', '.ncsc-board-next-step'],
+        ['Insurer answers', '.ncsc-questionnaire-answers'], ['How the score works', null], ['Every answer', '.ncsc-result-domain']];
     const campaignDom = campaign => {
         const dom = interactiveDom();
         dom.window.sessionStorage = { getItem: jest.fn(() => campaign ? 'meta/paid/' + campaign : null),
@@ -4053,17 +4074,17 @@ describe('campaign Results next steps', () => {
         dom.window.fetch = jest.fn(async () => reply({ available: true }));
         return dom;
     };
-    test('mobile collapses secondary results and opens the answer report from its jump link', async () => {
+    test('secondary results start closed and the answer report opens from its jump link', async () => {
         const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
         const dom = campaignDom('');
-        dom.window.matchMedia = jest.fn(query => ({ matches: query === '(max-width: 480px)' }));
         const ui = await resumeUi(h, { dom });
         try {
-            const disclosures = ui.root.querySelectorAll('.ncsc-mobile-results');
-            expect(disclosures).toHaveLength(2);
+            const disclosures = ui.root.querySelectorAll('.ncsc-results-fold');
+            expect(disclosures.map(detail => detail.querySelector('summary').textContent)).toEqual(folds.map(fold => fold[0]));
             expect(disclosures.every(detail => !detail.open)).toBe(true);
             control(ui, 'Insurer answers').click();
-            expect(disclosures[0].open).toBe(true);
+            expect(disclosures[3].open).toBe(true);
+            expect(disclosures.filter(detail => detail.open)).toHaveLength(1);
             expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-questionnaire-answers-title'));
             expect(byId(ui, 'ncsc-questionnaire-answer-text').rows).toBe(12);
         } finally { ui.controller.destroy(); }
@@ -4090,14 +4111,21 @@ describe('campaign Results next steps', () => {
             // The score card leads, then the report links; the follow-up summary sits inside the follow-ups.
             const columns = panel.querySelector('.ncsc-result-columns');
             expect(columns.children.map(child => child.className)).toEqual(['ncsc-scorecard check-headline', 'ncsc-result-detail']);
-            expect(columns.children[1].children.slice(0, 1 + order.length).map(node => node.className)).toEqual(['dashboard-group-links', ...order]);
+            const detail = columns.children[1], children = detail.children.filter(node => node.className !== 'ncsc-verdict');
+            expect(children.slice(0, order.length).map(node => node.className)).toEqual(order);
+            const folded = children.slice(order.length);
+            expect(folded.map(node => node.tagName.toLowerCase())).toEqual(folds.map(() => 'details'));
+            expect(folded.map(node => node.querySelector('summary').textContent)).toEqual(folds.map(fold => fold[0]));
+            expect(folded.every(node => !node.open && node.className.includes('ncsc-results-fold'))).toBe(true);
+            folds.forEach(([, selector], index) => { if (selector) expect(folded[index].querySelector(selector)).toBeTruthy(); });
+            // Three gaps lead; the score card no longer carries the function bars.
+            expect(detail.querySelector('.picture-ranked-gaps').querySelectorAll('.picture-top-gap').length).toBeLessThanOrEqual(3);
+            expect(columns.children[0].querySelector('.ncsc-function-bars')).toBeNull();
             expect(panel.querySelector('.ncsc-next-steps').querySelector('.ncsc-followup-summary')).toBeTruthy();
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
             expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
             const reports = panel.querySelector('[aria-label="Result reports"]');
-            const insurerFirst = campaign === 'supplier' || campaign === 'insurance';
-            expect(reports.children.map(node => node.textContent)).toEqual(insurerFirst
-                ? ['Insurer answers', 'Assessment summary'] : ['Assessment summary', 'Insurer answers']);
+            expect(reports.children.map(node => node.textContent)).toEqual(['Assessment summary', 'Insurer answers']);
             for (const [label, id] of [['Assessment summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']]) {
                 control(ui, label).click();
                 expect(ui.document.activeElement).toBe(byId(ui, id));
@@ -4115,12 +4143,60 @@ describe('campaign Results next steps', () => {
                 control(ui, 'Print board summary').click(); expect(dom.window.print).toHaveBeenCalledTimes(1);
             }
             await until(() => panel.querySelector('.picture-next-steps-help').querySelector('a')?.href === '/contact.html?service=managed_it');
-            const offers = panel.querySelectorAll('a').filter(link => link.textContent === 'Fix these with No Fries');
+            const offers = panel.querySelectorAll('a').filter(link => link.textContent === 'Fix these with us');
             expect(offers).toHaveLength(1);
             expect(panel.querySelector('.picture-next-steps-help').textContent).toContain('NZ$39 + GST per user / month');
             expect(panel.querySelector('.picture-next-steps-help').querySelector('a').href).toBe('/contact.html?service=managed_it');
             expect(dom.window.fetch).toHaveBeenCalledWith('/api/enquiry', expect.objectContaining({ method: 'GET' }));
             expect(dom.window.fetch).toHaveBeenCalledTimes(1);
+        } finally { ui.controller.destroy(); }
+    });
+    test.each(['', 'board'])('#1551: each top gap and the board summary carry one short fix link, screen only (%s)', async campaign => {
+        const h = await backend(); await h.execute(createCommand());
+        await h.execute(saveCommand(undefined, undefined, undefined, allResponses('no'))); await h.execute(submitCommand());
+        const dom = campaignDom(campaign), ui = await resumeUi(h, { dom });
+        try {
+            const panel = ui.root.querySelector('.ncsc-results');
+            const gapCards = panel.querySelector('.picture-ranked-gaps').querySelectorAll('.picture-top-gap');
+            expect(gapCards.length).toBeGreaterThan(0);
+            for (const gapCard of gapCards) {
+                const fix = gapCard.querySelectorAll('.picture-gap-fix');
+                expect(fix).toHaveLength(1);
+                const link = fix[0].querySelector('a');
+                expect(link.textContent).toBe('Want us to fix this?');
+                expect(link.href).toBe('/contact.html?service=managed_it');
+                expect(link.getAttribute('aria-label')).toBe('Want us to fix this? ' + gapCard.querySelector('h4').textContent);
+            }
+            // Still one offer block, not a button on every gap (#657).
+            expect(panel.querySelectorAll('a').filter(link => link.textContent === 'Fix these with us')).toHaveLength(1);
+            const boardFix = panel.querySelector('.ncsc-board-next-step').querySelectorAll('.picture-gap-fix');
+            expect(boardFix).toHaveLength(1);
+            expect(boardFix[0].querySelector('a').textContent).toBe('Want us to fix these?');
+            expect(boardFix[0].querySelector('a').href).toBe('/contact.html?service=managed_it');
+            // Copied text and the printed paper are unchanged.
+            const paper = panel.querySelector('.board-paper');
+            expect(paper.textContent).not.toContain('Want us to fix');
+            expect(paper.querySelectorAll('a')).toEqual([]);
+            control(ui, 'Copy board summary').click();
+            const copied = dom.window.navigator.clipboard.writeText.mock.calls.at(-1)[0];
+            expect(copied).toBe(byId(ui, 'ncsc-board-summary').value);
+            expect(copied).not.toContain('Want us to fix');
+            // Printing hides the link with the rest of the page around the paper.
+            let hiddenInPrint = null;
+            dom.window.print.mockImplementationOnce(() => { hiddenInPrint = boardFix[0].classList.contains('picture-print-hide'); });
+            control(ui, 'Print board summary').click();
+            expect(hiddenInPrint).toBe(true);
+        } finally { ui.controller.destroy(); }
+    });
+    test('#1551: a details gate on the board summary does not hide its fix link', async () => {
+        const h = await backend(); await h.execute(createCommand());
+        await h.execute(saveCommand(undefined, undefined, undefined, allResponses('no'))); await h.execute(submitCommand());
+        const dom = campaignDom(''), gated = () => dom.document.createElement('div');
+        const ui = await resumeUi(h, { dom, boardExportGate: gated });
+        try {
+            expect(control(ui, 'Copy board summary')).toBeFalsy();
+            const boardFix = ui.root.querySelector('.ncsc-board-next-step').querySelectorAll('.picture-gap-fix');
+            expect(boardFix).toHaveLength(1);
         } finally { ui.controller.destroy(); }
     });
     test.each(['', 'scam', 'insurance'])('consultant result keeps the report and has no sales link or enquiry probe (%s)', async campaign => {
@@ -4226,7 +4302,7 @@ describe('plan submission allowance', () => {
             await until(() => allowanceNote(ui));
             expect(allowanceNote(ui).textContent).toBe('3 of 5 assessment submissions used on your plan.');
             expect(control(ui, 'Start an assessment').disabled).toBeFalsy();
-            control(ui, 'Start an assessment').click();
+            control(ui, 'Change scope').click();
             expect(allowanceNote(ui).textContent).toBe('3 of 5 assessment submissions used on your plan.');
             expect(control(ui, 'Create assessment').disabled).toBeFalsy();
         } finally { ui.controller.destroy(); }
@@ -4467,16 +4543,16 @@ describe('anonymous funnel steps (#151 F4)', () => {
 });
 
 // #1167 (Joel, 6 Dec 2026): the first check is never submitted for the
-// person. The last answer only saves; they submit from Review, and only a
-// confirmed submission opens Overview.
+// person. The last answer only saves; they submit from Review. #1551: a
+// confirmed submission then shows that assessment's Results, not Overview.
 describe('live first check waits for an explicit submit', () => {
-    test.each(['first', 'off'])('%s', async scenario => {
+    test('and then shows its results', async () => {
         const h = await backend(), rows = allResponses('yes');
         await h.execute(createCommand());
         await h.execute(saveCommand('assessment-a', 0, 'earlier-answers', rows.slice(0, -1)));
-        const openOverview = jest.fn();
         const live = jest.fn(async () => ({ current: null, draft: { assessmentId: 'assessment-a', revision: 2 } }));
-        const ui = await resumeUi(h, { client: { ...h.client, live }, firstSeal: { current: () => scenario === 'first', openOverview } });
+        const onLocation = jest.fn();
+        const ui = await resumeUi(h, { client: { ...h.client, live }, onLocation });
         try {
             choose(ui, rows.length - 1, 'yes');
             control(ui, 'Save progress').click();
@@ -4485,13 +4561,15 @@ describe('live first check waits for an explicit submit', () => {
             await pause();
             expect(h.records).toHaveLength(3);
             expect(h.records.filter(row => row.action === 'submit')).toHaveLength(0);
-            expect(openOverview).not.toHaveBeenCalled();
             expect(live).not.toHaveBeenCalled();
+            expect(ui.root.querySelector('.ncsc-results')).toBeNull();
             submitUi(ui);
             await until(() => h.records.some(row => row.action === 'submit'));
-            await until(() => ui.root.querySelector('.ncsc-sealed') || openOverview.mock.calls.length);
+            await until(() => ui.root.querySelector('.ncsc-sealed') && ui.root.querySelector('.ncsc-results'));
             await pause();
-            expect(openOverview).toHaveBeenCalledTimes(scenario === 'first' ? 1 : 0);
+            expect(ui.root.querySelector('.ncsc-result-metric')).toBeTruthy();
+            expect(byId(ui, 'ncsc-results-top-gaps')).toBeTruthy();
+            expect(onLocation.mock.calls.at(-1)[0]).toMatchObject({ assessmentId: 'assessment-a' });
         } finally { ui.controller.destroy(); }
     });
 });
@@ -4521,7 +4599,7 @@ describe('live editable scope', () => {
             await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
             await until(() => byId(ui, 'ncsc-scope-panel'));
             const panel = byId(ui, 'ncsc-scope-panel');
-            expect(panel.textContent).toContain(status === 'submitted' ? 'Scope recorded with this check (locked)' : 'Scope of this draft');
+            expect(panel.textContent).toContain(status === 'submitted' ? 'Scope recorded with this check (locked)' : 'Change scope');
             expect(panel.textContent).toContain('save a new ' + (status === 'submitted' ? 'submitted' : 'draft') + ' version');
             expect(ui.root.textContent).not.toMatch(/saved declaration|start a new assessment with the corrected scope/);
             control(ui, 'Edit scope for a new version').click();

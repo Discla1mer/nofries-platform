@@ -75,7 +75,13 @@ test('completion and reopen are workflow events, with inert bounded previews and
     expect(recent(dom).textContent).not.toContain(NOTE);
     expect(recent(dom).textContent).toContain('Reason: ' + REASON);
     expect(history(dom).some(section => section.textContent.includes(NOTE))).toBe(true);
-    for (const tag of ['script', 'img', 'svg', 'iframe', 'a', 'button', 'input', 'form']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
+    for (const tag of ['script', 'img', 'svg', 'iframe', 'button', 'input', 'form']) expect(dom.root.querySelectorAll(tag)).toEqual([]);
+    // #1551: the only link is the fixed Managed IT contact link on open cards; retained notes and reasons never become links.
+    for (const link of dom.root.querySelectorAll('a')) {
+        expect(link.href).toBe('/contact.html?service=managed_it'); expect(link.textContent).toBe('Want us to fix this?');
+        expect(link.parentElement.className).toBe('improvement-action-fix');
+    }
+    expect(recent(dom).querySelectorAll('a')).toEqual([]);
 });
 
 test.each([{ status: 'blocked' }, { status: 'open' }, { owner: 'unassigned' }, { overdueOnly: true }])

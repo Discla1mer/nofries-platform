@@ -254,6 +254,8 @@ describe('remembered Overview assessment hint', () => {
         await jest.advanceTimersByTimeAsync(1000);
         expect(starts(h)).toEqual([[LIST, 321], [READ, 431]]);
         expect(h.elements.dashboardApp.textContent).toContain('100% in place');
+        // #1551: the Overview card carries the verdict for the whole-number score.
+        expect(h.elements.dashboardApp.querySelector('.score-band').textContent).toBe('In good shape');
         expect(store.get(HINT)).toBe(BINDING + ' assessment-latest');
         h.window.dispatch('pagehide');
     });

@@ -49,4 +49,19 @@ async function paidSnapshot(tx, scope, snapshot, at, includeDecisionRevisions = 
         entitlementState: { ...snapshot.entitlementState, grants: snapshot.entitlementState.grants.map(grant =>
             grant === product ? { ...grant, frameworks: withHealth(frameworks) } : grant) } });
 }
-module.exports = { health, withHealth, tuples, sameTuple, latestDecisions, paidSnapshot, table };
+// Read-only summary for the staff lookup, from the same facts the staff grant
+// checks: the latest decision for the active product (or the product's own
+// frameworks when none) and the switched-on frameworks. 'all' means a grant of
+// every paid check would change nothing and be refused as already granted.
+async function paidCheckState(tx, scope, snapshot, at) {
+    const product = currentProductGrant(snapshot.entitlementState.grants, at);
+    if (!product || !product.modules.includes('cyber_security')) return 'no_plan';
+    const rows = await latestDecisions(tx, scope, product.grantId);
+    const all = tuples.every(tuple => {
+        const row = rows.find(item => sameTuple(item, tuple));
+        return (row ? row.granted === true : product.frameworks.some(item => sameTuple(item, tuple))) &&
+            snapshot.flags.frameworks.some(item => sameTuple(item, tuple));
+    });
+    return all ? 'all' : 'not_all';
+}
+module.exports = { health, withHealth, tuples, sameTuple, latestDecisions, paidSnapshot, paidCheckState, table };

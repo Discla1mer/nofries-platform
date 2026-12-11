@@ -60,7 +60,7 @@
                     <h2 id="accountListHeading">Customer accounts</h2>
                     <button id="accountListLoad" type="button">Refresh list</button>
                 </div>
-                <p class="admin-help">Newest first. Tick up to 25 accounts to reset or delete them together. Reset and delete cannot be undone.</p>
+                <p class="admin-help">Newest first. Give paid access grants every paid check to that account's own organisation in one step; for a consultant's client company use Paid assessment access below. Tick up to 25 accounts to reset or delete them together. Reset and delete cannot be undone.</p>
                 <p id="accountListStatus" role="status" aria-live="polite" aria-atomic="true"></p>
                 <div id="accountListBulk" class="account-bulk" hidden>
                     <label for="accountListFilter">Filter</label>
@@ -102,16 +102,16 @@
                     </section>
                     <section id="frameworkAccessPanel" class="admin-card" hidden aria-labelledby="frameworkAccessHeading">
                         <h3 id="frameworkAccessHeading">Paid assessment access</h3>
+                        <p class="admin-help">All paid checks is chosen for you. Add a reason and the email, then Approve and Apply. Revoke here takes access away again.</p>
                         <p id="frameworkAccessTarget">Choose Show dashboard access for the intended organisation.</p>
                         <label id="frameworkAccessWorkspaceLabel" hidden>Workspace <select id="frameworkAccessWorkspace"></select></label>
                         <form id="frameworkAccessForm" autocomplete="off">
                             <label>Assessment <select name="profile" required>
-                                <option value="">Choose an assessment</option>
-                                <option value="plan">Paid assessment plan</option>
-                                <option value="nist">NIST CSF 2.0 (2026-09-08.1)</option>
-                                <option value="iso">ISO 27001 readiness self-assessment (2026-11-19.1)</option>
+                                <option value="plan" selected>All paid checks: NIST CSF 2.0, ISO 27001 and Health Level 2</option>
+                                <option value="nist">NIST CSF 2.0 only (2026-09-08.1)</option>
+                                <option value="iso">ISO 27001 readiness only (2026-11-19.1)</option>
                             </select></label>
-                            <label>Action <select name="action" required><option value="">Choose an action</option><option value="grant">Grant</option><option value="revoke">Revoke</option></select></label>
+                            <label>Action <select name="action" required><option value="grant" selected>Grant</option><option value="revoke">Revoke</option></select></label>
                             <label>Reason for the staff record <input name="reason" required maxlength="240"></label>
                             <label>Type the account email to confirm <input name="email" type="email" autocomplete="off" required maxlength="254"></label>
                             <button type="submit">Approve change</button>
