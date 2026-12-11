@@ -61,6 +61,7 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity, owner, atJson
         await post(base + '/example/save', save).expect(403);
         await f.mutateFlags({ cyber_security: true });
         expect((await get(base + '/example').expect(200)).body).toEqual(saved);
+        const runsBefore = (await owner().query("SELECT payload#>>'{counters,assessment_runs}' AS count FROM nofries.dashboard_usage WHERE tenant_id=$1", [f.scope.tenantId])).rows;
         const submit = { expectedRevision: 1, idempotencyKey: 'submit', payload: {} };
         const sealed = (await post(base + '/example/submit', submit).expect(200)).body;
         expect(sealed.assessment.submission).toEqual({ revision: 2, submittedAt: expect.any(String), responseSetSha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
@@ -71,10 +72,24 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity, owner, atJson
         expect(listed.assessments).toEqual([{ assessmentId: 'example', status: 'submitted', revision: 2, updatedAt: f.state.now }]);
         await get(base.replace(version, 'unknown')).expect(404);
         await request(h.app).get(base).set('Cookie', login.cookie).set(header, 'a'.repeat(64)).expect(403);
-        const usage = await owner().query("SELECT payload#>>'{counters,assessment_runs}' AS count FROM nofries.dashboard_usage WHERE tenant_id=$1", [f.scope.tenantId]);
-        expect(usage.rows).toEqual([{ count: '1' }]);
+        // #1545: a paid submit leaves the starter grant's assessment_runs alone.
+        expect((await owner().query("SELECT payload#>>'{counters,assessment_runs}' AS count FROM nofries.dashboard_usage WHERE tenant_id=$1", [f.scope.tenantId])).rows).toEqual(runsBefore);
         const operations = await owner().query("SELECT payload->>'action' AS action FROM nofries.dashboard_runtime_audit WHERE tenant_id=$1 AND event_type='dashboard.operation'", [f.scope.tenantId]);
         expect(operations.rows.filter(e => e.action === 'assessment.write')).toHaveLength(3);
+        // #1545: the daily paid submission cap answers framework_quota_exceeded once reached.
+        const { SUBMISSIONS_PER_DAY } = require('../../api/shared/assessmentLifecycle/paidAssessments');
+        // Copies of the sealed 'example' revision stand in for earlier submissions today.
+        await owner().query(`INSERT INTO nofries.dashboard_framework_revisions (tenant_id,organisation_id,profile_id,profile_version,
+                assessment_id,revision,idempotency_key,intent_sha256,record_sha256,record)
+            SELECT tenant_id,organisation_id,profile_id,profile_version,'cap-'||n,revision,'cap',intent_sha256,record_sha256,
+                jsonb_set(record,'{state,assessmentId}',to_jsonb('cap-'||n))
+            FROM nofries.dashboard_framework_revisions, generate_series(1,$5::integer - 1) AS n
+            WHERE tenant_id=$1 AND organisation_id=$2 AND profile_id=$3 AND profile_version=$4 AND assessment_id='example' AND revision=2`,
+        [f.scope.tenantId, f.scope.organisationId, id, version, SUBMISSIONS_PER_DAY]);
+        await post(base, { ...start, assessmentId: 'over' }).expect(200);
+        await post(base + '/over/save', save).expect(200);
+        const refused = await post(base + '/over/submit', submit).expect(409);
+        expect(refused.body.code).toBe('framework_quota_exceeded');
         const other = await f.addResource({ tenantId: f.scope.tenantId + '-other', organisationId: f.scope.organisationId });
         const switched = await f.repository.selectBinding(f.request(f.seed), { operationId: nextId(),
             bindingId: other.publication.binding.bindingId, expectedGeneration: f.selected.record.generationToken });

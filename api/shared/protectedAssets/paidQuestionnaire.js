@@ -321,6 +321,11 @@
             } catch (error) {
                 if (!live()) return;
                 if ([401, 403, 404].includes(error.status)) { stop('This assessment is unavailable.'); return; }
+                if (error.code === 'framework_quota_exceeded') {
+                    pending = null;
+                    message = 'Daily limit reached. Your answers are kept on this page. Try again tomorrow.';
+                    return;
+                }
                 if (error.status === 409) { stop('This assessment has changed. Reopen it to see the latest saved answers.'); return; }
                 if (error.status >= 400 && error.status < 500) {
                     pending = null;

@@ -42,8 +42,8 @@ test('each questionnaire serves only the reviewed bytes for its exact tuple', as
     const shared = fs.readFileSync(require.resolve('../api/shared/protectedAssets/paidQuestionnaire.js'));
     const terms = fs.readFileSync(require.resolve('../api/shared/protectedAssets/isoQuestionnaireGlossary.js'));
     for (const [asset, expected, size, sri] of [
-        [nistAsset, shared, 20253, 'sha256-MCutznTe+0+d43wA7MwQWhRWXoJPmEppbo9pq0OWPGg='],
-        [isoAsset, Buffer.concat([shared, terms]), 24147, 'sha256-HcowmhhinRnOeU6dac8remwMShsTngs9g9Dd9lakjKo=']
+        [nistAsset, shared, 20510, 'sha256-ednEERv7KGltwPraCO5+hReIee2t83TF1xOX3kcIdBs='],
+        [isoAsset, Buffer.concat([shared, terms]), 24404, 'sha256-BywbLtnj0Hfq1KT0IfwrB9bgW29mIdvvIlOtXmZ4e/o=']
     ]) {
         const response = packagedAsset(asset);
         expect(response.status).toBe(200);
