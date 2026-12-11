@@ -467,7 +467,7 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
     }
     // #707: Create account opened in a browser that already holds a signed-in
     // No Fries dashboard session. No error code.
-    function showAlreadySignedIn() {
+    function showAlreadySignedIn(confirmed = false) {
         if (disposed) return;
         viewRevision++;
         setupDraft = null;
@@ -480,8 +480,9 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         other.href = '/api/external-customer-auth/login?account=choose'; other.className = 'text-link signup-secondary-action';
         root.append(heading,
             element('p', 'This browser is already signed in to No Fries. A new account was not started. Any account and saved work are kept.'),
-            element('p', 'To use the signed-in account, continue to your dashboard. To create a separate account, open your dashboard, choose Sign out, then choose Create account again.'),
+            element('p', 'To use the signed-in account, continue to your dashboard. To create a separate account, choose Sign in with another account, then choose “No account? Create one” on the Microsoft page.'),
             dashboard, other);
+        if (confirmed) { heading.focus(); return; }
         // Kept small for support, in case this was a setup problem after all.
         const reference = element('p', 'If this is not what you expected, email hello@nofries.nz and quote NF-SIGNUP-UNCONFIRMED.');
         reference.className = 'field-help signup-status-help';
@@ -622,6 +623,10 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             if (!disposed && current === generation) {
                 if (opening && customerTransport && entryIntent === 'login' && state.status === 'unavailable') {
                     showAccessUnconfirmed(state, current > 1);
+                } else if (opening && customerTransport && entryIntent === 'create' && current === 1 && state.status === 'continue_to_dashboard' &&
+                    state.accountType !== 'consultant') {
+                    // #1566: this browser already holds a finished account.
+                    showAlreadySignedIn(true);
                 } else if (opening && customerTransport && entryIntent === 'create' && current === 1 && state.status === 'unavailable' &&
                     await dashboardSignedIn()) {
                     if (!disposed && current === generation) showAlreadySignedIn();
