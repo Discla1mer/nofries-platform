@@ -1474,7 +1474,9 @@ describe('consultant client setup', () => {
         const { h } = await unfinished(); h.window.dispatch('focus'); await flush();
         await h.reply(3, status, { code: 'dashboard_access_denied' });
         expect(h.document.getElementById('clientSetupControls')).toBeNull();
-        h.window.dispatch('focus'); await flush(); await recheck(h, 4);
+        // #1566: a 403 in a customer tab first asks which session the browser holds.
+        if (status === 403) { expect(h.requests[4].url).toBe('/api/dashboard/session'); await h.reply(4, 200, consultant()); }
+        h.window.dispatch('focus'); await flush(); await recheck(h, status === 403 ? 5 : 4);
         expect(h.document.getElementById('clientSetupControls').querySelector('form')).toBeNull();
     });
     test('unfinished client details stay visible through uncertain access and retry quietly', async () => {
@@ -4969,4 +4971,54 @@ test('#1287 the Microsoft 365 return is read once, removed from the address bar,
     const h = harness({ hash: fragment });
     expect(h.window.location.hash).toBe('#evidence');
     expect(JSON.stringify(h.window.location)).not.toContain('c'.repeat(40));
+});
+
+// #1566: a staff sign-in in another tab of the same browser replaces this
+// tab's customer sign-in. Say so instead of showing staff controls.
+describe('customer tab after a staff sign-in in the same browser', () => {
+    const customer = () => state(A, GA, { purpose: 'customer', accountType: 'company' });
+    function expectSwitched(h) {
+        expect(h.status).toBe('switched');
+        expect(h.elements.dashboardHeading.textContent).toBe('You were signed out of this dashboard');
+        expect(h.elements.dashboardMessage.textContent).toContain('signed in to No Fries staff tools in this browser');
+        expect(h.elements.dashboardSignIn.hidden).toBe(false);
+        expect(h.elements.dashboardSignIn.textContent).toBe('Sign in again');
+        expect(h.elements.dashboardSignIn.href).toBe('/login?provider=external');
+        expect(h.elements.dashboardSignOut.hidden).toBe(true);
+        expect(h.elements.dashboardRetry.hidden).toBe(true);
+        expect(h.elements.dashboardApp.children).toHaveLength(0);
+        expect(h.document.getElementById('customerActivationControls')).toBeNull();
+        expect(h.elements.dashboardChoices.children).toHaveLength(0);
+    }
+    test('a staff session read after a customer session shows the switched message', async () => {
+        const h = harness({ external: true }); await flush(); await h.open(customer());
+        h.event('pageshow', { persisted: true }); await flush();
+        expect(h.requests[4].url).toBe('/api/dashboard/session');
+        await h.reply(4, 200, state(A, GA, { activationAvailable: true }));
+        expectSwitched(h);
+    });
+    test('a refusal followed by a staff session read shows the switched message', async () => {
+        const h = harness({ external: true }); await flush(); await h.open(customer());
+        h.event('pageshow', { persisted: true }); await flush();
+        await h.reply(4, 403, { code: 'dashboard_access_denied' });
+        expect(h.status).toBe('denied');
+        expect(h.requests[5].url).toBe('/api/dashboard/session');
+        await h.reply(5, 200, state(null, GA));
+        expectSwitched(h);
+    });
+    test('a refusal while the customer session is still current stays a refusal', async () => {
+        const h = harness({ external: true }); await flush(); await h.open(customer());
+        h.event('pageshow', { persisted: true }); await flush();
+        await h.reply(4, 403, { code: 'dashboard_access_denied' });
+        await h.reply(5, 200, customer());
+        expect(h.status).toBe('denied');
+    });
+    test('the staff page keeps its staff session', async () => {
+        const h = harness(); await flush(); await h.open();
+        expect(h.status).toBe('ready');
+    });
+    test('a first staff session on a customer page is not called a switch', async () => {
+        const h = harness({ external: true }); await flush(); await h.open();
+        expect(h.status).not.toBe('switched');
+    });
 });

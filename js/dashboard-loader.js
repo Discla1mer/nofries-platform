@@ -187,6 +187,10 @@
     let archivedBindingIds = new Set();
     let portfolioNavigation = null;
     let hadSession = false;
+    // #1566: staff and customer sign-ins share this browser's cookies. A staff
+    // sign-in in another tab ends this tab's customer sign-in, so the next read
+    // returns the staff session. Show that plainly instead of staff controls.
+    let sawCustomerSession = false;
     let linkExit = null;
     // An abandoned fetch is not evidence that its server command was cancelled.
     // Retain one immutable command until an acknowledgement or definite denial.
@@ -480,6 +484,8 @@
             queue: ['Work queue', 'Follow up on saved improvement actions across your organisations.', ''],
             unauthenticated: ['Please sign in', 'Use the email address for your No Fries account.', 'You are not signed in.'],
             expired: ['Please sign in again', 'Your sign-in has ended. Sign in to continue.', 'This is not a service outage.'],
+            switched: ['You were signed out of this dashboard', 'Someone signed in to No Fries staff tools in this browser, which ends the dashboard sign-in. Sign in again to carry on.',
+                'Answers you saved are kept. Text you had not saved yet was cleared. To use staff tools and a dashboard at the same time, use a separate browser profile.'],
             denied: ['Dashboard access is unavailable', 'Your current identity does not have the required access.', 'No dashboard content is displayed.'],
             setup: ['Finish setting up your account', 'You started creating a No Fries account. Carry on where you left off.', 'Your sign-in worked. Your account set-up is not finished yet.'],
             unavailable: ['No Fries is having a temporary problem', 'We could not open your dashboard just now. Try again in a moment. You do not need to sign in again.', 'This is a temporary service problem, not a lost sign-in.'],
@@ -519,14 +525,14 @@
         elements.status.textContent = copy[2];
         elements.retry.hidden = !['unavailable', 'signout', 'denied'].includes(state);
         elements.retry.disabled = false;
-        elements.signIn.hidden = !['unauthenticated', 'expired', 'denied', 'setup'].includes(state);
-        elements.signIn.textContent = state === 'expired' ? 'Sign in again' : state === 'setup' ? 'Finish setting up' : signInLabel;
+        elements.signIn.hidden = !['unauthenticated', 'expired', 'denied', 'setup', 'switched'].includes(state);
+        elements.signIn.textContent = state === 'expired' || state === 'switched' ? 'Sign in again' : state === 'setup' ? 'Finish setting up' : signInLabel;
         // #653: the same button leads back to the set-up form for an unfinished account.
         elements.signIn.href = state === 'setup' ? SETUP_RESUME : signInEntry;
         setupSwitchLink(state === 'setup');
-        if (state === 'unauthenticated' || state === 'expired') rememberReturnRoute();
+        if (state === 'unauthenticated' || state === 'expired' || state === 'switched') rememberReturnRoute();
         if (createAccount) createAccount.hidden = customerProvider === 'staff' || gateway || state !== 'unauthenticated';
-        elements.signOut.hidden = !hadSession || !!unresolved || ['unauthenticated', 'expired'].includes(state);
+        elements.signOut.hidden = !hadSession || !!unresolved || ['unauthenticated', 'expired', 'switched'].includes(state);
         elements.signOut.disabled = state === 'loading';
         if (accountSwitch) accountSwitch.hidden = cycle.session?.purpose !== 'customer' || elements.signOut.hidden;
         if (settings) settings.hidden = state !== 'ready' || cycle.session?.purpose !== 'customer';
@@ -548,7 +554,7 @@
         const firstRead = !cycle.session && !hadSession;
         const loadingSelection = document.body.dataset.dashboardState === 'loading' &&
             (cycle.openSelection || cycle.retrySelectionLoad);
-        const revoked = error && (error.expired || [401, 403].includes(error.status));
+        const revoked = error && (error.expired || error.switchedAccount || [401, 403].includes(error.status));
         cycle = begin(revoked ? null : clientDraft(cycle));
         cycle.busy = false;
         if (revoked) renderAccountIdentity(cycle);
@@ -557,6 +563,10 @@
             // A later sign-in may be a different person; do not reopen this one's organisation.
             forgetLastOrganisation();
             show(cycle, hadSession ? 'expired' : 'unauthenticated');
+        } else if (error && error.switchedAccount) {
+            unresolved = null;
+            forgetLastOrganisation();
+            show(cycle, 'switched');
         } else if (unresolved && unresolved.kind === 'logout') show(cycle, 'signout');
         else {
             const denied = error && error.status === 403 && !error.interruptedOverview;
@@ -576,6 +586,7 @@
             }
             if (error && error.status >= 500 && error.supportReference) elements.status.textContent += ' Support reference: ' + error.supportReference + '.';
             if (error && error.status === 403 && setupResumeEntry && firstRead) offerSetupResume(cycle);
+            if (denied && sawCustomerSession && customerProvider !== 'staff') offerSwitchedAccount(cycle);
         }
     }
     function invalid(transport) { const error = new Error('dashboard_response_invalid'); error.validation = !transport; return error; }
@@ -629,6 +640,7 @@
             !canonicalDate(value.expiresAt) || typeof value.generation !== 'string' || !DIGEST.test(value.generation) ||
             value.selectedBindingId !== null && (typeof value.selectedBindingId !== 'string' || !UUID.test(value.selectedBindingId))) throw invalid();
         if (Date.parse(value.expiresAt) <= Date.now()) { const error = invalid(); error.expired = true; throw error; }
+        if (switchedToStaff(value.purpose)) { const error = invalid(); error.switchedAccount = true; throw error; }
         return Object.freeze({ purpose: value.purpose, generation: value.generation, selectedBindingId: value.selectedBindingId, expiresAt: value.expiresAt,
             ...(value.activationAvailable === true ? { activationAvailable: true } : {}),
             ...(value.clientSetupAvailable === true ? { clientSetupAvailable: true } : {}),
@@ -649,6 +661,18 @@
             ...(value.accountLabel ? { accountLabel: value.accountLabel } : {}),
             ...(value.accountName ? { accountName: value.accountName } : {}) });
     }
+    function switchedToStaff(purpose) {
+        return purpose === 'operator_dashboard' && sawCustomerSession && customerProvider !== 'staff';
+    }
+    // Display only: after a 403 in a tab that held a customer session, ask
+    // which session the browser now holds. The server still decides access.
+    function offerSwitchedAccount(cycle) {
+        request(cycle, '/api/dashboard/session').then(function (result) {
+            const purpose = result.status === 200 && result.value && result.value.purpose;
+            if (!current(cycle) || document.body.dataset.dashboardState !== 'denied' || !switchedToStaff(purpose)) return;
+            show(cycle, 'switched');
+        }).catch(function () { /* Stay on the denied state. */ });
+    }
     function sameSession(left, right) {
         return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'activityAvailable', 'liveAssessmentAvailable', 'evidenceUploadsAvailable', 'naReviewAvailable', 'assessmentReportAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
             .every(function (key) { return left[key] === right[key]; });
@@ -661,6 +685,7 @@
     function remember(cycle, value) {
         if (!current(cycle)) return;
         hadSession = true;
+        if (value.purpose === 'customer') sawCustomerSession = true;
         if (cycle.clientDraft && (value.accountType !== 'consultant' || !value.clientSetupAvailable ||
             cycle.clientDraft.generation !== value.generation || cycle.clientDraft.bindingId !== value.selectedBindingId)) cycle.clientDraft = null;
         cycle.session = value;
