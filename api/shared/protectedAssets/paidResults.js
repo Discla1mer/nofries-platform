@@ -98,7 +98,8 @@
         // Known gaps first, then uncertain answers. A tie stays in publication order.
         const rank = row => row.factor === null ? 2 : row.factor;
         gaps.sort((a, b) => rank(a) - rank(b));
-        return { title: expected[3], iso, identity: 'Assessment ' + a.assessmentId + ' · Revision ' + a.revision + ' · Submitted ' + a.submission.submittedAt.slice(0, 10) + ' UTC',
+        // The identity line stays in issued ISO exports; the page itself shows only the NZ date.
+        return { title: expected[3], iso, answeredAt: a.submission.submittedAt, identity: 'Assessment ' + a.assessmentId + ' · Revision ' + a.revision + ' · Submitted ' + a.submission.submittedAt.slice(0, 10) + ' UTC',
             boardBrief: iso ? null : nistBoardBrief(gaps, answers.size, groups),
             groups: domains.map(domain => groupSummary(domain, iso)), statement, gaps: gaps.slice(0, 3) };
     }
@@ -228,12 +229,14 @@
             return handle;
         }
         const heading = node('h2', model.title);
-        panel.append(heading, node('p', model.identity));
+        panel.append(heading, node('p', 'Answers as at ' + new Intl.DateTimeFormat('en-NZ',
+            { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(model.answeredAt))));
         const board = node('section');
         const { groupHeading, explanation, gapNote, limit } = boardCopy(model, publication);
         board.append(node('h3', 'Board summary'));
         if (model.boardBrief) board.append(node('p', model.boardBrief));
-        board.append(node('h4', groupHeading));
+        const groupTitle = node('h4', groupHeading);
+        board.append(groupTitle);
         const list = node('ul', undefined, 'paid-readiness-groups');
         for (const group of model.groups) {
             const item = node('li');
@@ -244,6 +247,8 @@
         }
         if (model.iso) board.append(list, node('p', explanation), node('p', evidenceNote));
         else board.append(node('p', explanation), list);
+        // ISO: the live category grid above already lists the same groups, so they are not shown twice.
+        handle.groupsShownAbove = () => { if (model.iso) groupTitle.hidden = list.hidden = true; };
         board.append(node('h4', 'Top gaps'));
         const gapList = node('ol');
         for (const gap of model.gaps) {
@@ -318,6 +323,11 @@
         return handle;
     }
     return Object.freeze({ mount, projectIsoOutput, groups: (record, publication) => project(record, publication).groups,
-        categoryGrid: categoryGrid && typeof categoryGrid.mount === 'function' ? categoryGrid : null,
+        categoryGrid: categoryGrid && typeof categoryGrid.mount === 'function' ? Object.freeze({ ...categoryGrid, mount(slot, input) {
+            // The grid sits in the same container as these results; once it is up, tell them.
+            const grid = categoryGrid.mount(slot, input);
+            if (grid) mounts.get(slot.parentElement)?.groupsShownAbove?.();
+            return grid;
+        } }) : null,
         relatedOutcomes: relatedOutcomes && typeof relatedOutcomes.mount === 'function' ? relatedOutcomes : null });
 }));
