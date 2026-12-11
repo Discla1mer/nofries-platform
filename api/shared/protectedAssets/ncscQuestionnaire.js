@@ -415,7 +415,7 @@
                     owner: ownerStart ? 'You can start this with your team.' : '' });
             });
         });
-        const lines = ['Cyber security assessment', 'Scope: ' + assessment.scopePopulation.description, 'Submitted: ' + localDate(assessment.submission.submittedAt), 'Self-reported gaps; not a risk ranking or certification.'];
+        const lines = ['Cyber security assessment', 'Scope: ' + assessment.scopePopulation.description, 'Submitted: ' + localDate(assessment.submission.submittedAt)];
         return { items: items, text: lines.concat(items.map(function (item) { return item.title + ': ' + (item.owner ? item.owner + ' ' : '') + item.action; })).join('\n') };
     }
     // Plain-text summary of a submitted assessment for a board or insurer
@@ -543,7 +543,7 @@
     // v2, report the actual question and its saved label, not its scoring credit.
     function questionnaireAnswers(assessment, metadata) {
         const title = 'Answers for your insurer or customer questionnaire';
-        const footer = 'These are self-assessed answers to check before submitting, not a guarantee an insurer or customer accepts them.';
+        const footer = 'Check these answers before you submit them.';
         const v2 = isV2(metadata);
         const supported = assessment.status === 'submitted' && profileMatches(assessment.profileRef, metadata.profileRef) &&
             (v2 || metadata.profileRef.catalogueSha256 === '32c3f8d154ffe2be9b1270f8fa1234427a05cdea96b231588cce0b147e7d5375');
@@ -890,7 +890,7 @@
             return section;
         }
         if (options.introduction !== false) introduction.append(node('p', 'dashboard-muted', v2
-            ? 'Start with the first gap below. Gaps are ordered by how much each question counts and how far your answer is from fully in place. "I don\'t know" counts as a gap. This is a No Fries planning list from your answers, not an official NCSC priority.'
+            ? 'Start with the first gap below. Gaps are ordered by how much each question counts and how far your answer is from fully in place. "I don\'t know" counts as a gap.'
             : 'Start with the first gap below. Account sign-in checks, updates, backups and payment checks come first. The order is a guide based on your answers.'));
         if (help) {
             const line = node('p', 'picture-gap-help', help);
@@ -1456,7 +1456,7 @@
         mounted.set(root, controller);
         root.replaceChildren(); root.classList.add('ncsc-questionnaire');
         const heading = node('h2', '', 'Cyber security assessment'); heading.id = 'ncsc-title';
-        const alignment = node('p', 'dashboard-muted', 'A short check of your answers against NCSC guidelines. It is not a certification.');
+        const alignment = node('p', 'dashboard-muted', 'A short check of your answers against NCSC guidelines.');
         status = node('p', 'ncsc-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.setAttribute('aria-atomic', 'true');
         root.append(heading, alignment, status);
 
@@ -2400,12 +2400,12 @@
             const summary = node('summary', '', 'Saved draft observations'); summary.id = 'ncsc-draft-observations-summary';
             panel.append(summary, node('p', 'dashboard-muted', 'Last saved ' + localDate(acknowledged.updatedAt) +
                 '. Only saved answers are included. Unsaved changes are not included until a save is confirmed.'));
-            panel.append(node('p', '', 'These are self-reported draft observations, not a score, risk ranking or verified evidence. They do not change any submitted baseline.'));
+            panel.append(node('p', '', 'These draft observations do not change any submitted baseline.'));
             const rows = questions.map(function (question, index) { return { question: question, index: index, value: savedAnswer(question.id) }; });
             const saved = rows.filter(function (row) { return row.value.optionId !== null; }).length;
             const yes = rows.filter(function (row) { return row.value.optionId === 'yes'; }).length;
             panel.append(node('p', 'ncsc-draft-observation-counts', saved + ' of ' + questions.length + ' responses saved. ' +
-                yes + ' answered Yes (self-reported, not verified).'));
+                yes + ' answered Yes.'));
             if (!saved) panel.append(node('p', '', 'No saved answers yet. Observations appear after answers are saved.'));
             [
                 ['Reported gaps', ['no', 'partial'], consultantViewer(doc) ? 'Check what is missing and agree a next step.' : 'Check what is missing and agree a next step with your team or No Fries.'],
@@ -2433,7 +2433,7 @@
                 }
                 panel.append(section);
             });
-            panel.append(node('p', 'dashboard-muted', 'Grouped by saved answer, with questions in framework order. A zero count is not assurance that there are no gaps. Open a question to review its current answer, including any newer unsaved change.'));
+            panel.append(node('p', 'dashboard-muted', 'Grouped by saved answer, with questions in framework order. Open a question to review its current answer, including any newer unsaved change.'));
             content.append(panel);
         }
         // "2 Unknown and 1 not applicable", leaving out a part that is zero.
@@ -2831,6 +2831,8 @@
                     ' answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ' + results.attainment + '.' +
                     (editable && !allowanceExhausted() ? ' Start a new assessment once more answers are known.' : '')));
             }
+            // #1551 item 6: the one statement on screen, under the score.
+            main.append(node('p', 'ncsc-result-basis', 'Based on your own answers.'));
             // #1127 (persona run, 6 Dec 2026): a check answered all "I don't know" read
             // "0 of 16 answered", as if nothing had been sent. Lead with what was submitted.
             // v2 leaves a non-critical Not applicable answer out of total, so add it back to count what was submitted.
@@ -2893,7 +2895,6 @@
         function scoreDetails(results) {
             const details = node('details', 'ncsc-result-method');
             details.append(node('summary', '', 'How this score is worked out'),
-                node('p', '', 'These results describe the saved submission and its declared scope. They are gap indicators, not an audit or certification.'),
                 node('p', '', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, ' +
                     (options.openResultDetails ? 'open the saved NCSC details.' : 'use Change over time on the Overview.')));
             if (results.lowerCreditUnits !== results.upperCreditUnits) details.append(node('p', '', implementationExplanation(isV2(metadata))));
@@ -2905,8 +2906,8 @@
             if (results.notConfirmedNotApplicable) details.append(node('p', '', 'Answers still to confirm include ' + results.notConfirmedNotApplicable +
                 ' marked not applicable on a critical question. ' + NA_RULE_V2));
             details.append(node('p', '', isV2(metadata)
-                ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. ' + NA_RULE_V2 + ' This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.'
-                : 'No Fries weights every question equally: Yes earns 1, Partial 0.5 and No 0. The lower end gives answers still to confirm 0; the upper end gives them 1. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that. This is a No Fries calculation, not an NCSC score.'));
+                ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. ' + NA_RULE_V2 + ''
+                : 'No Fries weights every question equally: Yes earns 1, Partial 0.5 and No 0. The lower end gives answers still to confirm 0; the upper end gives them 1. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.'));
             return details;
         }
         function renderNextSteps(panel, gaps, toCheck, handoff) {

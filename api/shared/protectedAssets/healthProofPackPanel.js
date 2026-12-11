@@ -56,7 +56,7 @@
         function heading() {
             section.replaceChildren(node('h2', 'Health proof pack'), node('p',
                 'Share a short summary of what you have checked for one health supplier: MFA, access reviews, logging, backups, restore tests, offshore support and breach contact. ' +
-                'Statuses come from that supplier\'s review above. The pack expires, and it is a readiness summary, not a certification.', 'dashboard-intro'));
+                'Statuses come from that supplier\'s review above. The pack expires.', 'dashboard-intro'));
         }
         function form() {
             // #1540: only health organisations that use suppliers see this panel.

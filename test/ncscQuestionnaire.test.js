@@ -1355,10 +1355,10 @@ describe('saved-only draft observations', () => {
         expect(groups(ui)).toEqual(['Reported gaps · 0', 'Information to confirm · 0', 'Applicability to confirm · 0', 'Not answered in this save · 14']);
         control(ui, 'Save progress').click(); await until(() => panel(ui).textContent.includes('5 of 14 responses saved'));
         expect(groups(ui)).toEqual(['Reported gaps · 2', 'Information to confirm · 1', 'Applicability to confirm · 1', 'Not answered in this save · 9']);
-        expect(panel(ui).textContent).toContain('1 answered Yes (self-reported, not verified)');
+        expect(panel(ui).textContent).toContain('1 answered Yes.');
+        expect(panel(ui).textContent).not.toContain('not verified');
         expect(panel(ui).textContent).toContain('These answers say the question does not apply');
         expect(panel(ui).textContent).toContain('They still count as not yet met.');
-        expect(panel(ui).textContent).toContain('not a score, risk ranking or verified evidence');
         expect(panel(ui).textContent).toContain('do not change any submitted baseline');
         expect(panel(ui).textContent).toContain('Last saved ');
         expect(panel(ui).textContent).not.toMatch(/revision/i);
@@ -1397,12 +1397,12 @@ describe('saved-only draft observations', () => {
         ui.controller.destroy();
     });
 
-    test('all Yes is explicitly self-reported rather than assurance; submission removes draft observations', async () => {
+    test('all Yes shows plain counts with no assurance caveat; submission removes draft observations', async () => {
         const h = await backend(), ui = await createInUi(h);
         metadata().questions.forEach((_question, index) => choose(ui, index, 'yes'));
         control(ui, 'Save progress').click(); await until(() => panel(ui).textContent.includes('14 of 14 responses saved'));
         expect(groups(ui)).toEqual(['Reported gaps · 0', 'Information to confirm · 0', 'Applicability to confirm · 0', 'Not answered in this save · 0']);
-        expect(panel(ui).textContent).toContain('A zero count is not assurance');
+        expect(panel(ui).textContent).not.toContain('not assurance');
         const baselineBefore = JSON.stringify([...h.versions.values()]);
         control(ui, 'Review and submit').click(); expect(panel(ui)).toBeNull();
         expect(JSON.stringify([...h.versions.values()])).toBe(baselineBefore);
@@ -1738,7 +1738,8 @@ describe('submitted assessment results', () => {
         expect(controlNames.some(name => name.startsWith('Provide and use a password manager — '))).toBe(true);
         expect(metadata().controls.filter(item => item.title.startsWith('No Fries Critical Control extension — '))).toHaveLength(4);
         expect(panel.textContent).toContain('Suggested next actions'); expect(panel.textContent).toContain('Useful evidence');
-        expect(panel.textContent).toContain('not an audit or certification');
+        expect(panel.querySelector('.ncsc-result-basis').textContent).toBe('Based on your own answers.');
+        expect(panel.textContent).not.toContain('not an audit or certification');
         const before = panel.textContent; ui.controller.destroy(); expect(ui.root.textContent).toBe('');
         const restored = await resumeUi(h, { presentationMode: 'read-only' });
         expect(restored.root.querySelector('.ncsc-results').textContent).toBe(before);
@@ -1756,7 +1757,7 @@ describe('submitted assessment results', () => {
         expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46% in place');
         expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 61% if your 2 Unknown answers are Yes');
         // The bar sits under the figure; it is drawn from the same text figures and hidden from screen readers.
-        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper']);
+        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'ncsc-meter', 'ncsc-result-upper', 'ncsc-result-basis']);
         expect(reported.querySelector('.ncsc-meter').getAttribute('aria-hidden')).toBe('true');
         expect(panel.querySelector('.ncsc-result-method').textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
         const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions submitted');
@@ -3937,7 +3938,7 @@ describe('insurer and customer questionnaire answers', () => {
             expect(blocks[index]).toBe(lines.join('\n'));
         });
         expect(report.text.endsWith(report.footer)).toBe(true);
-        expect(report.footer).toBe('These are self-assessed answers to check before submitting, not a guarantee an insurer or customer accepts them.');
+        expect(report.footer).toBe('Check these answers before you submit them.');
         expect(assessment).toEqual(before); expect(display).toEqual(metadata());
     });
     test('each unanswered item points to evidence for its own control', () => {

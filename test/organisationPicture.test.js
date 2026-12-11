@@ -85,7 +85,7 @@ test('connected view preserves golden server range, uncertainty and completion w
     assert.doesNotMatch(dom.root.textContent, /not a performance score|This filter changes only|Counts are not a combined total/);
     assert.doesNotMatch(dom.root.textContent, /Supporting evidence|Tested or observed coverage|evidence upload/i);
     assert.equal(dom.root.querySelectorAll('meter').length, dom.fixtures.metadata.domains.length);
-    assert.match(dom.root.querySelector('.picture-calculation').textContent, /does not establish risk priority, control effectiveness, audit assurance or certification/);
+    assert.doesNotMatch(dom.root.querySelector('.picture-calculation').textContent, /audit assurance|certification/);
     assert.equal(dom.root.querySelectorAll('.picture-metric').length, 2);
     assert.doesNotMatch(dom.root.textContent, /responses are saved; submission does not mean/);
     assert.match(dom.root.textContent, /6.5–8.5 reported or possible credits ÷ 14/);
@@ -1561,12 +1561,11 @@ test('top three gaps put priority-tier controls first, then not-in-place before 
     assert.ok(order.indexOf('picture-ranked-gaps') > order.indexOf('picture-metric picture-primary'));
     assert.ok(order.indexOf('picture-ranked-gaps') > order.indexOf('picture-domains'));
     assert.equal(section.getAttribute('aria-labelledby'), section.querySelector('h3').id);
-    // The print-only copy of the shared provider summary carries the results
-    // view's own disclaimer ("not a risk ranking or certification"), so check
-    // that text exactly and the rest of the section for any such claim.
+    // #1551 item 6: the print-only provider summary carries no caveat line;
+    // the board summary below keeps the one statement.
     const printed = section.querySelector('.picture-summary-print');
-    assert.match(printed.textContent, /\nSelf-reported gaps; not a risk ranking or certification\.\n/);
-    assert.equal(printed.textContent.match(/certif|complian/gi).length, 1);
+    assert.match(printed.textContent, /^Cyber security assessment\nScope: [^\n]+\nSubmitted: [^\n]+\n/);
+    assert.doesNotMatch(printed.textContent, /certif|complian|Self-reported gaps/i);
     // #441: the board or insurer summary carries one disclaimer of its own.
     const boardPrinted = section.querySelector('.board-paper');
     assert.match(boardPrinted.querySelector('footer').textContent, /Source: self-assessment [^\n]*Not certification or independent assurance\./);

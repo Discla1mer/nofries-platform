@@ -1071,6 +1071,10 @@ test('the footer information time moves forward only for a later valid read', ()
     const dom = mount(model);
     const stamp = () => dom.root.querySelector('.dashboard-provenance').querySelector('time');
     assert.equal(stamp().dateTime, model.generatedAt);
+    // #1551 item 6: no caveat line on every page; the footer holds only the hidden stamp.
+    const footer = dom.root.querySelector('.dashboard-provenance');
+    assert.equal(footer.hidden, true);
+    assert.doesNotMatch(footer.textContent, /audit|assurance|certification/);
     const original = stamp().textContent;
     const later = new Date(Date.parse(model.generatedAt) + 3 * 60000).toISOString();
     dom.controller.informationRead(later);

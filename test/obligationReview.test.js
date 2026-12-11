@@ -26,7 +26,8 @@ test('shows what is due with the guide, its source and the last self-reported ch
     expect(root.textContent).toContain('Guide: Access and correction requests. Source: ');
     expect(all(root, 'a')[0].href).toBe('https://www.privacy.org.nz/x');
     expect(root.textContent).toContain('Last checked on 30 Oct 2026 by a colleague (41 days ago, self-reported).');
-    expect(root.textContent).toContain('Not legal advice');
+    expect(root.textContent).toContain('Your readiness records.');
+    expect(root.textContent).not.toContain('Not legal advice');
     // Read-only people see no controls.
     expect(all(root, 'button')).toEqual([]);
 });

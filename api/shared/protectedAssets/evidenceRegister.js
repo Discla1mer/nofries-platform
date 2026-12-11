@@ -176,8 +176,7 @@
             }
             const selected = filters.get(label);
             sortStatus.textContent = '';
-            if (selected.length) results.replaceChildren(register(selected),
-                node('p', 'An attached file does not independently verify a control.', 'work-queue-checked'));
+            if (selected.length) results.replaceChildren(register(selected));
             else if (label === 'All') {
                 results.replaceChildren(...emptyState(), button('Open Improvement Plan', typeof openPlan === 'function' && (() => openPlan())));
             } else {
