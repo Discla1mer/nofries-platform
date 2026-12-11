@@ -77,7 +77,9 @@ test('every item has source PRs; only Done has release proof and a period', () =
                 // 5 December receipt: live assessment and evidence uploads switched on; #1022, #1035 and #1036 released.
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434025060',
                 // 5 December ~21:15 NZ receipt: f9a4106 with report download, evidence reviews, N/A review and reminders switched on.
-                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946'
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946',
+                // 9 December receipt: Evidence and Board Reports pages, AI use check and IT review switched on, free on every account.
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807'
             ]).toContain(item.release);
             for (const pr of item.prs) expect(source).toMatch(new RegExp(`\\| \\[#${pr}\\]\\([^\\n]+\\| \\x60[a-f0-9]{40}\\x60 \\|`));
         } else {
@@ -157,7 +159,7 @@ test('942ea19 examples and the activated items are Done in Oct–Dec 2026', () =
         expect(data.items.find(item => item.id === id)).toMatchObject({ period: 'Oct–Dec 2026', lane: 'Done',
             release: 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7084596099' });
     }
-    expect(data.lastUpdated).toBe('2026-12-06');
+    expect(data.lastUpdated).toBe('2026-12-11');
     expect(data.items.filter(item => item.lane === 'Done' && item.period !== 'Oct–Dec 2026')).toEqual([]);
 });
 
@@ -214,4 +216,25 @@ test('no planned item describes a question count that Done or the homepage alrea
     for (const item of data.items.filter(item => item.lane !== 'Done'))
         for (const number of counts(item.text)) expect([item.id, live.has(number)]).toEqual([item.id, false]);
     expect(data.items.find(item => item.id === 'weighted-assessment').lane).toBe('Done');
+});
+
+// #1551 item 11, #1494: Done lists only what the named account can use today.
+test('live free tools are Done and Done cards name the paid plan they need', () => {
+    const receipt = 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807';
+    for (const id of ['evidence-board-pages', 'ai-governance', 'it-optimisation']) {
+        const item = data.items.find(entry => entry.id === id);
+        expect(item).toMatchObject({ lane: 'Done', period: 'Oct–Dec 2026', release: receipt });
+        expect(item.text).not.toMatch(/not available|being built|later versions/i);
+    }
+    expect(data.items.find(item => item.id === 'evidence-board-pages').text).toContain('free on every account');
+    // The free starter plan grants no evidence bytes; uploads need current NIST or ISO access (#1104).
+    expect(require('../api/shared/customerSignup/starterTrialPlan.json').evidenceBytes).toBe(0);
+    expect(data.items.find(item => item.id === 'evidence-uploads').text).toMatch(/^With paid NIST or ISO access, /);
+    expect(data.items.find(item => item.id === 'live-assessment').text).toContain('the paid NIST CSF 2.0 and ISO 27001 readiness assessments');
+    // Pricing lists the same free tools, so the two pages agree.
+    const free = read('pricing.html').match(/data-plan="free">[\s\S]*?data-plan="nist-iso"/)[0];
+    for (const feature of ['ai-governance', 'it-optimisation', 'evidence-and-board-reports']) expect(free).toContain(`data-feature="${feature}"`);
+    expect(free).not.toContain('data-feature="evidence-uploads"');
+    const planned = html.match(/<section class="roadmap-lane" data-lane="In progress"[\s\S]*?<section class="roadmap-lane" data-lane="Later"/)[0];
+    expect(planned).not.toMatch(/Evidence and Board Reports|Check how your business uses AI|Find IT savings and risks/);
 });
