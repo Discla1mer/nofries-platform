@@ -3984,8 +3984,6 @@
         leave(cycle, function () {
             lastOrganisationRoute = route || currentRoute() || lastOrganisationRoute;
             const next = begin(undefined, 'Opening ' + binding.organisationLabel);
-            next.openingOrganisation = 'Opening ' + binding.organisationLabel + '…';
-            elements.status.textContent = next.openingOrganisation;
             try {
                 const pending = command('selection', { bindingId: binding.bindingId, expectedGeneration: value.generation, operationId: secureId() });
                 execute(next, pending).catch(function (error) { failure(next, error); });
