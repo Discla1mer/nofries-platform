@@ -2626,6 +2626,27 @@ describe('ready Cyber composition', () => {
         } else expect(h.elements.dashboardApp.textContent).toContain('Submit a cyber check');
         h.window.dispatch('pagehide');
     });
+    test('a Board Reports load failure offers Retry, which reloads only that panel (#1594)', async () => {
+        const h = harness({ cyber: true, hash: '#board-reports' });
+        Object.assign(h.window, { NoFriesBoardReports: require('../api/shared/protectedAssets/boardReports'),
+            NoFriesCheckHeadlines: require('../api/shared/protectedAssets/checkHeadlines'), NoFriesDashboardRegistry: registry });
+        await ready(h, 'editable', {}, state(A, GA, { purpose: 'customer' }), model => {
+            for (const item of model.modules) if (item.key === 'board_reports') item.state = 'ready';
+        });
+        const first = h.requests.findIndex(req => req.url.startsWith('/api/dashboard/ncsc/assessments'));
+        await ncscReply(h, first, 503, { code: 'synthetic_outage' });
+        const app = h.elements.dashboardApp;
+        expect(app.textContent).toContain('Board Reports could not load.');
+        expect(app.textContent).not.toContain('Refresh the page');
+        const retry = app.querySelectorAll('button').find(button => button.textContent === 'Retry');
+        expect(retry).toBeTruthy();
+        const count = h.requests.length;
+        retry.click(); await flush();
+        expect(h.requests.slice(count).map(req => req.url).some(url => url.startsWith('/api/dashboard/ncsc/assessments'))).toBe(true);
+        expect(h.requests.slice(count).some(req => req.url === '/api/dashboard/session')).toBe(false);
+        expect(app.textContent).toContain('Loading your board report');
+        h.window.dispatch('pagehide');
+    });
     test('Board Reports retains its existing module view without loading assessment records', async () => {
         const h = harness({ cyber: true, picture: true, hash: '#board-reports' }); await ready(h);
         expect(h.requests).toHaveLength(5);
