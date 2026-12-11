@@ -5,8 +5,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
     const profileId = 'nf-essential-eight-ml1';
-    const version = '2026-11-26.1';
-    const pin = '44bb97f76e24e96e55b462581a91f5ba052f26172ccade7964771e0b05fc962f';
+    const version = '2026-12-11.1';
+    const pin = '7d23ddb04b601b15e032e060c4a9cf70e319ab72a527ee94c17fe880b2816288';
     const labels = new Map([['yes', 'Yes'], ['partial', 'Partly'], ['no', 'No'], ['unknown', 'Not sure']]);
 
     // The caller supplies the published profile and its bound responses; this component performs no reads.
@@ -39,15 +39,20 @@
         panel.className = 'paid-results';
         add(panel, 'h2', profile.profile.title);
         add(panel, 'p', profile.statements.claim);
+        // The first limitation is the Essentials caveat; the second says Partly earns no credit.
+        const notes = add(panel, 'ul');
+        for (const limitation of profile.statements.limitations) add(notes, 'li', limitation);
         const mix = Array.from(totals, ([label, count]) => label + ': ' + count);
         const missing = questions.size - responses.size;
         if (missing) mix.push('Not answered: ' + missing);
         add(panel, 'p', mix.join(' · '));
         for (const domain of profile.domains) {
             const group = add(panel, 'details');
-            add(group, 'summary', domain.title);
             const controls = new Set(profile.controls.filter(c => c.domainId === domain.id).map(c => c.id));
             const items = profile.questions.filter(q => controls.has(q.controlId));
+            // Only Yes counts toward Maturity Level One; Partly earns no credit.
+            const yes = items.filter(q => responses.get(q.id) === labels.get('yes')).length;
+            add(group, 'summary', domain.title + ' · ' + yes + ' of ' + items.length + ' Yes');
             const list = add(group, 'dl');
             for (const question of items) {
                 add(list, 'dt', question.prompt);

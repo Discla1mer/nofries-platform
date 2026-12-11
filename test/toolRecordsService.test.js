@@ -203,6 +203,17 @@ test.each([
     await expect(h.run(module)).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });
 });
 
+test('Essential Eight answers saved before the two-part questions were split still load', async () => {
+    // The 29 question IDs of profile 2026-11-26.1. Every one is still published, so no saved row is stranded.
+    const earlier = ['apps-find', 'apps-scan', 'apps-online', 'apps-staff', 'apps-retire', 'os-find', 'os-scan', 'os-online',
+        'os-internal', 'os-retire', 'mfa-staff', 'mfa-other', 'mfa-customers', 'mfa-factors', 'admin-approve', 'admin-dedicated',
+        'admin-online', 'admin-separate', 'app-control-allow', 'app-control-folders', 'macros-need', 'macros-internet',
+        'macros-settings', 'browser-legacy', 'browser-block', 'browser-lock', 'backup-schedule', 'backup-protect', 'backup-restore'];
+    const answers = Object.fromEntries(earlier.map((id, i) => ['ml1-' + id, ['yes', 'partial', 'no', 'unknown'][i % 4]]));
+    const h = harness([row(1, { module: 'essential_eight_ml1', record_kind: 'answers', display_order: 0, payload: { answers } })]);
+    expect((await h.run('essential_eight_ml1')).answers.payload).toEqual({ answers });
+});
+
 // #1417: NZ privacy registers keep the page's field rules and migration 0059's limits.
 describe('NZ privacy registers', () => {
     const system = { name: ' Xero ', informationKinds: 'Payroll', people: 'Staff', source: 'direct', noticeOrException: '',
