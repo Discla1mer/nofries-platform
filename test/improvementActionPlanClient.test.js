@@ -1425,9 +1425,10 @@ describe('#878 a newer submitted assessment', () => {
         } });
         const section = notice(h);
         expect(section.hidden).toBe(false);
-        expect(section.textContent).toContain('A newer assessment exists');
-        expect(section.textContent).toContain('This plan is from the assessment submitted 7 Sept 2026, 10:00 pm. A newer assessment was submitted 8 Sept 2026, 10:00 pm');
-        expect(section.textContent).toContain('A gap you have since fixed can still show here as open.');
+        expect(section.textContent).toContain('A newer check exists');
+        expect(section.textContent).toContain('This plan is from your check on 7 Sept 2026, 10:00 pm. Your latest check is from 8 Sept 2026, 10:00 pm.');
+        expect(section.textContent).toContain('Gaps you have fixed since can still show here as open.');
+        expect(section.textContent).toContain('This plan stays as it is, and its owners and due dates are not copied.');
         const children = h.root.children;
         const region = section.parentElement;
         expect(region.getAttribute('role')).toBe('status');
@@ -1461,7 +1462,7 @@ describe('#878 a newer submitted assessment', () => {
     ])('shows no prompt when %s', async (_, latestSource) => {
         const h = await shown(latestSource);
         expect(notice(h).hidden).toBe(true);
-        expect(h.root.textContent).not.toContain('A newer assessment exists');
+        expect(h.root.textContent).not.toContain('A newer check exists');
         expect(h.root.textContent).toContain('Improvement action plan');
     });
 

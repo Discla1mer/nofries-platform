@@ -708,16 +708,20 @@
                 }
                 slot.append(list);
             }
+            // Usability review 12 Dec: say where the actions came from once, not on every row.
+            const earlier = entry => entry.source && rows.some(row => row.status === 'submitted' && row.updatedAt > entry.source.scoreAsOf);
+            const older = Boolean(actions?.next.length) && actions.next.some(earlier);
             if (actions?.next.length) {
+                const anyMeta = actions.next.some(entry => entry.owner || entry.dueDate);
+                if (older) slot.append(node('p', 'picture-next-source', 'From an earlier check. Your latest check may change these.'));
+                if (!anyMeta) slot.append(node('p', 'picture-next-source', 'No owners or due dates yet.'));
                 const list = node('ol');
                 for (const entry of actions.next) {
                     const item = node('li');
                     const open = () => entry.planId && Number.isSafeInteger(entry.planRevision) && options.openAction
                         ? options.openAction(entry) : openImprovement();
-                    item.append(summary.link(entry.title, 'improvement-plan', open),
-                        node('p', '', (entry.owner ? 'Owner: ' + entry.owner : 'Unassigned') + ' · ' + (entry.dueDate ? 'Due ' + displayDay(entry.dueDate) : 'No due date')));
-                    if (entry.source && rows.some(row => row.status === 'submitted' && row.updatedAt > entry.source.scoreAsOf))
-                        item.append(node('p', '', 'From an earlier assessment. Check this action against your latest result.'));
+                    item.append(summary.link(entry.title, 'improvement-plan', open));
+                    if (anyMeta) item.append(node('p', '', (entry.owner ? 'Owner: ' + entry.owner : 'Unassigned') + ' · ' + (entry.dueDate ? 'Due ' + displayDay(entry.dueDate) : 'No due date')));
                     list.append(item);
                 }
                 slot.append(list);
@@ -725,7 +729,7 @@
                 slot.append(...gapPlanControls(null, true)); return;
             } else if (!gaps.length && !starting) slot.append(node('p', '', actions ? 'No open plan actions.' : 'Open the plan to check your actions.'));
             if (actions?.more) slot.append(node('p', '', 'Showing priorities from the first five saved plans.'));
-            slot.append(summary.link('Open the plan', 'improvement-plan', () => openImprovement()));
+            slot.append(summary.link(older ? 'Review actions against your latest check' : 'Open the plan', 'improvement-plan', () => openImprovement()));
         }
         function render() {
             if (summary) { if (live()) { renderCheck(); renderPriorities(); } }
