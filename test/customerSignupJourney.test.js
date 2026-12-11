@@ -52,7 +52,8 @@ test('#796 a first create-account read that fails shows a plain retry, not the s
         const retry = [...f.root.querySelectorAll('button')].find(node => node.textContent === 'Try again');
         retry.click(); await flush();
         expect(f.client.load).toHaveBeenCalledTimes(2);
-        expect(f.root.textContent).toContain('Create account');
+        expect(f.root.textContent).toContain('Create your account');
+        expect(f.root.querySelector('button').textContent).toBe('Continue to Microsoft');
     } finally { f.view.dispose(); }
 });
 
@@ -642,7 +643,7 @@ test.each([
 });
 
 
-test.each([['login', 'Log in to No Fries', 'Log in'], ['create', 'Create your account', 'Create account']])(
+test.each([['login', 'Log in to No Fries', 'Log in'], ['create', 'Create your account', 'Continue to Microsoft']])(
     'validated %s intent presents one clear manual fallback without acting at render time', async (entryIntent, heading, label) => {
         const f = setup({ status: 'create_account' }, { customerTransport: 'external', entryIntent });
         try {
@@ -655,6 +656,32 @@ test.each([['login', 'Log in to No Fries', 'Log in'], ['create', 'Create your ac
             expect(f.client.acceptTerms).not.toHaveBeenCalled();
         } finally { f.view.dispose(); }
     });
+
+// #1551: the create card is short. One status line, one fallback action, one
+// line about the Microsoft pages, and no caveats box or second Create account.
+test('create intent shows a short loading card with one fallback and no caveats box', async () => {
+    const f = setup({ status: 'create_account' }, { customerTransport: 'external', entryIntent: 'create' });
+    try {
+        await f.view.ready;
+        expect(f.root.querySelector('section')).toBeNull();
+        expect(f.root.textContent).not.toMatch(/What happens on the Microsoft pages|not published by Microsoft|add your business name/);
+        expect(f.root.querySelectorAll('button').map(node => node.textContent)).toEqual(['Continue to Microsoft']);
+        const status = f.root.querySelector('[role="status"]');
+        expect(status.textContent).toBe('Opening Microsoft to create your account. If nothing happens, choose Continue to Microsoft.');
+        expect(f.root.textContent).toContain('Microsoft emails you a code, then you choose a password.');
+        expect(f.root.querySelectorAll('a').map(link => link.href)).toEqual(['/']);
+    } finally { f.view.dispose(); }
+});
+
+test('the combined sign-up or sign-in card keeps one short Microsoft line instead of the caveats box', async () => {
+    const f = setup({ status: 'create_account' }, { customerTransport: 'external' });
+    try {
+        await f.view.ready;
+        expect(f.root.querySelector('section')).toBeNull();
+        expect(f.root.textContent).toContain('New here? Microsoft emails you a code, then you choose a password.');
+        expect(f.root.querySelector('[role="status"]')).toBeNull();
+    } finally { f.view.dispose(); }
+});
 
 test.each(['register', '', null, ['login']])('invalid entry intent %j is refused by the renderer', entryIntent => {
     expect(() => setup({ status: 'create_account' }, { entryIntent })).toThrow();

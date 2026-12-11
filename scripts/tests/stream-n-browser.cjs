@@ -99,7 +99,7 @@ async function main() {
                 assert.match(await paymentChecks.nth(1).textContent(), /known phone number/);
                 await panel.locator('.picture-next-steps-help').waitFor();
                 assert.equal(await panel.locator('.ncsc-payment-next-step + .picture-next-steps-help').count(), 1);
-                if (!gate) assert.equal(await panel.getByRole('link', { name: 'Fix these with No Fries', exact: true }).getAttribute('href'), '/contact.html?service=managed_it');
+                if (!gate) assert.equal(await panel.getByRole('link', { name: 'Fix these with us', exact: true }).getAttribute('href'), '/contact.html?service=managed_it');
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             if (!campaign) defaultMarkup = await panel.innerHTML();

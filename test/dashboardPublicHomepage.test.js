@@ -215,6 +215,16 @@ test('the paper cards sit beside the logo on wide screens and after the buttons 
     assert.match(css, /#gatewayPublic #main-content > \.homepage-shot \{ order: 3;/);
 });
 
+test('the paper cards never push the homepage wider than the screen (#1551)', () => {
+    // The cards may reach into the right gutter, but no further than the gutter is wide.
+    assert.match(css, /@media \(min-width: 1181px\) \{ \.homepage-shot \{ margin-right: calc\(-1 \* clamp\(0px, \(100vw - 1180px\) \/ 2 - 10px, 40px\)\); \} \}/);
+    assert.doesNotMatch(css, /\.homepage-shot \{ margin-right: -40px; \}/);
+    // Scale 1.3 from 30% grows the frame 21% of its width to the right; that only fits from about 1545px.
+    assert.match(css, /@media \(min-width: 1560px\) \{ #gatewayPublic \.homepage-shot-frame \{ transform: scale\(1\.3\); transform-origin: 30% 0; \} \}/);
+    assert.doesNotMatch(css, /@media \(min-width: 1440px\) \{ #gatewayPublic \.homepage-shot-frame \{ transform: scale\(1\.3\)/);
+    assert.match(css, /@media \(min-width: 1440px\) \{ #gatewayPublic \.homepage-shot-frame \{ transform: scale\(1\.2\); transform-origin: 40% 0; \} \}/);
+});
+
 test('the invoice scam check is offered in the hero, not only the footer (#1075)', () => {
     const hero = html.match(/<section class="gateway-welcome homepage-hero"[\s\S]*?<\/section>/)[0];
     assert.match(hero, /<p class="homepage-scam-check">Checking changed bank details\? <a href="\/invoice-scams">Do the invoice scam check first<\/a>\.<\/p>/);

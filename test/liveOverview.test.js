@@ -34,7 +34,10 @@ test('latest submission across list pages wins over the draft and reuses the val
     expect(client.read.mock.calls.map(([id]) => id)).toEqual(['submitted']);
     const model = questionnaire.resultModel(submitted, metadata, organisationId);
     expect(root.querySelectorAll('[class="nf-chart nf-chart-gauge"]')).toHaveLength(1);
-    expect(grid.querySelector('strong').textContent).toBe(parseFloat(model.lowerDisplay) + '–' + parseFloat(model.upperDisplay) + '%');
+    // #1551: the lead is the whole in-place figure and its verdict; the range is a quieter line.
+    expect(grid.querySelector('strong').textContent).toBe(Math.round(parseFloat(model.lowerDisplay)) + '% in place');
+    expect(grid.querySelector('.score-band').textContent).toBe('Needs work');
+    expect(grid.querySelector('.picture-metric-upper').textContent).toBe('Up to ' + Math.round(parseFloat(model.upperDisplay)) + '% once answers are confirmed.');
     expect(grid.querySelectorAll('h4').map(h => h.textContent)).toEqual(metadata.domains.map(row => row.title));
     expect(grid.querySelectorAll('[class="nf-chart nf-chart-ring"]')).toHaveLength(5);
     expect(grid.textContent).toContain('Latest submitted assessment');

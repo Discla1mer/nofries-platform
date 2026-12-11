@@ -106,6 +106,64 @@
             if (generation === cycle) { controller = null; enable(true); }
         }
     }
+    // One step from the customer list: read the organisation, then approve and
+    // apply the paid assessment plan (NIST CSF 2.0 and ISO 27001, which together
+    // bring Health Level 2). The server checks and records it exactly as it does
+    // this card's two buttons: the same approval, attempt and outcome records,
+    // bound to this staff session. The reason is one of these fixed texts.
+    const QUICK_REASONS = Object.freeze({ customer_paid: 'Customer paid for all paid checks (NZ$9.90 a month)',
+        test_organisation: 'Test organisation', complimentary: 'Complimentary access agreed by No Fries' });
+    let granting = false;
+    async function post(body, signal) {
+        const response = await fetch('/api/dashboard-admin/lookup', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            redirect: 'error', signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+        let value = null;
+        try { value = await response.json(); } catch (_) { /* treated as an unreadable reply below */ }
+        return { status: response.status, ok: response.ok, value };
+    }
+    function refusal(reply, label) {
+        const code = reply.value?.code;
+        if (code === 'dashboard_admin_framework_already_granted') return label + ' already has all paid checks. Nothing was changed.';
+        if (code === 'dashboard_admin_access_denied') return 'Request refused. Refresh the list and try again; this account\'s sign-in record or membership may have changed. Nothing was changed.';
+        return (REFUSALS[code] || 'Request refused. Check the organisation and its current access.') + ' Nothing was changed.';
+    }
+    async function grantAll(target, why) {
+        const reason = Object.hasOwn(QUICK_REASONS, String(why)) ? QUICK_REASONS[why] : null;
+        if (!reason || !target?.selector || typeof target.email !== 'string') return { done: false, text: 'Choose a reason. Nothing was changed.' };
+        if (granting) return { done: false, text: 'Another paid access change is still running. Nothing was changed.' };
+        const label = target.name || target.selector.organisationId;
+        granting = true;
+        const active = new AbortController(), timer = setTimeout(() => active.abort(), 45000);
+        let approved = false;
+        try {
+            const read = await post(target.selector, active.signal);
+            const value = read.ok ? read.value?.result : null;
+            if (!value || !['found', 'not_found'].includes(value.status)) throw new Error();
+            if (value.status !== 'found' || !value.memberships.some(m => m.status === 'active'))
+                return { done: false, text: target.email + ' is not an active member of ' + label + ', so paid access cannot be given there. Nothing was changed.' };
+            if (!value.entitlements.some(e => PLANS.includes(e.code) && e.status === 'active' && Date.parse(e.validFrom) <= Date.now()))
+                return { done: false, text: label + ' has no active dashboard plan yet, so paid access cannot be given. Nothing was changed.' };
+            const [profileId, version] = profiles.plan;
+            const base = { selector: target.selector, expectedMembershipRevision: value.revisions.membership,
+                tuple: { moduleId: 'cyber_security', profileId, version }, action: 'grant', confirmationEmail: target.email, reason };
+            const approval = await post({ frameworkAccess: { ...base, step: 'approve' } }, active.signal);
+            if ([400, 403, 409].includes(approval.status)) return { done: false, text: refusal(approval, label),
+                ...(approval.value?.code === 'dashboard_admin_framework_already_granted' ? { already: true } : {}) };
+            const granted = approval.value;
+            if (!approval.ok || !granted?.operationId || granted.action !== 'grant' || granted.tuple?.profileId !== profileId ||
+                granted.tuple?.version !== version || !(Date.parse(granted.approvalExpiresAt) > Date.now())) throw new Error();
+            approved = true;
+            const applied = await post({ frameworkAccess: { ...base, step: 'apply', operationId: granted.operationId } }, active.signal);
+            if ([400, 403, 409].includes(applied.status)) return { done: false, text: refusal(applied, label) };
+            if (!applied.ok || applied.value?.outcome !== 'succeeded' || applied.value.operationId !== granted.operationId) throw new Error();
+            return { done: true, text: 'Paid access given to ' + label + ': NIST CSF 2.0, ISO 27001 and Health Level 2.' };
+        } catch (_) {
+            return { done: false, text: approved ? 'Outcome unconfirmed. Check the staff record before retrying.'
+                : 'Paid access could not be given just now. Nothing was changed; try again.' };
+        } finally { clearTimeout(timer); granting = false; }
+    }
+    window.nofriesPaidAccess = Object.freeze({ reasons: QUICK_REASONS, grantAll });
+    if (typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('nofries-paid-access'));
     picker.addEventListener('change', () => { choose(); enable(true); });
     form.addEventListener('input', clear);
     form.addEventListener('submit', event => { event.preventDefault(); run(false); });

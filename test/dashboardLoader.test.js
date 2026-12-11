@@ -495,8 +495,9 @@ describe('consultant client setup', () => {
         const h = await portfolio(); await h.reply(2, 200, clientQuota(used, remaining));
         const controls = h.document.getElementById('clientSetupControls');
         expect(controls.textContent).not.toContain('Your starter account includes up to');
-        if (remaining > 0) expect(controls.textContent).toContain(remaining +
-            (remaining === 1 ? ' client slot remains.' : ' client slots remain.'));
+        if (remaining > 0) expect(controls.textContent).toContain('You can add ' + remaining +
+            (remaining === 1 ? ' more client organisation.' : ' more client organisations.'));
+        expect(controls.textContent).not.toMatch(/slots? remain|no limit on active clients/);
         expect(controls.textContent).not.toMatch(/access period|expir|trial/i); // Nothing tells a customer the account ends.
         const incomplete = clientQuota(used, remaining).state.clients.filter(client => client.status !== 'ready');
         const savedRows = h.elements.dashboardChoices.querySelectorAll('.client-workspace-row');
@@ -508,7 +509,7 @@ describe('consultant client setup', () => {
         }
         expect(buttons(h).some(b => b.textContent === (used ? 'Add organisation' : 'Add your first client'))).toBe(remaining > 0);
         expect(buttons(h).some(b => b.textContent === 'Retry')).toBe(false);
-        if (remaining === 0) expect(controls.textContent).toContain('No client slots remain.');
+        if (remaining === 0) expect(controls.textContent).toContain('You cannot add more client organisations.');
         if (remaining === 0) expect(controls.textContent).not.toContain('Add a client to review');
         expect(h.requests.every(r => r.init.method === 'GET')).toBe(true);
     });
@@ -694,7 +695,7 @@ describe('consultant client setup', () => {
         buttons(h)[0].click(); await flush();
         expect(h.requests[3].init.method).toBe('GET'); expect(h.requests[3].init).not.toHaveProperty('body');
         await h.reply(3, 200, clientQuota(1, 2));
-        expect(controls.textContent).toContain('2 client slots remain.');
+        expect(controls.textContent).toContain('You can add 2 more client organisations.');
         expect(controls.textContent).not.toContain('Your starter account includes up to');
         expect(h.requests.every(r => r.init.method === 'GET')).toBe(true);
     });
@@ -938,14 +939,38 @@ describe('consultant client setup', () => {
         await jest.advanceTimersByTimeAsync(5000);
         await h.reply(9, 200, consultant()); await h.reply(10, 200, updated);
         expect(h.elements.dashboardChoices.textContent).not.toContain('Saved client');
+        expect(h.document.getElementById('clientSetupControls').textContent).toContain('Client dashboard ready. Opening it now.');
         await h.reply(11, 200, consultant());
-        expect(h.elements.dashboardChoices.children.find(node => node.getAttribute('data-binding-id') === B).textContent).toBe('Saved client');
+        // #1551: the new client opens through the same server selection as the list.
+        expect(h.requests).toHaveLength(13);
+        expect(h.requests.slice(6, 12).every(r => r.init.method === 'GET')).toBe(true);
+        expect(h.requests[12].url).toBe('/api/dashboard/selection');
+        expect(JSON.parse(h.requests[12].init.body)).toMatchObject({ bindingId: B, expectedGeneration: GA });
+        expect(h.requests.filter(r => r.init.body && JSON.parse(r.init.body).action === 'accept')).toHaveLength(1);
+        await h.reply(12, 200, { schemaVersion: 1, generation: GA, selectedBindingId: B });
+        expect(h.requests[13].url).toBe('/api/dashboard/session');
+        await h.reply(13, 200, { ...consultant(), selectedBindingId: B });
+        expect(String(h.window.location.hash)).toMatch(/#overview$/);
         await jest.advanceTimersByTimeAsync(60000);
-        expect(h.requests).toHaveLength(12);
+        expect(h.requests.filter(r => r.url === '/api/dashboard/selection')).toHaveLength(1);
+    });
+    test('a new client is not opened when the directory shows no single new row with its name', async () => {
+        const h = await acceptingClient();
+        await h.reply(4, 200, pendingClient());
+        await h.reply(5, 200, { csrfToken, state: { status: 'ready', organisationName: 'Saved client' } });
+        const other = listing([A, B]);
+        other.bindings[1].organisationLabel = 'Another client';
+        await h.reply(6, 200, consultant()); await h.reply(7, 200, other);
+        await h.reply(8, 200, consultant());
+        await jest.advanceTimersByTimeAsync(5000);
+        await h.reply(9, 200, consultant()); await h.reply(10, 200, other);
+        await jest.advanceTimersByTimeAsync(80000);
+        expect(h.requests.some(r => r.url === '/api/dashboard/selection')).toBe(false);
         expect(h.requests.slice(6).every(r => r.init.method === 'GET')).toBe(true);
+        const requests = h.requests.length;
         buttons(h).find(b => b.textContent === 'Back to organisations').click(); await flush();
-        await h.reply(12, 200, consultant()); await h.reply(13, 200, updated);
-        await h.reply(14, 200, { csrfToken, state: { status: 'clients', remaining: 2,
+        await h.reply(requests, 200, consultant()); await h.reply(requests + 1, 200, other);
+        await h.reply(requests + 2, 200, { csrfToken, state: { status: 'clients', remaining: 2,
             clients: [{ requestId: C, organisationName: 'Saved client', status: 'ready' }] } });
         expect(buttons(h).map(b => b.textContent)).toContain('Add organisation');
         expect(buttons(h).map(b => b.textContent)).not.toContain('Add your first client');
@@ -1225,7 +1250,7 @@ describe('consultant client setup', () => {
         expect(h.requests[4].init).not.toHaveProperty('body');
         expect(h.document.getElementById('clientSetupControls').querySelector('form')).toBeNull();
         await h.reply(4, 200, fullClients());
-        expect(h.document.getElementById('clientSetupControls').textContent).toContain('No client slots remain.');
+        expect(h.document.getElementById('clientSetupControls').textContent).toContain('You cannot add more client organisations.');
         expect(h.document.getElementById('clientSetupControls').textContent).toContain('This account has reached its limit of 25 client organisations, including discarded drafts, so this client was not set up.');
         // #721: at the limit the consultant is told how to get more.
         const more = h.document.getElementById('clientSetupMore').querySelector('a');
@@ -1301,7 +1326,8 @@ describe('consultant client setup', () => {
     test('a discardable draft is discarded only after a confirm step, and the list is redrawn from the server', async () => {
         const h = await portfolio(); await h.reply(2, 200, drafts(true));
         const controls = h.document.getElementById('clientSetupControls');
-        expect(controls.textContent).toContain('2 client slots remain. There is no limit on active clients. You can add up to 25 client organisations in total, including drafts and discarded drafts.');
+        expect(controls.textContent).toContain('You can add 2 more client organisations.');
+        expect(controls.textContent).not.toMatch(/no limit on active clients|in total, including drafts/);
         expect(buttons(h).filter(b => label(b).startsWith('Discard draft')).map(label)).toEqual(['Discard draft: Draft client']);
         buttons(h).find(b => label(b) === 'Discard draft: Draft client').click(); await flush();
         expect(h.requests).toHaveLength(3);
@@ -1322,7 +1348,7 @@ describe('consultant client setup', () => {
         const h = await portfolio(); await h.reply(2, 200, drafts(discardable, 0));
         expect(buttons(h).some(b => /Discard/.test(label(b)))).toBe(false);
         const text = h.document.getElementById('clientSetupControls').textContent;
-        expect(text).toContain('No client slots remain.');
+        expect(text).toContain('You cannot add more client organisations.');
         if (discardable === undefined) expect(text).not.toContain('Drafts do not use one.');
     });
     test('a non-boolean discardable value is refused as an invalid client list', async () => {
@@ -2528,6 +2554,8 @@ describe('ready Cyber composition', () => {
         const empty = { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null };
         await h.reply(5, 200, empty, { text: async () => JSON.stringify(empty) });
         expect(h.ncscMounts).toHaveLength(0);
+        // #1551 item 9: one big start button; the first-use card hides the Do these next copy of it.
+        expect(h.elements.dashboardApp.querySelector('.overview-priorities').hidden).toBe(true);
         control(h, 'Start your cyber check').click(); await flush();
         expect(h.ncscMounts).toHaveLength(1);
         expect(h.ncscMounts[0][1]).toMatchObject({ startNew: true, initialAssessmentId: undefined,
@@ -2830,6 +2858,11 @@ describe('ready Cyber composition', () => {
             v1.controls.forEach(item => expect(wording.controlTitles[item.id]).toBe(item.title));
             expect(Object.keys(wording.controlTitles)).toHaveLength(v1.controls.length);
             expect(wording.controlTitles).not.toHaveProperty('NF-NCSC-CC-SU-01');
+            // #1551: with it, the Results gap order for that submission, tied to its evaluation output.
+            const read = stored.read('assessment-plan').assessment, questionnaire = require('../api/shared/protectedAssets/ncscQuestionnaire');
+            expect(wording.gapRanking).toEqual({ outputSha256: read.submission.evaluation.outputSha256,
+                itemIds: questionnaire.topGaps(questionnaire.resultModel(read, v1, read.submission.evaluation.provenance.organisationId), v1, v1.questions.length).map(gap => gap.itemId) });
+            expect(wording.gapRanking.itemIds.length).toBeGreaterThan(0);
             // Known after one read.
             const count = h.requests.length;
             expect(await input.planWording(record.assessmentId)).toBe(wording);
@@ -2908,7 +2941,7 @@ describe('ready Cyber composition', () => {
     const control = (h, label) => h.elements.dashboardApp.querySelectorAll('button').find(button => button.textContent === label);
     function inputEvent(input, event = 'input') { for (const callback of input.events[event] || []) callback(); }
     function unsavedScope(h) {
-        control(h, 'Start an assessment').click();
+        control(h, 'Change scope').click();
         const input = h.elements.dashboardApp.querySelector('textarea'); input.value = 'Synthetic unsaved scope';
         inputEvent(input); input.focus(); return input;
     }
@@ -3345,7 +3378,7 @@ describe('ready Cyber composition', () => {
         prototype.close = function () { this.open = false; };
         prototype.removeChild = function (node) { this.children = this.children.filter(item => item !== node); node.parentElement = null; };
         const button = label => app.querySelectorAll('button').find(item => item.textContent === label);
-        button('Start an assessment').click();
+        button('Change scope').click();
         const input = app.querySelector('textarea'); input.value = 'Synthetic HQ scope';
         for (const callback of input.events.input) callback();
         if (action === 'sign-out') h.click('dashboardSignOut');
@@ -3365,7 +3398,7 @@ describe('ready Cyber composition', () => {
     test.each(['network', '503', 'timeout'])('uncertain focus %s hides and locks draft until same-generation retry', async failure => {
         const h = harness({ cyber: true, hash: '#cyber-security' }); await ready(h);
         const app = h.elements.dashboardApp;
-        app.querySelectorAll('button').find(item => item.textContent === 'Start an assessment').click();
+        app.querySelectorAll('button').find(item => item.textContent === 'Change scope').click();
         const input = app.querySelector('textarea'); input.value = 'Retained synthetic scope';
         for (const callback of input.events.input) callback();
         h.window.dispatch('focus'); await flush();
@@ -3387,7 +3420,7 @@ describe('ready Cyber composition', () => {
         const h = harness({ cyber: true, hash: '#cyber-security' }); await ready(h);
         const app = h.elements.dashboardApp;
         const button = label => app.querySelectorAll('button').find(item => item.textContent === label);
-        button('Start an assessment').click();
+        button('Change scope').click();
         const input = app.querySelector('textarea'); input.value = 'Synthetic scope with uncertain save';
         for (const callback of input.events.input) callback();
         button('Create assessment').click(); await flush();
@@ -4550,7 +4583,7 @@ describe('Consultant paging view', () => {
         return first;
     }
     function editScope(h) {
-        button(h, 'Start an assessment').click();
+        button(h, 'Change scope').click();
         const input = h.elements.dashboardApp.querySelector('textarea'); input.value = 'Synthetic retained scope';
         for (const callback of input.events.input) callback();
         return input;
@@ -4681,13 +4714,15 @@ describe('Overview Actions card', () => {
         expect(h.requests.every(item => item.init.method === 'GET')).toBe(true);
         h.window.dispatch('pagehide');
     });
-    test.each([[503, null], [403, null], [200, 503], [200, 403]])('plans %s / list %s leaves no card and Overview intact', async (first, second) => {
+    // #1551 item 9: with no check yet, the card leads with the start button whatever the plan read did.
+    test.each([[503, null], [403, null], [200, 503], [200, 403]])('plans %s / list %s leaves only the start button and Overview intact', async (first, second) => {
         const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' }), model = await ready(h);
         const index = at(h, /improvement\/plans/);
         await h.reply(index, first, first === 200 ? plans(model) : { code: 'improvement_list_unavailable' });
         if (second !== null) await h.reply(at(h, /improvement\/list/), second, { code: 'improvement_list_unavailable' });
         await h.reply(at(h, /ncsc\/assessments/), 200, empty, { text: async () => JSON.stringify(empty) });
-        expect(card(h)).toBeNull();
+        expect(card(h).querySelector('.picture-start-check').textContent).toBe('Start your free check');
+        expect(card(h).querySelectorAll('li')).toHaveLength(0);
         expect(h.status).toBe('ready');
         expect(h.elements.dashboardApp.textContent).toContain('No checks started yet');
         expect(h.mounts[0].destroy).not.toHaveBeenCalled();

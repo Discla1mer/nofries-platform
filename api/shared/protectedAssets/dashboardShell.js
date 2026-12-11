@@ -1210,6 +1210,7 @@
                 if (!absent.length) return;
                 const empty = absent.length === checks.size;
                 if (empty && noPlan && pictureAvailable && options.mountCyber?.canStartCheck && !clientName) {
+                    priorities.hidden = true; // this card already leads with the start button
                     const card = element('section', 'picture-first-use');
                     const start = button('Start your cyber check', () => {
                         if (here() && main.contains(start)) navigate('cyber-security', true, undefined, START_NEW_ASSESSMENT);
@@ -1247,6 +1248,8 @@
                             slot.append(element('h3', '', label), result.figure, body);
                             body.append(element('strong', 'overview-headline visually-hidden', result.headline));
                         } else slot.append(element('h3', '', label), element('strong', 'overview-headline', result.headline));
+                        // #1551: a plain verdict beside the score (NCSC check only).
+                        if (result.band) body.append(element('span', 'score-band score-band-' + result.band.key, result.band.label));
                         if (result.note) body.append(element('p', '', result.note));
                         if (result.updatedAt) body.append(element('p', '', 'Saved ' + new Intl.DateTimeFormat('en-NZ',
                             { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(result.updatedAt))));
@@ -1622,15 +1625,10 @@
                     return item.key === 'improvement_plan' && stateFor(item.key) === 'ready';
                 });
                 let mountedChild;
-                const overview = available.find(item => item.key === 'overview' && stateFor(item.key) === 'ready');
                 if (pictureAvailable) presentation.openResultDetails = function (detailsId) {
                     if (active() && child === mountedChild) return mountedChild.requestLeave(() => {
                         render({ detailsId }); main.querySelector('h1').focus();
                     });
-                };
-                if (overview) presentation.openLiveOverview = function () {
-                    if (active() && mountedChild && child === mountedChild) return navigate(overview.route, true);
-                    return false;
                 };
                 if (improvementReady) {
                     presentation.openImprovement = function (sourceAssessment) {

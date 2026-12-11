@@ -577,12 +577,16 @@
             const low = draft ? asPercent(model.lowerPercentTenths) : percentNumber(model.lowerDisplay);
             const high = draft ? asPercent(model.upperPercentTenths) : percentNumber(model.upperDisplay);
             if (low !== null && high !== null && (draft || questionnaire.enoughAnswersToEstimate(model))) {
-                const value = low === high ? low + '%' : low + '–' + high + '%';
-                lead.append(draw(doc, gaugeSpec(low, high, value + ' reported in place')), node('strong', 'picture-large', value));
+                // #1551: one whole number and a verdict lead; the range is a quieter line under them.
+                const band = headlines.scoreBand(low), upper = headlines.wholePercent(high);
+                const range = upper > band.percent ? 'Up to ' + upper + '% once answers are confirmed.' : '';
+                lead.append(draw(doc, gaugeSpec(low, high, band.percent + '% in place' + (range ? ', up to ' + upper + '%' : ''))),
+                    node('strong', 'picture-large', band.percent + '% in place'), headlines.bandBadge(doc, band));
+                if (range) lead.append(node('p', 'picture-metric-upper', range));
             } else lead.append(node('p', '', 'Not enough answers to estimate yet.'));
             const points = !draft && extras.forId === detail.assessmentId ? extras.points : null;
             if (points && points.length >= 2) {
-                lead.append(draw(doc, sparkSpec(points, 'Score over time, ' + points[0].lower + '% to ' + points[points.length - 1].lower + '%')));
+                lead.append(draw(doc, sparkSpec(points, 'Score over time, ' + headlines.wholePercent(points[0].lower) + '% to ' + headlines.wholePercent(points[points.length - 1].lower) + '%')));
             }
             lead.append(node('p', '', draft ? detail.responses.length + ' of ' + profile.questions.length +
                 ' answered. Based on these answers only.' : 'Latest submitted assessment · ' + displayDate(detail.updatedAt)));
@@ -666,7 +670,7 @@
                 const low = result && /% in place$/.test(result.headline) ? percentNumber(model.lowerDisplay) : null;
                 // Mockup match: the figure sits inside the arc, so the gauge carries the number.
                 const figure = low === null ? null : draw(doc, gaugeSpec(low, percentNumber(model.upperDisplay) ?? low,
-                    result.headline + (result.note ? ', ' + result.note.toLowerCase() : ''), { value: model.lowerDisplay, note: 'in place' }));
+                    result.headline + (result.note ? ', ' + result.note.toLowerCase() : ''), { value: headlines.wholePercent(model.lowerDisplay) + '%', note: 'in place' }));
                 summary.report({ ...(result || { headline: 'Saved result unavailable' }), ...(figure ? { figure } : {}),
                     updatedAt: detail.updatedAt, link: saved ? 'View results' : 'Continue saved assessment' },
                 () => { if (live() && !denied && !loading && detail?.assessmentId === target) options.openCyber(target); }, root);
@@ -677,9 +681,33 @@
             const slot = summary.priorities;
             slot.replaceChildren();
             const available = !denied && openImprovement && (actions || loaded);
-            summary.showPriorities(available ? Boolean(actions?.next.length) : null, noPlan);
-            if (!available) return;
+            // #1551 item 9: before any submitted check, the first thing to do is the check itself.
+            const draft = rows.find(row => row.status !== 'submitted');
+            const starting = loaded && !denied && !message && summary.editable && typeof options.openCyber === 'function' &&
+                !rows.some(row => row.status === 'submitted');
+            summary.showPriorities(starting || (available ? Boolean(actions?.next.length) : null), noPlan);
+            if (!available && !starting) return;
             slot.append(node('h2', '', 'Do these next'));
+            if (starting) {
+                const target = draft?.assessmentId, start = button(draft ? 'Continue your free check' : 'Start your free check',
+                    () => target ? options.openCyber(target) : options.openCyber(undefined, { startNew: true }));
+                start.classList.add('picture-first-use-action'); start.classList.add('picture-start-check');
+                slot.append(start);
+                if (!available) return;
+            }
+            // Same ranked list and order as Results, cut to three.
+            const model = !actions?.next.length && detail?.status === 'submitted' && detail.assessmentId === selected
+                ? questionnaire.resultModel(detail, selectedMetadata(), organisationId) : null;
+            const gaps = model ? topGaps(model, selectedMetadata()).slice(0, 3) : [];
+            if (gaps.length) {
+                const list = node('ol', 'picture-next-gaps');
+                for (const gap of gaps) {
+                    const item = node('li');
+                    item.append(node('strong', '', gap.title), node('p', '', gap.firstCheck));
+                    list.append(item);
+                }
+                slot.append(list);
+            }
             if (actions?.next.length) {
                 const list = node('ol');
                 for (const entry of actions.next) {
@@ -695,7 +723,7 @@
                 slot.append(list);
             } else if (noPlan && !loading && !message && summary.editable && planGap && improvementSelection()) {
                 slot.append(...gapPlanControls(null, true)); return;
-            } else slot.append(node('p', '', actions ? 'No open plan actions.' : 'Open the plan to check your actions.'));
+            } else if (!gaps.length && !starting) slot.append(node('p', '', actions ? 'No open plan actions.' : 'Open the plan to check your actions.'));
             if (actions?.more) slot.append(node('p', '', 'Showing priorities from the first five saved plans.'));
             slot.append(summary.link('Open the plan', 'improvement-plan', () => openImprovement()));
         }
@@ -1514,11 +1542,13 @@
         // words add only the upper figure (and any left-out answers); "How to read
         // this" keeps the full explanation.
         function leadWithLowerBound(card, model) {
-            const value = card.querySelector('.picture-large');
-            if (!value || !model.lowerDisplay || model.lowerDisplay === model.upperDisplay || value.textContent !== model.attainment) return;
-            value.textContent = model.lowerDisplay + ' in place';
-            card.replaceChildren(card.querySelector('h3'), value,
-                node('p', 'picture-metric-upper', 'Up to ' + model.upperDisplay + ' once answers are confirmed.'),
+            const value = card.querySelector('.picture-large'), band = headlines.scoreBand(model.lowerDisplay);
+            if (!value || !band || value.textContent !== model.attainment) return;
+            const badge = headlines.bandBadge(doc, band), upper = headlines.wholePercent(model.upperDisplay);
+            value.textContent = band.percent + '% in place';
+            if (model.lowerDisplay === model.upperDisplay) return card.replaceChildren(...Array.from(card.children).flatMap(child => child === value ? [value, badge] : [child]));
+            card.replaceChildren(card.querySelector('h3'), value, badge,
+                ...(upper > band.percent ? [node('p', 'picture-metric-upper', 'Up to ' + upper + '% once answers are confirmed.')] : []),
                 ...(model.notApplicable && v2Profile(selectedMetadata()) ? [node('p', '', questionnaire.notApplicableLeftOut(model.notApplicable, model.notApplicableConfirmed))] : []));
         }
         function renderResult(result) {
@@ -1582,10 +1612,11 @@
             domains.append(node('h3', '', 'Implementation by NCSC function'), node('p', 'dashboard-muted', 'Dark: in place. Light: to confirm.'));
             leadWithLowerBound(implementationMetric, result);
             const lowerPercent = percentNumber(result.lowerDisplay), upperPercent = percentNumber(result.upperDisplay);
+            const lowerWhole = headlines.wholePercent(lowerPercent), upperWhole = headlines.wholePercent(upperPercent);
             if (showGrid) implementationMetric.remove();
             else if (lowerPercent !== null && upperPercent !== null && questionnaire.enoughAnswersToEstimate(result)) {
                 afterHeading(implementationMetric, draw(doc, gaugeSpec(lowerPercent, upperPercent,
-                    lowerPercent + ' percent in place' + (upperPercent > lowerPercent ? ', up to ' + upperPercent + ' percent once answers are confirmed' : ''))));
+                    lowerWhole + ' percent in place' + (upperWhole > lowerWhole ? ', up to ' + upperWhole + ' percent once answers are confirmed' : ''))));
             }
             const yes = Math.max(0, result.completed - result.partial - result.no), toConfirm = Math.max(0, result.total - result.completed);
             const answers = node('div', 'picture-answer-mix');
