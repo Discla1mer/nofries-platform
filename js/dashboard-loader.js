@@ -187,6 +187,10 @@
     let archivedBindingIds = new Set();
     let portfolioNavigation = null;
     let hadSession = false;
+    // #1566: staff and customer sign-ins share this browser's cookies. A staff
+    // sign-in in another tab ends this tab's customer sign-in, so the next read
+    // returns the staff session. Show that plainly instead of staff controls.
+    let sawCustomerSession = false;
     let linkExit = null;
     // An abandoned fetch is not evidence that its server command was cancelled.
     // Retain one immutable command until an acknowledgement or definite denial.
@@ -480,6 +484,8 @@
             queue: ['Work queue', 'Follow up on saved improvement actions across your organisations.', ''],
             unauthenticated: ['Please sign in', 'Use the email address for your No Fries account.', 'You are not signed in.'],
             expired: ['Please sign in again', 'Your sign-in has ended. Sign in to continue.', 'This is not a service outage.'],
+            switched: ['You were signed out of this dashboard', 'Someone signed in to No Fries staff tools in this browser, which ends the dashboard sign-in. Sign in again to carry on.',
+                'Answers you saved are kept. Text you had not saved yet was cleared. To use staff tools and a dashboard at the same time, use a separate browser profile.'],
             denied: ['Dashboard access is unavailable', 'Your current identity does not have the required access.', 'No dashboard content is displayed.'],
             setup: ['Finish setting up your account', 'You started creating a No Fries account. Carry on where you left off.', 'Your sign-in worked. Your account set-up is not finished yet.'],
             unavailable: ['No Fries is having a temporary problem', 'We could not open your dashboard just now. Try again in a moment. You do not need to sign in again.', 'This is a temporary service problem, not a lost sign-in.'],
@@ -519,14 +525,14 @@
         elements.status.textContent = copy[2];
         elements.retry.hidden = !['unavailable', 'signout', 'denied'].includes(state);
         elements.retry.disabled = false;
-        elements.signIn.hidden = !['unauthenticated', 'expired', 'denied', 'setup'].includes(state);
-        elements.signIn.textContent = state === 'expired' ? 'Sign in again' : state === 'setup' ? 'Finish setting up' : signInLabel;
+        elements.signIn.hidden = !['unauthenticated', 'expired', 'denied', 'setup', 'switched'].includes(state);
+        elements.signIn.textContent = state === 'expired' || state === 'switched' ? 'Sign in again' : state === 'setup' ? 'Finish setting up' : signInLabel;
         // #653: the same button leads back to the set-up form for an unfinished account.
         elements.signIn.href = state === 'setup' ? SETUP_RESUME : signInEntry;
         setupSwitchLink(state === 'setup');
-        if (state === 'unauthenticated' || state === 'expired') rememberReturnRoute();
+        if (state === 'unauthenticated' || state === 'expired' || state === 'switched') rememberReturnRoute();
         if (createAccount) createAccount.hidden = customerProvider === 'staff' || gateway || state !== 'unauthenticated';
-        elements.signOut.hidden = !hadSession || !!unresolved || ['unauthenticated', 'expired'].includes(state);
+        elements.signOut.hidden = !hadSession || !!unresolved || ['unauthenticated', 'expired', 'switched'].includes(state);
         elements.signOut.disabled = state === 'loading';
         if (accountSwitch) accountSwitch.hidden = cycle.session?.purpose !== 'customer' || elements.signOut.hidden;
         if (settings) settings.hidden = state !== 'ready' || cycle.session?.purpose !== 'customer';
@@ -548,7 +554,7 @@
         const firstRead = !cycle.session && !hadSession;
         const loadingSelection = document.body.dataset.dashboardState === 'loading' &&
             (cycle.openSelection || cycle.retrySelectionLoad);
-        const revoked = error && (error.expired || [401, 403].includes(error.status));
+        const revoked = error && (error.expired || error.switchedAccount || [401, 403].includes(error.status));
         cycle = begin(revoked ? null : clientDraft(cycle));
         cycle.busy = false;
         if (revoked) renderAccountIdentity(cycle);
@@ -557,6 +563,10 @@
             // A later sign-in may be a different person; do not reopen this one's organisation.
             forgetLastOrganisation();
             show(cycle, hadSession ? 'expired' : 'unauthenticated');
+        } else if (error && error.switchedAccount) {
+            unresolved = null;
+            forgetLastOrganisation();
+            show(cycle, 'switched');
         } else if (unresolved && unresolved.kind === 'logout') show(cycle, 'signout');
         else {
             const denied = error && error.status === 403 && !error.interruptedOverview;
@@ -576,6 +586,7 @@
             }
             if (error && error.status >= 500 && error.supportReference) elements.status.textContent += ' Support reference: ' + error.supportReference + '.';
             if (error && error.status === 403 && setupResumeEntry && firstRead) offerSetupResume(cycle);
+            if (denied && sawCustomerSession && customerProvider !== 'staff') offerSwitchedAccount(cycle);
         }
     }
     function invalid(transport) { const error = new Error('dashboard_response_invalid'); error.validation = !transport; return error; }
@@ -629,6 +640,7 @@
             !canonicalDate(value.expiresAt) || typeof value.generation !== 'string' || !DIGEST.test(value.generation) ||
             value.selectedBindingId !== null && (typeof value.selectedBindingId !== 'string' || !UUID.test(value.selectedBindingId))) throw invalid();
         if (Date.parse(value.expiresAt) <= Date.now()) { const error = invalid(); error.expired = true; throw error; }
+        if (switchedToStaff(value.purpose)) { const error = invalid(); error.switchedAccount = true; throw error; }
         return Object.freeze({ purpose: value.purpose, generation: value.generation, selectedBindingId: value.selectedBindingId, expiresAt: value.expiresAt,
             ...(value.activationAvailable === true ? { activationAvailable: true } : {}),
             ...(value.clientSetupAvailable === true ? { clientSetupAvailable: true } : {}),
@@ -649,6 +661,18 @@
             ...(value.accountLabel ? { accountLabel: value.accountLabel } : {}),
             ...(value.accountName ? { accountName: value.accountName } : {}) });
     }
+    function switchedToStaff(purpose) {
+        return purpose === 'operator_dashboard' && sawCustomerSession && customerProvider !== 'staff';
+    }
+    // Display only: after a 403 in a tab that held a customer session, ask
+    // which session the browser now holds. The server still decides access.
+    function offerSwitchedAccount(cycle) {
+        request(cycle, '/api/dashboard/session').then(function (result) {
+            const purpose = result.status === 200 && result.value && result.value.purpose;
+            if (!current(cycle) || document.body.dataset.dashboardState !== 'denied' || !switchedToStaff(purpose)) return;
+            show(cycle, 'switched');
+        }).catch(function () { /* Stay on the denied state. */ });
+    }
     function sameSession(left, right) {
         return ['purpose', 'generation', 'selectedBindingId', 'activationAvailable', 'clientSetupAvailable', 'workQueueAvailable', 'paidFrameworkStatusAvailable', 'contactRequestsAvailable', 'organisationProfileAvailable', 'shareLinksAvailable', 'consultantsAvailable', 'activityAvailable', 'liveAssessmentAvailable', 'evidenceUploadsAvailable', 'naReviewAvailable', 'assessmentReportAvailable', 'representativeDetailsAvailable', 'questionnaireExportGateAvailable', 'accountType', 'accountLabel', 'accountName']
             .every(function (key) { return left[key] === right[key]; });
@@ -661,6 +685,7 @@
     function remember(cycle, value) {
         if (!current(cycle)) return;
         hadSession = true;
+        if (value.purpose === 'customer') sawCustomerSession = true;
         if (cycle.clientDraft && (value.accountType !== 'consultant' || !value.clientSetupAvailable ||
             cycle.clientDraft.generation !== value.generation || cycle.clientDraft.bindingId !== value.selectedBindingId)) cycle.clientDraft = null;
         cycle.session = value;
@@ -997,15 +1022,28 @@
         }
         const value = requireSuccess(result);
         const valid = pending.kind === 'initialize' ? fields(value, ['schemaVersion', 'initialized']) && value.initialized === true :
-            pending.kind === 'logout' ? fields(value, ['schemaVersion', 'loggedOut']) && value.loggedOut === true :
+            pending.kind === 'logout' ? (fields(value, ['schemaVersion', 'loggedOut']) ||
+                externalCustomer && fields(value, ['schemaVersion', 'loggedOut', 'signOutUrl']) && providerSignOut(value.signOutUrl)) && value.loggedOut === true :
                 fields(value, ['schemaVersion', 'generation', 'selectedBindingId']) && typeof value.generation === 'string' && DIGEST.test(value.generation) &&
                 typeof value.selectedBindingId === 'string' && UUID.test(value.selectedBindingId) && value.selectedBindingId === pending.body.bindingId;
         if (!valid || value.schemaVersion !== 1) throw invalid();
         if (unresolved === pending) unresolved = null;
-        if (pending.kind === 'logout') { forgetLastOrganisation(); window.location.assign(externalCustomer ? '/login?provider=external' : '/'); return; }
+        if (pending.kind === 'logout') {
+            forgetLastOrganisation();
+            // #1566: end the Microsoft sign-in too when the server offers its sign-out page.
+            window.location.assign(externalCustomer ? providerSignOut(value.signOutUrl) || '/login?provider=external' : '/');
+            return;
+        }
         if (pending.kind === 'selection') cycle.openSelection = true;
         // Original receipts acknowledge commands; they never supply current authority.
         await reconcile(cycle, 0, false);
+    }
+    // Only Microsoft's own customer sign-out page, returning to this site's login.
+    function providerSignOut(value) {
+        if (typeof value !== 'string' || typeof window.location.origin !== 'string') return '';
+        const back = encodeURIComponent(window.location.origin + '/login?provider=external');
+        const match = /^https:\/\/[a-z0-9-]+\.ciamlogin\.com\/[A-Za-z0-9.-]+\/oauth2\/v2\.0\/logout\?post_logout_redirect_uri=([^&#]+)$/.exec(value);
+        return match && match[1] === back ? value : '';
     }
     // #695: /dashboard?org=<bindingId> names the organisation to open. Read it
     // once and remove it from the address. The server decides access: a refused
@@ -2241,6 +2279,12 @@
                 ...(presentation && typeof presentation.openImprovement === 'function' ? { openImprovement: function (sourceAssessment) {
                     if (!current(cycle) || cycle.authorityPending) return Promise.resolve(false);
                     return presentation.openImprovement(sourceAssessment);
+                } } : {}),
+                // Usability review 12 Dec: Results says "Open improvement plan" once a plan exists for this check.
+                // Wording only, from the plan list Overview last read (no extra request); the button opens the same place.
+                ...(presentation && typeof presentation.openImprovement === 'function' && cycle.improvement ? { hasPlan: function (source) {
+                    return !!source && typeof source.revisionSha256 === 'string' && /^[a-f0-9]{64}$/.test(source.revisionSha256) &&
+                        actionPlansHint(snapshot.selectedBindingId).includes('overview-plan-' + source.revisionSha256);
                 } } : {}) });
         };
         mountCyber.canStartCheck = value.presentationMode === 'editable';
@@ -2430,7 +2474,10 @@
                 if (!metadata) return null;
                 // #1551: the plan lists its gaps in the order Results ranks them for this submission.
                 const model = questionnaire.resultModel(read.assessment, metadata, organisationId);
-                const gapRanking = model ? { outputSha256: read.assessment.submission.evaluation.outputSha256,
+                // An older submission may have no evaluation digest: keep the wording, skip the ranking.
+                const submission = read.assessment.submission;
+                const outputSha256 = submission && submission.evaluation && submission.evaluation.outputSha256;
+                const gapRanking = model && typeof outputSha256 === 'string' ? { outputSha256: outputSha256,
                     itemIds: questionnaire.topGaps(model, metadata, metadata.questions.length).map(function (gap) { return gap.itemId; }) } : null;
                 return { controlTitles: Object.assign(planTitles(metadata), questionnaire.splitQuestionTitles(metadata)),
                     itemFollowUps: planFollowUps(metadata), ...(gapRanking ? { gapRanking: gapRanking } : {}) };
@@ -3120,8 +3167,13 @@
                 Date.parse(cycle.session.expiresAt) > Date.now();
             const loading = document.createElement('p');
             loading.textContent = 'Loading your evidence…';
-            root.replaceChildren(loading);
-            (async function () {
+            const clear = function () {
+                for (const part of [devices, microsoft365, google, preview, handle]) if (part && typeof part.destroy === 'function') part.destroy();
+                devices = microsoft365 = google = preview = handle = null;
+            };
+            const load = async function () {
+                if (!alive || !current(cycle)) return;
+                clear(); root.replaceChildren(loading);
                 try {
                     const actions = await cyber.readToolActions(read);
                     if (!alive || !current(cycle) || cycle.authorityPending) return;
@@ -3160,10 +3212,11 @@
                     });
                     informationRead(cycle);
                 } catch (_) {
-                    if (alive && current(cycle)) loading.textContent = 'Evidence could not load. Refresh the page to try again.';
+                    if (alive && current(cycle)) { clear(); panelFailure(root, 'Evidence could not load.', load); }
                 }
-            })();
-            return { destroy: function () { alive = false; devices?.destroy(); microsoft365?.destroy(); google?.destroy(); preview?.destroy(); if (handle) handle.destroy(); } };
+            };
+            load();
+            return { destroy: function () { alive = false; clear(); } };
         };
     }
     function readinessQuestions(key) {
@@ -3212,8 +3265,10 @@
             let alive = true, handle = null;
             const loading = document.createElement('p');
             loading.textContent = 'Loading your board report…';
-            root.replaceChildren(loading);
-            (async function () {
+            const load = async function () {
+                if (!alive || !current(cycle)) return;
+                if (handle) { handle.destroy(); handle = null; }
+                root.replaceChildren(loading);
                 try {
                     const [checks, results] = await Promise.all([cyber.readBoardChecks(), Promise.allSettled(boardTools.map(async tool => {
                         const readiness = tool.key !== 'ai_governance' && tool.key !== 'it_optimisation';
@@ -3243,9 +3298,13 @@
                         openCyber: function () { presentation.navigate('cyber_security'); } });
                     informationRead(cycle);
                 } catch (_) {
-                    if (alive && current(cycle)) loading.textContent = 'Board Reports could not load. Refresh the page to try again.';
+                    if (alive && current(cycle)) {
+                        if (handle) { handle.destroy(); handle = null; }
+                        panelFailure(root, 'Board Reports could not load.', load);
+                    }
                 }
-            })();
+            };
+            load();
             return { destroy: function () { alive = false; if (handle) handle.destroy(); } };
         };
     }
@@ -3359,6 +3418,17 @@
         return out;
     }
     // Mounts a tool page; on a stale save it re-reads and shows the latest saved version.
+    // Usability review 12 Dec: a panel that fails to load offers its own Retry. Retry reloads only this
+    // panel; the selected organisation and the rest of the dashboard stay as they are.
+    function panelFailure(root, text, retry) {
+        const message = document.createElement('p');
+        message.setAttribute('role', 'status');
+        message.textContent = text;
+        const again = document.createElement('button');
+        again.type = 'button'; again.className = 'dashboard-button dashboard-button-secondary'; again.textContent = 'Retry';
+        again.addEventListener('click', function () { if (root.contains(again)) retry(); });
+        root.replaceChildren(message, again);
+    }
     function toolPage(cycle, port, loadingText, failedText, draw) {
         return function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
@@ -3373,15 +3443,18 @@
                 if (note) { const p = document.createElement('p'); p.className = 'dashboard-muted'; p.setAttribute('role', 'status'); p.textContent = note; root.append(p); }
                 handles = draw(root, presentation, tools, stale);
             };
+            const load = async function () {
+                if (!alive || !current(cycle)) return;
+                clear(); root.replaceChildren(loading);
+                try { const tools = await port.read(); show(tools); informationRead(cycle); }
+                catch (_) { if (alive && current(cycle)) { clear(); panelFailure(root, failedText, load); } }
+            };
             const stale = function () {
                 port.read().then(function (latest) {
                     show(latest, 'Someone else saved this page just now. It shows their latest version; make your change again.');
-                }).catch(function () { if (alive && current(cycle)) root.replaceChildren(Object.assign(document.createElement('p'), { textContent: failedText })); });
+                }).catch(function () { if (alive && current(cycle)) { clear(); panelFailure(root, failedText, load); } });
             };
-            (async function () {
-                try { const tools = await port.read(); show(tools); informationRead(cycle); }
-                catch (_) { if (alive && current(cycle)) { loading.textContent = failedText; root.replaceChildren(loading); } }
-            })();
+            load();
             return { destroy: function () { alive = false; clear(); } };
         };
     }
@@ -3439,7 +3512,7 @@
     function readinessCheck(cycle, snapshot, tool, component, canWrite, checkDrillAccess) {
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, tool.route, tool.key);
-            return toolPage(cycle, port, 'Loading saved answers…', 'Saved answers could not load. Reopen this page to try again.',
+            return toolPage(cycle, port, 'Loading saved answers…', 'Saved answers could not load.',
                 function (host, nav, tools, reload) {
                     if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
                     const holder = document.createElement('div');
@@ -3479,7 +3552,7 @@
     }
     function supplierReviewPage(cycle, snapshot, organisationId, showAiRegister) {
         const port = toolPort(cycle, snapshot, 'supplier-review');
-        return toolPage(cycle, port, 'Loading supplier reviews…', 'The supplier register could not load. Refresh to check access.',
+        return toolPage(cycle, port, 'Loading supplier reviews…', 'The supplier register could not load.',
             function (host, nav, tools, stale) {
                 if (tools.module !== 'supplier_review' || tools.answers !== null || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
                 const panel = document.createElement('div');
@@ -3600,7 +3673,7 @@
             throw invalid();
         }
         const port = { read: async function () { return send(undefined); } };
-        return toolPage(cycle, port, 'Loading your requirements…', 'Your requirements could not load. Refresh to check access.', function (host, nav, tools) {
+        return toolPage(cycle, port, 'Loading your requirements…', 'Your requirements could not load.', function (host, nav, tools) {
             const panel = document.createElement('div');
             host.append(panel);
             const canWrite = tools.canWrite === true;
@@ -3670,7 +3743,7 @@
     // #1417: the personal information map and privacy request log read and write tools/nz-privacy-register.
     function privacyRegistersPage(cycle, snapshot) {
         const port = toolPort(cycle, snapshot, 'nz-privacy-register');
-        return toolPage(cycle, port, 'Loading your privacy registers…', 'The privacy registers could not load. Refresh to check access.',
+        return toolPage(cycle, port, 'Loading your privacy registers…', 'The privacy registers could not load.',
             function (host, nav, tools, stale) {
                 if (tools.module !== 'nz_privacy_register' || tools.answers !== null || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
                 const panel = document.createElement('div');
@@ -3705,7 +3778,7 @@
         if (!check || typeof check.mount !== 'function' || !register || typeof register.mount !== 'function') return null;
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, 'ai-governance');
-            return toolPage(cycle, port, 'Loading your AI use check…', 'The AI use check could not load. Refresh the page to try again.', function (host, nav, tools, stale) {
+            return toolPage(cycle, port, 'Loading your AI use check…', 'The AI use check could not load.', function (host, nav, tools, stale) {
                 const checkRoot = document.createElement('div'), registerRoot = document.createElement('div');
                 host.append(checkRoot, registerRoot);
                 const rows = tools.records.filter(function (row) { return row.kind === 'ai_tool'; })
@@ -3752,7 +3825,7 @@
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, 'it-optimisation');
             const rowKey = function (record) { return record.kind + ':' + (record.payload.rowId || record.recordId); };
-            return toolPage(cycle, port, 'Loading your IT review…', 'The IT review could not load. Refresh the page to try again.', function (host, nav, tools, stale) {
+            return toolPage(cycle, port, 'Loading your IT review…', 'The IT review could not load.', function (host, nav, tools, stale) {
                 const holder = document.createElement('div');
                 host.append(holder);
                 const inputs = itReviewInputs(tools);

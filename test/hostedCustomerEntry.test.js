@@ -356,6 +356,17 @@ function response(state, token) {
 
 const entryRuntime = kind => kind === 'hosted' ? builtRuntime : buildSignupDocument({ ...sources,
     customerLogin: true, customerTransport: 'external' }).runtime;
+// #1551 review: recovery and account hints keep Create account manual.
+test.each(['dynamic', 'hosted'].flatMap(kind => ['&signin=retry', '&account=choose'].map(hint => [kind, hint])))(
+    '%s public create with %s does not go on to Microsoft by itself', async (kind, hint) => {
+        const fetch = jest.fn(async () => response({ status: 'create_account' }));
+        const page = execute({ runtime: entryRuntime(kind), search: '?provider=external&intent=create' + hint, fetch });
+        try {
+            await settle();
+            expect(page.replace.mock.calls.map(([url]) => url)).not.toContain('/api/external-customer-auth/login?intent=create');
+            expect(page.assign).not.toHaveBeenCalled();
+        } finally { page.close(); }
+    });
 test.each(['dynamic', 'hosted'].flatMap(kind => ['login', 'create'].map(intent => [kind, intent])))(
     '%s public %s goes straight on to Microsoft after the opening account check', async (kind, intent) => {
         const fetch = jest.fn(async () => response({ status: 'create_account' }));
@@ -392,9 +403,16 @@ test.each(['dynamic', 'hosted'].flatMap(kind => ['login', 'create'].flatMap(inte
             fetch: jest.fn(async () => response({ status: 'continue_to_dashboard', accountType })) });
         try {
             await settle();
+            expect(page.assign).not.toHaveBeenCalled();
+            if (intent === 'create' && accountType === 'company') {
+                // #1566: Create account in a signed-in browser says so instead of opening the dashboard.
+                expect(page.replace).not.toHaveBeenCalled();
+                expect(page.root.textContent).toContain('This browser is already signed in');
+                expect(page.root.textContent).not.toContain('NF-SIGNUP-UNCONFIRMED');
+                return;
+            }
             const destination = intent === 'create' && accountType === 'consultant' ? '/dashboard#organisations' : '/dashboard';
             expect(page.replace.mock.calls).toEqual([[destination]]);
-            expect(page.assign).not.toHaveBeenCalled();
             // #1449: the card keeps checking until the dashboard opens; no set-up wording flashes.
             expect(page.root.textContent).not.toContain('Account setup complete');
         } finally { page.close(); }

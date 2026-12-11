@@ -96,3 +96,41 @@ test('the start button shows even when the plan cannot be read', async () => {
     expect(view.priorities.querySelector('.picture-start-check')).not.toBeNull();
     expect(view.priorities.textContent).not.toContain('Open the plan');
 });
+
+// Usability review 12 Dec (#1594 item 2): the plan's source and missing owners are said once.
+test('actions from an earlier check carry one source line and a review link, not a warning on every row', async () => {
+    const action = (id, title) => ({ actionId: id, status: 'open', dueDate: null, isOverdue: false, rationale: { suggestedAction: title } });
+    const lists = [{ asOf: '2026-01-01T00:00:00.000Z', source: { assessmentId: 'assessment-old', scoreAsOf: '2026-01-01T00:00:00.000Z' },
+        actions: [action('a1', 'Synthetic first action'), action('a2', 'Synthetic second action')] }];
+    const view = setup([record('assessment-done', true)], { options: { readActions: async () => ({ lists, more: false }) } });
+    await flush();
+    const text = view.priorities.textContent;
+    expect(text.match(/From an earlier check/g)).toHaveLength(1);
+    expect(text.match(/No owners or due dates yet/g)).toHaveLength(1);
+    expect(text).not.toContain('Unassigned');
+    expect(text).not.toContain('Check this action against your latest result');
+    const review = view.priorities.querySelectorAll('a').find(link => link.textContent === 'Review actions against your latest check');
+    expect(review).toBeTruthy();
+    expect(text).not.toContain('Open the plan');
+});
+
+test('a current plan with an owner keeps owner and due date beside each action and the plain Open the plan link', async () => {
+    const lists = [{ asOf: '2099-01-01T00:00:00.000Z', actions: [{ actionId: 'a1', status: 'open', ownerLabel: 'Synthetic owner', dueDate: null,
+        isOverdue: false, rationale: { suggestedAction: 'Synthetic owned action' } }] }];
+    const view = setup([record('assessment-done', true)], { options: { readActions: async () => ({ lists, more: false }) } });
+    await flush();
+    const text = view.priorities.textContent;
+    expect(text).toContain('Synthetic owned action');
+    expect(text).not.toContain('From an earlier check');
+    expect(text).not.toContain('No owners or due dates yet');
+    expect(text).toContain('Open the plan');
+});
+
+test('the saved-check picker names each check by short NZ date, marks the latest, and shows no scope or record ID (#1594)', async () => {
+    const first = record('assessment-one', true), second = { ...record('assessment-two', true), updatedAt: '2026-12-06T20:25:00.000Z' };
+    const view = setup([first, second]); await flush();
+    const labels = view.dom.root.querySelectorAll('option').map(option => option.textContent);
+    expect(labels).toHaveLength(2);
+    expect(labels).toContain('7 Dec, 9:25 am · latest');
+    expect(labels.join(' ')).not.toMatch(/assessment-|Synthetic scope/);
+});

@@ -311,7 +311,7 @@
         }
         function badge(label) { return element('span', 'dashboard-badge', label); }
         function stateFor(key) { return model.modules.find(function (item) { return item.key === key; }).state; }
-        function routeLink(item, className, availability) {
+        function routeLink(item, className, availability, open) {
             const link = element('a', className || 'dashboard-module-link');
             link.href = '#' + item.route;
             link.dataset.module = item.key;
@@ -320,7 +320,7 @@
             if (availability) label.append(element('span', 'dashboard-menu-state dashboard-muted', availability));
             link.append(icon, label);
             if (item.key === current.key) link.setAttribute('aria-current', 'page');
-            link.addEventListener('click', function (event) { event.preventDefault(); navigate(item.route, true); });
+            link.addEventListener('click', function (event) { event.preventDefault(); if (open) open(); else navigate(item.route, true); });
             return link;
         }
         const menuSymbols = {
@@ -392,8 +392,8 @@
             if (count && Number(count[2]) > 0) return Number(count[1]) / Number(count[2]) * 100;
             return null;
         }
-        function menuLink(item, mobile, availability) {
-            const link = routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null, availability);
+        function menuLink(item, mobile, availability, open) {
+            const link = routeLink(item, mobile ? 'dashboard-module-link dashboard-task' : null, availability, open);
             if (mobile || !menuSymbols[item.key] || typeof doc.createElementNS !== 'function') return link;
             const ns = 'http://www.w3.org/2000/svg';
             const svg = doc.createElementNS(ns, 'svg'), path = doc.createElementNS(ns, 'path');
@@ -426,8 +426,49 @@
             }
             appendGroup(mobile ? businessKeys.slice(1) : businessKeys, 'Your business', 'dashboard-menu-primary');
             appendGroup(mobile ? checkKeys.slice(1) : checkKeys, 'Checks', 'dashboard-menu-other');
+            appendPaidChecks(nav, mobile, idSuffix);
             const services = available.find(item => item.key === 'services');
             if (services) nav.append(menuLink(services, mobile, menuState(services)));
+        }
+        // #1566: checks that came with a paid plan sit in the menu beside the free ones.
+        const PAID_MENU_LABELS = { 'nf-nist-csf-2-0-core': 'NIST CSF 2.0', 'nf-iso-27001-2022-readiness': 'ISO 27001 readiness',
+            'nf-health-level-2-readiness': 'Health Level 2' };
+        function includedPaidChecks() {
+            if (!Array.isArray(options.paidFrameworks) || typeof options.paidHost !== 'function' ||
+                !available.some(item => item.key === 'cyber_security')) return [];
+            return registry.paidFrameworks.filter(ref => options.paidFrameworks.some(row => registry.sameFramework(ref, row)));
+        }
+        function openPaidCheck(ref) {
+            // Already in the checks area: leave the open check through its own guard, then open this one.
+            if (current.key === 'cyber_security' && child && !navigation) {
+                return child.requestLeave(function () {
+                    if (active() && current.key === 'cyber_security') { render({ ref }); updateNavigation(); }
+                });
+            }
+            return navigate('cyber-security', true, undefined, { ref });
+        }
+        function appendPaidChecks(nav, mobile, idSuffix) {
+            const refs = includedPaidChecks();
+            if (!refs.length) return;
+            let group = Array.from(nav.children).find(node => node.classList && node.classList.contains('dashboard-menu-other'));
+            if (!group) {
+                group = element('div', 'dashboard-menu-other');
+                const label = element('p', 'dashboard-eyebrow', 'Checks');
+                label.id = 'dashboard-menu-other' + idSuffix;
+                group.setAttribute('role', 'group');
+                group.setAttribute('aria-labelledby', label.id);
+                group.append(label);
+                nav.append(group);
+            }
+            for (const ref of refs) {
+                const item = { key: 'cyber_security', route: 'cyber-security', label: PAID_MENU_LABELS[ref.profileId] || ref.label, icon: '' };
+                const link = menuLink(item, mobile, 'Paid plan', () => openPaidCheck(ref));
+                // Not marked as the current page: it opens inside the cyber check area.
+                delete link.dataset.module;
+                link.removeAttribute('aria-current');
+                link.classList.add('dashboard-paid-menu-link');
+                group.append(link);
+            }
         }
         function mobilePagesBar() {
             const bar = element('div', 'dashboard-pages-bar');
@@ -508,7 +549,20 @@
             const subscription = element('div', 'dashboard-subscription');
             // #1092: point people to No Fries for Managed IT.
             // Usability pass (Joel, 10 Dec 2026): one short link, not a sentence.
-            const managed = element('a', '', 'Want it done for you?'); managed.href = '/contact.html?service=managed_it';
+            // #1582: with in-dashboard requests it opens the Managed IT offer on Services, so the request
+            // carries the signed-in organisation and details; otherwise the public Managed IT form.
+            const servicesPage = contactSend && available.find(item => item.key === 'services');
+            const managed = element('a', '', 'Want it done for you?');
+            managed.href = servicesPage ? '#' + servicesPage.route : '/contact.html?service=managed_it';
+            if (servicesPage) managed.addEventListener('click', function (event) {
+                event.preventDefault();
+                navigate(servicesPage.route, true).then(function (moved) {
+                    const offer = moved && active() && current.key === 'services' && main.querySelector('.dashboard-offer-panel');
+                    if (!offer) return;
+                    offer.tabIndex = -1; offer.focus();
+                    if (typeof offer.scrollIntoView === 'function') offer.scrollIntoView({ block: 'start' });
+                });
+            });
             const managedNote = element('p', '');
             // Help page (10 Dec 2026): how every dashboard page works, with pictures.
             const help = element('a', '', 'Help'); help.href = '/help.html';
@@ -740,10 +794,9 @@
             const stamp = element('time');
             informationStamp = stamp; showInformationTime();
             stamp.hidden = true;
-            footer.append(stamp,
-                element('p', '', current.key === 'cyber_security' && options.paidFrameworks
-                    ? 'This is a readiness self-assessment, not certification. For accredited certification, use an accredited certification body.'
-                    : 'Assessment indicators are not audit, assurance or certification.'));
+            // #1551 item 6: no caveat line on every page. The stamp stays for hosts and tests.
+            footer.append(stamp);
+            footer.hidden = true;
             main.append(footer);
         }
         // People read local time; keep the exact instant in the datetime attribute.
@@ -876,7 +929,20 @@
             const when = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
             port.read().then(function (value) {
                 list.replaceChildren();
-                value.entries.forEach(function (item) { list.append(element('li', '', when(item.at) + ': ' + labels[item.action] + outcome[item.result])); });
+                // Usability review 12 Dec: a run of the same change on the same NZ day (autosaves) is one line with a count.
+                // Display only; every entry is still recorded.
+                const day = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+                const time = value => { try { return new Intl.DateTimeFormat('en-NZ', { timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
+                const groups = [];
+                value.entries.forEach(function (item) {
+                    const last = groups[groups.length - 1];
+                    if (last && last.action === item.action && last.result === item.result && day(last.at) === day(item.at)) { last.count++; last.first = item.at; }
+                    else groups.push({ action: item.action, result: item.result, at: item.at, first: item.at, count: 1 });
+                });
+                groups.forEach(function (item) {
+                    list.append(element('li', '', when(item.at) + ': ' + labels[item.action] + outcome[item.result] +
+                        (item.count > 1 ? ' (' + item.count + ' times since ' + time(item.first) + ')' : '')));
+                });
                 status.textContent = value.entries.length ? 'Your changes in the last ' + value.windowDays + ' days, newest first.'
                     : 'You have made no changes in the last ' + value.windowDays + ' days.';
             }, function () { status.textContent = 'Your recent activity could not be loaded just now.'; });
@@ -920,7 +986,7 @@
         function renderShareLinks(section, port) {
             const status = element('p', 'dashboard-muted', 'Loading your share links…');
             status.setAttribute('role', 'status'); status.id = 'share-links-status'; status.tabIndex = -1;
-            const note = element('p', 'dashboard-muted', 'Readers can work out which controls are not listed. This is a self-assessment, not a certification.');
+            const note = element('p', 'dashboard-muted', 'Readers can work out which controls are not listed. Self-assessment, not certification.');
             const list = element('ul', 'dashboard-share-links'); list.id = 'share-links-list';
             const created = element('div', 'dashboard-share-created'); created.hidden = true;
             const formSlot = element('div', '');
@@ -1195,6 +1261,7 @@
             heading.append(element('h2', '', 'Your checks'));
             if (available.some(item => item.key === 'board_reports' && stateFor(item.key) === 'ready')) heading.append(route('Board summary →', 'board-reports'));
             section.append(heading, grid, missing);
+            renderDemoGuide();
             main.append(section, priorities);
             let hasActions = null, noPlan = !options.mountImprovement;
             priorities.hidden = true;
@@ -1290,19 +1357,21 @@
             const help = panel('Want this done for you?');
             help.classList.add('overview-managed');
             const contact = element('a', 'dashboard-button', 'Talk to Managed IT →');
-            contact.setAttribute('aria-label', 'Talk to No Fries about Managed IT');
+            contact.setAttribute('aria-label', 'Talk to Managed IT at No Fries');
             contact.href = '/contact.html?service=managed_it';
             help.append(element('p', '', 'Talk to No Fries about Managed IT.'), contact); main.append(help);
             if (model.summary.state === 'stale') main.append(panel('This snapshot needs a refresh',
                 'These figures are historical. Reopen through the authenticated dashboard before relying on them.'));
         }
+        function renderDemoGuide() {
+            if (options.demoGuide !== true) return;
+            const guide = panel('Start here', 'Take the assessment for this fictional business. The result already on screen is only an example.');
+            const cyber = available.find(function (item) { return item.key === 'cyber_security' && stateFor(item.key) === 'ready'; });
+            if (cyber) guide.append(button('Take the assessment', function () { navigate(cyber.route, true, undefined, START_NEW_ASSESSMENT); }));
+            main.append(guide);
+        }
         function renderOverview() {
-            if (options.demoGuide === true) {
-                const guide = panel('Start here', 'Take the assessment for this fictional business. The result already on screen is only an example.');
-                const cyber = available.find(function (item) { return item.key === 'cyber_security' && stateFor(item.key) === 'ready'; });
-                if (cyber) guide.append(button('Take the assessment', function () { navigate(cyber.route, true, undefined, START_NEW_ASSESSMENT); }));
-                main.append(guide);
-            }
+            renderDemoGuide();
             const connectedPicture = pictureAvailable;
             if (connectedPicture) renderPicture();
             renderFrameworkOverview();
@@ -1545,7 +1614,7 @@
                 const included = !lockedRefs.includes(ref);
                 if (included) {
                     const card = panel(ref.label, ref.description);
-                    card.append(badge('Included'), button('Open ' + ref.label, function () { openFramework(root, ref); }));
+                    card.append(badge('Included with your paid plan'), button('Open ' + ref.label, function () { openFramework(root, ref); }));
                     cards.append(card);
                 } else {
                     if (!lockedPanel) {
@@ -1819,17 +1888,25 @@
                 ? 'Each request asks No Fries to contact you by email. Nothing is installed or charged until you agree the scope and price.'
                 : 'Opens the contact form with this service named. Nothing is sent until you send the form.'));
             catalogue.append(help);
-            // The standing offer links to its public pricing and terms.
+            // The standing offer, with its public price. #1582: a signed-in request stays in the dashboard as a
+            // Managed IT contact request, otherwise the public form opens with Managed IT named.
             const offer = panel('Managed IT · from NZ$39 + GST per user / month', 'No Fries runs your computers, security and support, and fixes the gaps in your assessment with you.');
             offer.classList.add('dashboard-offer-panel');
-            const offerLink = element('a', 'dashboard-button', 'Ask about Managed IT');
-            offerLink.href = '/contact.html?service=managed_it';
             const pricingLink = element('a', '', 'See pricing and what’s included');
             pricingLink.href = '/pricing#pricing-managed-it';
-            // #657: both links only open public pages, so they are not behind the details gate.
+            // #657: public links are not behind the details gate; a request that shares details is.
             const offerActions = element('div');
-            offerActions.append(offerLink, pricingLink);
-            offer.append(offerActions, element('p', 'dashboard-muted', 'Opens the contact form with this service named. Nothing is sent until you send the form.'));
+            if (contactSend) {
+                const request = element('div', 'dashboard-offer-request');
+                request.append(gated(() => contactControl(doc, 'managed_it_core', contactSend, undefined, 'Ask about Managed IT')));
+                offerActions.append(request, pricingLink);
+                offer.append(offerActions, element('p', 'dashboard-muted', 'Asks No Fries to contact you by email. Nothing is installed or charged until you agree the scope and price.'));
+            } else {
+                const offerLink = element('a', 'dashboard-button', 'Ask about Managed IT');
+                offerLink.href = '/contact.html?service=managed_it';
+                offerActions.append(offerLink, pricingLink);
+                offer.append(offerActions, element('p', 'dashboard-muted', 'Opens the contact form with this service named. Nothing is sent until you send the form.'));
+            }
             catalogue.append(offer);
             const cards = element('div', 'dashboard-service-cards');
             model.services.forEach(function (service) {

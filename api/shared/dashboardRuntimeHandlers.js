@@ -1539,7 +1539,8 @@ function createDashboardRuntimeHandlers(configuration) {
             return response(200, { schemaVersion: 1, generation: value.record.generationToken, selectedBindingId: value.record.selectedBindingId });
         }
         const value = await bounded(() => (selectedCustomer(privateRequest.headers.cookie)?.logout || logout).logout({ cookieHeader: privateRequest.headers.cookie, returnTo: '/' }));
-        return response(200, { schemaVersion: 1, loggedOut: true }, { 'Set-Cookie': value.cookie });
+        return response(200, { schemaVersion: 1, loggedOut: true, ...(typeof value.providerSignOutUrl === 'string' ? { signOutUrl: value.providerSignOutUrl } : {}) },
+            { 'Set-Cookie': value.cookie });
     }
     function handleRequest(original) {
         let snapshot, entry;

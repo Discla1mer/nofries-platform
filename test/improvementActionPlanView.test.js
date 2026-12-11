@@ -257,7 +257,7 @@ test('read-only next steps explain each current status without changing ownershi
     expect(cardFacts(active)['Next step']).toBe('Review progress with the action owner against the due date.');
     expect(cardFacts(blocked)).toMatchObject({ 'Next step': 'Review the block reason and agree how to move forward.', 'Block reason': REASON });
     expect(cardFacts(completed)['Next step']).toBe('Review the completion note and action history. If your answers have changed, submit a new assessment in Cyber Security. ' +
-        'Then use Change over time on Overview to compare saved results and answer coverage, not verified improvement. Completing this action does not change your saved score.');
+        'Then use Change over time on Overview to compare saved results. Completing this action does not change your saved score.');
     expect(cardFacts(reopened)['Next step']).toBe(cardFacts(assigned)['Next step']);
     expect(cardFacts(reopened)).not.toHaveProperty('Completion note');
     expect(history(reopened).textContent).toContain(NOTE);

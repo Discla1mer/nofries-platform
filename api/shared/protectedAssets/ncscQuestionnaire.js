@@ -418,7 +418,7 @@
                     owner: ownerStart ? 'You can start this with your team.' : '' });
             });
         });
-        const lines = ['Cyber security assessment', 'Scope: ' + assessment.scopePopulation.description, 'Submitted: ' + localDate(assessment.submission.submittedAt), 'Self-reported gaps; not a risk ranking or certification.'];
+        const lines = ['Cyber security assessment', 'Scope: ' + assessment.scopePopulation.description, 'Submitted: ' + localDate(assessment.submission.submittedAt), 'Self-assessment, not certification.'];
         return { items: items, text: lines.concat(items.map(function (item) { return item.title + ': ' + (item.owner ? item.owner + ' ' : '') + item.action; })).join('\n') };
     }
     // Plain-text summary of a submitted assessment for a board or insurer
@@ -546,7 +546,7 @@
     // v2, report the actual question and its saved label, not its scoring credit.
     function questionnaireAnswers(assessment, metadata) {
         const title = 'Answers for your insurer or customer questionnaire';
-        const footer = 'These are self-assessed answers to check before submitting, not a guarantee an insurer or customer accepts them.';
+        const footer = 'Self-assessment, not certification. Check these answers before you submit.';
         const v2 = isV2(metadata);
         const supported = assessment.status === 'submitted' && profileMatches(assessment.profileRef, metadata.profileRef) &&
             (v2 || metadata.profileRef.catalogueSha256 === '32c3f8d154ffe2be9b1270f8fa1234427a05cdea96b231588cce0b147e7d5375');
@@ -620,11 +620,12 @@
                 : 'Based on your saved ' + (option === 'partial' ? 'Partial' : answer) + ' answer; check the exact coverage before using it.';
             const methods = supported && id === 'mfa' ? assessment.responses.filter(r => r.itemId === MFA_METHOD) : [];
             const label = methods.length === 1 && methodLabel(metadata, methods[0].optionId);
-            return { id: id, question: question, answer: answer, basis: basis + (label ? ' Weakest method: ' + label + '.' : ''), action: 'To answer Yes: ' + action,
-                evidence: answer === 'Yes' ? '' : 'What to gather: ' + evidence };
+            return { id: id, question: question, answer: answer, basis: basis + (label ? ' Weakest method: ' + label + '.' : ''), action: (answer === 'Yes' ? 'What good looks like: ' : 'Do this first: ') + action,
+                // Usability review 12 Dec: a first step is not the whole answer, so it is not labelled "To answer Yes".
+                evidence: answer === 'Yes' ? '' : 'What to keep as proof: ' + evidence };
         });
         const scope = 'Scope: ' + assessment.scopePopulation.description;
-        // v2 copies the answers only; "To answer Yes" and evidence stay on screen (#702).
+        // v2 copies the answers only; the first step and proof stay on screen (#702).
         const lines = [title, scope, ...items.map(item => item.question + '\nSuggested answer: ' + item.answer + '\n' + item.basis +
             (v2 ? '' : '\n' + item.action + (item.evidence ? '\n' + item.evidence : ''))), footer];
         return { title: title, scope: scope, items: items, footer: footer, text: lines.join('\n\n') };
@@ -909,7 +910,7 @@
             return section;
         }
         if (options.introduction !== false) introduction.append(node('p', 'dashboard-muted', v2
-            ? 'Start with the first gap below. Gaps are ordered by how much each question counts and how far your answer is from fully in place. "I don\'t know" counts as a gap. This is a No Fries planning list from your answers, not an official NCSC priority.'
+            ? 'Start with the first gap below. Gaps are ordered by how much each question counts and how far your answer is from fully in place. "I don\'t know" counts as a gap.'
             : 'Start with the first gap below. Account sign-in checks, updates, backups and payment checks come first. The order is a guide based on your answers.'));
         if (help) {
             const line = node('p', 'picture-gap-help', help);
@@ -1424,6 +1425,9 @@
         // The last scope amendment sent: retried with the same IDs until its outcome is known.
         let scopeAttempt = null;
         function scopeDirty() { return scopeEditing !== null && !!acknowledged && scopeEditing !== acknowledged.scopePopulation.description; }
+        // #1582: answers being changed on a submitted check in the live assessment, by question (null when
+        // not changing), and the last amendment sent, retried with the same IDs until its outcome is known.
+        let answerChanges = null, answerChangeError = '', answerAttempt = null;
         let conflict = false;
         let currentChecked = true;
         let statusText = '';
@@ -1485,13 +1489,13 @@
         mounted.set(root, controller);
         root.replaceChildren(); root.classList.add('ncsc-questionnaire');
         const heading = node('h2', '', 'Cyber security assessment'); heading.id = 'ncsc-title';
-        const alignment = node('p', 'dashboard-muted', 'A short check of your answers against NCSC guidelines. It is not a certification.');
+        const alignment = node('p', 'dashboard-muted', 'A short check of your answers against NCSC guidelines.');
         status = node('p', 'ncsc-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.setAttribute('aria-atomic', 'true');
         root.append(heading, alignment, status);
 
         function live(expected) { return !disposed && mounted.get(root) === controller && (expected === undefined || expected === epoch); }
         function needsUnloadWarning() {
-            return live() && view !== 'denied' && (!!pending || (view === 'create' ? !quickStart && declaration.trim().length > 0 : dirtyEntries().length > 0 || scopeDirty()));
+            return live() && view !== 'denied' && (!!pending || (view === 'create' ? !quickStart && declaration.trim().length > 0 : dirtyEntries().length > 0 || scopeDirty() || changedAnswers().length > 0));
         }
         function beforeUnload(event) {
             if (!needsUnloadWarning()) { syncUnloadWarning(); return; }
@@ -1624,6 +1628,12 @@
         function dirtyEntries() {
             if (!acknowledged) return [];
             return Array.from(drafts.values()).filter(function (item) { return !equal(item.value, savedAnswer(item.value.itemId)); });
+        }
+        // #1582: the answers changed from the submitted ones, in question order.
+        function changedAnswers() {
+            if (!answerChanges || !acknowledged) return [];
+            return questions.map(function (question) { return answerChanges.get(question.id); })
+                .filter(function (value) { return !!value && !equal(value, savedAnswer(value.itemId)); });
         }
         function displayedAnswer(question) {
             return acknowledged.status === 'submitted' ? savedAnswer(question.id) : drafts.get(question.id).value;
@@ -1901,7 +1911,7 @@
         if (autosaveEnabled && win && typeof win.addEventListener === 'function') win.addEventListener('pagehide', autosaveOnPageHide);
         function returnToList() {
             abortRequests(); epoch += 1; loading = false;
-            acknowledged = null; selected = null; drafts.clear(); assistanceNotes.clear(); reviewing = false; returnToReview = null;
+            acknowledged = null; selected = null; drafts.clear(); assistanceNotes.clear(); reviewing = false; returnToReview = null; answerChanges = null;
             // Validation belongs to the departed form. Clear it before the list
             // renders, because its question controls and drafts no longer exist.
             view = 'list'; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; statusText = ''; loadList(false);
@@ -2050,7 +2060,7 @@
         async function openAssessment(id) {
             if (!live() || loading && view === 'assessment' && selected === id) return;
             abortRequests(); epoch += 1; const expected = epoch;
-            selected = id; acknowledged = null; drafts.clear(); assistanceNotes.clear(); conflict = false; scopeEditing = null; scopeError = ''; reviewing = false; returnToReview = null; currentChecked = true; errors = []; pending = null; view = 'assessment';
+            selected = id; acknowledged = null; drafts.clear(); assistanceNotes.clear(); conflict = false; scopeEditing = null; scopeError = ''; answerChanges = null; answerChangeError = ''; reviewing = false; returnToReview = null; currentChecked = true; errors = []; pending = null; view = 'assessment';
             loading = true; statusText = ''; render();
             try {
                 const result = await call('read', id, expected);
@@ -2208,6 +2218,18 @@
         function correctionOffer() {
             const box = node('section', 'ncsc-correction'); box.id = 'ncsc-correction';
             const source = acknowledged;
+            // #1582 (Joel, 11 Dec 2026): in the live assessment each check is one live record, so
+            // changing answers saves a new version of this check instead of starting another one.
+            if (answersCanChange()) {
+                const change = button('Change answers', function () {
+                    if (busy || pending || !live() || answerChanges !== null || scopeEditing !== null || !answersCanChange()) return;
+                    answerChanges = new Map(); answerChangeError = ''; render();
+                    const title = content.querySelector('[id="ncsc-change-title"]'); if (title) title.focus();
+                });
+                change.id = 'ncsc-change-start'; change.dataset.mutation = 'true';
+                box.append(change, node('p', 'dashboard-muted', 'Your earlier answers stay in the change history.'));
+                return box;
+            }
             // Dashboard declutter (Joel, 10 Dec 2026): one button and one short line, no heading.
             const cost = node('p', 'dashboard-muted', allowance && allowance.limit !== null ? 'Uses 1 submission. ' + allowanceUsage() : 'This result stays in your history.');
             const start = button('Correct answers', function () {
@@ -2263,7 +2285,7 @@
                 panel.append(node('p', 'ncsc-preserve-text', acknowledged.scopePopulation.description),
                     node('p', 'dashboard-muted', 'A snapshot of your people, devices, places and online services. ' +
                         (scopeCanChange() ? 'To record a change, save a new ' + version + '.' : '')));
-                if (scopeCanChange()) {
+                if (scopeCanChange() && answerChanges === null) {
                     const edit = button('Edit scope for a new version', function () {
                         if (busy || pending || !live()) return;
                         scopeEditing = acknowledged.scopePopulation.description; scopeError = ''; render();
@@ -2337,6 +2359,119 @@
             }
             return true;
         }
+        // #1582: changing answers on a submitted check, only in the live assessment (#948).
+        function answersCanChange() {
+            return editable && options.liveAssessmentAvailable === true && typeof client.amend === 'function' &&
+                !!acknowledged && acknowledged.status === 'submitted';
+        }
+        function workingAnswer(id) { return answerChanges && answerChanges.get(id) || savedAnswer(id); }
+        function stageAnswer(value) {
+            if (equal(value, savedAnswer(value.itemId))) answerChanges.delete(value.itemId); else answerChanges.set(value.itemId, value);
+            syncUnloadWarning();
+        }
+        // Every question with its submitted answer selected. Only the answers changed here are sent.
+        function renderAnswerChanges() {
+            const panel = node('section', 'ncsc-change'); panel.setAttribute('aria-labelledby', 'ncsc-change-title');
+            const title = node('h3', '', 'Change answers'); title.id = 'ncsc-change-title'; title.tabIndex = -1;
+            panel.append(title, node('p', 'dashboard-muted', 'Change any answer, then save. Your earlier answers stay in the change history.'));
+            questions.forEach(function (question, index) {
+                const value = workingAnswer(question.id), saved = savedAnswer(question.id), chosen = optionById.get(value.optionId);
+                const set = node('fieldset', 'ncsc-answer ncsc-change-question');
+                set.append(node('legend', '', 'Question ' + (index + 1) + ': ' + plainQuestion(question)));
+                question.responseOptionIds.forEach(function (id) {
+                    const option = optionById.get(id), label = node('label', 'ncsc-option'), input = node('input');
+                    input.type = 'radio'; input.name = 'ncsc-change-' + question.id; input.id = 'ncsc-change-' + question.id + '-' + id;
+                    input.value = id; input.checked = value.optionId === id; input.disabled = busy;
+                    label.setAttribute('for', input.id); label.append(input, node('span', '', option.label));
+                    input.addEventListener('change', function () {
+                        if (!live() || busy || !input.checked || answerChanges === null) return;
+                        const old = workingAnswer(question.id);
+                        const text = old.rationale ? old.rationale.text : saved.optionId === id && saved.rationale ? saved.rationale.text : '';
+                        stageAnswer({ itemId: question.id, optionId: id, rationale: option.applicable ? null : { text: text } });
+                        render();
+                    });
+                    set.append(label);
+                });
+                if (chosen && !chosen.applicable) {
+                    const label = node('label', '', 'Why this does not apply'); label.setAttribute('for', 'ncsc-change-rationale-' + question.id);
+                    const reason = node('textarea', 'ncsc-textarea'); reason.id = 'ncsc-change-rationale-' + question.id; reason.rows = 3;
+                    reason.value = value.rationale ? value.rationale.text : ''; reason.readOnly = busy;
+                    reason.addEventListener('input', function () {
+                        if (!live() || busy || answerChanges === null) return;
+                        stageAnswer({ itemId: question.id, optionId: chosen.id, rationale: { text: reason.value } });
+                    });
+                    set.append(label, reason);
+                }
+                if (value.optionId !== saved.optionId) set.append(node('p', 'dashboard-muted', 'Was: ' + (optionById.get(saved.optionId)?.label || 'Not answered')));
+                panel.append(set);
+            });
+            if (answerChangeError) {
+                const error = node('p', 'ncsc-scope-error', answerChangeError); error.id = 'ncsc-change-error'; error.setAttribute('role', 'alert'); panel.append(error);
+            }
+            const actions = node('div', 'ncsc-scope-edit-actions');
+            const save = button(busy ? 'Saving changes' : 'Save changes', function () { saveAnswerChanges(true); }); save.id = 'ncsc-change-save'; save.disabled = busy; save.dataset.mutation = 'true';
+            const cancel = button('Cancel', function () {
+                if (busy) return; answerChanges = null; answerChangeError = ''; render();
+                const start = content.querySelector('[id="ncsc-change-start"]'); if (start) start.focus();
+            }, 'dashboard-text-button');
+            cancel.id = 'ncsc-change-cancel'; cancel.disabled = busy; actions.append(save, cancel); panel.append(actions);
+            content.append(panel);
+        }
+        // The receipt must be the sealed successor of this record with every change in it (as completedAnswerOffer checks).
+        function amendedAnswers(receipt, source, attempt, responses) {
+            const next = receipt && receipt.assessment, profile = next && profileFor(next.profileRef);
+            return !!receipt && receipt.schemaVersion === 1 && receipt.action === 'amend' && receipt.supersedesAssessmentId === source.assessmentId &&
+                !!next && next.assessmentId === attempt.assessmentId && next.status === 'submitted' && !!profile &&
+                !!resultModel(next, profile, organisationId) && Array.isArray(next.responses) && responses.every(function (change) {
+                    const row = next.responses.find(function (item) { return item.itemId === change.itemId; });
+                    return !!row && equal(answer(row), change);
+                });
+        }
+        // Returns true once the changes are saved. `reopen` false (leaving the view) skips opening the new version.
+        async function saveAnswerChanges(reopen = true) {
+            if (busy || pending || !live() || answerChanges === null || !answersCanChange()) return false;
+            const responses = changedAnswers();
+            if (!responses.length) { answerChanges = null; answerChangeError = ''; render(); return true; }
+            const missing = responses.find(function (row) { return !optionById.get(row.optionId).applicable && (!row.rationale || !validText(row.rationale.text)); });
+            if (missing) {
+                answerChangeError = 'Question ' + (questions.findIndex(function (item) { return item.id === missing.itemId; }) + 1) + ': ' +
+                    textError(missing.rationale ? missing.rationale.text : '', false);
+                render(); const box = content.querySelector('[id="ncsc-change-rationale-' + missing.itemId + '"]'); if (box) box.focus();
+                return false;
+            }
+            const expected = epoch, source = acknowledged, key = JSON.stringify(responses);
+            // A retry after an unknown outcome repeats the same amendment, so a committed one replays (as saveScope does).
+            if (!answerAttempt || answerAttempt.sourceId !== source.assessmentId || answerAttempt.revision !== source.revision || answerAttempt.key !== key) {
+                answerAttempt = { sourceId: source.assessmentId, revision: source.revision, key, assessmentId: newId(), idempotencyKey: newId() };
+            }
+            const attempt = answerAttempt;
+            busy = true; answerChangeError = ''; render();
+            let receipt = null;
+            try {
+                receipt = await client.amend(source.assessmentId, { assessmentId: attempt.assessmentId, idempotencyKey: attempt.idempotencyKey,
+                    expectedRevision: source.revision, responses: responses });
+                if (!amendedAnswers(receipt, source, attempt, responses)) receipt = null;
+            } catch (error) {
+                if (live(expected) && error && (error.statusCode === 403 || error.code === 'ncsc_access_denied')) { busy = false; deny(); return false; }
+                receipt = null;
+                // A definite refusal ends this attempt; anything else may have committed, so keep it for the retry.
+                if (error && error.statusCode >= 400 && error.statusCode < 500) answerAttempt = null;
+                if (live(expected)) answerChangeError = error && error.code === 'ncsc_quota_exceeded' ? 'You have made a lot of changes today. Try again tomorrow.'
+                    : error && error.code === 'ncsc_not_applicable_rejected' ? 'A reviewer did not accept a Not applicable answer here. Give it another answer or a new reason, then save again.'
+                    : error && error.statusCode === 409 ? 'This check changed in another window. Go back to your assessments, open it again, then change your answers.'
+                    : '';
+            }
+            if (!live(expected)) return false;
+            busy = false;
+            if (!receipt) { answerChangeError = answerChangeError || 'Your changes may not have saved. Try again.'; render(); return false; }
+            answerAttempt = null; answerChanges = null; answerChangeError = ''; syncUnloadWarning();
+            if (!reopen) return true;
+            await openAssessment(receipt.assessment.assessmentId);
+            if (live() && acknowledged && acknowledged.assessmentId === receipt.assessment.assessmentId) {
+                statusText = 'Answers saved. These are your updated results.'; updateStatus();
+            }
+            return true;
+        }
         function renderAssessment(observationsOpen) {
             const renderedEpoch = epoch;
             const sealed = acknowledged.status === 'submitted';
@@ -2345,7 +2480,9 @@
             if (sealed) {
                 const sealedNote = node('p', 'ncsc-sealed', 'Submitted ' + localDate(acknowledged.submission.submittedAt) + '.');
                 sealedNote.id = 'ncsc-sealed'; content.append(sealedNote);
-                if (editable && !allowanceExhausted()) content.append(correctionOffer());
+                if (answerChanges !== null && answersCanChange()) { renderAnswerChanges(); return; }
+                // A change in the live assessment uses no submission.
+                if (editable && (answersCanChange() || !allowanceExhausted())) content.append(correctionOffer());
                 renderResults(acknowledged.submission.results);
                 // Only a result that actually rendered counts; "Results are unavailable" does not.
                 if (acknowledged.submission.results) funnelStep('result_viewed');
@@ -2451,12 +2588,12 @@
             const summary = node('summary', '', 'Saved draft observations'); summary.id = 'ncsc-draft-observations-summary';
             panel.append(summary, node('p', 'dashboard-muted', 'Last saved ' + localDate(acknowledged.updatedAt) +
                 '. Only saved answers are included. Unsaved changes are not included until a save is confirmed.'));
-            panel.append(node('p', '', 'These are self-reported draft observations, not a score, risk ranking or verified evidence. They do not change any submitted baseline.'));
+            panel.append(node('p', '', 'These draft observations do not change any submitted baseline.'));
             const rows = questions.map(function (question, index) { return { question: question, index: index, value: savedAnswer(question.id) }; });
             const saved = rows.filter(function (row) { return row.value.optionId !== null; }).length;
             const yes = rows.filter(function (row) { return row.value.optionId === 'yes'; }).length;
             panel.append(node('p', 'ncsc-draft-observation-counts', saved + ' of ' + questions.length + ' responses saved. ' +
-                yes + ' answered Yes (self-reported, not verified).'));
+                yes + ' answered Yes.'));
             if (!saved) panel.append(node('p', '', 'No saved answers yet. Observations appear after answers are saved.'));
             [
                 ['Reported gaps', ['no', 'partial'], consultantViewer(doc) ? 'Check what is missing and agree a next step.' : 'Check what is missing and agree a next step with your team or No Fries.'],
@@ -2484,7 +2621,7 @@
                 }
                 panel.append(section);
             });
-            panel.append(node('p', 'dashboard-muted', 'Grouped by saved answer, with questions in framework order. A zero count is not assurance that there are no gaps. Open a question to review its current answer, including any newer unsaved change.'));
+            panel.append(node('p', 'dashboard-muted', 'Grouped by saved answer, with questions in framework order. Open a question to review its current answer, including any newer unsaved change.'));
             content.append(panel);
         }
         // "2 Unknown and 1 not applicable", leaving out a part that is zero.
@@ -2801,7 +2938,8 @@
             renderNextSteps(followUps, lead, toCheck, handoff);
             if (results && options.appendFrameworkComparison) options.appendFrameworkComparison(fold('Compare checks'));
             // The board summary is on Results for every visit, not only when a campaign tag survived sign-up (#441 G04).
-            if (results || campaign === 'board' || campaign === 'insurance') appendBoardSummary(fold('Board summary'));
+            // With Board Reports ready, the board document lives there (link above), not in a second drop-down here.
+            if (!root.dataset.boardReportsRoute && (results || campaign === 'board' || campaign === 'insurance')) appendBoardSummary(fold('Board summary'));
             if (submittedAnswerPack(acknowledged, metadata)) renderQuestionnaireAnswers(panel, results, fold('Insurer answers'));
             if (!results) {
                 panel.append(node('p', 'ncsc-warning', 'Results are unavailable for this submission. Your saved answers remain below. Reopen the assessment to try again.'),
@@ -2813,7 +2951,9 @@
             // Link only to rendered report headings, opening the drop-down that holds each one.
             // The controls within each report keep their own gates.
             const boardRoute = root.dataset.boardReportsRoute;
-            const destinations = [[boardRoute ? 'Board summary' : 'Assessment summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']];
+            // Usability review 12 Dec: one control per output. The drop-downs below already hold the
+            // summary and the insurer answers, so the only shortcut left is to Board Reports when it exists.
+            const destinations = boardRoute ? [['Board summary', 'ncsc-board-summary-heading']] : [];
             for (const [label, id] of destinations) {
                 if (label === 'Board summary') {
                     const link = node('a', 'dashboard-text-button', label);
@@ -2834,6 +2974,7 @@
                     focusTarget(heading);
                 }, 'dashboard-text-button'));
             }
+            reportJumps.hidden = !reportJumps.children.length;
             panel.append(scoreDetails(results));
             const questionDetails = fold('Every answer');
             results.domains.forEach(function (domain) {
@@ -2892,6 +3033,8 @@
                     ' answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ' + results.attainment + '.' +
                     (editable && !allowanceExhausted() ? ' Start a new assessment once more answers are known.' : '')));
             }
+            // #1551 item 6: the one statement on screen, under the score.
+            main.append(node('p', 'ncsc-result-basis', 'Based on your own answers.'));
             // #1127 (persona run, 6 Dec 2026): a check answered all "I don't know" read
             // "0 of 16 answered", as if nothing had been sent. Lead with what was submitted.
             // v2 leaves a non-critical Not applicable answer out of total, so add it back to count what was submitted.
@@ -2946,12 +3089,14 @@
             });
             follow.append(link);
             panel.append(follow);
+            if (typeof options.hasPlan === 'function') Promise.resolve().then(() => options.hasPlan(planSource)).then(exists => {
+                if (exists === true && live() && root.contains(follow)) link.textContent = 'Open improvement plan';
+            }, () => {});
         }
         // How the figures are worked out: one drop-down at the end, not paragraphs between the results.
         function scoreDetails(results) {
             const details = node('details', 'ncsc-result-method ncsc-results-fold');
             details.append(node('summary', '', 'How the score works'),
-                node('p', '', 'These results describe the saved submission and its declared scope. They are gap indicators, not an audit or certification.'),
                 node('p', '', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, ' +
                     (options.openResultDetails ? 'open the saved NCSC details.' : 'use Change over time on the Overview.')));
             if (results.lowerCreditUnits !== results.upperCreditUnits) details.append(node('p', '', implementationExplanation(isV2(metadata))));
@@ -2963,8 +3108,8 @@
             if (results.notConfirmedNotApplicable) details.append(node('p', '', 'Answers still to confirm include ' + results.notConfirmedNotApplicable +
                 ' marked not applicable on a critical question. ' + NA_RULE_V2));
             details.append(node('p', '', isV2(metadata)
-                ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. ' + NA_RULE_V2 + ' This is a No Fries planning score from your answers, not an official NCSC or CS-CMM rating.'
-                : 'No Fries weights every question equally: Yes earns 1, Partial 0.5 and No 0. The lower end gives answers still to confirm 0; the upper end gives them 1. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that. This is a No Fries calculation, not an NCSC score.'));
+                ? 'Each question has a weight from 1 to 3, shown below. Yes, in place and checked earns its full weight, Partly in place half, Sometimes a quarter and No nothing. Extra login methods earn from 30% for text or email codes to full weight for a passkey or security key. The lower end gives I don\'t know nothing; the upper end gives it full weight. ' + NA_RULE_V2 + ''
+                : 'No Fries weights every question equally: Yes earns 1, Partial 0.5 and No 0. The lower end gives answers still to confirm 0; the upper end gives them 1. Not applicable answers count as not yet met, and they stay in your result. There is no review that changes that.'));
             return details;
         }
         function renderNextSteps(panel, gaps, toCheck, handoff) {
@@ -3149,7 +3294,7 @@
             legend.id = 'ncsc-question-text'; legend.tabIndex = -1;
             const fieldset = node('fieldset', 'ncsc-answer'); fieldset.append(legend);
             if (sealed || !question.smallBusiness) {
-                const hint = node('p', 'ncsc-input-guidance' + (plainHint ? ' ncsc-plain-meaning' : ''), sealed ? 'This is the answer you submitted. Submitted answers cannot be changed.'
+                const hint = node('p', 'ncsc-input-guidance' + (plainHint ? ' ncsc-plain-meaning' : ''), sealed ? 'This is the answer you submitted. ' + (answersCanChange() ? 'Use Change answers to update it.' : 'Submitted answers cannot be changed.')
                     : inputGuidance ? inputGuidance.consider : plainHint || question.guidance && question.guidance.summary || question.prompt);
                 hint.id = 'ncsc-input-guidance-' + question.id; fieldset.setAttribute('aria-describedby', hint.id); fieldset.append(hint);
             }
@@ -3800,7 +3945,7 @@
             });
             panel.append(list);
         }
-        function hasDraft() { return view === 'create' ? declaration.length > 0 : dirtyEntries().length > 0 || scopeDirty(); }
+        function hasDraft() { return view === 'create' ? declaration.length > 0 : dirtyEntries().length > 0 || scopeDirty() || changedAnswers().length > 0; }
         function requestLeave(commit) {
             if (!live()) return Promise.resolve(false);
             if (submitPrompt) { submitPrompt = false; removeDialog(); dialog = null; }
@@ -3824,10 +3969,11 @@
                 // #1163: answers first, then a changed scope (which is recorded against the saved answers).
                 let ok = view === 'create' ? await createAssessment() : !dirtyEntries().length || await saveAll(true);
                 if (ok && view !== 'create' && scopeDirty()) ok = await saveScope(false);
+                if (ok && view !== 'create' && changedAnswers().length) ok = await saveAnswerChanges(false);
                 if (live(decision.epoch) && leave === decision) { decision.showErrors = !ok && errors.length > 0; finishLeave(ok); }
             });
             save.disabled = busy || !!pending;
-            const discard = button('Discard unsent changes', function () { if (pending || busy) return; if (acknowledged) resetDrafts(); scopeEditing = null; scopeError = ''; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; finishLeave(true); }, 'dashboard-text-button');
+            const discard = button('Discard unsent changes', function () { if (pending || busy) return; if (acknowledged) resetDrafts(); scopeEditing = null; scopeError = ''; answerChanges = null; answerChangeError = ''; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; finishLeave(true); }, 'dashboard-text-button');
             const stay = button('Stay here', function () { finishLeave(false); }, 'dashboard-text-button');
             discard.disabled = busy || !!pending; dialog.append(save, discard, stay);
             dialog.addEventListener('keydown', function (event) {

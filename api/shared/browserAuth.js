@@ -356,12 +356,30 @@ function createBrowserAuthService(options = {}) {
             if (record !== null) assertSessionPurpose(record, customerPurpose);
             await storeCall(() => store.deleteSession(sessionId));
         }
+        const providerSignOutUrl = externalProviderSignOutUrl();
         return {
             location: normaliseReturnTo(input.returnTo, config.publicOrigin, '/'),
             cookie: customerTransport === 'external'
                 ? [clearCookie(sessionCookie, 'Lax'), externalSignedOutCookie()]
-                : clearCookie(sessionCookie, 'Lax')
+                : clearCookie(sessionCookie, 'Lax'),
+            ...(providerSignOutUrl ? { providerSignOutUrl } : {})
         };
+    }
+
+    // #1566: Sign out also ends the Microsoft sign-in, so Log in or Create account
+    // asks for an account again. Off until the owner registers the return address
+    // (publicOrigin + /login?provider=external) on the customer app and sets
+    // NOFRIES_EXTERNAL_CUSTOMER_MICROSOFT_SIGNOUT=true.
+    function externalProviderSignOutUrl() {
+        if (customerTransport !== 'external' ||
+            String(env.NOFRIES_EXTERNAL_CUSTOMER_MICROSOFT_SIGNOUT || '').trim().toLowerCase() !== 'true') return undefined;
+        let url;
+        try { url = new URL(config.authorizationEndpoint); } catch (_) { return undefined; }
+        if (url.protocol !== 'https:' || !url.hostname.endsWith('.ciamlogin.com') || !url.pathname.endsWith('/oauth2/v2.0/authorize') ||
+            url.search || url.hash) return undefined;
+        url.pathname = url.pathname.slice(0, -'authorize'.length) + 'logout';
+        url.searchParams.set('post_logout_redirect_uri', config.publicOrigin + '/login?provider=external');
+        return url.toString();
     }
 
     function setupFenceBinding() {
