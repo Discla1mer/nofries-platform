@@ -2531,6 +2531,8 @@ describe('ready Cyber composition', () => {
         const empty = { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null };
         await h.reply(5, 200, empty, { text: async () => JSON.stringify(empty) });
         expect(h.ncscMounts).toHaveLength(0);
+        // #1551 item 9: one big start button; the first-use card hides the Do these next copy of it.
+        expect(h.elements.dashboardApp.querySelector('.overview-priorities').hidden).toBe(true);
         control(h, 'Start your cyber check').click(); await flush();
         expect(h.ncscMounts).toHaveLength(1);
         expect(h.ncscMounts[0][1]).toMatchObject({ startNew: true, initialAssessmentId: undefined,
@@ -4686,13 +4688,15 @@ describe('Overview Actions card', () => {
         expect(h.requests.every(item => item.init.method === 'GET')).toBe(true);
         h.window.dispatch('pagehide');
     });
-    test.each([[503, null], [403, null], [200, 503], [200, 403]])('plans %s / list %s leaves no card and Overview intact', async (first, second) => {
+    // #1551 item 9: with no check yet, the card leads with the start button whatever the plan read did.
+    test.each([[503, null], [403, null], [200, 503], [200, 403]])('plans %s / list %s leaves only the start button and Overview intact', async (first, second) => {
         const h = harness({ cyber: true, picture: true, improvement: true, hash: '#overview' }), model = await ready(h);
         const index = at(h, /improvement\/plans/);
         await h.reply(index, first, first === 200 ? plans(model) : { code: 'improvement_list_unavailable' });
         if (second !== null) await h.reply(at(h, /improvement\/list/), second, { code: 'improvement_list_unavailable' });
         await h.reply(at(h, /ncsc\/assessments/), 200, empty, { text: async () => JSON.stringify(empty) });
-        expect(card(h)).toBeNull();
+        expect(card(h).querySelector('.picture-start-check').textContent).toBe('Start your free check');
+        expect(card(h).querySelectorAll('li')).toHaveLength(0);
         expect(h.status).toBe('ready');
         expect(h.elements.dashboardApp.textContent).toContain('No checks started yet');
         expect(h.mounts[0].destroy).not.toHaveBeenCalled();
