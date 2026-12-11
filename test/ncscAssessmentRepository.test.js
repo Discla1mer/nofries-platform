@@ -649,37 +649,37 @@ describe('NCSC assessment durable facade contract', () => {
         expect(h.memory.snapshot()).toEqual(before);
     });
 
-    test('two submissions competing for the last unit commit one sealed assessment and one charge', async () => {
+    // #1580: checks are live, so a submission past the plan's recorded count is still accepted and counted.
+    test('submissions past the plan count are accepted and each is counted once', async () => {
         const h = await ready({ capacity: 1 });
         await h.create('assessment-b', 'create-b'); await h.save('assessment-b', 0, 'save-b');
-        const results = await Promise.allSettled([h.submit(), h.submit('assessment-b', 1, 'submit-b')]);
-        expect(results.filter(row => row.status === 'fulfilled')).toHaveLength(1);
-        expect(results.find(row => row.status === 'rejected').reason.code).toBe('ncsc_quota_exceeded');
-        expect(h.memory.rows(USAGE)[0].payload.counters.assessment_runs).toBe(1);
-        expect(h.memory.rows(HEAD).map(row => row.revision).sort()).toEqual([1, 2]);
-        expect(h.memory.rows(RECEIPT).filter(row => row.payload.action === 'submit')).toHaveLength(1);
+        await h.submit(); await h.submit('assessment-b', 1, 'submit-b');
+        expect(h.memory.rows(USAGE)[0].payload.counters.assessment_runs).toBe(2);
+        expect(h.memory.rows(HEAD).map(row => row.revision).sort()).toEqual([2, 2]);
+        expect(h.memory.rows(RECEIPT).filter(row => row.payload.action === 'submit')).toHaveLength(2);
     });
 
-    test('the list reports this organisation\'s submission allowance read-only, without charging or writing', async () => {
+    test('the list reports no submission allowance, read-only, without charging or writing', async () => {
         const memory = memoryDatabase(), h = await setup({ capacity: 2 }, memory),
             other = await setup({ tenantId: 'tenant-other', organisationId: 'org-other', capacity: 5 }, memory);
         await h.create(); await h.save();
-        expect((await h.list()).submissionAllowance).toEqual({ used: 0, limit: 2 });
+        // #1580: there is no submission limit, so no allowance is reported.
+        expect((await h.list()).submissionAllowance).toBeNull();
         await h.submit();
         const before = h.memory.snapshot(), start = h.memory.queries.length;
-        expect((await h.list()).submissionAllowance).toEqual({ used: 1, limit: 2 });
+        expect((await h.list()).submissionAllowance).toBeNull();
         onlyReadsSince(h, start); expect(h.memory.snapshot()).toEqual(before);
-        expect((await other.list()).submissionAllowance).toEqual({ used: 0, limit: 5 });
+        expect((await other.list()).submissionAllowance).toBeNull();
         const foreign = await createContext({ ...h.fixture.scope, organisationId: 'foreign-org' }, h.clock);
         await expectCode(h.repository.listNcscAssessments(foreign, { limit: 1, afterAssessmentId: null }), 'ncsc_access_denied');
     });
 
-    test('a product with no assessment submissions reports a zero allowance on the list', async () => {
+    test('a product with no assessment submissions still reports no allowance on the list', async () => {
         const h = await setup({ capacity: 0 });
         await h.create();
         const page = await h.list();
         expect(page.assessments.map(row => row.assessmentId)).toEqual(['assessment-a']);
-        expect(page.submissionAllowance).toEqual({ used: 0, limit: 0 });
+        expect(page.submissionAllowance).toBeNull();
     });
 
     test('an asynchronous approved policy charges once and exact replay never reloads it', async () => {

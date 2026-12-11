@@ -327,13 +327,10 @@ function createPostgresDashboardRepository(options) {
         if (!prior || prior.revision !== before.revision || !ncscStore.same(resultVector,
             { ...oldVector, usage: oldVector.usage.map(row => row.grantId === policy.productGrantId ? { ...row, revision: after.revision } : row) })) ncscFail();
     }
-    // Read-only view of the submission counter this organisation's own product
-    // grant already enforces at submit. Null when the plan sets no finite limit.
-    function submissionAllowance(snapshot, decision) {
-        const limit = decision.product.limits.assessment_runs;
-        const usage = snapshot.usage.find(row => row.grantId === decision.product.grantId);
-        if (!Number.isSafeInteger(limit) || !usage || !Number.isSafeInteger(usage.counters.assessment_runs)) return null;
-        return { used: usage.counters.assessment_runs, limit };
+    // #1580: submissions have no limit (assessment_runs is counted, never enforced), so there is
+    // no allowance to show.
+    function submissionAllowance() {
+        return null;
     }
     async function ncscRead(contextInput, input, listing, forReport) {
         try {

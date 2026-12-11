@@ -354,7 +354,7 @@ test('normalisation is deterministic and deeply immutable without changing input
     assert.ok(Object.isFrozen(resolve().modules.overview));
 });
 
-test('limit consumption accepts the last available unit, returns next revision and never mutates input', () => {
+test('limit consumption counts past the recorded assessment limit, returns next revision and never mutates input', () => {
     const u = usage(), before = JSON.stringify(u);
     const first = consume(u);
     assert.equal(first.counters.assessment_runs, 1);
@@ -362,13 +362,18 @@ test('limit consumption accepts the last available unit, returns next revision a
     assert.equal(JSON.stringify(u), before);
     const last = consume(first, command({ expectedUsageRevision: 5 }));
     assert.equal(last.counters.assessment_runs, 2);
-    rejects(() => consume(last, command({ expectedUsageRevision: 6 })), 'limit_exceeded', 403);
+    // #1580: checks are live, so assessment_runs is counted past the recorded limit, never refused.
+    assert.equal(consume(last, command({ expectedUsageRevision: 6 })).counters.assessment_runs, 3);
+    const exports = command({ limit: 'report_exports', moduleId: 'board_reports', framework: null, amount: 2 });
+    rejects(() => consume(consume(u, exports), { ...exports, amount: 1, expectedUsageRevision: 5 }), 'limit_exceeded', 403);
 });
 
 test('missing quantities and missing server counters do not default to unlimited or zero', () => {
     rejects(() => consume(usage(), command(), state([product({ limits: {} })])), 'limit_required', 403);
     rejects(() => consume(usage({ counters: {} })), 'limit_required', 403);
-    rejects(() => consume(usage(), command(), state([product({ limits: { assessment_runs: 0 } })])), 'limit_exceeded', 403);
+    assert.equal(consume(usage(), command(), state([product({ limits: { assessment_runs: 0 } })])).counters.assessment_runs, 1);
+    rejects(() => consume(usage(), command({ limit: 'report_exports', moduleId: 'board_reports', framework: null }),
+        state([product({ limits: { ...product().limits, report_exports: 0 } })])), 'limit_exceeded', 403);
 });
 
 for (const value of [-1, NaN, Infinity, '2', 0.5, Number.MAX_SAFE_INTEGER + 1]) {
@@ -393,7 +398,7 @@ test('every counter operation is bound to tenant, organisation and active produc
     rejects(() => consume(usage(), command(), state([product({ status: 'suspended' })])), 'quota_grant_mismatch', 409);
     // The recorded end no longer unbinds the grant; its finite limits still apply.
     assert.equal(consume(usage(), command(), state(), flags(), END).counters.assessment_runs, 1);
-    rejects(() => consume(usage({ counters: { ...usage().counters, assessment_runs: 2 } }), command(), state(), flags(), END), 'limit_exceeded', 403);
+    assert.equal(consume(usage({ counters: { ...usage().counters, assessment_runs: 2 } }), command(), state(), flags(), END).counters.assessment_runs, 3);
 });
 
 for (const field of ['expectedEntitlementRevision', 'expectedFlagRevision', 'expectedUsageRevision']) {
@@ -448,7 +453,7 @@ test('tier changes cannot reuse a previous product grant counter', () => {
 test('failed service and quota assertions preserve canonical state byte-for-byte', () => {
     const s = state([product(), service()]), before = JSON.stringify(s);
     rejects(() => checkService(s, serviceRequest({ action: 'manage' })), 'service_not_entitled', 403);
-    rejects(() => consume(usage(), command({ amount: 3 }), s), 'limit_exceeded', 403);
+    rejects(() => consume(usage(), command({ limit: 'report_exports', moduleId: 'board_reports', framework: null, amount: 3 }), s), 'limit_exceeded', 403);
     assert.equal(JSON.stringify(s), before);
 });
 

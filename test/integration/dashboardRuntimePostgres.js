@@ -1639,10 +1639,10 @@ function registerRealPostgresTests() {
                     expect((await assessmentPost(createCommand(id, 'create-' + n))).status).toBe(201);
                     expect((await assessmentPost(saveCommand(id, 0, 'save-' + n))).status).toBe(200);
                     const final = await assessmentPost(submitCommand(id, 1, 'submit-' + n));
-                    expect(final.status).toBe(n <= 5 ? 200 : 409);
-                    if (n === 6) expect(final.body.code).toBe('ncsc_quota_exceeded');
+                    // #1580: checks are live, so a sixth submission is accepted and counted.
+                    expect(final.status).toBe(200);
                 }
-                expect((await ownerPool.query('SELECT payload FROM nofries.dashboard_usage')).rows[0].payload.counters.assessment_runs).toBe(5);
+                expect((await ownerPool.query('SELECT payload FROM nofries.dashboard_usage')).rows[0].payload.counters.assessment_runs).toBe(6);
             }
             if (accountType === 'company') {
                 const denied = await request(h.app).get('/api/customer-signup/clients').set('Cookie', login.cookie); expect(denied.status).toBeGreaterThanOrEqual(400);
