@@ -11,12 +11,28 @@
         scope: base + 'privacy-guidance-for-organisations-and-government-agencies/organisations/small-business',
         principles: base + 'australian-privacy-principles/australian-privacy-principles-guidelines',
         ndb: base + 'notifiable-data-breaches/quick-reference-guide-for-responding-to-data-breaches',
-        automated: base + 'australian-privacy-principles/australian-privacy-principles-guidelines/chapter-1-app-1-open-and-transparent-management-of-personal-information'
+        automated: base + 'australian-privacy-principles/australian-privacy-principles-guidelines/chapter-1-app-1-open-and-transparent-management-of-personal-information',
+        tfn: base + 'privacy-legislation/the-privacy-act/tax-file-numbers'
     };
     const scopeNote = 'For private businesses in Australia that handle personal information. Use annual turnover for any financial year since 2002. For a business that operated for part of a year, project a full year from that period.';
     const turnoverChoices = { over: 'More than A$3 million', small: 'A$3 million or less', unknown: 'Not sure' };
     const exceptionChoices = { health: 'Health-service exception', other: 'Another exception may apply',
         none: 'Checked the list — none apply', unknown: 'Not sure' };
+    // Businesses the Act covers whatever their turnover (OAIC small-business guidance).
+    const exceptionList = [
+        'Trading in personal information',
+        'Providing services under a Commonwealth contract',
+        'Being related to a business the Act covers',
+        'Being a reporting entity under the AML/CTF Act. From 1 July 2026 this can include lawyers, accountants, real estate businesses and jewellers.',
+        'Being a credit reporting body. A small business that is a credit provider must still follow the credit reporting rules.',
+        'Being accredited under the Consumer Data Right',
+        'Running a residential tenancy database',
+        'Being a registered or recognised employee association',
+        'Conducting protected action ballots',
+        'Being prescribed by the Privacy Regulation 2013',
+        'Choosing to opt in to the Act'
+    ];
+    const tfnNote = 'The Privacy (Tax File Number) Rule 2015 applies to any business that holds individuals’ tax file numbers, even one covered by the small business exemption. A data breach involving tax file numbers can be notifiable.';
     function coverageStep(turnover, exception) {
         if (turnover === 'over') return 'The business generally falls under the federal Act. Start with APP 1 below and check that your privacy policy describes what you do.';
         if (exception === 'health') return 'The health-service exception applies regardless of turnover. Start with APP 5 below and review the notice people receive when you collect health information.';
@@ -125,6 +141,7 @@
         questions[review.app - 1].review = { edition, prompt: review.prompt, followUp: review.followUp };
     }
     questions.push({ id: 'ndb', title: 'Notifiable Data Breaches', prompt: 'Could staff contain a breach, assess likely serious harm and notify the right people without waiting for a deadline?', action: 'Run a lost-device scenario. Name who contains it, assesses serious harm, documents remedial action and notifies the OAIC and people at risk.' });
+    questions.push({ id: 'tfn', title: 'Tax file numbers', prompt: 'If you hold tax file numbers, for example for payroll, do you collect, use and share them only as tax and super laws allow, and keep them secure?', action: 'Find where tax file numbers are kept, such as payroll records. Limit access to staff who need them and securely destroy those no longer needed.' });
     const scope = { covered: 'The federal Act applies', potentially_exempt: 'We may be exempt', unsure: 'We need to check' };
     const reformWatch = Object.freeze({
         id: 'au.privacy.personal-data-protection-bill', version: '2026-12-09', publication: 'draft',
@@ -210,5 +227,5 @@
         }
         return actions.slice(0, 3);
     }
-    return { ...resources, sources, scopeNote, turnoverChoices, exceptionChoices, coverageStep, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
+    return { ...resources, sources, scopeNote, turnoverChoices, exceptionChoices, exceptionList, tfnNote, coverageStep, breachNote, automatedNote, scope, choices, questions, isValidAnswers, nextActions };
 }));

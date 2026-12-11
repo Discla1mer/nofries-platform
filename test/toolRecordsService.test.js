@@ -169,8 +169,8 @@ const profile = require('../api/shared/assessmentEngine/essentialEightFrameworkP
 const questions = prefix => Array.from({ length: 13 }, (_, i) => prefix + (i + 1));
 test.each([
     ['essential_eight_ml1', profile.questions.map(q => q.id), ['yes', 'partial', 'no', 'unknown']],
-    ['nz_privacy', [...questions('ipp'), 'ipp3a', 'breach', 'officer'], ['yes', 'partly', 'no', 'unknown']],
-    ['au_privacy', [...questions('app'), 'ndb'], ['yes', 'partly', 'no', 'unknown']]
+    ['nz_privacy', [...questions('ipp'), 'ipp3a', 'breach', 'breach_notify', 'officer'], ['yes', 'partly', 'no', 'unknown']],
+    ['au_privacy', [...questions('app'), 'ndb', 'tfn'], ['yes', 'partly', 'no', 'unknown']]
 ])('%s stores canonical answers, rejects stale saves and supports clearing', async (module, keys, options) => {
     const h = harness();
     for (const option of options) {

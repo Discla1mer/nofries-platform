@@ -82,12 +82,15 @@
             // Usability pass (Joel, 10 Dec 2026): the save bar shows the count, so only the steps are listed here.
             result.replaceChildren();
             if (actions.length) result.append(node('h3', 'Next steps'), list);
-            else if (count === 14) result.append(node('h3', 'Next steps'), node('p', 'No gaps reported in these answers. Check one example before relying on the result.'));
+            else if (count === content.questions.length) result.append(node('h3', 'Next steps'), node('p', 'No gaps reported in these answers. Check one example before relying on the result.'));
         }
         section.append(heading, node('h3', 'Does the federal Act apply?'), node('p', content.scopeNote));
         const turnover = choice(section, 'What was your highest annual turnover?', content.turnoverChoices);
         const exceptions = node('div');
-        exceptions.append(node('p', 'Choose the health-service exception if the business provides a health service to an individual and holds health information outside employee records. Other exceptions include trading in personal information, Commonwealth service contracts and opting in.'));
+        exceptions.append(node('p', 'Choose the health-service exception if the business provides a health service to an individual and holds health information outside employee records. Other exceptions include:'));
+        const exceptionItems = node('ul');
+        for (const item of content.exceptionList) exceptionItems.append(node('li', item));
+        exceptions.append(exceptionItems, node('p', content.tfnNote));
         const exception = choice(exceptions, 'Does a small-business exception apply?', content.exceptionChoices);
         const step = node('p');
         step.setAttribute('role', 'status');
@@ -198,7 +201,8 @@
         const groups = [
             ['How you collect information', 0, 5],
             ['How you use and protect it', 5, 11],
-            ['Requests and breaches', 11, 14]
+            ['Requests and breaches', 11, 14],
+            ['Tax file numbers', 14, 15]
         ];
         for (const [title, start, end] of groups) {
             const group = node('details', undefined, 'dashboard-panel');
@@ -207,6 +211,7 @@
                 const number = q.id.startsWith('app') ? 'APP ' + q.id.slice(3) + ': ' : '';
                 group.append(node('h4', number + q.title));
                 if (q.id === 'ndb') group.append(node('p', content.breachNote), source('ndb', 'OAIC: respond to a data breach'));
+                if (q.id === 'tfn') group.append(node('p', content.tfnNote), source('tfn', 'OAIC: tax file numbers'));
                 select(group, q.id, q.prompt, content.choices);
                 if (q.review && writable && typeof options.confirmAuProof === 'function') addProofReview(group, q.review);
             }
