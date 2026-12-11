@@ -2212,15 +2212,6 @@
         const mountCyber = function (root, presentation) {
             if (!current(cycle)) throw invalid();
             return questionnaire.mount(root, { window: window, metadata: value.metadata, ...profileMetadata, client: client,
-                ...(cycle.session?.liveAssessmentAvailable === true && presentation?.openLiveOverview ? {
-                    firstSeal: {
-                        current: () => current(cycle) && !cycle.authorityPending && !cycle.revalidating &&
-                            !cycle.quietRefreshFailed && !unresolved && cycle.session?.liveAssessmentAvailable === true &&
-                            cycle.session.generation === snapshot.generation && cycle.session.selectedBindingId === snapshot.selectedBindingId &&
-                            Date.parse(cycle.session.expiresAt) > Date.now() && root.isConnected,
-                        openOverview: presentation.openLiveOverview
-                    }
-                } : {}),
                 ...reportOptions(),
                 presentationMode: value.presentationMode, organisationId: organisationId,
                 displayName: presentation && presentation.displayName,

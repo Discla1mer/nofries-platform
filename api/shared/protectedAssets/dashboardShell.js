@@ -1622,15 +1622,10 @@
                     return item.key === 'improvement_plan' && stateFor(item.key) === 'ready';
                 });
                 let mountedChild;
-                const overview = available.find(item => item.key === 'overview' && stateFor(item.key) === 'ready');
                 if (pictureAvailable) presentation.openResultDetails = function (detailsId) {
                     if (active() && child === mountedChild) return mountedChild.requestLeave(() => {
                         render({ detailsId }); main.querySelector('h1').focus();
                     });
-                };
-                if (overview) presentation.openLiveOverview = function () {
-                    if (active() && mountedChild && child === mountedChild) return navigate(overview.route, true);
-                    return false;
                 };
                 if (improvementReady) {
                     presentation.openImprovement = function (sourceAssessment) {

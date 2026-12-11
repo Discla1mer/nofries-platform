@@ -75,6 +75,14 @@ describe('a weak MFA method stays in the visible list', () => {
         expect(full.slice(0, 5).map(gap => gap.itemId)).toEqual(gaps.map(gap => gap.itemId));
         expect(view.topGaps(many(metadata, method), metadata, 5).map(gap => gap.itemId)).toEqual(gaps.map(gap => gap.itemId));
     });
+    // #1551: Results leads with three gaps, and the weak method still takes the last place.
+    test.each(['mfa_text_code', 'mfa_none'])('%s takes the last of the three Results places', method => {
+        const metadata = v2();
+        const lead = view.leadGaps(many(metadata, method), metadata);
+        expect(lead.map(gap => gap.itemId)).toEqual([...view.topGaps(many(metadata, method), metadata, 2).map(gap => gap.itemId), METHOD]);
+        expect(view.leadGaps(many(metadata, 'mfa_authenticator'), metadata).map(gap => gap.itemId))
+            .toEqual(view.topGaps(many(metadata, 'mfa_authenticator'), metadata, 3).map(gap => gap.itemId));
+    });
     test('a stronger method is not promoted', () => {
         const metadata = v2();
         expect(view.topGaps(many(metadata, 'mfa_authenticator'), metadata).map(gap => gap.itemId)).not.toContain(METHOD);
