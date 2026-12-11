@@ -288,9 +288,10 @@ module.exports = function registerDashboardPostgresTests() {
                 action: 'usage.reserve', actorSubjectKey: SUBJECT, ...current.scope,
                 operationId: receipts[0].operationId, effect: 'quota_reserved' });
             const currentVector = outcomes.find(item => item.ok).value.resultRevisions;
-            await expect(repository.reserveUsage(reservation({ ...current, vector: currentVector }, 'capacity-exhausted')))
-                .rejects.toMatchObject({ code: 'entitlement_limit_exceeded' });
-            expect((await receiptRows(current.scope)).filter(row => row.operationType === 'usage.reserve')).toHaveLength(1);
+            // #1580: assessment_runs is counted past the recorded capacity, never refused.
+            expect((await repository.reserveUsage(reservation({ ...current, vector: currentVector }, 'past-capacity')))
+                .usage.counters.assessment_runs).toBe(2);
+            expect((await receiptRows(current.scope)).filter(row => row.operationType === 'usage.reserve')).toHaveLength(2);
             expect((await usageOf(other.scope)).counters.assessment_runs).toBe(0);
         });
 

@@ -251,7 +251,7 @@ function plainScheduleText(value, contact, deferred, plan, terms) {
         'Access: no end date. Runs until either of us ends the agreement.',
         value.accountType === 'company' ? `Users: ${plan.usersPerOrganisation}. Organisations: ${plan.companyOrganisations}.` :
             `Users: ${plan.usersPerOrganisation} per organisation. Client organisations: no limit. Each client accepts its own schedule.`,
-        `Assessments: up to ${plan.assessmentSubmissionsPerOrganisation} per organisation. Editing a saved assessment does not use another.`,
+        'Assessments: no limit. Change and resubmit your answers at any time.',
         '',
         'Free',
         '- Cyber security check (NCSC), Improvement Plan and Overview',

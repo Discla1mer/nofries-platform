@@ -51,6 +51,13 @@ function memoryDatabase(seed = {}) {
                 if (sql.includes("set_config('nofries.organisation_id'")) {
                     const answer = { rows: [{}], rowCount: 1 }; await hooks.afterQuery(call, draft, answer); return answer;
                 }
+                // #1580: the daily submission guard counts submit receipts by execution time.
+                if (sql.includes('AS recent_submissions')) {
+                    const since = Date.parse(args[2]) - 86400000;
+                    const count = (draft.dashboard_ncsc_assessment_receipts || []).filter(row => row.tenant_id === args[0] &&
+                        row.organisation_id === args[1] && row.payload.action === 'submit' && Date.parse(row.payload.executionAt) > since).length;
+                    const answer = { rows: [{ recent_submissions: count }], rowCount: 1 }; await hooks.afterQuery(call, draft, answer); return answer;
+                }
                 const table = sql.match(/nofries\.(dashboard_\w+)/)?.[1];
                 if (!table) throw new Error('Unexpected SQL contract');
                 const rows = draft[table] || (draft[table] = []);
@@ -649,37 +656,49 @@ describe('NCSC assessment durable facade contract', () => {
         expect(h.memory.snapshot()).toEqual(before);
     });
 
-    test('two submissions competing for the last unit commit one sealed assessment and one charge', async () => {
+    // #1580: checks are live, so a submission past the plan's recorded count is still accepted and counted.
+    test('submissions past the plan count are accepted and each is counted once', async () => {
         const h = await ready({ capacity: 1 });
         await h.create('assessment-b', 'create-b'); await h.save('assessment-b', 0, 'save-b');
-        const results = await Promise.allSettled([h.submit(), h.submit('assessment-b', 1, 'submit-b')]);
-        expect(results.filter(row => row.status === 'fulfilled')).toHaveLength(1);
-        expect(results.find(row => row.status === 'rejected').reason.code).toBe('ncsc_quota_exceeded');
-        expect(h.memory.rows(USAGE)[0].payload.counters.assessment_runs).toBe(1);
-        expect(h.memory.rows(HEAD).map(row => row.revision).sort()).toEqual([1, 2]);
-        expect(h.memory.rows(RECEIPT).filter(row => row.payload.action === 'submit')).toHaveLength(1);
+        await h.submit(); await h.submit('assessment-b', 1, 'submit-b');
+        expect(h.memory.rows(USAGE)[0].payload.counters.assessment_runs).toBe(2);
+        expect(h.memory.rows(HEAD).map(row => row.revision).sort()).toEqual([2, 2]);
+        expect(h.memory.rows(RECEIPT).filter(row => row.payload.action === 'submit')).toHaveLength(2);
     });
 
-    test('the list reports this organisation\'s submission allowance read-only, without charging or writing', async () => {
+    test('the daily abuse guard refuses a first submission once an organisation reaches it (#1580)', async () => {
+        const h = await ready(), { SUBMISSIONS_PER_DAY } = require('../api/shared/appLifecycle/postgresDashboardRepository');
+        const receipts = h.memory.rows(RECEIPT), at = new Date(Date.parse(h.fixture.now) - 60000).toISOString();
+        for (let n = 0; n < SUBMISSIONS_PER_DAY; n += 1) receipts.push({ tenant_id: h.fixture.scope.tenantId,
+            organisation_id: h.fixture.scope.organisationId, idempotency_key: 'seed-' + n, payload: { action: 'submit', executionAt: at } });
+        const before = counts(h);
+        await expectCode(h.submit(), 'ncsc_quota_exceeded');
+        expect(counts(h)).toEqual(before);
+        receipts.splice(receipts.length - 1, 1);
+        expect((await h.submit()).assessment.status).toBe('submitted');
+    });
+
+    test('the list reports no submission allowance, read-only, without charging or writing', async () => {
         const memory = memoryDatabase(), h = await setup({ capacity: 2 }, memory),
             other = await setup({ tenantId: 'tenant-other', organisationId: 'org-other', capacity: 5 }, memory);
         await h.create(); await h.save();
-        expect((await h.list()).submissionAllowance).toEqual({ used: 0, limit: 2 });
+        // #1580: there is no submission limit, so no allowance is reported.
+        expect((await h.list()).submissionAllowance).toBeNull();
         await h.submit();
         const before = h.memory.snapshot(), start = h.memory.queries.length;
-        expect((await h.list()).submissionAllowance).toEqual({ used: 1, limit: 2 });
+        expect((await h.list()).submissionAllowance).toBeNull();
         onlyReadsSince(h, start); expect(h.memory.snapshot()).toEqual(before);
-        expect((await other.list()).submissionAllowance).toEqual({ used: 0, limit: 5 });
+        expect((await other.list()).submissionAllowance).toBeNull();
         const foreign = await createContext({ ...h.fixture.scope, organisationId: 'foreign-org' }, h.clock);
         await expectCode(h.repository.listNcscAssessments(foreign, { limit: 1, afterAssessmentId: null }), 'ncsc_access_denied');
     });
 
-    test('a product with no assessment submissions reports a zero allowance on the list', async () => {
+    test('a product with no assessment submissions still reports no allowance on the list', async () => {
         const h = await setup({ capacity: 0 });
         await h.create();
         const page = await h.list();
         expect(page.assessments.map(row => row.assessmentId)).toEqual(['assessment-a']);
-        expect(page.submissionAllowance).toEqual({ used: 0, limit: 0 });
+        expect(page.submissionAllowance).toBeNull();
     });
 
     test('an asynchronous approved policy charges once and exact replay never reloads it', async () => {
