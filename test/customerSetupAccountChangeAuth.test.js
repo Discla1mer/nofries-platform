@@ -26,7 +26,7 @@ const profile = { kind: 'external-id', tenantId: TENANT, clientId: APP,
     authorizationEndpoint: `https://synthetic-customer.ciamlogin.com/${TENANT}/oauth2/v2.0/authorize` };
 const binding = { customerTransport: 'external', customerProviderKey: customerProviderKey(profile) };
 
-function harness({ external = true, mutateUrl, purpose, legacy = false, policyHint = true } = {}) {
+function harness({ external = true, mutateUrl, purpose, legacy = false, policyHint = true, extraEnv = {} } = {}) {
     const store = new MemoryBrowserSessionStore();
     let now = NOW, serial = 0, pkce = 0;
     const requests = [], admission = { reserve: jest.fn(async () => {}), recheck: jest.fn(async () => {}) };
@@ -40,7 +40,7 @@ function harness({ external = true, mutateUrl, purpose, legacy = false, policyHi
     const env = { NOFRIES_PUBLIC_URL: 'https://nofries.example.test', NOFRIES_REQUIRE_AUTH: 'true',
         NOFRIES_ENTRA_TENANT_ID: STAFF, NOFRIES_ENTRA_CLIENT_ID: STAFF_APP,
         NOFRIES_ENTRA_CLIENT_SECRET: 'synthetic-staff-secret', NOFRIES_ALLOWED_SUBJECTS: `${STAFF}:${SUBJECT}`,
-        NOFRIES_CUSTOMER_ENTRA_CLIENT_ID: APP, NOFRIES_CUSTOMER_ENTRA_CLIENT_SECRET: 'synthetic-customer-secret' };
+        NOFRIES_CUSTOMER_ENTRA_CLIENT_ID: APP, NOFRIES_CUSTOMER_ENTRA_CLIENT_SECRET: 'synthetic-customer-secret', ...extraEnv };
     const exchange = jest.fn(async input => ({ account: { localAccountId: SUBJECT },
         idTokenClaims: { aud: external ? APP : STAFF_APP, tid: external ? TENANT : STAFF, oid: SUBJECT,
             iss: external ? profile.issuer : `https://login.microsoftonline.com/${STAFF}/v2.0`,
@@ -98,6 +98,19 @@ test('sign-out leaves a marker that makes the next external sign-in ask for cred
     expect(h.requests[1].prompt).toBeUndefined();
     await h.service.beginLogin({ cookieHeader: MARKER + '=1', registration: true });
     expect(h.requests[2].prompt).toBe('create');
+});
+
+test('#1566 sign-out offers Microsoft\'s sign-out page only when switched on', async () => {
+    expect(await harness().service.logout({ cookieHeader: '' })).not.toHaveProperty('providerSignOutUrl');
+    expect(await harness({ extraEnv: { NOFRIES_EXTERNAL_CUSTOMER_MICROSOFT_SIGNOUT: 'false' } }).service.logout({ cookieHeader: '' }))
+        .not.toHaveProperty('providerSignOutUrl');
+    const out = await harness({ extraEnv: { NOFRIES_EXTERNAL_CUSTOMER_MICROSOFT_SIGNOUT: 'true' } }).service.logout({ cookieHeader: '' });
+    expect(out.providerSignOutUrl).toBe(`https://synthetic-customer.ciamlogin.com/${TENANT}/oauth2/v2.0/logout?post_logout_redirect_uri=` +
+        encodeURIComponent('https://nofries.example.test/login?provider=external'));
+    expect(out.cookie).toHaveLength(2);
+    // Staff sign-out never leaves for Microsoft.
+    expect(await harness({ external: false, extraEnv: { NOFRIES_EXTERNAL_CUSTOMER_MICROSOFT_SIGNOUT: 'true' } }).service.logout({ cookieHeader: '' }))
+        .not.toHaveProperty('providerSignOutUrl');
 });
 
 test('staff account selection remains unchanged and setup logout/selectAccount are refused without storage effects', async () => {

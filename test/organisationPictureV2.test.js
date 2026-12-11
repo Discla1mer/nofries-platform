@@ -127,7 +127,8 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         expect(gaps.querySelector('h3').textContent).toBe('Start with these checks');
         expect(gaps.querySelector('ol').children.map(item => item.dataset.gapItem)).toEqual(['NF-NCSC-MCSS-DR-01-Q2',
             'NF-NCSC-CC-SV-01-Q1', 'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-MCSS-MF-01-Q2']);
-        expect(gaps.textContent).toContain('This is a No Fries planning list from your answers, not an official NCSC priority.');
+        expect(gaps.textContent).toContain('"I don\'t know" counts as a gap.');
+        expect(gaps.textContent).not.toContain('not an official NCSC priority');
         expect(gaps.textContent).not.toContain('Account sign-in checks, updates, backups and payment checks come first.');
         // v2 titles, never the v1 "Critical Control extension" names.
         expect(gaps.textContent).toContain('Check sensitive requests a second way');
@@ -146,7 +147,7 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         expect(calculation).toContain('This saved result: 8.35–11.35 reported or possible credits ÷ 32 included question weights × 100 = 26.1%–35.5%.');
         expect(calculation).toContain('Each question has a weight of 1, 2 or 3.');
         expect(calculation).not.toContain('equal weight');
-        expect(calculation).toContain('This self-reported assessment helps you plan improvements.');
+        expect(calculation).not.toContain('self-reported assessment');
         expect(dom.root.querySelector('.ncsc-result-provenance').textContent).toContain('2026-11-28.1');
         // Change over time compares only the other v2 result and says why the v1 one is left out.
         const trend = dom.root.querySelector('.picture-trend');

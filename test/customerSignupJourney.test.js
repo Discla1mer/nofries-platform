@@ -71,12 +71,35 @@ test('#707 Create account in a browser that is already signed in offers the dash
         expect(f.root.textContent).toContain('quote NF-SIGNUP-UNCONFIRMED');
         expect(f.root.textContent).not.toContain('Signup is unavailable');
         expect(f.root.textContent).toContain('A new account was not started');
-        expect(f.root.textContent).toContain('choose Sign out, then choose Create account again');
+        expect(f.root.textContent).toContain('choose Sign in with another account, then choose “No account? Create one”');
         expect(f.root.querySelectorAll('a').map(link => link.href)).toEqual(
             ['/dashboard', '/api/external-customer-auth/login?account=choose']);
         expect(f.root.getAttribute('aria-busy')).toBe('false');
         expect(f.client.createAccount).not.toHaveBeenCalled();
         expect(f.client.readDashboardSession).toHaveBeenCalledTimes(1);
+    } finally { f.view.dispose(); }
+});
+
+test('#1566 Create account while signed in to a finished account says so instead of opening the dashboard', async () => {
+    const f = setup({ status: 'continue_to_dashboard', accountType: 'company' }, { customerTransport: 'external', entryIntent: 'create' });
+    try {
+        await f.view.ready;
+        expect(f.root.querySelector('h1').textContent).toBe('This browser is already signed in');
+        expect(f.root.textContent).toContain('A new account was not started');
+        expect(f.root.textContent).not.toContain('NF-SIGNUP-UNCONFIRMED');
+        expect(f.root.textContent).not.toContain('Account setup complete');
+        expect(f.root.querySelectorAll('a').map(link => link.href)).toEqual(
+            ['/dashboard', '/api/external-customer-auth/login?account=choose']);
+        expect(f.client.createAccount).not.toHaveBeenCalled();
+    } finally { f.view.dispose(); }
+});
+
+test('#1566 a signed-in browser without Create account still sees setup complete', async () => {
+    const f = setup({ status: 'continue_to_dashboard', accountType: 'company' }, { customerTransport: 'external' });
+    try {
+        await f.view.ready;
+        expect(f.root.textContent).toContain('Account setup complete');
+        expect(f.root.textContent).not.toContain('This browser is already signed in');
     } finally { f.view.dispose(); }
 });
 

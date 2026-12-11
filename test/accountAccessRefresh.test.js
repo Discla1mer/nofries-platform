@@ -411,7 +411,10 @@ test('malformed account session fails closed instead of treating bad authority a
 });
 test.each([401, 403])('consultant account session %s clears content and does not start directory', async status => {
     const h = await portfolio(); h.event('focus'); await flush(); await h.reply(3, status, { code: 'synthetic_denial' });
-    expect(h.status).toBe(status === 401 ? 'expired' : 'denied'); expect(h.requests).toHaveLength(4);
+    expect(h.status).toBe(status === 401 ? 'expired' : 'denied');
+    // #1566: a 403 adds one session check for a staff sign-in in the same browser.
+    expect(h.requests).toHaveLength(status === 403 ? 5 : 4);
+    if (status === 403) expect(h.requests[4].url).toBe('/api/dashboard/session');
     expect(h.document.getElementById('clientSetupControls')).toBeNull();
 });
 test('mounted consultant focus displays content through its final witness and coalesces repeated focus', async () => {
@@ -494,15 +497,18 @@ describe('selected organisation reconciliation overlaps independent reads', () =
             expect(h.requests[sibling].init.signal.aborted).toBe(true);
             expect(h.status).toBe(status === 401 ? 'expired' : status === 403 ? 'denied' : 'unavailable');
             expect(h.mounts).toHaveLength(0); expect(h.native).toHaveLength(0);
+            // #1566: a customer denial checks once whether a staff sign-in replaced this session.
+            const probe = status === 403 ? 1 : 0;
+            if (probe) { expect(h.requests[3].url).toBe('/api/dashboard/session'); await h.reply(3, 200, consultant()); expect(h.status).toBe('denied'); }
             h.event('focus'); await flush();
             const newer = state(B, GB, { purpose: 'customer', accountType: 'consultant' });
-            await h.open(newer, 'New tenant after failure', 3);
+            await h.open(newer, 'New tenant after failure', 3 + probe);
             h.requests[sibling].resolve(response(200, stage === 'directory' ? projection('Obsolete tenant') : listing([A])));
             await flush();
             expect(h.status).toBe('ready'); expect(h.mounts).toHaveLength(1);
             expect(h.elements.dashboardApp.textContent).toContain('New tenant after failure');
             expect(h.elements.dashboardApp.textContent).not.toContain('Obsolete tenant');
-            expect(h.requests[5].init.headers['X-NoFries-Dashboard-Generation']).toBe(GB);
+            expect(h.requests[5 + probe].init.headers['X-NoFries-Dashboard-Generation']).toBe(GB);
         });
 
     test.each([401, 403])('a final session %s never admits a selected mount', async status => {

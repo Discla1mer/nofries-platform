@@ -18,7 +18,9 @@ function dom() {
             }));
         },
         appendChild(child) { this.append(child); return child; },
-        reportValidity() { return !this.validationMessage; }
+        reportValidity() { return !this.validationMessage; },
+        showModal() { this.open = true; },
+        close() { this.open = false; }
     });
     view.window.crypto = { randomUUID: () => '00000000-0000-4000-8000-000000000001' };
     view.window.confirm = jest.fn(() => true);
@@ -40,7 +42,8 @@ function inProgress(responses = []) {
 function render(data = inProgress(), extra = {}) {
     const view = dom();
     const mutate = jest.fn(extra.mutate || (async (_path, body) => echo(data.record, body)));
-    const handle = mount(view.root, { ...data, isCurrent: () => true, mutate, showResults: jest.fn(), ...extra, mutate });
+    const showResults = jest.fn();
+    const handle = mount(view.root, { ...data, isCurrent: () => true, mutate, showResults, ...extra, mutate });
     const radios = () => view.root.querySelectorAll('input').filter(input => input.type === 'radio');
     const button = label => view.root.querySelectorAll('button').find(b => b.textContent === label);
     const choose = optionId => {
@@ -50,7 +53,7 @@ function render(data = inProgress(), extra = {}) {
     };
     const reason = () => view.root.querySelector('textarea');
     const status = () => view.root.querySelector('p.ncsc-status') || view.root.querySelectorAll('p').find(p => p.getAttribute('role') === 'status');
-    return { ...view, handle, mutate, data, radios, button, choose, reason, status };
+    return { ...view, handle, mutate, showResults, data, radios, button, choose, reason, status };
 }
 // Server echo: the saved revision with every submitted response merged in.
 function echo(record, body) {
@@ -250,4 +253,152 @@ test('a daily limit keeps the answers and does not claim the assessment changed'
     expect(view.status().textContent).toBe('Daily limit reached. Your answers are kept on this page. Try again tomorrow.');
     expect(view.root.textContent).not.toContain('This assessment has changed');
     expect(view.handle.hasUnsavedChanges()).toBe(true);
+});
+
+// The submit confirmation is an in-page dialog styled like the NCSC one, never the browser's confirm().
+function complete(data) {
+    data.record.assessment.responses = data.publication.questions.map(q => ({ itemId: q.id, optionId: q.responseOptionIds[0], rationale: null }));
+    return data;
+}
+const key = (dialog, name) => { const event = { key: name, preventDefault: jest.fn() }; for (const fn of dialog.events.keydown) fn(event); return event; };
+test.each([
+    [true, 'You can change them at any time, and earlier answers stay in the history.'],
+    [false, 'You cannot change them after submitting.'],
+    [undefined, 'You cannot change them after submitting.']
+])('with live assessment %p the submit dialog says %s', async (liveAssessment, wording) => {
+    const data = complete(inProgress());
+    const view = render(data, { liveAssessment, mutate: async (_path, body) => {
+        data.record.assessment = { ...data.record.assessment, revision: body.expectedRevision + 1, status: 'submitted',
+            submission: { revision: 2, submittedAt: '2026-12-11T00:00:00.000Z', responseSetSha256: 'e'.repeat(64) } };
+        return JSON.parse(JSON.stringify(data.record));
+    } });
+    const opener = view.button('Submit assessment');
+    expect(opener.hidden).toBe(false);
+    opener.onclick();
+    const dialog = view.root.querySelector('dialog');
+    expect(dialog.open).toBe(true);
+    expect(dialog.className).toBe('ncsc-leave-dialog ncsc-submit-dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(view.root.querySelector('#paid-confirm-title') || dialog.querySelector('h3')).toBeTruthy();
+    expect(dialog.getAttribute('aria-labelledby')).toBe(dialog.querySelector('h3').id);
+    expect(dialog.querySelector('h3').textContent).toBe('Submit this assessment?');
+    expect(dialog.querySelector('p').textContent).toContain(wording);
+    // Cancel has focus first and Tab stays inside the dialog.
+    const [submit, cancel] = dialog.querySelectorAll('button');
+    expect(view.document.activeElement).toBe(cancel);
+    expect(key(dialog, 'Tab').preventDefault).toHaveBeenCalled();
+    expect(view.document.activeElement).toBe(submit);
+    // Escape cancels, sends nothing and returns focus to the Submit button.
+    expect(key(dialog, 'Escape').preventDefault).toHaveBeenCalled();
+    expect(view.root.querySelector('dialog')).toBeNull();
+    expect(view.document.activeElement).toBe(opener);
+    view.button('Submit assessment').onclick();
+    view.root.querySelector('dialog').querySelectorAll('button')[1].onclick();
+    expect(view.root.querySelector('dialog')).toBeNull();
+    expect(view.mutate).not.toHaveBeenCalled();
+    view.button('Submit assessment').onclick();
+    view.root.querySelector('dialog').querySelectorAll('button')[0].onclick();
+    await flush();
+    expect(view.window.confirm).not.toHaveBeenCalled();
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+    expect(view.mutate.mock.calls[0][0]).toMatch(/\/synthetic-board\/submit$/);
+    expect(view.showResults).toHaveBeenCalledTimes(1);
+});
+
+test('a browser without dialog support submits nothing and says so', () => {
+    const view = render(complete(inProgress()));
+    Object.getPrototypeOf(view.root).showModal = undefined;
+    view.button('Submit assessment').onclick();
+    expect(view.root.querySelector('dialog')).toBeNull();
+    expect(view.status().textContent).toBe('The confirmation could not open. Nothing was sent.');
+    expect(view.mutate).not.toHaveBeenCalled();
+});
+
+describe('changing a submitted check (#948 live record)', () => {
+    function sealedData() {
+        const data = complete(inProgress());
+        Object.assign(data.record.assessment, { status: 'submitted', revision: 2,
+            submission: { revision: 2, submittedAt: '2026-12-01T00:00:00.000Z', responseSetSha256: 'e'.repeat(64) } });
+        return data;
+    }
+    // The amend receipt: a new sealed assessment superseding the source, as paidAssessments.js projects it.
+    function receipt(data, source, body, override = {}) {
+        const responses = new Map(data.record.assessment.responses.map(row => [row.itemId, row]));
+        for (const row of body.payload.responses) responses.set(row.itemId, row);
+        data.record.assessment = { ...data.record.assessment, assessmentId: body.assessmentId, revision: 2, responses: [...responses.values()],
+            submission: { revision: 2, submittedAt: '2026-12-11T00:00:00.000Z', responseSetSha256: 'f'.repeat(64) } };
+        return { ...JSON.parse(JSON.stringify(data.record)), action: 'amend', supersedesAssessmentId: source, ...override };
+    }
+    function amending(data = sealedData(), amend) {
+        let n = 0;
+        const fn = jest.fn(amend || (async (source, body) => receipt(data, source, body)));
+        const view = render(data, { amend: fn });
+        view.window.crypto.randomUUID = () => 'synthetic-uuid-' + (++n);
+        return { ...view, amend: fn };
+    }
+    test('without amend, a submitted record still opens its results', () => {
+        const data = sealedData(), view = render(data);
+        expect(view.showResults).toHaveBeenCalledWith(data.record);
+    });
+    test('opens the saved answers for change, and saves through amend with no submit', async () => {
+        const data = sealedData(), view = amending(data), q = data.publication.questions[0];
+        expect(view.root.textContent).toContain('earlier answers stay in the history');
+        expect(view.button('Submit assessment')).toBeUndefined();
+        expect(view.button('Save changes').disabled).toBe(true);
+        expect(view.root.querySelector('legend').textContent).toBe(q.prompt);
+        view.choose(q.responseOptionIds[1]);
+        view.button('Save changes').onclick(); await flush();
+        expect(view.mutate).not.toHaveBeenCalled();
+        expect(view.amend).toHaveBeenCalledWith('synthetic-board', { assessmentId: 'synthetic-uuid-2', expectedRevision: 2,
+            idempotencyKey: 'synthetic-uuid-1', payload: { responses: [{ itemId: q.id, optionId: q.responseOptionIds[1], rationale: null }] } });
+        expect(view.status().textContent).toBe('Changes saved. Earlier answers stay in the history.');
+        expect(view.handle.hasUnsavedChanges()).toBe(false);
+        // The next change supersedes the assessment that the last save sealed.
+        view.choose(q.responseOptionIds[2]);
+        view.button('Save changes').onclick(); await flush();
+        expect(view.amend.mock.calls[1][0]).toBe('synthetic-uuid-2');
+        expect(view.amend.mock.calls[1][1].assessmentId).toBe('synthetic-uuid-4');
+        view.button('Back to results').onclick();
+        expect(view.showResults).toHaveBeenCalledWith({ schemaVersion: 1, assessment: data.record.assessment });
+        expect(view.showResults.mock.calls[0][0].assessment.assessmentId).toBe('synthetic-uuid-4');
+    });
+    test.each([
+        ['another source', { supersedesAssessmentId: 'other' }],
+        ['another action', { action: 'save' }]
+    ])('a receipt naming %s stays unconfirmed and keeps the change', async (_, override) => {
+        const data = sealedData(), q = data.publication.questions[0];
+        const view = amending(data, async (source, body) => receipt(data, source, body, override));
+        view.choose(q.responseOptionIds[1]);
+        view.button('Save changes').onclick(); await flush();
+        expect(view.status().textContent).toBe('The outcome is unconfirmed. Try again to check the same request.');
+        expect(view.handle.hasUnsavedChanges()).toBe(true);
+        view.button('Try again').onclick(); await flush();
+        expect(view.amend.mock.calls[1]).toEqual(view.amend.mock.calls[0]);
+    });
+    test('a conflict or a change limit is reported without losing what is shown', async () => {
+        const limited = amending(undefined, async () => { throw Object.assign(new Error('synthetic'), { status: 409, code: 'framework_quota_exceeded' }); });
+        limited.choose(limited.data.publication.questions[0].responseOptionIds[1]);
+        limited.button('Save changes').onclick(); await flush();
+        expect(limited.status().textContent).toContain('Daily limit reached');
+        expect(limited.handle.hasUnsavedChanges()).toBe(true);
+        const moved = amending(undefined, async () => { throw Object.assign(new Error('synthetic'), { status: 409, code: 'framework_conflict' }); });
+        moved.choose(moved.data.publication.questions[0].responseOptionIds[1]);
+        moved.button('Save changes').onclick(); await flush();
+        expect(moved.root.textContent).toBe('These answers were changed somewhere else. Reopen the results to see the latest answers.');
+    });
+    test('going back with unsaved changes asks in the styled dialog first', () => {
+        const data = sealedData(), view = amending(data);
+        view.choose(data.publication.questions[0].responseOptionIds[1]);
+        const back = view.button('Back to results');
+        back.onclick();
+        const dialog = view.root.querySelector('dialog');
+        expect(dialog.querySelector('h3').textContent).toBe('Leave without saving?');
+        key(dialog, 'Escape');
+        expect(view.showResults).not.toHaveBeenCalled();
+        expect(view.document.activeElement).toBe(back);
+        back.onclick();
+        view.root.querySelector('dialog').querySelectorAll('button')[0].onclick();
+        expect(view.showResults).toHaveBeenCalledWith(data.record);
+        expect(view.amend).not.toHaveBeenCalled();
+    });
 });

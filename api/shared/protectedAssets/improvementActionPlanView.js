@@ -113,7 +113,7 @@
     function label(map, key, actual) { if (!own(map, key) || actual !== map[key]) invalid(); }
     function nextStep(action) {
         if (action.status === 'completed') return 'Review the completion note and action history. If your answers have changed, submit a new assessment in Cyber Security. ' +
-            'Then use Change over time on Overview to compare saved results and answer coverage, not verified improvement. Completing this action does not change your saved score.';
+            'Then use Change over time on Overview to compare saved results. Completing this action does not change your saved score.';
         if (action.status === 'blocked') return 'Review the block reason and agree how to move forward.';
         if (!assigned(action)) return 'Agree an owner and due date before starting this action.';
         if (action.status === 'in_progress') return 'Review progress with the action owner against the due date.';
@@ -353,8 +353,8 @@
             });
             if (counts.overdue) { const item = node('li', 'improvement-progress-overdue'); item.append(node('strong', '', String(counts.overdue)), node('span', '', 'overdue')); legend.append(item); }
             if (counts.unassigned) { const item = node('li', 'improvement-progress-unassigned'); item.append(node('strong', '', String(counts.unassigned)), node('span', '', 'without an owner')); legend.append(item); }
-            // A short, always-visible reminder that progress here is self-reported (full wording under About this plan).
-            wrap.append(bar, legend, node('p', 'improvement-progress-note', 'Self-reported. Marking actions done does not change your score.')); return wrap;
+            // A short, always-visible reminder that marking actions done does not change the score.
+            wrap.append(bar, legend, node('p', 'improvement-progress-note', 'Marking actions done does not change your score.')); return wrap;
         }
         if (presentation === loadingState) {
             const loading = node('p', 'dashboard-status-panel', 'Loading improvement actions…');
