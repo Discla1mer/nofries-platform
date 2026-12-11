@@ -144,8 +144,9 @@
 
     // Signup list: every customer account, newest first. It loads as soon as
     // the page opens. Each row has Open (the email lookup above, for dashboard
-    // access) and, when the staff wipe is on, Reset and Delete behind one
-    // confirmation dialog that names the account and the action.
+    // access), Give paid access when the paid access card is loaded, and, when
+    // the staff wipe is on, Reset and Delete, each behind one confirmation
+    // dialog that names the account and the action.
     const listPanel = document.getElementById('accountListPanel');
     if (!listPanel) return;
     const listButton = document.getElementById('accountListLoad');
@@ -160,6 +161,10 @@
     };
     const date = value => value ? new Date(value).toLocaleString('en-NZ', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
     const wipe = () => window.nofriesAccountWipe && window.nofriesAccountWipe.available() ? window.nofriesAccountWipe : null;
+    // Give paid access: one confirmed step that grants every paid check to the
+    // account's own organisation. Offered only when the paid access card is
+    // loaded (it supplies the service and its fixed reasons).
+    const paid = () => window.nofriesPaidAccess && typeof window.nofriesPaidAccess.grantAll === 'function' ? window.nofriesPaidAccess : null;
     function open(row) {
         email.value = row.email;
         listPanel.blur?.();
@@ -176,7 +181,14 @@
     // Every reset or delete records why, as one fixed code (never free text).
     const REASONS = [['test_account', 'Test account'], ['customer_request', 'The customer asked'], ['retention_rule', 'Published retention rule']];
     const dialogReason = Object.assign(document.createElement('select'), { required: true, value: '' });
-    [['', 'Choose a reason'], ...REASONS].forEach(([value, label]) => dialogReason.append(Object.assign(document.createElement('option'), { value, textContent: label })));
+    // The reasons on offer follow the action: wipe codes, or paid access texts.
+    let offered = REASONS;
+    function offer(list) {
+        offered = list;
+        dialogReason.replaceChildren(...[['', 'Choose a reason'], ...list].map(([value, label]) => Object.assign(document.createElement('option'), { value, textContent: label })));
+        dialogReason.value = '';
+    }
+    offer(REASONS);
     const dialogReasonLabel = document.createElement('label');
     dialogReasonLabel.append(Object.assign(document.createElement('span'), { textContent: 'Reason ' }), dialogReason);
     // Several accounts at once also need the action word typed.
@@ -187,14 +199,14 @@
     listPanel.append(dialog);
     let pending = null, requiredWord = '';
     const wordTyped = () => !requiredWord || String(dialogWord.value).trim().toUpperCase() === requiredWord;
-    const reasonChosen = () => REASONS.some(([value]) => value === dialogReason.value);
+    const reasonChosen = () => offered.some(([value]) => value === dialogReason.value);
     const confirmable = () => wordTyped() && reasonChosen();
     const gate = () => { dialogYes.disabled = !confirmable(); };
     dialogWord.addEventListener('input', gate);
     dialogReason.addEventListener('change', gate); dialogReason.addEventListener('input', gate);
     // Every way out of the dialog (Cancel, Escape, Yes) clears the typed word
     // and the reason, so a later confirmation never inherits them.
-    function forget() { pending = null; requiredWord = ''; dialogWord.value = ''; dialogWordLabel.hidden = true; dialogReason.value = ''; dialogYes.disabled = true; }
+    function forget() { pending = null; requiredWord = ''; dialogWord.value = ''; dialogWordLabel.hidden = true; if (offered !== REASONS) offer(REASONS); dialogReason.value = ''; dialogYes.disabled = true; }
     function close() { forget(); if (dialog.open) dialog.close(); }
     dialogNo.addEventListener('click', close);
     dialog.addEventListener('cancel', forget);
@@ -216,6 +228,29 @@
         pending = why => act(action, row, cells, why);
         dialog.showModal(); dialogNo.focus();
     }
+    function askPaid(row, cells) {
+        const service = paid();
+        if (working || !service || !row.selector) return;
+        forget(); offer(Object.entries(service.reasons));
+        const org = row.organisations?.[0]?.name || row.selector.organisationId;
+        dialogTitle.textContent = 'Give ' + org + ' all paid checks?';
+        dialogBody.textContent = `${org} (organisation ${row.selector.organisationId}), account ${row.email}: grants NIST CSF 2.0, ISO 27001 and Health Level 2.` +
+            (row.accountType === 'consultant' ? ' This is the consultant\'s own practice, not a client company.' : '') +
+            ' It is recorded under your staff sign-in. Revoke it in Paid assessment access.';
+        dialogYes.textContent = 'Yes, give paid access'; dialogYes.className = '';
+        pending = why => actPaid(row, cells, why);
+        dialog.showModal(); dialogNo.focus();
+    }
+    async function actPaid(row, cells, why) {
+        const service = paid();
+        if (working || !service) return;
+        working = true; setRowButtons(true); cells.status.textContent = 'Giving paid access…';
+        try {
+            const result = await service.grantAll({ email: row.email, selector: row.selector, name: row.organisations?.[0]?.name || null }, why);
+            cells.status.textContent = result.text;
+            if (result.done && cells.paid) { cells.paid.dataset.given = 'true'; cells.paid.textContent = 'Paid access given'; }
+        } finally { working = false; setRowButtons(false); }
+    }
     async function act(action, row, cells, why) {
         const service = wipe();
         if (working || !service) return;
@@ -235,7 +270,13 @@
             }
         } finally { working = false; setRowButtons(false); }
     }
-    function setRowButtons(disabled) { listResult.querySelectorAll('[data-wipe]').forEach(button => { button.disabled = disabled; }); refresh(); }
+    function setRowButtons(disabled) {
+        listResult.querySelectorAll('[data-wipe]').forEach(button => { button.disabled = disabled; });
+        listResult.querySelectorAll('[data-paid]').forEach(button => { button.disabled = disabled || button.dataset.given === 'true'; });
+        refresh();
+    }
+    function showPaid() { const on = Boolean(paid()); listResult.querySelectorAll('[data-paid]').forEach(button => { if (!button.dataset.gone) button.hidden = !on; }); }
+    window.addEventListener('nofries-paid-access', showPaid);
     function showWipe() { const on = Boolean(wipe()); listResult.querySelectorAll('[data-wipe]').forEach(button => { if (!button.dataset.gone) button.hidden = !on; }); refresh(); }
     window.addEventListener('nofries-account-wipe', () => { if (!wipe()) close(); showWipe(); });
 
@@ -411,6 +452,12 @@
                 const rowStatus = document.createElement('p'); rowStatus.setAttribute('role', 'status'); rowStatus.setAttribute('aria-live', 'polite');
                 const cells = { row: tr, status: rowStatus, buttons: [] };
                 actions.append(openButton);
+                if (row.selector && row.signup === 'activated') {
+                    const give = document.createElement('button'); give.type = 'button'; give.dataset.paid = 'grant';
+                    give.textContent = 'Give paid access'; give.setAttribute('aria-label', `Give paid access to ${row.email}`);
+                    give.hidden = !paid(); give.addEventListener('click', () => askPaid(row, cells));
+                    cells.paid = give; cells.buttons.push(give); actions.append(give);
+                }
                 ['reset', 'delete'].forEach(action => {
                     const button = document.createElement('button'); button.type = 'button'; button.dataset.wipe = action;
                     button.textContent = action === 'reset' ? 'Reset' : 'Delete'; if (action === 'delete') button.className = 'danger';
