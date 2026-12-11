@@ -78,12 +78,14 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity, owner, atJson
         expect(operations.rows.filter(e => e.action === 'assessment.write')).toHaveLength(3);
         // #1545: the daily paid submission cap answers framework_quota_exceeded once reached.
         const { SUBMISSIONS_PER_DAY } = require('../../api/shared/assessmentLifecycle/paidAssessments');
-        for (let n = 1; n < SUBMISSIONS_PER_DAY; n += 1) {
-            await owner().query(`INSERT INTO nofries.dashboard_framework_revisions (tenant_id,organisation_id,profile_id,profile_version,
-                assessment_id,revision,idempotency_key,intent_sha256,record_sha256,record) VALUES ($1,$2,$3,$4,$5,2,'cap',$6,$6,$7)`,
-            [f.scope.tenantId, f.scope.organisationId, id, version, 'cap-' + n, 'a'.repeat(64),
-                JSON.stringify({ state: { status: 'submitted', updatedAt: f.state.now } })]);
-        }
+        // Copies of the sealed 'example' revision stand in for earlier submissions today.
+        await owner().query(`INSERT INTO nofries.dashboard_framework_revisions (tenant_id,organisation_id,profile_id,profile_version,
+                assessment_id,revision,idempotency_key,intent_sha256,record_sha256,record)
+            SELECT tenant_id,organisation_id,profile_id,profile_version,'cap-'||n,revision,'cap',intent_sha256,record_sha256,
+                jsonb_set(record,'{state,assessmentId}',to_jsonb('cap-'||n))
+            FROM nofries.dashboard_framework_revisions, generate_series(1,$5::integer - 1) AS n
+            WHERE tenant_id=$1 AND organisation_id=$2 AND profile_id=$3 AND profile_version=$4 AND assessment_id='example' AND revision=2`,
+        [f.scope.tenantId, f.scope.organisationId, id, version, SUBMISSIONS_PER_DAY]);
         await post(base, { ...start, assessmentId: 'over' }).expect(200);
         await post(base + '/over/save', save).expect(200);
         const refused = await post(base + '/over/submit', submit).expect(409);
