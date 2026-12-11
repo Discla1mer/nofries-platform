@@ -125,3 +125,12 @@ test('a current plan with an owner keeps owner and due date beside each action a
     expect(text).not.toContain('No owners or due dates yet');
     expect(text).toContain('Open the plan');
 });
+
+test('the saved-check picker names each check by short NZ date, marks the latest, and shows no scope or record ID (#1594)', async () => {
+    const first = record('assessment-one', true), second = { ...record('assessment-two', true), updatedAt: '2026-12-06T20:25:00.000Z' };
+    const view = setup([first, second]); await flush();
+    const labels = view.dom.root.querySelectorAll('option').map(option => option.textContent);
+    expect(labels).toHaveLength(2);
+    expect(labels).toContain('7 Dec, 9:25 am · latest');
+    expect(labels.join(' ')).not.toMatch(/assessment-|Synthetic scope/);
+});

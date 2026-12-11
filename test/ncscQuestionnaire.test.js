@@ -3469,6 +3469,25 @@ describe('final submission review step', () => {
         } finally { clean.controller.destroy(); }
     });
 
+    test('#1594: once a plan exists for this check, the plan link reads Open improvement plan', async () => {
+        const h = await backend();
+        await h.execute(createCommand()); await h.execute(saveCommand());
+        const assessment = (await h.execute(submitCommand())).assessment;
+        const asked = [];
+        const ui = await resumeUi(h, { openImprovement: () => Promise.resolve(true),
+            hasPlan(source) { asked.push(source.revisionSha256); return true; } });
+        try {
+            for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+            expect(asked).toContain(assessment.revisionSha256);
+            expect(ui.root.querySelector('.ncsc-plan-followup').textContent).toBe('Open improvement plan');
+        } finally { ui.controller.destroy(); }
+        const none = await resumeUi(h, { openImprovement: () => Promise.resolve(true), hasPlan: () => { throw new Error('synthetic'); } });
+        try {
+            for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+            expect(none.root.querySelector('.ncsc-plan-followup').textContent).toBe('Make your improvement plan');
+        } finally { none.controller.destroy(); }
+    });
+
     test('D-044 submitted results distinguish assessment follow-ups from plan actions and link to the matching submission', async () => {
         const h = await backend();
         await h.execute(createCommand());
@@ -4083,10 +4102,8 @@ describe('campaign Results next steps', () => {
             const disclosures = ui.root.querySelectorAll('.ncsc-results-fold');
             expect(disclosures.map(detail => detail.querySelector('summary').textContent)).toEqual(folds.map(fold => fold[0]));
             expect(disclosures.every(detail => !detail.open)).toBe(true);
-            control(ui, 'Insurer answers').click();
-            expect(disclosures[3].open).toBe(true);
-            expect(disclosures.filter(detail => detail.open)).toHaveLength(1);
-            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-questionnaire-answers-title'));
+            expect(control(ui, 'Insurer answers')).toBeFalsy();
+            disclosures[3].open = true;
             expect(byId(ui, 'ncsc-questionnaire-answer-text').rows).toBe(12);
         } finally { ui.controller.destroy(); }
     });
@@ -4097,9 +4114,13 @@ describe('campaign Results next steps', () => {
         const gated = () => dom.document.createElement('div');
         const ui = await resumeUi(h, { dom, boardExportGate: gated, questionnaireExportGate: gated });
         try {
-            const link = ui.root.querySelector('[aria-label="Result reports"]').querySelector('a');
+            const reports = ui.root.querySelector('[aria-label="Result reports"]');
+            expect(reports.children.map(node => node.textContent)).toEqual(['Board summary']);
+            const link = reports.querySelector('a');
             expect(link.textContent).toBe('Board summary');
             expect(link.href).toBe('#board-reports');
+            // The board document lives in Board Reports, so Results has no second "Board summary" drop-down.
+            expect(ui.root.querySelectorAll('summary').map(node => node.textContent)).not.toContain('Board summary');
             expect(control(ui, 'Copy board summary')).toBeFalsy();
             expect(control(ui, 'Copy all')).toBeFalsy();
         } finally { ui.controller.destroy(); }
@@ -4125,13 +4146,10 @@ describe('campaign Results next steps', () => {
             expect(panel.querySelector('.ncsc-next-steps').querySelector('.ncsc-followup-summary')).toBeTruthy();
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
             expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
+            // Usability review 12 Dec (#1594 item 4): one control per output; the drop-downs hold them.
             const reports = panel.querySelector('[aria-label="Result reports"]');
-            expect(reports.children.map(node => node.textContent)).toEqual(['Assessment summary', 'Insurer answers']);
-            for (const [label, id] of [['Assessment summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']]) {
-                control(ui, label).click();
-                expect(ui.document.activeElement).toBe(byId(ui, id));
-            }
-            expect(panel.querySelector('.board-paper-preview').open).toBe(true);
+            expect(reports.children).toHaveLength(0); expect(reports.hidden).toBe(true);
+            expect(panel.querySelectorAll('summary').filter(node => node.textContent === 'Insurer answers')).toHaveLength(1);
             expect(byId(ui, 'ncsc-board-summary').parentElement.hidden).toBe(true);
             expect(h.calls.every(call => call.init.method === 'GET')).toBe(true);
             expect([...h.versions.values()]).toEqual(before);

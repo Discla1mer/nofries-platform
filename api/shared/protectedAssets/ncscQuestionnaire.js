@@ -2801,7 +2801,8 @@
             renderNextSteps(followUps, lead, toCheck, handoff);
             if (results && options.appendFrameworkComparison) options.appendFrameworkComparison(fold('Compare checks'));
             // The board summary is on Results for every visit, not only when a campaign tag survived sign-up (#441 G04).
-            if (results || campaign === 'board' || campaign === 'insurance') appendBoardSummary(fold('Board summary'));
+            // With Board Reports ready, the board document lives there (link above), not in a second drop-down here.
+            if (!root.dataset.boardReportsRoute && (results || campaign === 'board' || campaign === 'insurance')) appendBoardSummary(fold('Board summary'));
             if (submittedAnswerPack(acknowledged, metadata)) renderQuestionnaireAnswers(panel, results, fold('Insurer answers'));
             if (!results) {
                 panel.append(node('p', 'ncsc-warning', 'Results are unavailable for this submission. Your saved answers remain below. Reopen the assessment to try again.'),
@@ -2813,7 +2814,9 @@
             // Link only to rendered report headings, opening the drop-down that holds each one.
             // The controls within each report keep their own gates.
             const boardRoute = root.dataset.boardReportsRoute;
-            const destinations = [[boardRoute ? 'Board summary' : 'Assessment summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']];
+            // Usability review 12 Dec: one control per output. The drop-downs below already hold the
+            // summary and the insurer answers, so the only shortcut left is to Board Reports when it exists.
+            const destinations = boardRoute ? [['Board summary', 'ncsc-board-summary-heading']] : [];
             for (const [label, id] of destinations) {
                 if (label === 'Board summary') {
                     const link = node('a', 'dashboard-text-button', label);
@@ -2834,6 +2837,7 @@
                     focusTarget(heading);
                 }, 'dashboard-text-button'));
             }
+            reportJumps.hidden = !reportJumps.children.length;
             panel.append(scoreDetails(results));
             const questionDetails = fold('Every answer');
             results.domains.forEach(function (domain) {
@@ -2948,6 +2952,9 @@
             });
             follow.append(link);
             panel.append(follow);
+            if (typeof options.hasPlan === 'function') Promise.resolve().then(() => options.hasPlan(planSource)).then(exists => {
+                if (exists === true && live() && root.contains(follow)) link.textContent = 'Open improvement plan';
+            }, () => {});
         }
         // How the figures are worked out: one drop-down at the end, not paragraphs between the results.
         function scoreDetails(results) {
