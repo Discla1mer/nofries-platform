@@ -1007,8 +1007,11 @@ function hasExternalSignedOutMarker(header) {
     return String(header || '').split(';').some(part => part.trim() === EXTERNAL_SIGNED_OUT_COOKIE_NAME + '=1');
 }
 
+// Max-Age=0 only. Azure Static Web Apps, which fronts nofries.nz, drops any
+// Set-Cookie whose Expires date is in the past, so a clear that carries one
+// never reaches the browser (#1547).
 function clearCookie(name, sameSite) {
-    return `${name}=; Path=/; HttpOnly; Secure; SameSite=${sameSite}; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+    return `${name}=; Path=/; HttpOnly; Secure; SameSite=${sameSite}; Max-Age=0`;
 }
 
 function requireOpaqueCookie(header, name, missingCode) {

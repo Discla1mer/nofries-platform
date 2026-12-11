@@ -197,7 +197,7 @@ test('reservation accessors are rejected without being read', async () => {
 test('only a trusted confirmed sign-in error clears the external session cookie', () => {
     const result = customerSignupErrorResponse(new CustomerSignupRuntimeError(401, 'signup_signin_required'));
     expect(result.status).toBe(401); expect(result.body).toEqual({ error: 'Signup is unavailable', code: 'signup_signin_required' });
-    expect(result.headers['Set-Cookie']).toBe('__Host-nofries-external-customer=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+    expect(result.headers['Set-Cookie']).toBe('__Host-nofries-external-customer=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
     for (const error of [{ statusCode: 401, code: 'signup_signin_required' }, new CustomerSignupRuntimeError(503, 'signup_unavailable'),
         new CustomerSignupRuntimeError(401, 'other_auth_failure')]) expect(customerSignupErrorResponse(error).headers).toBeUndefined();
 });
