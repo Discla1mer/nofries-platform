@@ -7,7 +7,9 @@
 
     // The host supplies the authorised GET/start envelope and pinned publication,
     // and disposes this mount whenever the organisation, session or selection changes.
-    function mount(container, { record, publication, isCurrent, mutate, showResults }, appendQuestionHelp) {
+    // #948: with `amend`, a submitted record opens for changes; each save seals a
+    // new assessment through the live amend route and the earlier one stays in the history.
+    function mount(container, { record, publication, isCurrent, mutate, showResults, liveAssessment, amend }, appendQuestionHelp) {
         const doc = container.ownerDocument;
         function node(tag, text, className) {
             const el = doc.createElement(tag);
@@ -16,7 +18,8 @@
             return el;
         }
         const view = node('section', undefined, 'ncsc-questionnaire paid-questionnaire');
-        const id = record.assessment.assessmentId;
+        let id = record.assessment.assessmentId;
+        const amending = typeof amend === 'function';
         if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(id) || isCurrent() !== true) {
             throw new Error('assessment_unavailable');
         }
@@ -32,9 +35,9 @@
         }));
         const questions = sections.flatMap(section => section.questions);
         const byId = new Map(questions.map(q => [q.id, q]));
-        function read(envelope) {
+        function read(envelope, expectedId = id) {
             const a = envelope?.assessment, ref = a?.profileRef;
-            if (envelope?.schemaVersion !== 1 || a?.assessmentId !== id || a.moduleId !== 'cyber_security' ||
+            if (envelope?.schemaVersion !== 1 || a?.assessmentId !== expectedId || a.moduleId !== 'cyber_security' ||
                 ref?.frameworkId !== framework.id || ref.frameworkVersion !== framework.version ||
                 ref.profileId !== profile.id || ref.profileVersion !== profile.version ||
                 !/^[a-f0-9]{64}$/.test(ref.catalogueSha256) || ref.catalogueSha256 !== publication.catalogueSha256 || ref.sourceCatalogueSha256 !== publication.sourceCatalogueSha256 ||
@@ -53,7 +56,7 @@
         let saved = read(record);
         const edits = new Map();
         let current = questions.find(q => !saved.has(q.id)) || questions[0], unanswered = false;
-        let pending, busy = false, closed = false, message = '';
+        let pending, busy = false, closed = false, message = '', dialog = null;
         const live = () => !closed && view.parentNode === container && isCurrent() === true;
         const answer = q => edits.get(q.id) || saved.get(q.id);
         const complete = q => {
@@ -86,6 +89,7 @@
         }
         function destroy() {
             closed = true;
+            closeDialog();
             guard();
             view.remove();
             view.replaceChildren();
@@ -109,10 +113,65 @@
             b.onclick = () => { if (live() && !busy) action(); };
             return b;
         }
+        function closeDialog() {
+            const shown = dialog;
+            dialog = null;
+            if (!shown) return;
+            if (shown.open && typeof shown.close === 'function') shown.close();
+            shown.remove();
+        }
+        // An in-page confirmation styled like the NCSC submit dialog: modal, Cancel
+        // focused first, Tab kept inside, and Escape cancels.
+        function ask(titleText, text, confirmLabel, onConfirm, opener) {
+            closeDialog();
+            const box = node('dialog', undefined, 'ncsc-leave-dialog ncsc-submit-dialog');
+            box.setAttribute('role', 'dialog');
+            box.setAttribute('aria-modal', 'true');
+            box.setAttribute('aria-labelledby', 'paid-confirm-title');
+            const heading = node('h3', titleText);
+            heading.id = 'paid-confirm-title';
+            const accept = node('button', confirmLabel, 'dashboard-button');
+            const cancel = node('button', 'Cancel', 'dashboard-text-button');
+            accept.type = cancel.type = 'button';
+            const dismiss = () => {
+                if (dialog !== box) return;
+                closeDialog();
+                if (!live()) return;
+                const back = view.contains(opener) ? opener : view.querySelector('legend');
+                if (back) back.focus();
+            };
+            accept.onclick = () => {
+                if (dialog !== box || !live() || busy) return;
+                closeDialog();
+                onConfirm();
+            };
+            cancel.onclick = dismiss;
+            box.addEventListener('keydown', event => {
+                if (event.key === 'Escape') { event.preventDefault(); dismiss(); }
+                if (event.key === 'Tab') {
+                    event.preventDefault();
+                    (doc.activeElement === cancel ? accept : cancel).focus();
+                }
+            });
+            box.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+            box.append(heading, node('p', text), accept, cancel);
+            container.append(box);
+            dialog = box;
+            try {
+                if (typeof box.showModal !== 'function') throw new Error('dialog_unavailable');
+                box.showModal();
+                cancel.focus();
+            } catch {
+                closeDialog();
+                message = 'The confirmation could not open. Nothing was sent.';
+                render('status');
+            }
+        }
         function render(focus) {
             if (!live()) return;
             const section = sections.find(s => s.questions.includes(current));
             const header = node('h1', title);
+            const intro = amending ? node('p', 'Change any answer, then save. Each save updates your results, and earlier answers stay in the history.') : null;
             const status = node('p', '', 'ncsc-status');
             status.setAttribute('role', 'status');
             const progress = node('p', '', 'ncsc-navigation-summary');
@@ -185,15 +244,19 @@
                 reason.value = row?.rationale || '';
                 reason.setCustomValidity('');
             }
-            const save = button('Save progress', () => write('save'));
-            const submit = button('Submit assessment', () => {
-                if (doc.defaultView.confirm('Submit your saved answers? You cannot change them after submitting.')) write('submit');
+            const save = button(amending ? 'Save changes' : 'Save progress', () => write(amending ? 'amend' : 'save'));
+            const submit = button('Submit assessment', () => ask('Submit this assessment?', liveAssessment === true ?
+                'Submit your saved answers to see your results. You can change them at any time, and earlier answers stay in the history.' :
+                'Submit your saved answers to see your results. You cannot change them after submitting.', 'Submit', () => write('submit'), submit));
+            const back = button('Back to results', () => {
+                if (!edits.size) sealed();
+                else ask('Leave without saving?', 'Your unsaved changes on this page will be lost. Your saved answers stay as they are.', 'Discard changes', sealed, back);
             });
             function refresh() {
                 updateCounts();
                 save.disabled = busy || !edits.size;
-                submit.hidden = questions.some(q => !complete(q)) || edits.size > 0;
-                submit.disabled = busy;
+                submit.hidden = amending || questions.some(q => !complete(q)) || edits.size > 0;
+                submit.disabled = back.disabled = busy;
             }
             if (visible) {
                 for (const optionId of current.responseOptionIds) {
@@ -234,7 +297,7 @@
             }
             if (index > 0) actions.append(button('Previous', () => selectQuestion(eligible[index - 1])));
             if (index < eligible.length - 1) actions.append(button('Next', () => selectQuestion(eligible[index + 1]), true));
-            actions.append(save, submit);
+            actions.append(save, amending ? back : submit);
             const navigation = node('div', undefined, 'paid-questionnaire-navigation');
             sectionLabel.className = 'paid-questionnaire-section-picker';
             navigation.append(progress, sectionLabel, categories, filterLabel, jump);
@@ -255,7 +318,7 @@
             pane.append(
                 node('p', visible ? section.title + ' · Question ' + (section.questions.indexOf(current) + 1) + ' of ' + section.questions.length :
                     remaining.length + ' unanswered overall', 'dashboard-eyebrow'), question, actions, status);
-            view.replaceChildren(header, navigation, pane, help);
+            view.replaceChildren(...[header, intro, navigation, pane, help].filter(Boolean));
             if (publication.statements?.attribution) {
                 const attribution = node('details');
                 attribution.append(node('summary', 'About this publication'), node('p', publication.statements.attribution));
@@ -279,7 +342,7 @@
             if (!pending) {
                 const invalid = questions.find(q => edits.has(q.id) && !complete(q));
                 if (invalid) { current = invalid; render('reason'); return; }
-                if (action === 'save' ? !edits.size : edits.size || questions.some(q => !complete(q))) return;
+                if (action === 'submit' ? edits.size || questions.some(q => !complete(q)) : !edits.size) return;
                 // Leave room for the command envelope inside the dashboard's 64 KiB limit.
                 const responses = [];
                 let bytes = 0;
@@ -289,44 +352,54 @@
                     if (bytes > 60000) break;
                     responses.push(response);
                 }
-                pending = { action, body: { expectedRevision: record.assessment.revision, idempotencyKey: doc.defaultView.crypto.randomUUID(),
-                    payload: action === 'save' ? {responses} : {} } };
+                const newId = () => doc.defaultView.crypto.randomUUID();
+                const body = { expectedRevision: record.assessment.revision, idempotencyKey: newId(), payload: action === 'submit' ? {} : {responses} };
+                // #948: an amendment names its new assessment; the route names the one it supersedes.
+                pending = action === 'amend' ? { action, source: id, body: { assessmentId: newId(), ...body } } : { action, body };
             }
             const command = pending;
             let moreChanges = false;
             busy = true;
-            message = action === 'save' ? 'Saving your answers…' : 'Submitting your answers…';
+            message = action === 'submit' ? 'Submitting your answers…' : 'Saving your answers…';
             render('status');
             try {
-                const next = await mutate(endpoint + '/' + action, command.body);
+                const next = action === 'amend' ? await amend(command.source, command.body) : await mutate(endpoint + '/' + action, command.body);
                 if (!live()) return;
-                const accepted = read(next);
+                // The amend receipt is checked like the category grid's: the new assessment
+                // supersedes this one and holds every earlier answer with the changes applied.
+                if (action === 'amend' && (next?.action !== 'amend' || next.supersedesAssessmentId !== command.source)) throw new Error('unconfirmed');
+                const accepted = read(next, command.body.assessmentId || id);
                 const expected = new Map(saved);
                 for (const row of command.body.payload.responses || []) {
                     expected.set(row.itemId, {...row, rationale: row.rationale?.text ?? null});
                 }
-                if (next.assessment.revision !== command.body.expectedRevision + 1 || accepted.size !== expected.size ||
+                const sealedNow = next.assessment.status === 'submitted' && !!next.assessment.submission;
+                if ((action !== 'amend' && next.assessment.revision !== command.body.expectedRevision + 1) || accepted.size !== expected.size ||
                     [...expected.values()].some(row => !same(row, accepted.get(row.itemId))) ||
-                    (action === 'save' ? next.assessment.status !== 'in-progress' :
-                        next.assessment.status !== 'submitted' || !next.assessment.submission)) throw new Error('unconfirmed');
+                    (action === 'save' ? next.assessment.status !== 'in-progress' : !sealedNow)) throw new Error('unconfirmed');
                 saved = accepted;
                 for (const row of command.body.payload.responses || []) edits.delete(row.itemId);
                 guard();
-                record = next;
+                record = { schemaVersion: 1, assessment: next.assessment };
+                if (action === 'amend') id = command.body.assessmentId;
                 pending = null;
                 if (action === 'submit') { sealed(); return; }
                 moreChanges = edits.size > 0;
-                message = moreChanges ? 'Saving your answers…' : 'Progress saved.';
+                message = moreChanges ? 'Saving your answers…' : action === 'amend' ? 'Changes saved. Earlier answers stay in the history.' : 'Progress saved.';
                 if (unanswered && complete(current)) current = questions.find(q => !complete(q)) || current;
             } catch (error) {
                 if (!live()) return;
                 if ([401, 403, 404].includes(error.status)) { stop('This assessment is unavailable.'); return; }
-                if (error.code === 'framework_quota_exceeded') {
+                if (error.code === 'framework_quota_exceeded' || error.status === 429) {
                     pending = null;
                     message = 'Daily limit reached. Your answers are kept on this page. Try again tomorrow.';
                     return;
                 }
-                if (error.status === 409) { stop('This assessment has changed. Reopen it to see the latest saved answers.'); return; }
+                if (error.status === 409) {
+                    stop(action === 'amend' ? 'These answers were changed somewhere else. Reopen the results to see the latest answers.' :
+                        'This assessment has changed. Reopen it to see the latest saved answers.');
+                    return;
+                }
                 if (error.status >= 400 && error.status < 500) {
                     pending = null;
                     message = 'Your changes were declined. Check your answers and try again.';
@@ -335,10 +408,11 @@
                 busy = false;
                 if (live()) render('status');
             }
-            if (moreChanges && live()) await write('save');
+            if (moreChanges && live()) await write(action);
         }
         container.replaceChildren(view);
-        if (['created', 'in-progress'].includes(record.assessment.status)) render();
+        if (['created', 'in-progress'].includes(record.assessment.status) ||
+            amending && record.assessment.status === 'submitted' && record.assessment.submission) render();
         else sealed();
         return {
             destroy, hasUnsavedChanges,

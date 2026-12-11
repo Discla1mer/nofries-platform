@@ -94,7 +94,7 @@ test('enabled local route is self-contained, cookieless, blocks network, forms a
     assert.equal(response.text.match(/<script\b/g).length, 1);
     const markup = response.text.replace(/<script>[\s\S]*<\/script>/, '').replace(/<style>[\s\S]*<\/style>/, '');
     assert.doesNotMatch(markup, /<script\s+src|<link\b|<iframe|<img\b|https?:\/\/|shared-assistant|prospect/i);
-    assert.deepEqual(markup.match(/href="[^"]*"/g), ['href="#board-reports"', 'href="/login?intent=create"', 'href="/contact.html"', 'href="/"']);
+    assert.deepEqual(markup.match(/href="[^"]*"/g), ['href="#cyber-security"', 'href="#improvement-plan"', 'href="#evidence"', 'href="#board-reports"', 'href="/login?intent=create"', 'href="/contact.html"', 'href="/"']);
     assert.match(markup, /Interactive demo · fictional business/);
     assert.match(markup, />Create your account</);
 });
@@ -127,6 +127,22 @@ test('the page runs the real dashboard assets and scoring modules, with no fixtu
         NoFriesOrganisationPicture: {}
     }, demo.createBackend(demo.createStore(recordingStorage()), steppingClock()));
     assert.equal(options.demoGuide, true);
+});
+
+test('the demo Overview reads the AI use check and IT review cards from the fictional sample, like the signed-in Overview', async () => {
+    const headlines = require('../api/shared/protectedAssets/checkHeadlines.js');
+    const options = demo.mountOptions({
+        NoFriesNcscAssessmentClient: { createClient() { return {}; } }, NoFriesNcscQuestionnaire: {}, NoFriesOrganisationPicture: {},
+        NoFriesCheckHeadlines: headlines,
+        NoFriesAiUseCheckContent: require('../api/shared/tools/aiUseCheckContent.js'),
+        NoFriesItReviewContent: require('../api/shared/tools/itReviewContent.js')
+    }, demo.createBackend(demo.createStore(recordingStorage()), steppingClock()));
+    const ai = await options.readOverviewCheck({ key: 'ai_governance' });
+    const it = await options.readOverviewCheck({ key: 'it_optimisation' });
+    assert.match(ai.headline, /in place/);
+    assert.match(it.headline, /to review/);
+    assert.equal(ai.updatedAt, '2026-12-01T01:00:00.000Z');
+    assert.equal(await options.readOverviewCheck({ key: 'essential_eight' }), null);
 });
 
 test('the browser shims match node:crypto, Buffer and util for the inputs the engine uses', () => {
