@@ -78,7 +78,7 @@ async function backend(options = {}) {
         return reply(response.body, response.status, response.headers);
     });
     return { client: clientModule.createClient({ metadata: metadata(), fetch }), fetch, calls, records,
-        versions, receipts, context, repository, handlers, clock, organisationId: fixture.scope.organisationId,
+        versions, receipts, context, repository, handlers, clock, organisationId: fixture.scope.organisationId, allowance,
         deny: () => { denied = true; },
         execute: command => repository.executeNcscAssessment(context, command) };
 }
@@ -3469,6 +3469,25 @@ describe('final submission review step', () => {
         } finally { clean.controller.destroy(); }
     });
 
+    test('#1594: once a plan exists for this check, the plan link reads Open improvement plan', async () => {
+        const h = await backend();
+        await h.execute(createCommand()); await h.execute(saveCommand());
+        const assessment = (await h.execute(submitCommand())).assessment;
+        const asked = [];
+        const ui = await resumeUi(h, { openImprovement: () => Promise.resolve(true),
+            hasPlan(source) { asked.push(source.revisionSha256); return true; } });
+        try {
+            for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+            expect(asked).toContain(assessment.revisionSha256);
+            expect(ui.root.querySelector('.ncsc-plan-followup').textContent).toBe('Open improvement plan');
+        } finally { ui.controller.destroy(); }
+        const none = await resumeUi(h, { openImprovement: () => Promise.resolve(true), hasPlan: () => { throw new Error('synthetic'); } });
+        try {
+            for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+            expect(none.root.querySelector('.ncsc-plan-followup').textContent).toBe('Make your improvement plan');
+        } finally { none.controller.destroy(); }
+    });
+
     test('D-044 submitted results distinguish assessment follow-ups from plan actions and link to the matching submission', async () => {
         const h = await backend();
         await h.execute(createCommand());
@@ -3945,11 +3964,11 @@ describe('insurer and customer questionnaire answers', () => {
         const blocks = report.text.split('\n\n').slice(2, -1);
         expect(blocks).toHaveLength(expected.length);
         report.items.forEach((item, index) => {
-            expect(item.question).toMatch(/\?$/); expect(item.action).toMatch(/^To answer Yes: /);
+            expect(item.question).toMatch(/\?$/); expect(item.action).toMatch(item.answer === 'Yes' ? /^What good looks like: / : /^Do this first: /);
             const lines = [item.question, 'Suggested answer: ' + item.answer, item.basis, item.action];
             if (item.answer === 'Yes') expect(item.evidence).toBe('');
             else {
-                expect(item.evidence).toMatch(/^What to gather: [^\n]+\.$/);
+                expect(item.evidence).toMatch(/^What to keep as proof: [^\n]+\.$/);
                 lines.push(item.evidence);
             }
             expect(blocks[index]).toBe(lines.join('\n'));
@@ -4083,10 +4102,8 @@ describe('campaign Results next steps', () => {
             const disclosures = ui.root.querySelectorAll('.ncsc-results-fold');
             expect(disclosures.map(detail => detail.querySelector('summary').textContent)).toEqual(folds.map(fold => fold[0]));
             expect(disclosures.every(detail => !detail.open)).toBe(true);
-            control(ui, 'Insurer answers').click();
-            expect(disclosures[3].open).toBe(true);
-            expect(disclosures.filter(detail => detail.open)).toHaveLength(1);
-            expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-questionnaire-answers-title'));
+            expect(control(ui, 'Insurer answers')).toBeFalsy();
+            disclosures[3].open = true;
             expect(byId(ui, 'ncsc-questionnaire-answer-text').rows).toBe(12);
         } finally { ui.controller.destroy(); }
     });
@@ -4097,9 +4114,13 @@ describe('campaign Results next steps', () => {
         const gated = () => dom.document.createElement('div');
         const ui = await resumeUi(h, { dom, boardExportGate: gated, questionnaireExportGate: gated });
         try {
-            const link = ui.root.querySelector('[aria-label="Result reports"]').querySelector('a');
+            const reports = ui.root.querySelector('[aria-label="Result reports"]');
+            expect(reports.children.map(node => node.textContent)).toEqual(['Board summary']);
+            const link = reports.querySelector('a');
             expect(link.textContent).toBe('Board summary');
             expect(link.href).toBe('#board-reports');
+            // The board document lives in Board Reports, so Results has no second "Board summary" drop-down.
+            expect(ui.root.querySelectorAll('summary').map(node => node.textContent)).not.toContain('Board summary');
             expect(control(ui, 'Copy board summary')).toBeFalsy();
             expect(control(ui, 'Copy all')).toBeFalsy();
         } finally { ui.controller.destroy(); }
@@ -4125,13 +4146,10 @@ describe('campaign Results next steps', () => {
             expect(panel.querySelector('.ncsc-next-steps').querySelector('.ncsc-followup-summary')).toBeTruthy();
             expect(control(ui, 'Copy summary')).toBeTruthy(); expect(control(ui, 'Print these results')).toBeTruthy();
             expect(control(ui, 'Copy all')).toBeTruthy(); expect(control(ui, 'Print answers')).toBeTruthy();
+            // Usability review 12 Dec (#1594 item 4): one control per output; the drop-downs hold them.
             const reports = panel.querySelector('[aria-label="Result reports"]');
-            expect(reports.children.map(node => node.textContent)).toEqual(['Assessment summary', 'Insurer answers']);
-            for (const [label, id] of [['Assessment summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']]) {
-                control(ui, label).click();
-                expect(ui.document.activeElement).toBe(byId(ui, id));
-            }
-            expect(panel.querySelector('.board-paper-preview').open).toBe(true);
+            expect(reports.children).toHaveLength(0); expect(reports.hidden).toBe(true);
+            expect(panel.querySelectorAll('summary').filter(node => node.textContent === 'Insurer answers')).toHaveLength(1);
             expect(byId(ui, 'ncsc-board-summary').parentElement.hidden).toBe(true);
             expect(h.calls.every(call => call.init.method === 'GET')).toBe(true);
             expect([...h.versions.values()]).toEqual(before);
@@ -4682,4 +4700,141 @@ describe('live editable scope', () => {
             expect(ui.root.textContent).not.toMatch(/saved declaration|start a new assessment with the corrected scope/);
         } finally { ui.controller.destroy(); }
     });
+});
+
+// #1582 (Joel, 11 Dec 2026): each check is one live record. Changing answers on a submitted check saves a
+// new version that supersedes it (#948 amend), instead of a second, unlinked assessment (#732).
+describe('changing answers on the live record', () => {
+    // Seals the successor the way the server does: the earlier answers with the changes applied.
+    function answerAmendingClient(h) {
+        const amend = jest.fn(async (supersedesAssessmentId, input) => {
+            const source = (await h.repository.readNcscAssessment(h.context, { assessmentId: supersedesAssessmentId })).assessment;
+            const changes = new Map(input.responses.map(row => [row.itemId, row]));
+            const responses = source.responses.map(row => changes.get(row.itemId) ||
+                { itemId: row.itemId, optionId: row.optionId, rationale: row.rationale && { text: row.rationale.text } });
+            await h.execute(createCommand(input.assessmentId, 'create-' + input.idempotencyKey, source.scopePopulation.description));
+            await h.execute(saveCommand(input.assessmentId, 0, 'save-' + input.idempotencyKey, responses));
+            // An amendment is not a plan submission (the server counts it against its daily change limit instead).
+            const plan = h.allowance && { ...h.allowance };
+            if (plan) h.allowance.limit = Infinity;
+            let sealed;
+            try { sealed = await h.execute(submitCommand(input.assessmentId, 1, 'submit-' + input.idempotencyKey)); }
+            finally { if (plan) Object.assign(h.allowance, plan); }
+            return { schemaVersion: 1, action: 'amend', supersedesAssessmentId, assessment: sealed.assessment };
+        });
+        return { client: { ...h.client, amend }, amend };
+    }
+    async function submitted(options) {
+        const h = await backend(options);
+        await h.execute(createCommand('assessment-a', 'create-a'));
+        await h.execute(saveCommand('assessment-a', 0, 'save-a', allResponses()));
+        await h.execute(submitCommand('assessment-a', 1, 'submit-a'));
+        return h;
+    }
+    function pick(ui, itemId, optionId) { const input = byId(ui, `ncsc-change-${itemId}-${optionId}`); input.checked = true; event(input, 'change'); }
+
+    test('Change answers sends only the changed answers and shows the new version, using no submission', async () => {
+        // The plan's one submission is used, but a change to the live record is not a new submission.
+        const h = await submitted({ allowance: { used: 0, limit: 1 } });
+        const { client, amend } = answerAmendingClient(h);
+        const ui = mountUi(h, { client, liveAssessmentAvailable: true });
+        try {
+            await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
+            await until(() => control(ui, 'Change answers'));
+            const offer = byId(ui, 'ncsc-correction').textContent;
+            expect(offer).toContain('Your earlier answers stay in the change history.');
+            expect(offer).not.toMatch(/Uses 1 submission|submissions used/);
+            expect(control(ui, 'Correct answers')).toBeUndefined();
+            control(ui, 'Change answers').click();
+            await until(() => byId(ui, 'ncsc-change-title'));
+            expect(control(ui, 'Edit scope for a new version')).toBeUndefined();
+            const [first, second] = metadata().questions;
+            pick(ui, first.id, 'no');
+            pick(ui, second.id, 'not_applicable');
+            expect(byId(ui, 'ncsc-change-title').parentElement.textContent).toContain('Was: Yes');
+            control(ui, 'Save changes').click(); await pause();
+            expect(byId(ui, 'ncsc-change-error').textContent).toBe('Question 2: Explain why this does not apply.');
+            expect(amend).not.toHaveBeenCalled();
+            enter(byId(ui, `ncsc-change-rationale-${second.id}`), 'Synthetic: no shared office network.');
+            control(ui, 'Save changes').click();
+            await until(() => ui.root.textContent.includes('Answers saved. These are your updated results.'));
+            expect(amend).toHaveBeenCalledTimes(1);
+            expect(amend).toHaveBeenCalledWith('assessment-a', { assessmentId: expect.any(String), idempotencyKey: expect.any(String),
+                expectedRevision: 2, responses: [{ itemId: first.id, optionId: 'no', rationale: null },
+                    { itemId: second.id, optionId: 'not_applicable', rationale: { text: 'Synthetic: no shared office network.' } }] });
+            const successor = amend.mock.calls[0][1].assessmentId;
+            // The earlier version is kept unchanged; the page shows the new one's results.
+            const earlier = (await h.repository.readNcscAssessment(h.context, { assessmentId: 'assessment-a' })).assessment;
+            expect(earlier.status).toBe('submitted');
+            expect(earlier.responses.every(row => row.optionId === 'yes')).toBe(true);
+            expect(h.versions.size).toBe(2);
+            expect(ui.root.querySelector('.ncsc-results')).toBeTruthy();
+            expect(byId(ui, 'ncsc-change-title')).toBeUndefined();
+            expect(h.records.filter(row => row.action === 'create').map(row => row.assessmentId)).toEqual(['assessment-a', successor]);
+            expect(byId(ui, `ncsc-input-guidance-${first.id}`).textContent).toBe('This is the answer you submitted. Use Change answers to update it.');
+        } finally { ui.controller.destroy(); }
+    });
+
+    test('an unknown outcome retries the same amendment, and unsaved changes are protected on leaving', async () => {
+        const h = await submitted();
+        const { client, amend } = answerAmendingClient(h), real = amend.getMockImplementation();
+        amend.mockImplementationOnce(async (...args) => { await real(...args); throw Object.assign(new Error('ncsc_outcome_ambiguous'), { code: 'ncsc_outcome_ambiguous', statusCode: 503 }); });
+        amend.mockImplementationOnce(async (supersedesAssessmentId, input) => ({ schemaVersion: 1, action: 'amend', supersedesAssessmentId,
+            assessment: (await h.repository.readNcscAssessment(h.context, { assessmentId: input.assessmentId })).assessment }));
+        const ui = mountUi(h, { client, liveAssessmentAvailable: true });
+        try {
+            await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
+            await until(() => control(ui, 'Change answers')); control(ui, 'Change answers').click();
+            await until(() => byId(ui, 'ncsc-change-title'));
+            pick(ui, metadata().questions[0].id, 'partial');
+            control(ui, 'Back to assessments').click(); await pause();
+            expect(control(ui, 'Stay here')).toBeDefined(); control(ui, 'Stay here').click(); await pause();
+            control(ui, 'Save changes').click();
+            await until(() => byId(ui, 'ncsc-change-error'));
+            expect(byId(ui, 'ncsc-change-error').textContent).toBe('Your changes may not have saved. Try again.');
+            control(ui, 'Save changes').click();
+            await until(() => ui.root.textContent.includes('Answers saved.'));
+            expect(amend).toHaveBeenCalledTimes(2);
+            expect(amend.mock.calls[1][1]).toEqual(amend.mock.calls[0][1]);
+            expect(h.versions.size).toBe(2);
+        } finally { ui.controller.destroy(); }
+    });
+
+    test('a receipt that is not the sealed successor with the change is not shown as saved', async () => {
+        const h = await submitted();
+        const { client, amend } = answerAmendingClient(h), real = amend.getMockImplementation();
+        amend.mockImplementationOnce(async (...args) => ({ ...(await real(...args)), supersedesAssessmentId: 'assessment-other' }));
+        const ui = mountUi(h, { client, liveAssessmentAvailable: true });
+        try {
+            await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
+            await until(() => control(ui, 'Change answers')); control(ui, 'Change answers').click();
+            await until(() => byId(ui, 'ncsc-change-title'));
+            pick(ui, metadata().questions[0].id, 'no');
+            control(ui, 'Save changes').click();
+            await until(() => byId(ui, 'ncsc-change-error'));
+            expect(byId(ui, 'ncsc-change-error').textContent).toBe('Your changes may not have saved. Try again.');
+            expect(ui.root.textContent).not.toContain('Answers saved.');
+            // Cancel drops the unsaved changes and keeps the submitted check as it was.
+            control(ui, 'Cancel').click(); await pause();
+            expect(byId(ui, 'ncsc-change-title')).toBeUndefined();
+            expect(control(ui, 'Change answers')).toBeDefined();
+        } finally { ui.controller.destroy(); }
+    });
+
+    test.each([['live assessment off', () => ({})],
+        ['no amend on the client', h => ({ liveAssessmentAvailable: true, client: { ...h.client, amend: undefined } })]])(
+        'with %s, Correct answers still starts a new assessment and states the submission it uses', async (_, settings) => {
+            const h = await submitted({ allowance: { used: 0, limit: 2 } });
+            const ui = mountUi(h, settings(h));
+            try {
+                await until(() => savedActions(ui).length > 0); savedActions(ui)[0].click();
+                await until(() => control(ui, 'Correct answers'));
+                expect(control(ui, 'Change answers')).toBeUndefined();
+                expect(byId(ui, 'ncsc-correction').textContent).toContain('Uses 1 submission. 1 of 2 assessment submissions used on your plan.');
+                expect(byId(ui, `ncsc-input-guidance-${metadata().questions[0].id}`).textContent)
+                    .toBe('This is the answer you submitted. Submitted answers cannot be changed.');
+                control(ui, 'Correct answers').click();
+                await until(() => h.versions.size === 2);
+            } finally { ui.controller.destroy(); }
+        });
 });

@@ -1474,7 +1474,9 @@ describe('consultant client setup', () => {
         const { h } = await unfinished(); h.window.dispatch('focus'); await flush();
         await h.reply(3, status, { code: 'dashboard_access_denied' });
         expect(h.document.getElementById('clientSetupControls')).toBeNull();
-        h.window.dispatch('focus'); await flush(); await recheck(h, 4);
+        // #1566: a 403 in a customer tab first asks which session the browser holds.
+        if (status === 403) { expect(h.requests[4].url).toBe('/api/dashboard/session'); await h.reply(4, 200, consultant()); }
+        h.window.dispatch('focus'); await flush(); await recheck(h, status === 403 ? 5 : 4);
         expect(h.document.getElementById('clientSetupControls').querySelector('form')).toBeNull();
     });
     test('unfinished client details stay visible through uncertain access and retry quietly', async () => {
@@ -2622,6 +2624,53 @@ describe('ready Cyber composition', () => {
             expect(h.elements.dashboardApp.textContent).toContain('NZ Privacy check: 1 of 17 practices in place · 9 Sept 2026');
             expect(h.elements.dashboardApp.textContent).toContain('IT review: 1 thing to review · 9 Sept 2026');
         } else expect(h.elements.dashboardApp.textContent).toContain('Submit a cyber check');
+        h.window.dispatch('pagehide');
+    });
+    test('#1582: with live assessment, Board Reports dates the current record and reads the daily trend for movement', async () => {
+        const h = harness({ cyber: true, hash: '#board-reports' });
+        Object.assign(h.window, { NoFriesBoardReports: require('../api/shared/protectedAssets/boardReports'),
+            NoFriesCheckHeadlines: require('../api/shared/protectedAssets/checkHeadlines'), NoFriesDashboardRegistry: registry });
+        const stored = await records();
+        stored.execute(createCommand('assessment-live', 'create-live', 'Synthetic live scope.'));
+        stored.execute(saveCommand('assessment-live', 0, 'save-live', allResponses('yes')));
+        stored.execute(submitCommand('assessment-live', 1, 'submit-live'));
+        await ready(h, 'editable', {}, state(A, GA, { purpose: 'customer', liveAssessmentAvailable: true }), model => {
+            for (const item of model.modules) if (item.key === 'board_reports') item.state = 'ready';
+        });
+        const at = path => h.requests.findLastIndex(req => req.url === '/api/dashboard/ncsc/assessments' + path);
+        await ncscReply(h, at('?limit=100'), 200, stored.list());
+        const current = stored.read('assessment-live').assessment;
+        await ncscReply(h, at('?view=current'), 200, { schemaVersion: 1, current, draft: null,
+            answeredAt: Object.fromEntries(current.responses.map(row => [row.itemId, current.updatedAt])) });
+        const trend = at('?view=trend');
+        expect(h.requests[trend].init.method).toBe('GET');
+        expect(h.requests[trend].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+        await ncscReply(h, trend, 200, { schemaVersion: 1, points: [{ assessmentId: 'assessment-live', at: '2026-08-01T00:00:00.000Z', lower: 50, upper: 60 }] });
+        const paper = h.elements.dashboardApp.querySelector('article');
+        expect(paper.textContent).toContain('Answers as at');
+        expect(paper.textContent).toMatch(/Up \d+ points since your answers on 1 Aug \(50% in place then\)/);
+        expect(h.requests.every(req => req.init.method === 'GET')).toBe(true);
+        h.window.dispatch('pagehide');
+    });
+    test('a Board Reports load failure offers Retry, which reloads only that panel (#1594)', async () => {
+        const h = harness({ cyber: true, hash: '#board-reports' });
+        Object.assign(h.window, { NoFriesBoardReports: require('../api/shared/protectedAssets/boardReports'),
+            NoFriesCheckHeadlines: require('../api/shared/protectedAssets/checkHeadlines'), NoFriesDashboardRegistry: registry });
+        await ready(h, 'editable', {}, state(A, GA, { purpose: 'customer' }), model => {
+            for (const item of model.modules) if (item.key === 'board_reports') item.state = 'ready';
+        });
+        const first = h.requests.findIndex(req => req.url.startsWith('/api/dashboard/ncsc/assessments'));
+        await ncscReply(h, first, 503, { code: 'synthetic_outage' });
+        const app = h.elements.dashboardApp;
+        expect(app.textContent).toContain('Board Reports could not load.');
+        expect(app.textContent).not.toContain('Refresh the page');
+        const retry = app.querySelectorAll('button').find(button => button.textContent === 'Retry');
+        expect(retry).toBeTruthy();
+        const count = h.requests.length;
+        retry.click(); await flush();
+        expect(h.requests.slice(count).map(req => req.url).some(url => url.startsWith('/api/dashboard/ncsc/assessments'))).toBe(true);
+        expect(h.requests.slice(count).some(req => req.url === '/api/dashboard/session')).toBe(false);
+        expect(app.textContent).toContain('Loading your board report');
         h.window.dispatch('pagehide');
     });
     test('Board Reports retains its existing module view without loading assessment records', async () => {
@@ -4969,4 +5018,54 @@ test('#1287 the Microsoft 365 return is read once, removed from the address bar,
     const h = harness({ hash: fragment });
     expect(h.window.location.hash).toBe('#evidence');
     expect(JSON.stringify(h.window.location)).not.toContain('c'.repeat(40));
+});
+
+// #1566: a staff sign-in in another tab of the same browser replaces this
+// tab's customer sign-in. Say so instead of showing staff controls.
+describe('customer tab after a staff sign-in in the same browser', () => {
+    const customer = () => state(A, GA, { purpose: 'customer', accountType: 'company' });
+    function expectSwitched(h) {
+        expect(h.status).toBe('switched');
+        expect(h.elements.dashboardHeading.textContent).toBe('You were signed out of this dashboard');
+        expect(h.elements.dashboardMessage.textContent).toContain('signed in to No Fries staff tools in this browser');
+        expect(h.elements.dashboardSignIn.hidden).toBe(false);
+        expect(h.elements.dashboardSignIn.textContent).toBe('Sign in again');
+        expect(h.elements.dashboardSignIn.href).toBe('/login?provider=external');
+        expect(h.elements.dashboardSignOut.hidden).toBe(true);
+        expect(h.elements.dashboardRetry.hidden).toBe(true);
+        expect(h.elements.dashboardApp.children).toHaveLength(0);
+        expect(h.document.getElementById('customerActivationControls')).toBeNull();
+        expect(h.elements.dashboardChoices.children).toHaveLength(0);
+    }
+    test('a staff session read after a customer session shows the switched message', async () => {
+        const h = harness({ external: true }); await flush(); await h.open(customer());
+        h.event('pageshow', { persisted: true }); await flush();
+        expect(h.requests[4].url).toBe('/api/dashboard/session');
+        await h.reply(4, 200, state(A, GA, { activationAvailable: true }));
+        expectSwitched(h);
+    });
+    test('a refusal followed by a staff session read shows the switched message', async () => {
+        const h = harness({ external: true }); await flush(); await h.open(customer());
+        h.event('pageshow', { persisted: true }); await flush();
+        await h.reply(4, 403, { code: 'dashboard_access_denied' });
+        expect(h.status).toBe('denied');
+        expect(h.requests[5].url).toBe('/api/dashboard/session');
+        await h.reply(5, 200, state(null, GA));
+        expectSwitched(h);
+    });
+    test('a refusal while the customer session is still current stays a refusal', async () => {
+        const h = harness({ external: true }); await flush(); await h.open(customer());
+        h.event('pageshow', { persisted: true }); await flush();
+        await h.reply(4, 403, { code: 'dashboard_access_denied' });
+        await h.reply(5, 200, customer());
+        expect(h.status).toBe('denied');
+    });
+    test('the staff page keeps its staff session', async () => {
+        const h = harness(); await flush(); await h.open();
+        expect(h.status).toBe('ready');
+    });
+    test('a first staff session on a customer page is not called a switch', async () => {
+        const h = harness({ external: true }); await flush(); await h.open();
+        expect(h.status).not.toBe('switched');
+    });
 });

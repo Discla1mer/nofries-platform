@@ -184,9 +184,10 @@
         const tip = at(70), [tickOuter, tickInner] = [at(113), at(79)];
         const band = { d: arc, fill: 'none', 'stroke-width': 28, pathLength: 100, filter: 'url(#' + rough + ')' };
         const figure = centre ? String(centre.value).replace(/\.0%$/, '%') : '';
+        // Spacing pass 12 Dec: the figure stays inside the arc's inner edge (radius 82) at every width.
         const pointer = centre ? [
-            svgNode('text', { x: 120, y: 104, 'text-anchor': 'middle', 'font-family': 'Fraunces, Georgia, serif', 'font-size': figure.length > 4 ? 36 : 44, 'font-weight': 650, fill: CHART_TONES.ink, 'data-centre': 'value' }, [figure]),
-            svgNode('text', { x: 120, y: 126, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 500, fill: '#4b3a24' }, [String(centre.note || '')])
+            svgNode('text', { x: 120, y: 107, 'text-anchor': 'middle', 'font-family': 'Fraunces, Georgia, serif', 'font-size': figure.length > 4 ? 28 : 34, 'font-weight': 650, fill: CHART_TONES.ink, 'data-centre': 'value' }, [figure]),
+            svgNode('text', { x: 120, y: 125, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 500, fill: '#4b3a24' }, [String(centre.note || '')])
         ] : [
             svgNode('line', { x1: 120, y1: 120, x2: tip[0], y2: tip[1], stroke: CHART_TONES.ink, 'stroke-width': 4, 'stroke-linecap': 'round' }),
             svgNode('circle', { cx: 120, cy: 120, r: 8, fill: CHART_TONES.ink })
@@ -649,8 +650,15 @@
             if (submitted.length > 1) {
                 const label = node('label', '', 'Saved assessment');
                 const picker = node('select'); picker.id = id; label.htmlFor = id;
+                // Usability review 12 Dec: "7 Dec, 9:25 am · latest", not the scope and the record ID.
+                const short = value => new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+                    timeZone: 'Pacific/Auckland' }).format(new Date(value));
+                const newest = submitted.reduce((top, row) => row.updatedAt > top.updatedAt ? row : top, submitted[0]);
+                const seen = new Map();
                 submitted.forEach(row => {
-                    const caption = [row.scopePopulation?.description, displayDate(row.updatedAt), row.assessmentId].filter(Boolean).join(' · ');
+                    let caption = short(row.updatedAt) + (row === newest ? ' · latest' : '');
+                    const repeat = (seen.get(caption) || 0) + 1; seen.set(caption, repeat);
+                    if (repeat > 1) caption += ' (' + repeat + ')';
                     const item = node('option', '', caption); item.value = row.assessmentId; picker.append(item);
                 });
                 picker.value = selected; picker.disabled = loading;
@@ -708,16 +716,20 @@
                 }
                 slot.append(list);
             }
+            // Usability review 12 Dec: say where the actions came from once, not on every row.
+            const earlier = entry => entry.source && rows.some(row => row.status === 'submitted' && row.updatedAt > entry.source.scoreAsOf);
+            const older = Boolean(actions?.next.length) && actions.next.some(earlier);
             if (actions?.next.length) {
+                const anyMeta = actions.next.some(entry => entry.owner || entry.dueDate);
+                if (older) slot.append(node('p', 'picture-next-source', 'From an earlier check. Your latest check may change these.'));
+                if (!anyMeta) slot.append(node('p', 'picture-next-source', 'No owners or due dates yet.'));
                 const list = node('ol');
                 for (const entry of actions.next) {
                     const item = node('li');
                     const open = () => entry.planId && Number.isSafeInteger(entry.planRevision) && options.openAction
                         ? options.openAction(entry) : openImprovement();
-                    item.append(summary.link(entry.title, 'improvement-plan', open),
-                        node('p', '', (entry.owner ? 'Owner: ' + entry.owner : 'Unassigned') + ' · ' + (entry.dueDate ? 'Due ' + displayDay(entry.dueDate) : 'No due date')));
-                    if (entry.source && rows.some(row => row.status === 'submitted' && row.updatedAt > entry.source.scoreAsOf))
-                        item.append(node('p', '', 'From an earlier assessment. Check this action against your latest result.'));
+                    item.append(summary.link(entry.title, 'improvement-plan', open));
+                    if (anyMeta) item.append(node('p', '', (entry.owner ? 'Owner: ' + entry.owner : 'Unassigned') + ' · ' + (entry.dueDate ? 'Due ' + displayDay(entry.dueDate) : 'No due date')));
                     list.append(item);
                 }
                 slot.append(list);
@@ -725,7 +737,7 @@
                 slot.append(...gapPlanControls(null, true)); return;
             } else if (!gaps.length && !starting) slot.append(node('p', '', actions ? 'No open plan actions.' : 'Open the plan to check your actions.'));
             if (actions?.more) slot.append(node('p', '', 'Showing priorities from the first five saved plans.'));
-            slot.append(summary.link('Open the plan', 'improvement-plan', () => openImprovement()));
+            slot.append(summary.link(older ? 'Review actions against your latest check' : 'Open the plan', 'improvement-plan', () => openImprovement()));
         }
         function render() {
             if (summary) { if (live()) { renderCheck(); renderPriorities(); } }
