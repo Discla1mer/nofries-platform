@@ -19,7 +19,12 @@ function createAccountActionsSources(configuration, dashboard, authorise, create
     });
     if (new Set(sources.map(row => row.source.kind)).size !== sources.length ||
         new Set(sources.map(row => row.authorityContainer.url)).size !== sources.length) throw new Error('dashboard_admin_configuration_invalid');
-    async function select(actor, input, invocation) {
+    // Paid access and colleagues may target a consultant's client workspace
+    // (#1433, #1536). The sign-in record names only the account's own
+    // organisation, so for those actions it is matched there; the action
+    // still requires the subject's active membership in the target.
+    const CLIENT_TARGET_ACTIONS = new Set(['framework-access', 'colleague-invitation']);
+    async function select(actor, input, invocation, action) {
         const selector = normaliseSelector(input?.selector);
         await authorise(actor, selector); invocation.signal.throwIfAborted();
         const matches = [], blobName = `customer-subjects/${subjectHash(selector.subjectKey)}.json`;
@@ -29,9 +34,12 @@ function createAccountActionsSources(configuration, dashboard, authorise, create
             try { found = await readActionRecord(row.authorityContainer, blobName, invocation.signal); }
             catch (error) { if (error.statusCode === 404 && error.code === 'BlobNotFound') continue; throw error; }
             try {
-                const at = dashboard.clock();
+                const at = dashboard.clock(), record = found?.record;
+                const own = CLIENT_TARGET_ACTIONS.has(action) && record && typeof record === 'object' &&
+                    typeof record.tenantId === 'string' && typeof record.organisationId === 'string'
+                    ? { tenantId: record.tenantId, organisationId: record.organisationId } : selector;
                 inspectCustomerAuthority({ source: row.source, blobName, ...found, observedAt: at },
-                    { sourceSha256: hash(row.source), subjectKey: selector.subjectKey, tenantId: selector.tenantId, organisationId: selector.organisationId }, at);
+                    { sourceSha256: hash(row.source), subjectKey: selector.subjectKey, tenantId: own.tenantId, organisationId: own.organisationId }, at);
             } catch (_) { denied(); }
             matches.push(row.runtime);
         }
@@ -41,7 +49,7 @@ function createAccountActionsSources(configuration, dashboard, authorise, create
     return Object.freeze({
         async execute(actor, input, invocation, action) {
             if (!['suspend', 'restore', 'approve-suspend', 'approve-restore', 'framework-access', 'consultant-assignment', 'site-link', 'colleague-invitation'].includes(action)) denied();
-            return (await select(actor, input, invocation)).execute(actor, input, invocation, action);
+            return (await select(actor, input, invocation, action)).execute(actor, input, invocation, action);
         }
     });
 }
