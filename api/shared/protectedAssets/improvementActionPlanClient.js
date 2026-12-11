@@ -471,14 +471,14 @@
             if (check !== newerCheck || !active() || selected !== planId || !newest ||
                 newest.assessmentId === planSource.assessmentId || !(Date.parse(newest.submittedAt) > Date.parse(planSource.scoreAsOf))) return;
             const newerPlanId = identifier('overview-plan-' + newest.revisionSha256);
-            newerNotice.append(node('h2', 'A newer assessment exists'),
-                node('p', 'This plan is from the assessment submitted ' + nzDateTime(planSource.scoreAsOf) + '. A newer assessment was submitted ' +
-                    nzDateTime(newest.submittedAt) + ', so this plan may be out of date. A gap you have since fixed can still show here as open.'));
+            newerNotice.append(node('h2', 'A newer check exists'),
+                node('p', 'This plan is from your check on ' + nzDateTime(planSource.scoreAsOf) + '. Your latest check is from ' +
+                    nzDateTime(newest.submittedAt) + '. Gaps you have fixed since can still show here as open.'));
             if (rows.some(row => row.planId === newerPlanId)) {
                 newerNotice.append(button('Open the plan for the newer assessment', () => select(newerPlanId)));
             } else if (!initialSource) {
                 newerNotice.append(button('Create improvement plan from newer assessment', () => { latest = newest; return generate(); }),
-                    node('p', 'Owners and due dates are not copied. Creating it does not change your results.'));
+                    node('p', 'The new plan lists the gaps from your latest check. This plan stays as it is, and its owners and due dates are not copied.'));
             } else {
                 newerNotice.append(node('p', 'To plan from it, open Overview, choose the newer assessment and select Plan improvements for this assessment.'));
             }
