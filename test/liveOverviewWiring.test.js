@@ -243,7 +243,7 @@ describe('#948 extras: answer age, Still true and the score trend', () => {
         const fresh = picture.mount(view.root, { metadata, organisationId, client: view.client, liveAssessmentAvailable: true });
         for (let i = 0; i < 4; i++) await settle();
         const spark = view.root.querySelectorAll('svg').find(svg => (svg.getAttribute('aria-label') || '').startsWith('Score over time'));
-        expect(spark.getAttribute('aria-label')).toBe('Score over time, 40% to 52.5%');
+        expect(spark.getAttribute('aria-label')).toBe('Score over time, 40% to 53%');
         const cards = view.grid().querySelectorAll('article');
         expect(cards[0].querySelector('.picture-stale').textContent).toBe('Check this still holds');
         expect(cards.slice(1).every(card => card.querySelector('.picture-stale') === null)).toBe(true);

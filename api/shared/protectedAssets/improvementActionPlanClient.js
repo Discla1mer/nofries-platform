@@ -359,15 +359,19 @@
             try {
                 if (source && typeof source.assessmentId === 'string') wording = await planWording(source.assessmentId);
             } catch (_) { wording = null; }
-            let titles = baseTitles, followUps = baseFollowUps;
+            let titles = baseTitles, followUps = baseFollowUps, ranking = null;
             if (wording) {
                 try { titles = titlesOption(wording.controlTitles); } catch (_) { titles = null; }
                 try { followUps = titlesOption(wording.itemFollowUps, 1000); } catch (_) { followUps = null; }
+                // #1551: the Results gap order, used only for the submission this plan came from.
+                const order = wording.gapRanking;
+                if (order && source && order.outputSha256 === source.evaluationOutputSha256 && Array.isArray(order.itemIds) &&
+                    order.itemIds.length <= 4096 && order.itemIds.every(id => typeof id === 'string' && id.length <= 180)) ranking = order.itemIds.slice();
             }
-            return { titles, followUps };
+            return { titles, followUps, ranking };
         }
         const actionWork = action => typeof view.actionWork === 'function' ? view.actionWork(action, itemFollowUps) : action.rationale.suggestedAction;
-        let currentOwner = null;
+        let currentOwner = null, gapRanking = null;
         const actionName = action => typeof view.actionTitle === 'function' ? view.actionTitle(action, controlTitles) : action.controlId + ' · ' + action.labels.kind;
         const showingGap = () => gapTarget !== null && target === gapTarget && selected === gapTarget.planId;
         const viewOptions = () => ({ selectedGapId: showingGap() ? gapTarget.actionId : null, updateButton(id, name, isMounted) {
@@ -378,7 +382,7 @@
                 if (selectedAction) editorHeading.focus();
             }, true);
             item.setAttribute('aria-label', 'Update: ' + name); item.hidden = true; return item;
-        }, ...(controlTitles ? { controlTitles } : {}),
+        }, ...(controlTitles ? { controlTitles } : {}), ...(gapRanking ? { gapRanking } : {}),
             ...(itemFollowUps ? { itemFollowUps } : {}), ...(currentOwner ? { currentOwner } : {}),
             ...(evidenceUploads ? { evidenceStatus } : {}), ...(reviewsOffered() ? { reviews: true } : {}) });
         const reviewsOffered = () => !!editor && editor.actions.some(row => row.commands.includes('review'));
@@ -985,7 +989,7 @@
                 if (planWording) {
                     const wording = await useWording(value.source);
                     if (!active() || token !== serial) return false;
-                    controlTitles = wording.titles; itemFollowUps = wording.followUps;
+                    controlTitles = wording.titles; itemFollowUps = wording.followUps; gapRanking = wording.ranking;
                 }
                 selected = planId; selectedRevision = value.planRevision; clearView(); rendered = view.mount(content, value, viewOptions()); addGroupTabs();
                 try { timestamp(value.source.scoreAsOf); planNames.set(planId, 'Plan: ' + when(value.source.scoreAsOf).split(',')[0]); }

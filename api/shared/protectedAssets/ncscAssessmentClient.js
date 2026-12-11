@@ -149,9 +149,10 @@
             if (typeof option.applicable !== 'boolean') invalid();
         }
         for (const question of questions.values()) {
-            record(question, ['id', 'controlId', 'order', 'prompt', 'guidance', 'responseOptionIds'], ['sources', 'smallBusiness']);
+            record(question, ['id', 'controlId', 'order', 'prompt', 'guidance', 'responseOptionIds'], ['sources', 'smallBusiness', 'plainWords']);
             if (!controls.has(question.controlId)) invalid();
             integer(question.order, 1000000); text(question.prompt); guidance(question.guidance);
+            if (Object.hasOwn(question, 'plainWords')) text(question.plainWords);
             if (Object.hasOwn(question, 'sources')) sourceLinks(question.sources);
             if (Object.hasOwn(question, 'smallBusiness')) {
                 record(question.smallBusiness, ['question', 'meaning', 'example', 'checks']);

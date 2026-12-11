@@ -113,35 +113,47 @@ const NCSC_PROFILE_V2_DISPLAY_TOPICS = Object.freeze([
     topic('backup-recovery', 'Backup & Recovery', ['NF-NCSC-MCSS-DR-01-Q1', 'NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-MCSS-RP-01-Q1'])
 ]);
 
+const V2_SPEC = Object.freeze({ name: 'v2', version: NCSC_PROFILE_V2_VERSION, publishedAt: NCSC_PROFILE_V2_PUBLISHED_AT,
+    questionCount: 16, expectedSourceSha256: EXPECTED_NCSC_PROFILE_V2_SOURCE_SHA256,
+    expectedSha256: EXPECTED_NCSC_PROFILE_V2_SHA256, titleByControlId: TITLE_BY_CONTROL_ID, newControls: NEW_CONTROLS,
+    questions: QUESTIONS, responseOptions: RESPONSE_OPTIONS, addedLimitations: ADDED_LIMITATIONS });
+
 let published;
 
 function createNcscFrameworkProfileV2() {
-    if (published) return published;
-    const definition = buildDefinition();
-    const sourceDigest = digest({ basedOnCatalogueSha256: createAcceptedNcscFrameworkProfile().catalogueSha256,
-        controls: definition.controls, questions: definition.questions, responseOptions: definition.responseOptions,
-        statements: definition.statements });
-    assertPinned(EXPECTED_NCSC_PROFILE_V2_SOURCE_SHA256, sourceDigest, 'source');
-    definition.sourceCatalogueSha256 = sourceDigest;
-    const profileDigest = calculateFrameworkProfileSha256(definition);
-    assertPinned(EXPECTED_NCSC_PROFILE_V2_SHA256, profileDigest, 'profile');
-    definition.catalogueSha256 = profileDigest;
-    published = publishFrameworkProfile(definition);
+    if (!published) published = publishNcscProfile(V2_SPEC);
     return published;
 }
 
-function buildDefinition() {
+/** Publish one version of the NCSC-aligned small-business profile from its
+ * spec, checking both digests against the spec's pins. Later versions (such as
+ * ncscFrameworkProfileV3.js) use this so each keeps its own pinned content.
+ */
+function publishNcscProfile(spec) {
+    const definition = buildDefinition(spec);
+    const sourceDigest = digest({ basedOnCatalogueSha256: createAcceptedNcscFrameworkProfile().catalogueSha256,
+        controls: definition.controls, questions: definition.questions, responseOptions: definition.responseOptions,
+        statements: definition.statements });
+    assertPinned(spec.expectedSourceSha256, sourceDigest, `${spec.name} source`);
+    definition.sourceCatalogueSha256 = sourceDigest;
+    const profileDigest = calculateFrameworkProfileSha256(definition);
+    assertPinned(spec.expectedSha256, profileDigest, `${spec.name} profile`);
+    definition.catalogueSha256 = profileDigest;
+    return publishFrameworkProfile(definition);
+}
+
+function buildDefinition(spec) {
     const accepted = JSON.parse(JSON.stringify(createAcceptedNcscFrameworkProfile()));
-    const usedControlIds = new Set(QUESTIONS.map((question) => question.controlId));
+    const usedControlIds = new Set(spec.questions.map((question) => question.controlId));
     const controls = accepted.controls.filter((control) => usedControlIds.has(control.id)).map((control) => ({
-        ...control, title: TITLE_BY_CONTROL_ID[control.id] || control.title
+        ...control, title: spec.titleByControlId[control.id] || control.title
     }));
-    NEW_CONTROLS.forEach((control) => controls.push({ id: control.id, domainId: control.domainId, order: control.order,
+    spec.newControls.forEach((control) => controls.push({ id: control.id, domainId: control.domainId, order: control.order,
         title: control.title,
         guidance: { summary: control.summary, evidenceExamples: [...control.evidenceExamples], startingActions: [] },
         sourceIds: ['ncsc-framework'], sourceReferences: [] }));
     const controlById = new Map(controls.map((control) => [control.id, control]));
-    const questions = QUESTIONS.map((question) => {
+    const questions = spec.questions.map((question) => {
         const control = controlById.get(question.controlId);
         return { id: `${question.controlId}-Q${question.order}`, controlId: question.controlId, order: question.order,
             prompt: question.prompt,
@@ -151,15 +163,15 @@ function buildDefinition() {
     });
     const usedSourceIds = new Set([...accepted.framework.sourceIds, ...accepted.profile.sourceIds,
         ...accepted.domains.flatMap((domain) => domain.sourceIds), ...controls.flatMap((control) => control.sourceIds)]);
-    return { schemaVersion: accepted.schemaVersion, status: 'published', publishedAt: NCSC_PROFILE_V2_PUBLISHED_AT,
+    return { schemaVersion: accepted.schemaVersion, status: 'published', publishedAt: spec.publishedAt,
         framework: accepted.framework,
-        profile: { ...accepted.profile, version: NCSC_PROFILE_V2_VERSION,
+        profile: { ...accepted.profile, version: spec.version,
             title: 'NCSC-aligned cyber-security planning assessment',
-            description: 'A version-pinned 16-question planning assessment for New Zealand small and medium-sized organisations, with graded answers and weighted questions. The recorded date is the Minimum Cyber Security Standards 2025 v3 publication date, not an NCSC-asserted effective date.' },
-        statements: { ...accepted.statements, limitations: [...accepted.statements.limitations, ...ADDED_LIMITATIONS] },
+            description: `A version-pinned ${spec.questionCount}-question planning assessment for New Zealand small and medium-sized organisations, with graded answers and weighted questions. The recorded date is the Minimum Cyber Security Standards 2025 v3 publication date, not an NCSC-asserted effective date.` },
+        statements: { ...accepted.statements, limitations: [...accepted.statements.limitations, ...spec.addedLimitations] },
         sources: accepted.sources.filter((source) => usedSourceIds.has(source.id)),
         domains: accepted.domains, controls, questions,
-        responseOptions: RESPONSE_OPTIONS.map((value) => ({ ...value })) };
+        responseOptions: spec.responseOptions.map((value) => ({ ...value })) };
 }
 
 function option(id, label, implementationFactor) {
@@ -175,7 +187,7 @@ function topic(id, title, questionIds) {
 }
 
 function assertPinned(expected, actual, name) {
-    if (expected !== actual) throw new Error(`NCSC profile v2 ${name} digest does not match its pin`);
+    if (expected !== actual) throw new Error(`NCSC profile ${name} digest does not match its pin`);
 }
 
 function digest(value) {
@@ -196,5 +208,7 @@ module.exports = {
     NCSC_PROFILE_V2_DISPLAY_TOPICS,
     NCSC_PROFILE_V2_VERSION,
     PLANNING_SCORE_STATEMENT,
-    createNcscFrameworkProfileV2
+    STANDARD_OPTION_IDS,
+    createNcscFrameworkProfileV2,
+    ncscProfileParts: Object.freeze({ option, publishNcscProfile, q, topic })
 };

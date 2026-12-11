@@ -52,3 +52,12 @@ test('teardown on selection change also clears the previous answers', () => {
     expect(mount(root, { ...opts, isCurrent: () => false })).toBeNull();
     expect(root.children).toHaveLength(0);
 });
+test('states the letter requirement as must and asks about backups before restore testing', () => {
+    const text = render(fixture()).root.textContent;
+    expect(text).toContain('must, as a minimum, comply with CS-CMM Level 2');
+    expect(text).not.toMatch(/letter expects/);
+    const backup = text.indexOf('backed up regularly'), restore = text.indexOf('Then find the latest restore exercise');
+    expect(backup).toBeGreaterThan(-1);
+    expect(restore).toBeGreaterThan(backup);
+    expect(text).toContain('separate administrator sign-in that uses MFA');
+});

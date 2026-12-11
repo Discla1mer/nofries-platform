@@ -21,6 +21,7 @@ const { authority: customerAuthority } = require('../customerSignup/customerAuth
 const { resolveActiveMembership } = require('./membershipDomain');
 const { resolveOrganisation } = require('./tenantDomain');
 const { resolveEntitlements } = require('./entitlementDomain');
+const { paidCheckState } = require('./paidFrameworkDecisions');
 const { copy, fields, freeze, canonical, hash, equal, uuid, digest, id, revision, instant, scope, subject, unicode,
     CURRENT_COLUMNS, prepareCurrentRow, projectCurrentRow, instanceRecordValue, normalizeInstance } = require('./dashboardRuntimeRecords');
 const { RUNTIME_READ_RESOURCES, normaliseRuntimeReadEventInput, normaliseRuntimeReadAudit } = require('./dashboardRuntimeEvents');
@@ -2671,7 +2672,10 @@ function createPostgresDashboardAdministrationRepository(input) {
                             authoriseAdministration(actual) { if (!active) return false; inv.now(); return equal(actual, command); } });
                         const result = await repository.readAuthoritySnapshot(target,
                             freeze({ authenticated: true, subjectKey: command.actorSubjectKey }));
-                        return inv.charge(result, 1);
+                        // Read-only: tells staff whether every paid check is already given.
+                        const paidChecks = await paidCheckState(Object.freeze({ query: (sql, params) => inv.query(tx, sql, params) }),
+                            target, result.snapshot, result.evaluatedAt);
+                        return inv.charge(freeze({ ...result, paidChecks }), 1);
                     } finally { active = false; }
                 }, false);
             } catch (error) { throw errorResult(error); }

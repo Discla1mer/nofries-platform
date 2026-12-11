@@ -119,7 +119,7 @@ async function assertFocus(page) {
                 await page.goto(origin + shell + '#cyber-security');
                 await page.waitForFunction(() => document.body.dataset.dashboardState === 'ready');
                 await button(page, 'Start an assessment').waitFor();
-                if (withDraft) { await button(page, 'Start an assessment').click(); await page.locator('#ncsc-scope').fill(draft); }
+                if (withDraft) { await button(page, 'Change scope').click(); await page.locator('#ncsc-scope').fill(draft); }
                 assert.deepEqual(await page.evaluate(() => window.footerViolations), []);
             }
             for (const target of targets[shell]) {

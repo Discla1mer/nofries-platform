@@ -340,10 +340,10 @@
         // Question counts are the checks' own; times are rough at about a minute a question.
         const CHECK_GUIDES = {
             cyber_security: ['The NCSC’s baseline practices for New Zealand organisations.', '16 questions · about 15 min'],
-            essential_eight_ml1: ['Australia’s Essential Eight mitigation strategies at Maturity Level 1.', '29 questions · about 20 min'],
+            essential_eight_ml1: ['Australia’s Essential Eight mitigation strategies at Maturity Level 1.', '36 questions · about 25 min'],
             nz_privacy: ['How you meet the information privacy principles in the Privacy Act 2020.', '17 questions · about 10 min'],
             au_privacy: ['The Australian Privacy Principles and data breach readiness.', '15 questions · about 10 min'],
-            ai_governance: ['How your team uses AI tools and the rules around them.', '12 questions · about 10 min'],
+            ai_governance: ['How your team uses AI tools and the rules around them.', '13 questions · about 10 min'],
             it_optimisation: ['Your devices and software licences, and what is due for renewal.', 'About 15 min']
         };
         // Art set (#1488): hub cards carry drawn pictures from the generated art set (ink over a mustard wash).
@@ -1210,6 +1210,7 @@
                 if (!absent.length) return;
                 const empty = absent.length === checks.size;
                 if (empty && noPlan && pictureAvailable && options.mountCyber?.canStartCheck && !clientName) {
+                    priorities.hidden = true; // this card already leads with the start button
                     const card = element('section', 'picture-first-use');
                     const start = button('Start your cyber check', () => {
                         if (here() && main.contains(start)) navigate('cyber-security', true, undefined, START_NEW_ASSESSMENT);
@@ -1247,6 +1248,8 @@
                             slot.append(element('h3', '', label), result.figure, body);
                             body.append(element('strong', 'overview-headline visually-hidden', result.headline));
                         } else slot.append(element('h3', '', label), element('strong', 'overview-headline', result.headline));
+                        // #1551: a plain verdict beside the score (NCSC check only).
+                        if (result.band) body.append(element('span', 'score-band score-band-' + result.band.key, result.band.label));
                         if (result.note) body.append(element('p', '', result.note));
                         if (result.updatedAt) body.append(element('p', '', 'Saved ' + new Intl.DateTimeFormat('en-NZ',
                             { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(result.updatedAt))));
@@ -1622,15 +1625,10 @@
                     return item.key === 'improvement_plan' && stateFor(item.key) === 'ready';
                 });
                 let mountedChild;
-                const overview = available.find(item => item.key === 'overview' && stateFor(item.key) === 'ready');
                 if (pictureAvailable) presentation.openResultDetails = function (detailsId) {
                     if (active() && child === mountedChild) return mountedChild.requestLeave(() => {
                         render({ detailsId }); main.querySelector('h1').focus();
                     });
-                };
-                if (overview) presentation.openLiveOverview = function () {
-                    if (active() && mountedChild && child === mountedChild) return navigate(overview.route, true);
-                    return false;
                 };
                 if (improvementReady) {
                     presentation.openImprovement = function (sourceAssessment) {

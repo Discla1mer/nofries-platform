@@ -11,14 +11,16 @@ describe.each(['ai', 'it'])('%s fictional results', kind => {
         expect(root.querySelector('h2').textContent).toBe(profile.profile.title);
         expect(root.querySelectorAll('summary').map(n => n.textContent)).toEqual(profile.domains.map(d => d.title));
         expect(root.querySelectorAll('dt').map(n => n.textContent)).toEqual(profile.questions.map(q => q.prompt));
-        expect(root.querySelectorAll('dd').map(n => n.textContent)).toEqual(
-            Array(2).fill(['Yes', 'Partly', 'No', 'Unknown', 'Not answered']).flat());
-        expect(root.textContent).toContain('Yes: 2 · Partly: 2 · No: 2 · Unknown: 2 · Not answered: 2');
+        const shown = ['Yes', 'Partly', 'No', 'Unknown', 'Not answered'];
+        expect(root.querySelectorAll('dd').map(n => n.textContent)).toEqual(profile.questions.map((q, i) => shown[i % 5]));
+        expect(root.textContent).toContain(kind === 'ai'
+            ? 'Yes: 3 · Partly: 2 · No: 2 · Unknown: 2 · Not answered: 2'
+            : 'Yes: 2 · Partly: 2 · No: 2 · Unknown: 2 · Not answered: 2');
         expect(root.textContent).toContain(profile.statements.attribution);
         expect(root.textContent).toContain(profile.statements.claim);
         render(root, profile, { ...result, responses: [] });
         expect(root.querySelectorAll('h2')).toHaveLength(1);
-        expect(root.querySelectorAll('dd').map(n => n.textContent)).toEqual(Array(10).fill('Not answered'));
+        expect(root.querySelectorAll('dd').map(n => n.textContent)).toEqual(Array(profile.questions.length).fill('Not answered'));
     });
 
     test.each(['answer', 'question', 'duplicate', 'mixed profile', 'profileVersion', 'frameworkVersion',

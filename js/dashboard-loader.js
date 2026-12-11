@@ -32,10 +32,15 @@
     // Contact requests: three attempts in all, about 1s then 2s apart.
     const CONTACT_ATTEMPTS = 3, CONTACT_RETRY_MS = 1000;
     const ACTION_PLAN_LIMIT = 5;
+    // The improvement plan client's first page (its PAGE_SIZE is 20).
+    const FIRST_PLAN_PAGE = '/api/dashboard/improvement/plans?limit=20';
     // One steady message while the dashboard opens (round 2: three changing
     // lines over 6 to 16 seconds read as separate waits). Retries still say so.
     const OPENING_MESSAGE = 'Getting your dashboard ready. This can take up to 20 seconds.';
     const OPENING_DETAIL = 'Please keep this page open.';
+    // #1551: a signed-in switch (another organisation, Organisations, Work
+    // queue) shows one small line, not the full opening screen.
+    const INLINE_MESSAGE = 'Loading…';
     const MAX_RECONCILIATIONS = 2;
     const ADD_ORG_RETURN = 'nofries-return-add-organisation';
     // #693: what was typed into Add organisation, kept in this tab only while
@@ -449,7 +454,7 @@
         if (blockPendingClientNavigation(cycle)) return false;
         return !clientDraft(cycle)?.dirty || window.confirm('Discard unsaved organisation details?');
     }
-    function begin(draft) {
+    function begin(draft, inline) {
         // Content is about to be cleared. If the keyboard user was in it, keep
         // focus on the loading heading instead of letting it fall to the page.
         const focused = document.activeElement;
@@ -457,7 +462,8 @@
             .some(function (region) { return region && typeof region.contains === 'function' && region.contains(focused); });
         dispose(active);
         linkExit = null;
-        const cycle = { closed: false, cleanup: [], session: null, busy: true, clientDraft: draft || null, directoryPageCount: 0 };
+        const cycle = { closed: false, cleanup: [], session: null, busy: true, clientDraft: draft || null, directoryPageCount: 0,
+            inline: hadSession && typeof inline === 'string' ? inline : null };
         cycle.cleanup.push(function () { window.clearTimeout(cycle.expiryTimer); });
         active = cycle;
         clearContent();
@@ -479,6 +485,7 @@
             unavailable: ['No Fries is having a temporary problem', 'We could not open your dashboard just now. Try again in a moment. You do not need to sign in again.', 'This is a temporary service problem, not a lost sign-in.'],
             signout: ['Sign-out is not confirmed', 'The request may still complete. Retry to check sign-out.', 'Dashboard content has been cleared.']
         }[state];
+        if (state === 'loading' && cycle.inline) { copy[0] = cycle.inline; copy[1] = INLINE_MESSAGE; copy[2] = ''; }
         if (state === 'ready' && cycle.session?.purpose === 'customer') {
             if (cycle.session.accountType === 'company') copy[1] = 'View your organisation’s saved assessment and next actions.';
             else if (cycle.session.accountType === 'consultant') {
@@ -487,6 +494,8 @@
             }
         }
         document.body.dataset.dashboardState = state;
+        if (state === 'loading' && cycle.inline) document.body.dataset.dashboardLoading = 'inline';
+        else delete document.body.dataset.dashboardLoading;
         document.body.dataset.dashboardAccountType = cycle.session?.accountType || '';
         elements.panel.hidden = gateway && ['loading', 'unauthenticated'].includes(state) && !hadSession;
         if (skipLink) {
@@ -507,7 +516,7 @@
         }
         elements.heading.textContent = copy[0];
         elements.message.textContent = copy[1];
-        elements.status.textContent = state === 'loading' && cycle.openingOrganisation || copy[2];
+        elements.status.textContent = copy[2];
         elements.retry.hidden = !['unavailable', 'signout', 'denied'].includes(state);
         elements.retry.disabled = false;
         elements.signIn.hidden = !['unauthenticated', 'expired', 'denied', 'setup'].includes(state);
@@ -881,9 +890,16 @@
     }
     function loadingStage(cycle, message, detail) {
         if (!current(cycle) || document.body.dataset.dashboardState !== 'loading') return;
+        if (cycle.inline) {
+            // Restores the small line after a retry notice; never the full screen.
+            elements.heading.textContent = cycle.inline;
+            elements.message.textContent = message === OPENING_MESSAGE ? INLINE_MESSAGE : message;
+            elements.status.textContent = detail === OPENING_DETAIL ? '' : detail;
+            return;
+        }
         elements.heading.textContent = 'Opening your dashboard';
         elements.message.textContent = message;
-        elements.status.textContent = cycle.openingOrganisation || detail;
+        elements.status.textContent = detail;
     }
     function waitForRetry(cycle, ms, updating, reference) {
         if (current(cycle) && document.body.dataset.dashboardState === 'loading') {
@@ -1198,7 +1214,7 @@
         if (!current(cycle)) return;
         if (!sameSession(value, fresh)) {
             if (transitions >= MAX_RECONCILIATIONS) throw invalid();
-            const next = begin();
+            const next = begin(undefined, cycle.inline || undefined);
             next.workQueueTarget = cycle.workQueueTarget;
             next.workQueueFilters = cycle.workQueueFilters;
             next.workQueueFocus = cycle.workQueueFocus;
@@ -1642,8 +1658,6 @@
                 elements.choices.querySelectorAll('.client-workspace-row').forEach(function (row) { row.remove(); });
                 elements.choices.querySelectorAll('.consultant-organisation-empty').forEach(function (row) { row.remove(); });
                 let incomplete = 0;
-                const slotRule = clients.some(function (client) { return Object.prototype.hasOwnProperty.call(client, 'discardable'); })
-                    ? ' There is no limit on active clients. You can add up to 25 client organisations in total, including drafts and discarded drafts.' : '';
                 clientNames.clear();
                 archivedBindingIds = new Set(clients.filter(function (client) { return client.archived === true; })
                     .map(function (client) { return client.bindingId; }));
@@ -1679,14 +1693,14 @@
                 if (readOnly) content.append(element('p', 'Your saved organisation setups have been kept. Further setup steps are currently unavailable.'));
                 else if (unlimitedList || state.remaining > 0) {
                     content.append(element('p', unlimitedList ? 'There is no product limit on the number of organisations you can manage. Each organisation needs its own authorised access and agreed scope.'
-                        : state.remaining + (state.remaining === 1 ? ' client slot remains.' : ' client slots remain.') + slotRule));
+                        : 'You can add ' + state.remaining + (state.remaining === 1 ? ' more client organisation.' : ' more client organisations.')));
                     const first = !clients.length && listCursor === null && !cycle.clientHasMore &&
                         !cycle.directoryHasMore && cycle.directoryRows.length <= 1;
                     const add = button(first ? 'Add your first client' : 'Add organisation', function () { if (available()) form(); });
                     if (first) add.id = 'clientSetupFirstAdd';
                     add.classList.add('client-action-primary'); content.append(add);
                 } else {
-                    content.append(element('p', 'No client slots remain.' + slotRule));
+                    content.append(element('p', 'You cannot add more client organisations.'));
                     // #721: say what to do at the limit instead of stopping there.
                     const more = element('p', 'Need more clients? '), ask = element('a', 'Contact us');
                     ask.href = '/contact.html'; more.append(ask, element('span', ' and we will sort it out with you.'));
@@ -1773,7 +1787,7 @@
                     if (row.dataset.requestId === responseRequestId) row.remove();
                 });
                 heading.textContent = 'Client setup complete';
-                status.textContent = 'Client dashboard ready. Look for the client in your organisations.';
+                status.textContent = 'Client dashboard ready. Opening it now.';
                 const refresh = button('Back to organisations', function () {
                     if (!available()) return;
                     const next = begin(); next.forcePortfolio = true;
@@ -1784,6 +1798,18 @@
                 // setup is never used to manufacture a selectable workspace.
                 const previous = new Set(cycle.directoryRows.map(function (row) { return row.bindingId; }));
                 const name = state.organisationName || clientNames.get(responseRequestId);
+                // Open the new client once the directory lists it, through the same
+                // selection command as the Organisations list. Only one new row with
+                // this name counts; otherwise the person chooses it themselves.
+                cycle.openAddedClient = function (value, rows) {
+                    if (refresh.parentElement !== content) { cycle.openAddedClient = null; return; }
+                    const added = rows.filter(function (row) { return !previous.has(row.bindingId) && row.organisationLabel === name; });
+                    if (added.length !== 1) return;
+                    cycle.openAddedClient = null;
+                    Promise.resolve().then(function () {
+                        if (available() && refresh.parentElement === content) openDirectoryBinding(cycle, value, added[0], '#overview');
+                    });
+                };
                 revalidate(cycle);
                 // Discovery may lag a successful write. While this confirmation is
                 // open, retry reads only, stopping once a new matching row appears.
@@ -1806,7 +1832,7 @@
         return leave(cycle, function () {
             lastOrganisationRoute = currentRoute() || lastOrganisationRoute;
             window.history.replaceState(null, '', '#organisations');
-            const next = begin(); next.forcePortfolio = true;
+            const next = begin(undefined, 'Organisations'); next.forcePortfolio = true;
             reconcile(next, 0, false).catch(function (error) { failure(next, error); });
         });
     }
@@ -1839,7 +1865,7 @@
                 leave(cycle, function () {
                     lastOrganisationRoute = currentRoute() || lastOrganisationRoute;
                     window.history.replaceState(null, '', item[1]);
-                    const next = begin(); next.forcePortfolio = true;
+                    const next = begin(undefined, item[0]); next.forcePortfolio = true;
                     next.workQueueFilters = cycle.workQueueFilters;
                     next.workQueueFocus = cycle.workQueueFocus;
                     reconcile(next, 0, false).catch(function (error) { failure(next, error); });
@@ -2036,7 +2062,7 @@
             if (!live() || loading || cycle.authorityPending || unresolved || !page || !page.rows.includes(row)) return;
             leave(cycle, function () {
                 cycle.workQueueFocus = [row.bindingId, row.planId, row.actionId].join('/');
-                const next = begin(); next.workQueueFilters = filters; next.workQueueFocus = cycle.workQueueFocus;
+                const next = begin(undefined, 'Opening plan'); next.workQueueFilters = filters; next.workQueueFocus = cycle.workQueueFocus;
                 next.workQueueTarget = Object.freeze({ bindingId: row.bindingId, planId: row.planId, actionId: row.actionId, planRevision: row.planRevision });
                 window.history.replaceState(null, '', '#improvement-plan');
                 try {
@@ -2202,15 +2228,6 @@
         const mountCyber = function (root, presentation) {
             if (!current(cycle)) throw invalid();
             return questionnaire.mount(root, { window: window, metadata: value.metadata, ...profileMetadata, client: client,
-                ...(cycle.session?.liveAssessmentAvailable === true && presentation?.openLiveOverview ? {
-                    firstSeal: {
-                        current: () => current(cycle) && !cycle.authorityPending && !cycle.revalidating &&
-                            !cycle.quietRefreshFailed && !unresolved && cycle.session?.liveAssessmentAvailable === true &&
-                            cycle.session.generation === snapshot.generation && cycle.session.selectedBindingId === snapshot.selectedBindingId &&
-                            Date.parse(cycle.session.expiresAt) > Date.now() && root.isConnected,
-                        openOverview: presentation.openLiveOverview
-                    }
-                } : {}),
                 ...reportOptions(),
                 presentationMode: value.presentationMode, organisationId: organisationId,
                 displayName: presentation && presentation.displayName,
@@ -2410,8 +2427,13 @@
                         return stored[key] === candidate.profileRef[key];
                     });
                 });
-                return metadata ? { controlTitles: Object.assign(planTitles(metadata), questionnaire.splitQuestionTitles(metadata)),
-                    itemFollowUps: planFollowUps(metadata) } : null;
+                if (!metadata) return null;
+                // #1551: the plan lists its gaps in the order Results ranks them for this submission.
+                const model = questionnaire.resultModel(read.assessment, metadata, organisationId);
+                const gapRanking = model ? { outputSha256: read.assessment.submission.evaluation.outputSha256,
+                    itemIds: questionnaire.topGaps(model, metadata, metadata.questions.length).map(function (gap) { return gap.itemId; }) } : null;
+                return { controlTitles: Object.assign(planTitles(metadata), questionnaire.splitQuestionTitles(metadata)),
+                    itemFollowUps: planFollowUps(metadata), ...(gapRanking ? { gapRanking: gapRanking } : {}) };
             };
             mountCyber.planWording = function (assessmentId) {
                 if (!current(cycle) || cycle.authorityPending) return Promise.reject(invalid());
@@ -2468,6 +2490,11 @@
         const toolSource = row => plain({ assessmentId: row.assessmentId, revision: row.revision,
             revisionSha256: row.revisionSha256, profileRef: plain(row.profileRef), submittedAt: row.updatedAt });
         async function submittedForTools() {
+            if (!current(cycle) || cycle.authorityPending) throw invalid();
+            // #1551: the current assessment does not depend on the list, so both
+            // reads start together. The same checks below still bind them.
+            const live = cycle.session?.liveAssessmentAvailable === true ? client.live(plain({ view: 'current' })) : null;
+            if (live) live.catch(function () {});
             let after = null, complete = false;
             const submitted = [];
             for (let pageCount = 0; pageCount < 100; pageCount++) {
@@ -2484,7 +2511,7 @@
             submitted.sort(function (a, b) { return b.updatedAt.localeCompare(a.updatedAt) || a.assessmentId.localeCompare(b.assessmentId); });
             let currentAssessment = null;
             if (cycle.session?.liveAssessmentAvailable === true) {
-                currentAssessment = (await client.live(plain({ view: 'current' }))).current;
+                currentAssessment = (await (live || client.live(plain({ view: 'current' })))).current;
                 if (!current(cycle) || cycle.authorityPending || Boolean(currentAssessment) !== Boolean(submitted.length)) throw invalid();
                 if (currentAssessment) {
                     const index = submitted.findIndex(row => row.assessmentId === currentAssessment.assessmentId &&
@@ -2503,6 +2530,14 @@
             }) || null;
         };
         mountCyber.readToolActions = async function (read, context) {
+            // #1551: the first plan page does not depend on the assessment list,
+            // so it starts alongside it and is handed over once, unchanged.
+            let early = context ? null : read(FIRST_PLAN_PAGE);
+            if (early) early.catch(function () {});
+            const planRead = function (path) {
+                if (early && path === FIRST_PLAN_PAGE) { const once = early; early = null; return once; }
+                return read(path);
+            };
             const { submitted, currentAssessment } = context || await submittedForTools();
             if (!submitted.length) return null;
             const plans = window.NoFriesImprovementActionPlanClient;
@@ -2515,7 +2550,7 @@
                     !questionnaire.resultModel(detail, metadataFor(detail.profileRef), organisationId)) throw invalid();
                 return detail;
             }
-            return plans.readApplicableActions(read, organisationId, submitted.map(toolSource), history, assessment);
+            return plans.readApplicableActions(planRead, organisationId, submitted.map(toolSource), history, assessment);
         };
         mountCyber.readBoardChecks = async function () {
             const context = await submittedForTools();
@@ -3942,6 +3977,19 @@
         }
         return choices;
     }
+    // The one way a directory row is opened: the server's selection command
+    // decides access. A route names the view to open; otherwise the last one.
+    function openDirectoryBinding(cycle, value, binding, route) {
+        if (!current(cycle) || cycle.busy || cycle.authorityPending || unresolved || blockPendingClientNavigation(cycle)) return;
+        leave(cycle, function () {
+            lastOrganisationRoute = route || currentRoute() || lastOrganisationRoute;
+            const next = begin(undefined, 'Opening ' + binding.organisationLabel);
+            try {
+                const pending = command('selection', { bindingId: binding.bindingId, expectedGeneration: value.generation, operationId: secureId() });
+                execute(next, pending).catch(function (error) { failure(next, error); });
+            } catch (error) { failure(next, error); }
+        });
+    }
     function renderDirectory(cycle, value, rows, nextAfterBindingId, pageCount) {
         cycle.directoryPageCount = pageCount;
         cycle.directoryHasMore = nextAfterBindingId !== null;
@@ -3965,19 +4013,7 @@
                 button = document.createElement('button');
                 button.type = 'button';
                 button.setAttribute('data-binding-id', binding.bindingId);
-                button.addEventListener('click', function () {
-                    if (!current(cycle) || cycle.busy || cycle.authorityPending || unresolved || blockPendingClientNavigation(cycle)) return;
-                    leave(cycle, function () {
-                        lastOrganisationRoute = currentRoute() || lastOrganisationRoute;
-                        const next = begin();
-                        next.openingOrganisation = 'Opening ' + binding.organisationLabel + '…';
-                        elements.status.textContent = next.openingOrganisation;
-                        try {
-                            const pending = command('selection', { bindingId: binding.bindingId, expectedGeneration: value.generation, operationId: secureId() });
-                            execute(next, pending).catch(function (error) { failure(next, error); });
-                        } catch (error) { failure(next, error); }
-                    });
-                });
+                button.addEventListener('click', function () { openDirectoryBinding(cycle, value, binding); });
             }
             button.textContent = binding.organisationLabel;
             const paidStatus = Object.prototype.hasOwnProperty.call(binding, 'paidStatus')
@@ -4061,6 +4097,7 @@
             });
         };
         cycle.cleanup.push(function () { elements.more.onclick = null; });
+        if (cycle.openAddedClient) cycle.openAddedClient(value, rows);
     }
     function assets(cycle) {
         function load(tag, metadata, path) {

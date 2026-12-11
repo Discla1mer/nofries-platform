@@ -100,14 +100,16 @@ const { renderV1Parity } = require('./fixtures/overviewParity');
 // #1473 redraws the gauge as a crayon arc (outline, gradient, filter, tick) in the three DOMs that
 // draw it; with main's gaugeSpec all three digests match. Models, requests and actions are unchanged.
 // #1488 adds the wax crayon and hatching pictures as gauge patterns in the same three DOMs; nothing else changes.
+// #1551 shows the headline score as a whole number with a verdict badge in the three DOMs that show a saved
+// score (the gauge centre, the Reported implementation card and the grid lead). Models, requests and actions are unchanged.
 const EXPECTED_V1 = {
-    "mixed single result": {"dom": "d009187b58e1328ad323c6c417d81182921a3849b6384573c8ecc9ae491ff1b4", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "three results and a draft, compared": {"dom": "f644956b486224a33e180df2be29305af4d046933dddcffa0529a80f9f05b992", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "mixed single result": {"dom": "bb0a00da9d00a799e2b3c4c85031c6ed64cd203ad913adbb729a22c9b5849b21", "models": "1090aaaa9a72e144276c87fbf806f98258434689b118da98fff5587466657317", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "three results and a draft, compared": {"dom": "2e6ff4242b75e3acac60531397cad22721e47f60403eccd8c2dcef1acef7abcb", "models": "4b41f9a9893a8523e0efd203626b5b51a21332e766a8385320879abf5237386b", "requests": "845dc7275fade1a166f73f9517ca9da94f526f1932a61d894e605e4d8d7921ef", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     "draft only": {"dom": "798fb7b186cc77431a0884a8117f858a6e6b9e58000b7bd66c868791f3d25899", "models": "2772bcc0d42c03eee0cc71978e76ca33cba06678d81d480bce411aae65809881", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     "empty organisation": {"dom": "90e39954e3ee18d1c4fe64549e5a90c422fd9f898c2477b38af14a14c222ddb4", "models": "3780390742e7759777266b571cc73e3936831d9932af25d137babd5ca79c5934", "requests": "9d958ad5c85eeed7346a66959c79d22e6c4551a3b2f3a623487e26109fa09d0c", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
     // #1333 adds the whole-plan explanation beside Plan this in saved NCSC details.
     "mostly unknown, with actions and plan links": {"dom": "bee56b0e9bd049b5583ef57bd5015153471bd48627b2febe4c9cc26da823c4f0", "models": "78c602dbc29aad06bbf3e00ca09ea209489ef405838263f7f72d1d8a12b64daf", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
-    "two gaps only": {"dom": "22bb9d3ef27c8db6fd095ca46a8407cdafe355ecaa3bb8702a8e75eea3ae382e", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
+    "two gaps only": {"dom": "f2ae9c641439bf8753ebb876ecba143dc6c8ea1ff34a412eaf3d2f692fa607db", "models": "19b587b318bcb19a3a828fd9ebac9fc5364dc2a6a982544c2e3fec843c15e3c1", "requests": "0bc62d8a75163b4c0cbd9eae4bf23d3fb1075fc46f1296b9ca669d132522ccbe", "actions": "a006ff3a784b175c348ddfec4e3c53b0089542274d862d2546d07e4bd9c0e274"},
 };
 
 test('flag off: v1 Overview, Actions summary, client models and requests match the recorded v1 baseline', async () => {
