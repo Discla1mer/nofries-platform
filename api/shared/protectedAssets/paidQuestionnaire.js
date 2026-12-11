@@ -5,9 +5,16 @@
 }(globalThis, function () {
     'use strict';
 
+    // #1582: answers save themselves after a short pause, so a burst of answers
+    // is one request and one revision. The server refuses saves from revision 511,
+    // so automatic saving stops at 500 and leaves room for Save progress and Submit.
+    const AUTOSAVE_IDLE_MS = 1500, AUTOSAVE_LAST_REVISION = 500;
+    // A rate-limited save (HTTP 429) waits longer each time before it tries again.
+    const BACKOFF_MS = [30000, 60000, 120000, 300000];
+
     // The host supplies the authorised GET/start envelope and pinned publication,
     // and disposes this mount whenever the organisation, session or selection changes.
-    function mount(container, { record, publication, isCurrent, mutate, showResults }, appendQuestionHelp) {
+    function mount(container, { record, publication, isCurrent, mutate, showResults, autosaveIdleMs }, appendQuestionHelp) {
         const doc = container.ownerDocument;
         function node(tag, text, className) {
             const el = doc.createElement(tag);
@@ -54,6 +61,13 @@
         const edits = new Map();
         let current = questions.find(q => !saved.has(q.id)) || questions[0], unanswered = false;
         let pending, busy = false, closed = false, message = '';
+        // auto: the running request is an automatic save, which leaves the form usable.
+        // held: why automatic saving is waiting (a daily limit or too many saves).
+        let auto = false, timer = null, resumeTimer = null, inflight = null, flushQueued = false;
+        let held = '', backoff = 0, savedOnce = false, refreshView = () => {};
+        const idleMs = Number.isFinite(autosaveIdleMs) && autosaveIdleMs >= 0 ? autosaveIdleMs : AUTOSAVE_IDLE_MS;
+        const blocked = () => busy && !auto;
+        const unconfirmed = () => !!pending && !busy;
         const live = () => !closed && view.parentNode === container && isCurrent() === true;
         const answer = q => edits.get(q.id) || saved.get(q.id);
         const complete = q => {
@@ -61,15 +75,55 @@
             return !!value && (choices.get(value.optionId).applicable || !!value.rationale?.trim());
         };
         const same = (a, b) => a?.optionId === b?.optionId && a?.rationale === b?.rationale;
+        // Answers are compared as they are sent: a reason without its surrounding spaces.
+        const trimmed = row => row && { ...row, rationale: row.rationale === null ? null : row.rationale.trim() };
+        const sendable = () => [...edits.keys()].filter(itemId => complete(byId.get(itemId)));
+        function autoAllowed() {
+            return live() && !pending && !held && record.assessment.revision < AUTOSAVE_LAST_REVISION && sendable().length > 0;
+        }
+        // What the person sees about saving: a problem first, then Saving…, then Saved.
+        function saveState() {
+            if (message) return message;
+            if (busy || timer !== null && autoAllowed()) return 'Saving your answers…';
+            if (held) return held;
+            if (!edits.size) return savedOnce ? 'Progress saved.' : '';
+            if (!sendable().length) return 'Some answers are not saved yet. Add a reason where an answer does not apply.';
+            if (record.assessment.revision >= AUTOSAVE_LAST_REVISION) return 'Automatic saving has stopped for this assessment. Use Save progress to save your answers.';
+            return 'Unsaved changes (' + edits.size + ').';
+        }
+        function cancel() { if (timer !== null) { clearTimeout(timer); timer = null; } }
+        function schedule(delay = idleMs) {
+            cancel();
+            if (!live()) return;
+            timer = setTimeout(() => { timer = null; autosave(); }, delay);
+            if (typeof timer?.unref === 'function') timer.unref();
+        }
+        function autosave() {
+            cancel();
+            // A running save schedules the rest of the answers when it finishes.
+            if (busy) return;
+            if (autoAllowed()) write('save', true);
+            else refreshView();
+        }
+        // Send waiting answers now, and wait for any save that is running.
+        async function flushNow() {
+            for (let round = 0; round < 20 && (inflight || autoAllowed()); round += 1) {
+                cancel();
+                await (inflight || write('save', true));
+            }
+        }
+        function whenHidden() { if (doc.visibilityState === 'hidden' && timer !== null) autosave(); }
+        if (typeof doc.addEventListener === 'function') doc.addEventListener('visibilitychange', whenHidden);
         const hasUnsavedChanges = () => edits.size > 0;
         // Warn before the tab closes or reloads only while answers are unsaved.
         const win = doc.defaultView;
         let guarded = false;
         function beforeUnload(event) {
             if (closed || !hasUnsavedChanges()) return undefined;
+            // Some browsers show the prompt only for a non-empty returnValue.
             event.preventDefault();
-            event.returnValue = '';
-            return '';
+            event.returnValue = true;
+            return true;
         }
         function guard() {
             const wanted = !closed && hasUnsavedChanges();
@@ -79,13 +133,17 @@
             guarded = wanted;
         }
         function edit(value) {
-            if (same(value, saved.get(value.itemId))) edits.delete(value.itemId);
+            if (same(trimmed(value), saved.get(value.itemId))) edits.delete(value.itemId);
             else edits.set(value.itemId, value);
             message = '';
             guard();
+            schedule();
         }
         function destroy() {
             closed = true;
+            cancel();
+            clearTimeout(resumeTimer);
+            if (typeof doc.removeEventListener === 'function') doc.removeEventListener('visibilitychange', whenHidden);
             guard();
             view.remove();
             view.replaceChildren();
@@ -106,7 +164,7 @@
         function button(label, action, primary = false) {
             const b = node('button', label, 'dashboard-button' + (primary ? '' : ' dashboard-button-secondary'));
             b.type = 'button';
-            b.onclick = () => { if (live() && !busy) action(); };
+            b.onclick = () => { if (live() && !blocked()) action(); };
             return b;
         }
         function render(focus) {
@@ -142,7 +200,7 @@
                 select.selectedIndex = sections.indexOf(section);
                 const count = questions.filter(q => saved.has(q.id) && !edits.has(q.id)).length;
                 progress.textContent = count + ' of ' + questions.length + ' answers saved';
-                status.textContent = message || (edits.size ? 'Unsaved changes (' + edits.size + ').' : '');
+                status.textContent = saveState();
             }
             const filterLabel = node('label', undefined, 'ncsc-option');
             const filter = node('input');
@@ -191,7 +249,7 @@
             });
             function refresh() {
                 updateCounts();
-                save.disabled = busy || !edits.size;
+                save.disabled = blocked() || !edits.size;
                 submit.hidden = questions.some(q => !complete(q)) || edits.size > 0;
                 submit.disabled = busy;
             }
@@ -203,7 +261,7 @@
                     radio.name = 'answer';
                     radio.checked = answer(current)?.optionId === optionId;
                     radio.onchange = () => {
-                        if (!live() || busy || pending) return;
+                        if (!live() || blocked() || unconfirmed()) return;
                         edit({ itemId: current.id, optionId, rationale: choices.get(optionId).applicable ? null : '' });
                         updateReason();
                         refresh();
@@ -213,7 +271,7 @@
                 }
                 updateReason();
                 reason.oninput = () => {
-                    if (!live() || busy || pending) return;
+                    if (!live() || blocked() || unconfirmed()) return;
                     edit({ ...answer(current), rationale: reason.value });
                     reason.setCustomValidity('');
                     refresh();
@@ -262,7 +320,8 @@
                 view.append(attribution);
             }
             refresh();
-            if (pending) {
+            refreshView = refresh;
+            if (pending && !auto) {
                 view.querySelectorAll('select,input,textarea,button').forEach(el => { el.disabled = true; });
                 if (!busy) actions.append(button('Try again', () => write(pending.action), true));
             }
@@ -274,16 +333,25 @@
             }
             if (focus === 'status') { status.tabIndex = -1; status.focus(); }
         }
-        async function write(action) {
-            if (!live() || busy) return;
+        // automatic: a save started by the pause after answering. It skips answers that still
+        // need a reason, shows no validation and leaves the form usable while it runs.
+        async function write(action, automatic = false) {
+            if (!live()) return;
+            if (busy) {
+                if (auto && !automatic && action === 'save') flushQueued = true;
+                return;
+            }
+            cancel();
             if (!pending) {
-                const invalid = questions.find(q => edits.has(q.id) && !complete(q));
+                if (automatic && !autoAllowed()) { refreshView(); return; }
+                const invalid = !automatic && questions.find(q => edits.has(q.id) && !complete(q));
                 if (invalid) { current = invalid; render('reason'); return; }
                 if (action === 'save' ? !edits.size : edits.size || questions.some(q => !complete(q))) return;
                 // Leave room for the command envelope inside the dashboard's 64 KiB limit.
                 const responses = [];
                 let bytes = 0;
                 for (const row of edits.values()) {
+                    if (automatic && !complete(byId.get(row.itemId))) continue;
                     const response = { ...row, rationale: row.rationale === null ? null : {text: row.rationale.trim()} };
                     bytes += new TextEncoder().encode(JSON.stringify(response)).length + 1;
                     if (bytes > 60000) break;
@@ -293,10 +361,15 @@
                     payload: action === 'save' ? {responses} : {} } };
             }
             const command = pending;
-            let moreChanges = false;
+            let moreChanges = false, queued = false, finished;
+            inflight = new Promise(resolve => { finished = resolve; });
             busy = true;
-            message = action === 'save' ? 'Saving your answers…' : 'Submitting your answers…';
-            render('status');
+            auto = automatic;
+            if (automatic) refreshView();
+            else {
+                message = action === 'save' ? 'Saving your answers…' : 'Submitting your answers…';
+                render('status');
+            }
             try {
                 const next = await mutate(endpoint + '/' + action, command.body);
                 if (!live()) return;
@@ -310,32 +383,61 @@
                     (action === 'save' ? next.assessment.status !== 'in-progress' :
                         next.assessment.status !== 'submitted' || !next.assessment.submission)) throw new Error('unconfirmed');
                 saved = accepted;
-                for (const row of command.body.payload.responses || []) edits.delete(row.itemId);
+                // Keep any answer changed again while this save was running.
+                for (const [itemId, row] of edits) if (same(trimmed(row), saved.get(itemId))) edits.delete(itemId);
                 guard();
                 record = next;
                 pending = null;
+                held = '';
+                backoff = 0;
+                clearTimeout(resumeTimer);
+                savedOnce = true;
                 if (action === 'submit') { sealed(); return; }
                 moreChanges = edits.size > 0;
-                message = moreChanges ? 'Saving your answers…' : 'Progress saved.';
-                if (unanswered && complete(current)) current = questions.find(q => !complete(q)) || current;
+                message = '';
+                if (!automatic && unanswered && complete(current)) current = questions.find(q => !complete(q)) || current;
             } catch (error) {
                 if (!live()) return;
                 if ([401, 403, 404].includes(error.status)) { stop('This assessment is unavailable.'); return; }
                 if (error.code === 'framework_quota_exceeded') {
                     pending = null;
-                    message = 'Daily limit reached. Your answers are kept on this page. Try again tomorrow.';
+                    message = '';
+                    held = 'Daily limit reached. Your answers are kept on this page. Try again tomorrow.';
+                    return;
+                }
+                if (error.status === 429) {
+                    // Not applied: wait, then try the answers again under a new request.
+                    pending = null;
+                    message = '';
+                    held = 'Too many saves just now. Your answers are kept on this page and will be saved shortly.';
+                    clearTimeout(resumeTimer);
+                    resumeTimer = setTimeout(() => { resumeTimer = null; held = ''; autosave(); }, BACKOFF_MS[Math.min(backoff++, BACKOFF_MS.length - 1)]);
+                    if (typeof resumeTimer?.unref === 'function') resumeTimer.unref();
                     return;
                 }
                 if (error.status === 409) { stop('This assessment has changed. Reopen it to see the latest saved answers.'); return; }
                 if (error.status >= 400 && error.status < 500) {
                     pending = null;
                     message = 'Your changes were declined. Check your answers and try again.';
-                } else message = 'The outcome is unconfirmed. Try again to check the same request.';
+                } else message = action === 'save' ? 'Couldn\'t save your answers. They are kept on this page. Try again to check the same request.' :
+                    'The outcome is unconfirmed. Try again to check the same request.';
             } finally {
                 busy = false;
-                if (live()) render('status');
+                auto = false;
+                queued = flushQueued;
+                flushQueued = false;
+                inflight = null;
+                finished();
+                // An automatic save redraws only the counts and status, so focus stays on the answer.
+                if (live()) {
+                    if (automatic && !pending) refreshView();
+                    else render('status');
+                }
             }
-            if (moreChanges && live()) await write('save');
+            if (!moreChanges || !live()) return;
+            // Save progress pressed during an automatic save sends the rest straight away.
+            if (automatic && !queued) schedule();
+            else await write('save');
         }
         container.replaceChildren(view);
         if (['created', 'in-progress'].includes(record.assessment.status)) render();
@@ -343,6 +445,9 @@
         return {
             destroy, hasUnsavedChanges,
             async requestLeave(commit) {
+                if (blocked()) return false;
+                // Save waiting answers first, so leaving only asks when something cannot be saved.
+                if (!closed && !unconfirmed()) await flushNow();
                 if (busy) return false;
                 if (!closed && pending && !doc.defaultView.confirm('The last request is unconfirmed. Leave and check the saved assessment later?')) return false;
                 if (!closed && !pending && edits.size && !doc.defaultView.confirm('Leave and discard your unsaved changes?')) return false;
