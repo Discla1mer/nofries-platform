@@ -1642,8 +1642,6 @@
                 elements.choices.querySelectorAll('.client-workspace-row').forEach(function (row) { row.remove(); });
                 elements.choices.querySelectorAll('.consultant-organisation-empty').forEach(function (row) { row.remove(); });
                 let incomplete = 0;
-                const slotRule = clients.some(function (client) { return Object.prototype.hasOwnProperty.call(client, 'discardable'); })
-                    ? ' There is no limit on active clients. You can add up to 25 client organisations in total, including drafts and discarded drafts.' : '';
                 clientNames.clear();
                 archivedBindingIds = new Set(clients.filter(function (client) { return client.archived === true; })
                     .map(function (client) { return client.bindingId; }));
@@ -1679,14 +1677,14 @@
                 if (readOnly) content.append(element('p', 'Your saved organisation setups have been kept. Further setup steps are currently unavailable.'));
                 else if (unlimitedList || state.remaining > 0) {
                     content.append(element('p', unlimitedList ? 'There is no product limit on the number of organisations you can manage. Each organisation needs its own authorised access and agreed scope.'
-                        : state.remaining + (state.remaining === 1 ? ' client slot remains.' : ' client slots remain.') + slotRule));
+                        : 'You can add ' + state.remaining + (state.remaining === 1 ? ' more client organisation.' : ' more client organisations.')));
                     const first = !clients.length && listCursor === null && !cycle.clientHasMore &&
                         !cycle.directoryHasMore && cycle.directoryRows.length <= 1;
                     const add = button(first ? 'Add your first client' : 'Add organisation', function () { if (available()) form(); });
                     if (first) add.id = 'clientSetupFirstAdd';
                     add.classList.add('client-action-primary'); content.append(add);
                 } else {
-                    content.append(element('p', 'No client slots remain.' + slotRule));
+                    content.append(element('p', 'You cannot add more client organisations.'));
                     // #721: say what to do at the limit instead of stopping there.
                     const more = element('p', 'Need more clients? '), ask = element('a', 'Contact us');
                     ask.href = '/contact.html'; more.append(ask, element('span', ' and we will sort it out with you.'));
@@ -1773,7 +1771,7 @@
                     if (row.dataset.requestId === responseRequestId) row.remove();
                 });
                 heading.textContent = 'Client setup complete';
-                status.textContent = 'Client dashboard ready. Look for the client in your organisations.';
+                status.textContent = 'Client dashboard ready. Opening it now.';
                 const refresh = button('Back to organisations', function () {
                     if (!available()) return;
                     const next = begin(); next.forcePortfolio = true;
@@ -1784,6 +1782,18 @@
                 // setup is never used to manufacture a selectable workspace.
                 const previous = new Set(cycle.directoryRows.map(function (row) { return row.bindingId; }));
                 const name = state.organisationName || clientNames.get(responseRequestId);
+                // Open the new client once the directory lists it, through the same
+                // selection command as the Organisations list. Only one new row with
+                // this name counts; otherwise the person chooses it themselves.
+                cycle.openAddedClient = function (value, rows) {
+                    if (refresh.parentElement !== content) { cycle.openAddedClient = null; return; }
+                    const added = rows.filter(function (row) { return !previous.has(row.bindingId) && row.organisationLabel === name; });
+                    if (added.length !== 1) return;
+                    cycle.openAddedClient = null;
+                    Promise.resolve().then(function () {
+                        if (available() && refresh.parentElement === content) openDirectoryBinding(cycle, value, added[0], '#overview');
+                    });
+                };
                 revalidate(cycle);
                 // Discovery may lag a successful write. While this confirmation is
                 // open, retry reads only, stopping once a new matching row appears.
@@ -2202,15 +2212,6 @@
         const mountCyber = function (root, presentation) {
             if (!current(cycle)) throw invalid();
             return questionnaire.mount(root, { window: window, metadata: value.metadata, ...profileMetadata, client: client,
-                ...(cycle.session?.liveAssessmentAvailable === true && presentation?.openLiveOverview ? {
-                    firstSeal: {
-                        current: () => current(cycle) && !cycle.authorityPending && !cycle.revalidating &&
-                            !cycle.quietRefreshFailed && !unresolved && cycle.session?.liveAssessmentAvailable === true &&
-                            cycle.session.generation === snapshot.generation && cycle.session.selectedBindingId === snapshot.selectedBindingId &&
-                            Date.parse(cycle.session.expiresAt) > Date.now() && root.isConnected,
-                        openOverview: presentation.openLiveOverview
-                    }
-                } : {}),
                 ...reportOptions(),
                 presentationMode: value.presentationMode, organisationId: organisationId,
                 displayName: presentation && presentation.displayName,
@@ -2410,8 +2411,13 @@
                         return stored[key] === candidate.profileRef[key];
                     });
                 });
-                return metadata ? { controlTitles: Object.assign(planTitles(metadata), questionnaire.splitQuestionTitles(metadata)),
-                    itemFollowUps: planFollowUps(metadata) } : null;
+                if (!metadata) return null;
+                // #1551: the plan lists its gaps in the order Results ranks them for this submission.
+                const model = questionnaire.resultModel(read.assessment, metadata, organisationId);
+                const gapRanking = model ? { outputSha256: read.assessment.submission.evaluation.outputSha256,
+                    itemIds: questionnaire.topGaps(model, metadata, metadata.questions.length).map(function (gap) { return gap.itemId; }) } : null;
+                return { controlTitles: Object.assign(planTitles(metadata), questionnaire.splitQuestionTitles(metadata)),
+                    itemFollowUps: planFollowUps(metadata), ...(gapRanking ? { gapRanking: gapRanking } : {}) };
             };
             mountCyber.planWording = function (assessmentId) {
                 if (!current(cycle) || cycle.authorityPending) return Promise.reject(invalid());
@@ -3942,6 +3948,21 @@
         }
         return choices;
     }
+    // The one way a directory row is opened: the server's selection command
+    // decides access. A route names the view to open; otherwise the last one.
+    function openDirectoryBinding(cycle, value, binding, route) {
+        if (!current(cycle) || cycle.busy || cycle.authorityPending || unresolved || blockPendingClientNavigation(cycle)) return;
+        leave(cycle, function () {
+            lastOrganisationRoute = route || currentRoute() || lastOrganisationRoute;
+            const next = begin();
+            next.openingOrganisation = 'Opening ' + binding.organisationLabel + '…';
+            elements.status.textContent = next.openingOrganisation;
+            try {
+                const pending = command('selection', { bindingId: binding.bindingId, expectedGeneration: value.generation, operationId: secureId() });
+                execute(next, pending).catch(function (error) { failure(next, error); });
+            } catch (error) { failure(next, error); }
+        });
+    }
     function renderDirectory(cycle, value, rows, nextAfterBindingId, pageCount) {
         cycle.directoryPageCount = pageCount;
         cycle.directoryHasMore = nextAfterBindingId !== null;
@@ -3965,19 +3986,7 @@
                 button = document.createElement('button');
                 button.type = 'button';
                 button.setAttribute('data-binding-id', binding.bindingId);
-                button.addEventListener('click', function () {
-                    if (!current(cycle) || cycle.busy || cycle.authorityPending || unresolved || blockPendingClientNavigation(cycle)) return;
-                    leave(cycle, function () {
-                        lastOrganisationRoute = currentRoute() || lastOrganisationRoute;
-                        const next = begin();
-                        next.openingOrganisation = 'Opening ' + binding.organisationLabel + '…';
-                        elements.status.textContent = next.openingOrganisation;
-                        try {
-                            const pending = command('selection', { bindingId: binding.bindingId, expectedGeneration: value.generation, operationId: secureId() });
-                            execute(next, pending).catch(function (error) { failure(next, error); });
-                        } catch (error) { failure(next, error); }
-                    });
-                });
+                button.addEventListener('click', function () { openDirectoryBinding(cycle, value, binding); });
             }
             button.textContent = binding.organisationLabel;
             const paidStatus = Object.prototype.hasOwnProperty.call(binding, 'paidStatus')
@@ -4061,6 +4070,7 @@
             });
         };
         cycle.cleanup.push(function () { elements.more.onclick = null; });
+        if (cycle.openAddedClient) cycle.openAddedClient(value, rows);
     }
     function assets(cycle) {
         function load(tag, metadata, path) {

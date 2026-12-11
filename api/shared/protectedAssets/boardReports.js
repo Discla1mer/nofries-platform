@@ -13,9 +13,9 @@
 // Returns { destroy() }. No reads, writes or exports are initiated on mount.
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./ncscQuestionnaire'), require('./evidenceRegister'), require('./organisationPicture'));
-    else root.NoFriesBoardReports = factory(root.NoFriesNcscQuestionnaire, root.NoFriesEvidenceRegister, root.NoFriesOrganisationPicture);
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, evidence, picture) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./ncscQuestionnaire'), require('./evidenceRegister'), require('./organisationPicture'), require('./checkHeadlines'));
+    else root.NoFriesBoardReports = factory(root.NoFriesNcscQuestionnaire, root.NoFriesEvidenceRegister, root.NoFriesOrganisationPicture, root.NoFriesCheckHeadlines);
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (questionnaire, evidence, picture, headlines) {
     'use strict';
     const disclaimer = 'This is a self-assessment that has not been independently verified.';
     const nz = { timeZone: 'Pacific/Auckland' };
@@ -39,7 +39,9 @@
     function scoreLabel(score) {
         if (!score) return 'Score unavailable';
         if (score.kind === 'points') return score.value + ' of ' + score.max + ' points';
-        return (score.lower === score.upper ? score.lower : score.lower + '–' + score.upper) + '%';
+        // #1551 (#1506): the same whole numbers as the headline, so one check never shows 53.6% and 54%.
+        const [lower, upper] = [score.lower, score.upper].map(headlines.wholePercent);
+        return (lower === upper ? lower : lower + '–' + upper) + '%';
     }
     function change(latest, previous) {
         if (!previous) return 'This is the first submitted check.';
@@ -47,7 +49,7 @@
         if (!current || !prior || !text(latest.framework) || latest.framework !== previous.framework ||
             current.kind !== prior.kind || current.max !== prior.max) return 'The two checks have no comparable score.';
         const range = current.kind === 'range';
-        const delta = Number(((range ? current.lower - prior.lower : current.value - prior.value).toFixed(2)));
+        const delta = range ? headlines.wholePercent(current.lower) - headlines.wholePercent(prior.lower) : Number((current.value - prior.value).toFixed(2));
         const subject = range ? 'The share reported in place' : 'The score';
         const unit = (range ? 'percentage point' : 'point') + (Math.abs(delta) === 1 ? '' : 's');
         const movement = delta === 0 ? ' is unchanged' : (delta > 0 ? ' rose by ' : ' fell by ') + Math.abs(delta) + ' ' + unit;
@@ -81,6 +83,7 @@ article { max-width: 46rem; margin: auto; padding: clamp(1rem, 3vw, 2rem); overf
 header { border-bottom: 1px solid #4b3a24; } footer { border-top: 1px solid #4b3a24; margin-top: 1.2em; }
 .dashboard-muted { color: #4b3a24; font-size: 15px; } .ncsc-result-value { font-size: 1.5em; font-weight: bold; }
 .board-paper-score { display: flex; align-items: center; gap: 1em; } .board-paper-score > svg { flex: 0 0 9em; width: 9em; height: auto; }
+.score-band { font-weight: bold; } .score-band-low { color: #B83238; } .score-band-fair { color: #A85400; } .score-band-good { color: #2E844A; }
 .board-paper-gaps li.board-paper-top::marker { color: #8a2b21; font-weight: bold; }
 h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
 @page { size: A4; margin: 14mm; }
@@ -173,7 +176,7 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
             const box = node('div', '', 'board-paper-score'), copyText = node('div');
             if (score?.kind === 'range' && picture?.charts) {
                 // Mockup match (#1475): the figure sits inside the crayon arc.
-                const spec = picture.charts.gaugeSpec(score.lower, score.upper, '', { value: Math.round(score.lower) + '%', note: 'in place' });
+                const spec = picture.charts.gaugeSpec(score.lower, score.upper, '', { value: headlines.wholePercent(score.lower) + '%', note: 'in place' });
                 const gauge = picture.charts.draw(doc, spec);
                 // Hide the text figure only when the gauge really draws it inside the arc.
                 if (JSON.stringify(spec).includes('"data-centre"')) box.classList.add('has-gauge');
@@ -182,6 +185,8 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
             }
             box.append(copyText); paper.append(box);
             line(copyText, 'p', latest.headline?.headline || scoreLabel(score), 'ncsc-result-value');
+            const band = score?.kind === 'range' ? headlines.scoreBand(score.lower) : null;
+            if (band) line(copyText, 'p', band.label, 'score-band score-band-' + band.key);
             if (latest.headline?.note) line(copyText, 'p', latest.headline.note);
             else if (!latest.headline && score?.kind === 'range') {
                 line(copyText, 'p', score.lower === score.upper ? 'Reported in place.' :

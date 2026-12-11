@@ -203,7 +203,7 @@ async function journey(browser, engine, provider, tls, output) {
         step = 'assessment-review'; await button(page, 'Review and submit').click(); await page.locator('.ncsc-review').waitFor(); await capture('assessment-review');
         await button(page, 'Save and submit assessment').click(); await page.getByRole('dialog').getByRole('button', { name: 'Submit', exact: true }).click();
         step = 'results'; await page.locator('.ncsc-results').waitFor(); await capture('results');
-        const offer = page.locator('.ncsc-results').getByRole('link', { name: 'Fix these with No Fries', exact: true });
+        const offer = page.locator('.ncsc-results').getByRole('link', { name: 'Fix these with us', exact: true });
         step = 'contact-preview';
         if (await offer.count()) { receipt.contactPath = 'Results offer'; await offer.click(); }
         else {

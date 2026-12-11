@@ -253,3 +253,16 @@ test('usability pass (#1506): the gauge rounds like the side card and the plan n
     expect(openPlan).toHaveBeenCalledTimes(1);
     expect(setup().button('Open Improvement Plan')).toBeUndefined();
 });
+
+test('#1551: the board paper shows whole numbers only, with the verdict for the in-place figure', () => {
+    const { root } = setup({ latest: { ...sample.latest, headline: undefined, score: range(53.6, 61.2) },
+        previous: { ...sample.previous, score: range(39.4, 47.5) } });
+    const box = root.querySelector('.board-paper-score');
+    expect(box.querySelector('.score-band').textContent).toBe('Getting there');
+    expect(box.querySelector('.score-band').className).toBe('score-band score-band-fair');
+    expect(box.textContent).toContain('54–61%');
+    expect(box.textContent).toContain('rose by 15 percentage points since the previous check (39–48%)');
+    expect(root.textContent).not.toMatch(/\d\.\d%/);
+    expect(setup({ latest: { ...sample.latest, score: range(72, 80) } }).root.querySelector('.score-band').textContent).toBe('In good shape');
+    expect(setup({ latest: { ...sample.latest, score: points(4) } }).root.querySelector('.score-band')).toBeNull();
+});

@@ -74,8 +74,11 @@ test('connected view preserves golden server range, uncertainty and completion w
     assert.match(dom.root.textContent, /14 submitted[\s\S]*12 of 14 answered Yes, Partial or No \(85\.7%\)/);
     assert.match(dom.root.querySelectorAll('.picture-metric')[1].textContent, /Questions submitted/);
     const reported = dom.root.querySelector('.picture-primary');
-    assert.equal(reported.querySelector('.picture-large').textContent, '46.4% in place');
-    assert.equal(reported.querySelector('.picture-metric-upper').textContent, 'Up to 60.7% once answers are confirmed.');
+    // #1551: the headline is a whole number with a plain verdict; the range stays as a quieter line.
+    assert.equal(reported.querySelector('.picture-large').textContent, '46% in place');
+    assert.equal(reported.querySelector('.score-band').textContent, 'Getting there');
+    assert.equal(reported.querySelector('.score-band').className, 'score-band score-band-fair');
+    assert.equal(reported.querySelector('.picture-metric-upper').textContent, 'Up to 61% once answers are confirmed.');
     // The gauge shows the range; the words do not repeat it (design update 30 Nov).
     assert.doesNotMatch(reported.textContent, /The first figure is what you reported/);
     assert.match(dom.root.textContent, /To confirm · 2/);
@@ -1615,12 +1618,13 @@ test('scoring v2 (#399): top gaps rank by weight × gap factor, count "I don\'t 
     const rowsFor = values => ({ domains: [{ controls: [{ questions: profile.questions.map((question, index) =>
         ({ itemId: question.id, responseOptionId: values[index], weight: question.weight, answer: values[index] })) }] }] });
     const result = rowsFor(EXAMPLE);
-    assert.deepEqual(picture.topGaps(result, metadata, 5).map(gap => gap.itemId), ['NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1',
-        'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1']);
     // v2 shows up to five by default (#399, 18 Nov); the accepted profile keeps three.
-    // #1520: text or email codes take the last visible place when no MFA gap in the five names them.
+    // #1520: text or email codes take fifth place when no MFA gap in the five names them, so
+    // email (fifth by score) moves to sixth. #1551: every length reads that same order.
     assert.deepEqual(picture.topGaps(result, metadata).map(gap => gap.itemId), ['NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1',
         'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-MCSS-MF-01-Q2']);
+    assert.deepEqual(picture.topGaps(result, metadata, 6).map(gap => gap.itemId), ['NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1',
+        'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-MCSS-MF-01-Q2', 'NF-NCSC-CC-EM-01-Q1']);
     // Every I don't know is confirmed next, in gap order, including email (top five) and logging (#877).
     assert.deepEqual(picture.confirmNext(result, metadata).map(gap => gap.itemId), ['NF-NCSC-CC-EM-01-Q1', 'NF-NCSC-MCSS-DU-01-Q1']);
     const supplier = picture.topGaps(result, metadata, 4)[3];

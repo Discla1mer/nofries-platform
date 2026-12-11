@@ -670,8 +670,9 @@
         const author = preparedBy && typeof preparedBy.name === 'string' && preparedBy.name.trim() && typeof preparedBy.role === 'string' && preparedBy.role.trim()
             ? preparedBy.name.trim() + ', ' + preparedBy.role.trim() : '';
         const reference = 'Assessment reference: ' + detail.assessmentId.slice(0, 8);
-        const reported = enoughAnswersToEstimate(score) && score.lowerDisplay ? 'Reported in place: ' + score.lowerDisplay +
-            (score.lowerDisplay !== score.upperDisplay ? ' (up to ' + score.upperDisplay + ' if outstanding answers are confirmed).' : '.') : '';
+        const [lowWhole, highWhole] = [score && score.lowerDisplay, score && score.upperDisplay].map(headlines.wholePercent);
+        const reported = enoughAnswersToEstimate(score) && lowWhole !== null ? 'Reported in place: ' + lowWhole + '% (' + headlines.scoreBand(lowWhole).label + ')' +
+            (highWhole > lowWhole ? ', up to ' + highWhole + '% if outstanding answers are confirmed.' : '.') : '';
         function render() {
             const model = boardSummary(detail, metadata, gaps, earlier);
             // #655: the copied text carries the same organisation, author and reference as the paper,
@@ -849,15 +850,30 @@
     // The accepted profile shows three gaps; v2 shows up to five.
     // #1520: the visible list always names text or email codes (or no extra login step)
     // when that is the weakest method on an important account. If neither MFA question
-    // made the list with that method named, the method gap takes the last place.
+    // made the top five with that method named, the method gap moves up to fifth place.
+    // #1551: that move is made in the one full ranking, so Results, the board summary,
+    // Board Reports and the Improvement Plan all read the same gaps in the same order,
+    // whatever length each one shows.
     const WEAK_MFA = Object.freeze(['mfa_text_code', 'mfa_mixed', 'mfa_none']);
-    function topGaps(result, metadata, limit) {
+    function orderedGaps(result, metadata) {
         const ranked = rankedGaps(result, metadata);
-        const top = ranked.slice(0, limit === undefined ? isV2(metadata) ? V2_GAP_LIMIT : GAP_LIMIT : limit);
-        if (limit !== undefined || !isV2(metadata) || !top.length) return top;
+        if (!isV2(metadata)) return ranked;
+        const top = ranked.slice(0, V2_GAP_LIMIT);
         const weak = ranked.find(gap => gap.itemId === MFA_METHOD && WEAK_MFA.includes(gap.responseOptionId));
-        if (!weak || top.includes(weak) || top.some(gap => gap.itemId === MFA_COVERAGE && gap.methodLabel)) return top;
-        return top.slice(0, top.length - 1).concat(weak);
+        if (!weak || top.includes(weak) || top.some(gap => gap.itemId === MFA_COVERAGE && gap.methodLabel)) return ranked;
+        const rest = ranked.filter(gap => gap !== weak);
+        return rest.slice(0, V2_GAP_LIMIT - 1).concat(weak, rest.slice(V2_GAP_LIMIT - 1));
+    }
+    function topGaps(result, metadata, limit) {
+        return orderedGaps(result, metadata).slice(0, limit === undefined ? isV2(metadata) ? V2_GAP_LIMIT : GAP_LIMIT : limit);
+    }
+    // #1551: Results leads with three gaps. The #1520 rule still holds: a weak
+    // login method named lower down takes the last of the three places.
+    function leadGaps(result, metadata) {
+        const top = topGaps(result, metadata), lead = top.slice(0, GAP_LIMIT);
+        const named = gap => gap.itemId === MFA_METHOD && WEAK_MFA.includes(gap.responseOptionId) || gap.itemId === MFA_COVERAGE && gap.methodLabel;
+        const weak = !lead.some(named) && top.slice(GAP_LIMIT).find(named);
+        return weak ? lead.slice(0, GAP_LIMIT - 1).concat(weak) : lead;
     }
     // Scoring v2 only: every "I don't know" answer, in gap order, so the list
     // matches the unresolved-answer count (#877). Empty for the accepted
@@ -923,22 +939,23 @@
             list.append(item);
         });
         section.append(list);
-        if (v2 && unconfirmed.length) {
-            const confirm = node('section', 'picture-confirm-next');
-            const confirmHeading = node('h4', '', 'Confirm these next');
-            confirmHeading.id = headingId + '-confirm-next'; confirm.setAttribute('aria-labelledby', confirmHeading.id);
-            const confirmList = node('ul', 'picture-confirm-next-list');
-            unconfirmed.forEach(gap => {
-                const rank = gaps.findIndex(shown => shown.itemId === gap.itemId);
-                const item = node('li', '', gap.title + (rank < 0 ? '' : ' (gap ' + (rank + 1) + ' above)'));
-                item.dataset.gapItem = gap.itemId; confirmList.append(item);
-            });
-            confirm.append(confirmHeading, node('p', 'dashboard-muted', 'You answered "I don\'t know" to ' +
-                (unconfirmed.length === 1 ? 'this question' : 'these questions') + '. Find out what is in place, because ' +
-                (unconfirmed.length === 1 ? 'it' : 'each one') + ' counts as a gap until you do.'), confirmList);
-            section.append(confirm);
-        }
+        if (v2 && unconfirmed.length) section.append(confirmNextSection(node, unconfirmed, gaps, headingId));
         return section;
+    }
+    function confirmNextSection(node, unconfirmed, gaps, headingId) {
+        const confirm = node('section', 'picture-confirm-next');
+        const confirmHeading = node('h4', '', 'Confirm these next');
+        confirmHeading.id = headingId + '-confirm-next'; confirm.setAttribute('aria-labelledby', confirmHeading.id);
+        const confirmList = node('ul', 'picture-confirm-next-list');
+        unconfirmed.forEach(gap => {
+            const rank = gaps.findIndex(shown => shown.itemId === gap.itemId);
+            const item = node('li', '', gap.title + (rank < 0 ? '' : ' (gap ' + (rank + 1) + ' above)'));
+            item.dataset.gapItem = gap.itemId; confirmList.append(item);
+        });
+        confirm.append(confirmHeading, node('p', 'dashboard-muted', 'You answered "I don\'t know" to ' +
+            (unconfirmed.length === 1 ? 'this question' : 'these questions') + '. Find out what is in place, because ' +
+            (unconfirmed.length === 1 ? 'it' : 'each one') + ' counts as a gap until you do.'), confirmList);
+        return confirm;
     }
     const campaignOfferBridge = {
         scam: 'A fake invoice can start with a compromised mailbox. Once you have verified the payment details, MFA, email protection and staff awareness can help reduce the risk of another scam.',
@@ -1423,12 +1440,6 @@
         let dialog;
         let submitPrompt = false;
         let submitLocked = false;
-        // Live first check (#1167, Joel 6 Dec 2026): the first result is never
-        // submitted on the person's behalf. They submit from Review, and once
-        // that confirmed submission lands the dashboard opens Overview.
-        function firstSealCurrent() {
-            return options.firstSeal?.current() === true && typeof client.live === 'function';
-        }
         let questionRegion;
         let questionProgress, progressArc, functionSteps;
         let nextUnanswered;
@@ -2666,7 +2677,7 @@
             const plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
             content.append(section);
             const campaign = resultsCampaign(win);
-            // The score leads: one card with the figure, a bar and each NCSC function, before any lists.
+            // The score leads: one card with the figure and a bar, before any lists.
             const panel = results ? node('div', 'ncsc-result-detail') : section;
             if (results) {
                 const columns = node('div', 'ncsc-result-columns');
@@ -2680,9 +2691,7 @@
             reportJumps.setAttribute('role', 'group');
             reportJumps.setAttribute('aria-label', 'Result reports');
             const handoff = node('div', 'ncsc-followup-summary');
-            if (results) panel.append(reportJumps);
             const boardExportGate = options.boardExportGate || (content => content());
-            const gated = typeof options.detailsGate === 'function' ? options.detailsGate : content => content();
             // Keep the same gated anchor and keyboard focus while one shared probe settles.
             const showOffer = !consultantViewer(doc);
             const availability = showOffer ? enquiryAvailable(win) : null;
@@ -2695,7 +2704,7 @@
                 slot.append((() => {
                     const link = node('a', 'dashboard-button');
                     function show(available) {
-                        link.textContent = available ? 'Fix these with No Fries' : 'Email hello@nofries.nz';
+                        link.textContent = available ? 'Fix these with us' : 'Email hello@nofries.nz';
                         link.href = available ? '/contact.html?service=managed_it' : 'mailto:hello@nofries.nz';
                         if (label) link.setAttribute('aria-label', link.textContent + ': ' + label);
                     }
@@ -2707,7 +2716,15 @@
                 slot.append(pricing);
                 return slot;
             };
-            function appendBoardSummary() {
+            // #1551: everything after the lead sits in closed drop-downs, in one fixed order, so Results is short.
+            // Without a score there is no lead, so the sections stay open on the page.
+            const fold = title => {
+                if (!results) return panel;
+                const details = node('details', 'ncsc-results-fold');
+                details.append(node('summary', '', title)); panel.append(details);
+                return details;
+            };
+            function appendBoardSummary(target) {
                 const section = node('section', 'ncsc-board-next-step picture-summary');
                 const copied = node('p', 'dashboard-muted'); copied.setAttribute('role', 'status');
                 const heading = node('h3', '', 'Share this assessment summary'); heading.id = 'ncsc-board-summary-heading';
@@ -2723,10 +2740,16 @@
                             focusTarget(panel.querySelector('[id="ncsc-results-top-gaps"]'));
                         }, 'dashboard-button dashboard-button-secondary'));
                 }
-                panel.append(section);
+                target.append(section);
             }
-            if (campaign === 'board') appendBoardSummary();
-            else if (campaign === 'scam') {
+            // The lead: score (in the card beside this panel), the top three gaps, one offer and the plan link.
+            const lead = results ? leadGaps(results, metadata) : undefined;
+            if (results) {
+                panel.append(rankedGapSection(node, results, metadata, 'ncsc-results-top-gaps', undefined, lead, showOffer ? '' : gapHelp(doc), { introduction: false, confirmNext: false, fixLink: showOffer }));
+                if (showOffer) { panel.append(resultHelp('', true)); offered = true; }
+                appendPlanFollowUp(panel);
+            }
+            if (campaign === 'scam') {
                 const payment = questionnaireAnswers(acknowledged, metadata).items.find(item => item.id === 'payment-checks');
                 const section = node('section', 'ncsc-payment-next-step');
                 section.append(node('h3', '', payment.answer === 'No' ? 'Payment-check gap and next step' : 'Check payment changes safely'),
@@ -2740,24 +2763,18 @@
                     node('li', '', 'Record who confirmed the details and when. If you cannot confirm the change, do not pay yet.'));
                 section.append(paymentChecks);
                 panel.append(section);
-                if (showOffer) { panel.append(resultHelp('', true)); offered = true; }
-            }
-            const questionnaireFirst = campaign === 'insurance' || campaign === 'supplier';
-            if (questionnaireFirst) renderQuestionnaireAnswers(panel, results);
-            if (questionnaireFirst && campaign === 'insurance') appendBoardSummary();
-            if (results) {
-                // #657: one offer block straight after the gaps, not a button on every gap.
-                // The offer straight after the cards says how No Fries helps, so the intro does not say it too.
-                panel.append(rankedGapSection(node, results, metadata, 'ncsc-results-top-gaps', undefined, undefined, showOffer ? '' : gapHelp(doc), { introduction: false, fixLink: showOffer }));
                 if (showOffer && !offered) { panel.append(resultHelp('', true)); offered = true; }
             }
-            if (results) appendPlanFollowUp(panel);
-            if (results && options.appendFrameworkComparison) options.appendFrameworkComparison(panel);
-            renderNextSteps(panel, results ? topGaps(results, metadata) : undefined, toCheck, handoff);
-            // The board or insurer summary is on Results for every visit, not only
-            // when a board or insurance campaign tag survived sign-up (#441 G04).
-            if (results && campaign !== 'board' && campaign !== 'insurance') appendBoardSummary();
-            if (!questionnaireFirst) renderQuestionnaireAnswers(panel, results);
+            if (results) panel.append(reportJumps);
+            if (results && results.domains.length) fold('Score by NCSC function').append(functionScores(results));
+            const followUps = fold('Follow-ups');
+            const unconfirmed = results ? confirmNext(results, metadata) : [];
+            if (unconfirmed.length) followUps.append(confirmNextSection(node, unconfirmed, lead, 'ncsc-results-top-gaps'));
+            renderNextSteps(followUps, lead, toCheck, handoff);
+            if (results && options.appendFrameworkComparison) options.appendFrameworkComparison(fold('Compare checks'));
+            // The board summary is on Results for every visit, not only when a campaign tag survived sign-up (#441 G04).
+            if (results || campaign === 'board' || campaign === 'insurance') appendBoardSummary(fold('Board summary'));
+            if (submittedAnswerPack(acknowledged, metadata)) renderQuestionnaireAnswers(panel, results, fold('Insurer answers'));
             if (!results) {
                 panel.append(node('p', 'ncsc-warning', 'Results are unavailable for this submission. Your saved answers remain below. Reopen the assessment to try again.'),
                     button('Retry loading results', async function () {
@@ -2765,10 +2782,10 @@
                     }, 'dashboard-button dashboard-button-secondary'));
                 return;
             }
-            // Link only to rendered report headings. The controls within each report keep their own gates.
+            // Link only to rendered report headings, opening the drop-down that holds each one.
+            // The controls within each report keep their own gates.
             const boardRoute = root.dataset.boardReportsRoute;
             const destinations = [[boardRoute ? 'Board summary' : 'Assessment summary', 'ncsc-board-summary-heading'], ['Insurer answers', 'ncsc-questionnaire-answers-title']];
-            if (questionnaireFirst) destinations.reverse();
             for (const [label, id] of destinations) {
                 if (label === 'Board summary') {
                     const link = node('a', 'dashboard-text-button', label);
@@ -2783,18 +2800,14 @@
                 }
                 const heading = panel.querySelector('[id="' + id + '"]');
                 if (heading) reportJumps.append(button(label, () => {
-                    const disclosure = heading.closest('.ncsc-mobile-results');
-                    if (disclosure) disclosure.open = true;
+                    openFolds(heading, panel);
                     const preview = heading.parentElement.querySelector('.board-paper-preview');
                     if (preview) preview.open = true;
                     focusTarget(heading);
                 }, 'dashboard-text-button'));
             }
             panel.append(scoreDetails(results));
-            const questionDetails = win.matchMedia?.('(max-width: 480px)').matches
-                ? node('details', 'ncsc-guidance ncsc-mobile-results') : panel;
-            questionDetails.append(node(questionDetails === panel ? 'h3' : 'summary', '', 'Every question, by NCSC function'));
-            if (questionDetails !== panel) panel.append(questionDetails);
+            const questionDetails = fold('Every answer');
             results.domains.forEach(function (domain) {
                 const detail = node('details', 'ncsc-result-domain'); detail.append(node('summary', '', domain.title + ' — ' + domain.attainment));
                 // One drop-down per function. Topics inside it are headed sections, not more drop-downs.
@@ -2811,7 +2824,12 @@
                     }); detail.append(item);
                 }); questionDetails.append(detail);
             });
-            if (showOffer && !offered) panel.append(resultHelp('', true));
+        }
+        // Open every drop-down between a target and the panel, so a jump or a printout shows it.
+        function openFolds(target, panel) {
+            for (let parent = target.parentElement; parent && parent !== panel; parent = parent.parentElement) {
+                if (parent.tagName === 'DETAILS') parent.open = true;
+            }
         }
         // A bar drawn from the figures already shown as text, so it is hidden from screen readers.
         function meter(lowerTenths, upperTenths) {
@@ -2837,6 +2855,7 @@
             const headline = headlines.ncsc(results);
             const main = metric('Reported implementation', headline?.headline || 'Result unavailable');
             main.classList.add('ncsc-result-metric-main');
+            if (headline?.band) main.append(headlines.bandBadge(doc, headline.band));
             if (headline && enoughAnswersToEstimate(results)) {
                 main.append(meter(displayTenths(results.lowerDisplay), displayTenths(results.upperDisplay)));
                 if (headline.note) main.append(node('p', 'ncsc-result-upper', headline.note));
@@ -2851,19 +2870,17 @@
             const submittedMetric = metric('Questions submitted', submittedCount(results) + ' submitted' + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
                 results.completed + ' of ' + results.total + ' answered Yes, Partial or No (' + results.completion + ').');
             submittedMetric.append(answerMix());
-            if (results.domains.length) {
-                const functions = node('section', 'ncsc-function-scores');
-                const heading = node('h3', '', 'By NCSC function'); heading.id = 'ncsc-function-scores-heading';
-                functions.setAttribute('aria-labelledby', heading.id);
-                const list = node('ul', 'ncsc-function-bars');
-                results.domains.forEach(function (domain) {
-                    const item = node('li');
-                    item.append(node('span', 'ncsc-function-name', domain.title), meter(domain.lowerPercentTenths, domain.upperPercentTenths), node('span', 'ncsc-function-value', domain.attainment));
-                    list.append(item);
-                });
-                functions.append(heading, list); card.append(functions);
-            }
             return card;
+        }
+        // Each NCSC function as a bar, shown in its own drop-down under the lead (#1551).
+        function functionScores(results) {
+            const list = node('ul', 'ncsc-function-bars');
+            results.domains.forEach(function (domain) {
+                const item = node('li');
+                item.append(node('span', 'ncsc-function-name', domain.title), meter(domain.lowerPercentTenths, domain.upperPercentTenths), node('span', 'ncsc-function-value', domain.attainment));
+                list.append(item);
+            });
+            return list;
         }
         // Dashboard declutter (Joel, 10 Dec 2026): a bar of the saved answers in place of a paragraph.
         // The legend carries the same counts as text, so the bar itself is hidden from screen readers.
@@ -2894,8 +2911,7 @@
             const planSource = displayedPlanSource();
             if (typeof options.openImprovement !== 'function' || !planSource) return;
             const follow = node('section', 'ncsc-plan-followup');
-            follow.append(node('h3', '', 'Turn these gaps into a plan'));
-            const link = node('a', 'dashboard-button', 'Open improvement plan'); link.href = '#improvement-plan';
+            const link = node('a', 'dashboard-button dashboard-button-secondary', 'Make your improvement plan'); link.href = '#improvement-plan';
             link.addEventListener('click', function (event) {
                 event.preventDefault();
                 if (live()) options.openImprovement(planSource);
@@ -2905,8 +2921,8 @@
         }
         // How the figures are worked out: one drop-down at the end, not paragraphs between the results.
         function scoreDetails(results) {
-            const details = node('details', 'ncsc-result-method');
-            details.append(node('summary', '', 'How this score is worked out'),
+            const details = node('details', 'ncsc-result-method ncsc-results-fold');
+            details.append(node('summary', '', 'How the score works'),
                 node('p', '', 'These results describe the saved submission and its declared scope. They are gap indicators, not an audit or certification.'),
                 node('p', '', 'Risk priority: Not calculated. Suggested actions follow framework order, not risk order. Trend: Not shown here. To compare submitted assessments, ' +
                     (options.openResultDetails ? 'open the saved NCSC details.' : 'use Change over time on the Overview.')));
@@ -2927,8 +2943,11 @@
             // Top gaps are already shown as cards above, so this list starts after them (no repeats, no drop-down).
             const section = node('section', 'ncsc-next-steps');
             const shown = new Set((Array.isArray(gaps) ? gaps : []).map(gap => gap.itemId));
-            const heading = node('h3', '', shown.size ? 'Other follow-ups' : 'Suggested follow-ups'); heading.id = 'ncsc-next-steps-heading'; section.setAttribute('aria-labelledby', heading.id);
-            section.append(heading);
+            // In a drop-down its summary is the heading.
+            if (String(panel.tagName).toUpperCase() !== 'DETAILS') {
+                const heading = node('h3', '', shown.size ? 'Other follow-ups' : 'Suggested follow-ups'); heading.id = 'ncsc-next-steps-heading'; section.setAttribute('aria-labelledby', heading.id);
+                section.append(heading);
+            }
             const list = node('ol'), summary = providerSummary(acknowledged, metadata, gaps, consultantViewer(doc));
             const rest = summary.items.filter(entry => !shown.has(entry.itemId));
             rest.forEach(function (entry) {
@@ -2965,14 +2984,15 @@
             section.append(handoff);
             panel.append(section);
         }
-        function renderQuestionnaireAnswers(panel, results) {
+        // Shown once (#717): the heading, then Copy, Print and CSV, then the answers. Links reach the whole panel.
+        function renderQuestionnaireAnswers(panel, results, into = panel) {
             const pack = submittedAnswerPack(acknowledged, metadata);
             if (!pack) return;
             const section = node('section', 'ncsc-questionnaire-answers');
             const title = node('h3', '', 'Answers for your insurer or customer questionnaire');
             title.id = 'ncsc-questionnaire-answers-title'; section.setAttribute('aria-labelledby', title.id);
             const scope = 'Scope: ' + acknowledged.scopePopulation.description;
-            section.append(title, node('p', '', scope), node('p', '', pack.note));
+            section.append(title);
             const gated = typeof options.questionnaireExportGate === 'function';
             if (gated) section.setAttribute('data-export-ready', 'false');
             function exports() {
@@ -2994,9 +3014,9 @@
                         status.textContent = 'Summary copied.';
                     } catch (_) { selectText(); }
                 }, 'dashboard-button dashboard-button-secondary'));
-                // The answer list is collapsed on screen; open it so the printout holds every answer.
+                // The answers sit in a closed drop-down on screen; open it so the printout holds every answer.
                 if (win && typeof win.print === 'function') actions.append(button('Print answers', () => {
-                    const list = section.querySelector('.ncsc-answer-list'); if (list) list.open = true;
+                    openFolds(section, panel);
                     printOnly(win, section);
                 }, 'dashboard-button dashboard-button-secondary'));
                 const csv = node('a', 'dashboard-button dashboard-button-secondary', 'Download CSV');
@@ -3009,10 +3029,10 @@
                 if (gated) section.setAttribute('data-export-ready', 'true');
                 return controls;
             }
-            section.append(gated ? options.questionnaireExportGate(exports) : exports());
+            section.append(gated ? options.questionnaireExportGate(exports) : exports(), node('p', '', scope), node('p', '', pack.note));
             const first = resultsCampaign(win) === 'supplier' && pack.items.find(item => item.followUp);
             if (first) section.append(button('Jump to the first answer to verify', () => focusTarget(section.querySelector('[id="ncsc-supplier-first-evidence"]')), 'dashboard-button dashboard-button-secondary'));
-            const list = node('ol');
+            const list = node('ol', 'ncsc-answer-list');
             pack.items.forEach(function (item) {
                 const row = node('li'); row.setAttribute('data-answer-id', item.id);
                 const question = node('h4', '', item.question);
@@ -3031,26 +3051,15 @@
                         const target = panel.querySelector('[id="' + targetId + '"]');
                         if (!target) return;
                         if (!mapped) { target.hidden = false; link.setAttribute('aria-expanded', 'true'); }
-                        for (let parent = target.parentElement; parent && parent !== panel; parent = parent.parentElement) {
-                            if (parent.tagName === 'DETAILS') parent.open = true;
-                        }
+                        openFolds(target, panel);
                         focusTarget(target);
                     });
                     row.append(link, action);
                 }
                 list.append(row);
             });
-            // Dashboard declutter (Joel, 10 Dec 2026): the copy, print and CSV buttons stay in view;
-            // the full list of answers opens on request instead of filling the results page.
-            const all = node('details', 'ncsc-answer-list');
-            all.append(node('summary', '', 'Show all ' + pack.items.length + ' answers'), list);
-            if (first) all.open = true;
-            section.append(all, node('footer', '', pack.attribution));
-            if (win.matchMedia?.('(max-width: 480px)').matches) {
-                const disclosure = node('details', 'ncsc-guidance ncsc-mobile-results');
-                disclosure.append(node('summary', '', title.textContent), section);
-                panel.append(disclosure);
-            } else panel.append(section);
+            section.append(list, node('footer', '', pack.attribution));
+            into.append(section);
         }
         function renderQuestion() {
             if (!live() || !questionRegion || !acknowledged) return;
@@ -3669,13 +3678,11 @@
                     else flushQueued = false;
                     if (restoreSave && !pending && !conflict) { const save = root.querySelector('[id="ncsc-save"]'); if (save && !save.disabled) save.focus({ preventScroll: true }); }
                     if (!failed && command.action === 'submit' && !pending && !conflict && acknowledged && acknowledged.status === 'submitted') {
+                        // #1551: a confirmed submit stays on this assessment's Results, never Overview.
                         // Confirm the submission where the person is looking, not only in an off-screen heading.
                         const sealedNote = root.querySelector('[id="ncsc-sealed"]');
                         if (sealedNote) { sealedNote.tabIndex = -1; sealedNote.focus({ preventScroll: true }); if (typeof sealedNote.scrollIntoView === 'function') sealedNote.scrollIntoView({ block: 'start' }); }
                     }
-                    if (command.action === 'submit' && !failed && !pending && !conflict &&
-                        acknowledged?.assessmentId === command.assessmentId && acknowledged.status === 'submitted' &&
-                        firstSealCurrent()) options.firstSeal.openOverview();
                     if (focusFailure) { const feedback = status.hidden && saveStatus && root.contains(saveStatus) ? saveStatus : status; feedback.tabIndex = -1; feedback.focus({ preventScroll: true }); }
                 }
             }
@@ -3831,7 +3838,7 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapFixLink, gapWhy, splitQuestionTitles, topGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, submittedCount, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut,
+    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapFixLink, gapWhy, splitQuestionTitles, topGaps, leadGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, submittedCount, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut,
         notApplicableRule: notApplicableRule, notApplicableWeight: notApplicableWeight, notApplicableWeightNote: notApplicableWeightNote,
         notApplicableNotConfirmedItemIds: V2_NA_NOT_CONFIRMED });
 }));
