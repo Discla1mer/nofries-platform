@@ -392,9 +392,16 @@ test.each(['dynamic', 'hosted'].flatMap(kind => ['login', 'create'].flatMap(inte
             fetch: jest.fn(async () => response({ status: 'continue_to_dashboard', accountType })) });
         try {
             await settle();
+            expect(page.assign).not.toHaveBeenCalled();
+            if (intent === 'create' && accountType === 'company') {
+                // #1566: Create account in a signed-in browser says so instead of opening the dashboard.
+                expect(page.replace).not.toHaveBeenCalled();
+                expect(page.root.textContent).toContain('This browser is already signed in');
+                expect(page.root.textContent).not.toContain('NF-SIGNUP-UNCONFIRMED');
+                return;
+            }
             const destination = intent === 'create' && accountType === 'consultant' ? '/dashboard#organisations' : '/dashboard';
             expect(page.replace.mock.calls).toEqual([[destination]]);
-            expect(page.assign).not.toHaveBeenCalled();
             // #1449: the card keeps checking until the dashboard opens; no set-up wording flashes.
             expect(page.root.textContent).not.toContain('Account setup complete');
         } finally { page.close(); }
