@@ -2279,6 +2279,12 @@
                 ...(presentation && typeof presentation.openImprovement === 'function' ? { openImprovement: function (sourceAssessment) {
                     if (!current(cycle) || cycle.authorityPending) return Promise.resolve(false);
                     return presentation.openImprovement(sourceAssessment);
+                } } : {}),
+                // Usability review 12 Dec: Results says "Open improvement plan" once a plan exists for this check.
+                // Wording only, from the plan list Overview last read (no extra request); the button opens the same place.
+                ...(presentation && typeof presentation.openImprovement === 'function' && cycle.improvement ? { hasPlan: function (source) {
+                    return !!source && typeof source.revisionSha256 === 'string' && /^[a-f0-9]{64}$/.test(source.revisionSha256) &&
+                        actionPlansHint(snapshot.selectedBindingId).includes('overview-plan-' + source.revisionSha256);
                 } } : {}) });
         };
         mountCyber.canStartCheck = value.presentationMode === 'editable';

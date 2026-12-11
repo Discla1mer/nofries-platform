@@ -649,8 +649,15 @@
             if (submitted.length > 1) {
                 const label = node('label', '', 'Saved assessment');
                 const picker = node('select'); picker.id = id; label.htmlFor = id;
+                // Usability review 12 Dec: "7 Dec, 9:25 am · latest", not the scope and the record ID.
+                const short = value => new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+                    timeZone: 'Pacific/Auckland' }).format(new Date(value));
+                const newest = submitted.reduce((top, row) => row.updatedAt > top.updatedAt ? row : top, submitted[0]);
+                const seen = new Map();
                 submitted.forEach(row => {
-                    const caption = [row.scopePopulation?.description, displayDate(row.updatedAt), row.assessmentId].filter(Boolean).join(' · ');
+                    let caption = short(row.updatedAt) + (row === newest ? ' · latest' : '');
+                    const repeat = (seen.get(caption) || 0) + 1; seen.set(caption, repeat);
+                    if (repeat > 1) caption += ' (' + repeat + ')';
                     const item = node('option', '', caption); item.value = row.assessmentId; picker.append(item);
                 });
                 picker.value = selected; picker.disabled = loading;
