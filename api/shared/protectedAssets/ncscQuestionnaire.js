@@ -14,6 +14,9 @@
     // at once when the page is hidden or left or review opens, and stop early
     // enough to leave revisions for Save progress and Submit.
     const AUTOSAVE_IDLE_MS = 1500;
+    // #1551: picking an answer moves on by itself after this pause; the scope defaults to everything.
+    const AUTO_ADVANCE_MS = 300;
+    const DEFAULT_SCOPE = 'Whole organisation: all our people, devices, places and online services.';
     // Browsers refuse keepalive requests whose bodies total more than 64 KiB.
     const KEEPALIVE_LIMIT = 60000;
     const AUTOSAVE_RESERVE = 27;
@@ -1444,6 +1447,9 @@
             options.autosaveRetryDelaysMs.every(function (value) { return Number.isFinite(value) && value >= 0 && value <= 30000; })
             ? options.autosaveRetryDelaysMs.slice() : AUTOSAVE_RETRY_DELAYS_MS;
         let restoringQuestion = false;
+        const autoAdvanceMs = options.autoAdvanceMs === undefined ? AUTO_ADVANCE_MS : options.autoAdvanceMs;
+        // quickStart: the create view only sets up the default scope. arrowPick: the last answer change came from an arrow key.
+        let advanceTimer = null, arrowPick = false, quickStart = false;
         const controller = { requestLeave: requestLeave, destroy: destroy, showQuestion: function (location) {
             if (!location || !live() || !acknowledged || view !== 'assessment' || reviewing || pending || leave ||
                 location.assessmentId !== acknowledged.assessmentId || !Number.isInteger(location.questionIndex) ||
@@ -1462,7 +1468,7 @@
 
         function live(expected) { return !disposed && mounted.get(root) === controller && (expected === undefined || expected === epoch); }
         function needsUnloadWarning() {
-            return live() && view !== 'denied' && (!!pending || (view === 'create' ? declaration.trim().length > 0 : dirtyEntries().length > 0 || scopeDirty()));
+            return live() && view !== 'denied' && (!!pending || (view === 'create' ? !quickStart && declaration.trim().length > 0 : dirtyEntries().length > 0 || scopeDirty()));
         }
         function beforeUnload(event) {
             if (!needsUnloadWarning()) { syncUnloadWarning(); return; }
@@ -1889,13 +1895,11 @@
             const introduction = node('div', 'ncsc-assessment-intro');
             introduction.append(node('p', '', 'Pick up where you left off, or view the results of a submitted assessment. Only saved progress appears here.'));
             if (editable) {
-                const start = button('Start an assessment', function () {
-                    view = 'create'; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; render();
-                    focusScopeStart();
-                }, summaries.length ? 'dashboard-button dashboard-button-secondary' : 'dashboard-button');
+                const start = button('Start an assessment', startWithDefaultScope, summaries.length ? 'dashboard-button dashboard-button-secondary' : 'dashboard-button');
+                const change = button('Change scope', openScopeBuilder, 'dashboard-text-button');
                 // Starting is pointless once nothing more can be submitted; say why beside the control.
-                if (allowanceExhausted()) { start.disabled = true; start.setAttribute('aria-describedby', 'ncsc-allowance'); }
-                introduction.append(start);
+                if (allowanceExhausted()) [start, change].forEach(function (item) { item.disabled = true; item.setAttribute('aria-describedby', 'ncsc-allowance'); });
+                introduction.append(start, change);
             }
             const usage = allowanceNote(); if (usage) introduction.append(usage);
             content.append(introduction);
@@ -2000,7 +2004,7 @@
                 summaries = Array.from(map.values()); nextAfter = result.nextAfterAssessmentId; listLoaded = true;
                 allowance = result.submissionAllowance ? copy(result.submissionAllowance) : null;
                 appended = append;
-                if (startNewWhenEmpty && !append && view === 'list' && !summaries.length && !allowanceExhausted()) { view = 'create'; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; autoStarted = true; }
+                if (startNewWhenEmpty && !append && view === 'list' && !summaries.length && !allowanceExhausted()) autoStarted = true;
                 startNewWhenEmpty = false;
             } catch (error) { if (live(expected)) fixedFailure(error); }
             finally {
@@ -2008,7 +2012,7 @@
                 if (live(expected)) {
                     const restorePageFocus = ownsFocus && doc.activeElement === heading && view === 'list' && !leave;
                     loading = false; render();
-                    if (autoStarted && !leave) focusScopeStart();
+                    if (autoStarted && !leave) startWithDefaultScope();
                     if (restorePageFocus) {
                         const list = root.querySelector('.ncsc-assessment-list');
                         const firstNew = appended && list && Array.from(list.querySelectorAll('button')).find(function (control) {
@@ -2047,7 +2051,31 @@
             // Centre the first control so its label and the introduction clear the sticky organisation bar.
             if (typeof first.scrollIntoView === 'function') first.scrollIntoView({ block: 'center' });
         }
+        // #1551: a new check opens on question 1 with the whole organisation as its scope.
+        // The scope builder stays one press away under "Change scope".
+        function startWithDefaultScope() {
+            if (!editable || busy || pending || !live() || allowanceExhausted()) return;
+            view = 'create'; declaration = DEFAULT_SCOPE; scopeChoices = null; scopeGenerated = ''; errors = []; quickStart = true; render();
+            createAssessment();
+        }
+        function openScopeBuilder() {
+            if (!editable || busy || pending || !live() || allowanceExhausted()) return;
+            view = 'create'; declaration = ''; scopeChoices = null; scopeGenerated = ''; errors = []; quickStart = false; render();
+            focusScopeStart();
+        }
+        function renderQuickStart() {
+            content.append(node('p', '', 'Scope: whole organisation.'));
+            controls = node('div', 'ncsc-actions ncsc-create-actions');
+            if (!busy && !pending) {
+                const retry = button('Start the check', function () { createAssessment(); }); retry.dataset.mutation = 'true';
+                controls.append(retry, button('Change scope', openScopeBuilder, 'dashboard-text-button'));
+            }
+            controls.append(button('Back to assessments', function () { requestLeave(returnToList); }, 'dashboard-text-button'));
+            content.append(controls);
+            if (pending) renderPending();
+        }
         function renderCreate() {
+            if (quickStart) { renderQuickStart(); return; }
             const renderedEpoch = epoch;
             if (!scopeChoices) scopeChoices = emptyScopeChoices();
             const locked = () => busy || !!pending || !live(renderedEpoch);
@@ -2207,7 +2235,7 @@
             panel.open = scopeEditing !== null;
             const submitted = acknowledged.status === 'submitted';
             const version = submitted ? 'submitted version' : 'draft version';
-            panel.append(node('summary', '', submitted ? 'Scope recorded with this check (locked)' : 'Scope of this draft'));
+            panel.append(node('summary', '', submitted ? 'Scope recorded with this check (locked)' : scopeCanChange() ? 'Change scope' : 'Scope of this draft'));
             if (scopeEditing === null) {
                 panel.append(node('p', 'ncsc-preserve-text', acknowledged.scopePopulation.description),
                     node('p', 'dashboard-muted', 'A snapshot of your people, devices, places and online services. ' +
@@ -3085,18 +3113,21 @@
             if (draftColumn) draftColumn.append(answers);
             layout.append(draftColumn || answers); questionRegion.append(layout);
             answers.append(node('p', 'dashboard-eyebrow', [domain && domain.title, control && plainControlTitle(control.title)].filter(Boolean).join(' · ')));
-            if (control && PLAIN_MEANING[control.id]) answers.append(node('p', 'dashboard-muted ncsc-plain-meaning', PLAIN_MEANING[control.id]));
+            // The worked examples describe the accepted profile's questions and answers only.
+            const inputGuidance = isV2(metadata) ? undefined : QUESTION_INPUT_GUIDANCE[question.id];
+            const sealed = acknowledged.status === 'submitted';
+            // #1551: every v2 question carries its own plain-words line; it replaces the framework summary under the question.
+            const plainLine = question.plainWords ? 'In plain words: ' + question.plainWords : control && PLAIN_MEANING[control.id];
+            const plainHint = !sealed && !question.smallBusiness && !inputGuidance && plainLine;
+            if (plainLine && !plainHint) answers.append(node('p', 'dashboard-muted ncsc-plain-meaning', plainLine));
             // A stable id lets a save that re-renders the page keep focus on the
             // question text instead of dropping it to the page heading.
             const legend = node('legend', '', plainQuestion(question));
             legend.id = 'ncsc-question-text'; legend.tabIndex = -1;
             const fieldset = node('fieldset', 'ncsc-answer'); fieldset.append(legend);
-            // The worked examples describe the accepted profile's questions and answers only.
-            const inputGuidance = isV2(metadata) ? undefined : QUESTION_INPUT_GUIDANCE[question.id];
-            const sealed = acknowledged.status === 'submitted';
             if (sealed || !question.smallBusiness) {
-                const hint = node('p', 'ncsc-input-guidance', sealed ? 'This is the answer you submitted. Submitted answers cannot be changed.'
-                    : inputGuidance ? inputGuidance.consider : question.guidance && question.guidance.summary || question.prompt);
+                const hint = node('p', 'ncsc-input-guidance' + (plainHint ? ' ncsc-plain-meaning' : ''), sealed ? 'This is the answer you submitted. Submitted answers cannot be changed.'
+                    : inputGuidance ? inputGuidance.consider : plainHint || question.guidance && question.guidance.summary || question.prompt);
                 hint.id = 'ncsc-input-guidance-' + question.id; fieldset.setAttribute('aria-describedby', hint.id); fieldset.append(hint);
             }
             // The choices follow the question directly. The example, checks, full
@@ -3143,9 +3174,12 @@
                     renderQuestion(); edited();
                     if (firstAnswer) funnelStep('first_answer');
                     const current = questionRegion.querySelector('[id="' + input.id + '"]'); if (current) current.focus();
+                    scheduleAdvance(question, id);
                 });
                 tiles.append(label);
             });
+            // Arrow keys move between answers in a radio group, so they choose without moving on.
+            tiles.addEventListener('keydown', function (event) { arrowPick = /^Arrow/.test(event && event.key || ''); });
             answers.append(fieldset);
             const selectedOption = optionById.get(entry.value.optionId);
             if (selectedOption && !selectedOption.applicable) {
@@ -3387,6 +3421,21 @@
                 assistanceNotes.delete(question.id); notes.value = ''; abortAssistance();
                 requestButton.disabled = false; explainButton.disabled = false; output.replaceChildren(); notes.focus();
             }), output);
+        }
+        // #1551: a picked answer moves to the next question after a short pause, with focus on its
+        // heading. Not after an arrow key, Not applicable (it needs a reason) or the last question.
+        function scheduleAdvance(question, optionId) {
+            if (advanceTimer !== null) { clearTimeout(advanceTimer); advanceTimer = null; }
+            const byArrow = arrowPick; arrowPick = false;
+            const index = questions.indexOf(question), expected = epoch;
+            if (byArrow || !(autoAdvanceMs > 0) || !optionById.get(optionId).applicable || index !== activeQuestion || index >= questions.length - 1) return;
+            advanceTimer = setTimeout(function () {
+                advanceTimer = null;
+                if (!live(expected) || view !== 'assessment' || reviewing || leave || submitPrompt || !questionRegion || !canEdit() ||
+                    activeQuestion !== index || drafts.get(question.id).value.optionId !== optionId ||
+                    doc.activeElement && doc.activeElement !== doc.body && !questionRegion.contains(doc.activeElement)) return;
+                activeQuestion = index + 1; renderAssessmentQuestion();
+            }, autoAdvanceMs);
         }
         function renderAssessmentQuestion() {
             if (!live()) return;
@@ -3803,6 +3852,7 @@
         function destroy() {
             if (disposed) return;
             disposed = true; epoch += 1; options.reportDetails?.clearIfStale(); abortRequests(); cancelAutosave(); stopNavigationFit();
+            if (advanceTimer !== null) { clearTimeout(advanceTimer); advanceTimer = null; }
             if (autosaveEnabled && typeof doc.removeEventListener === 'function') doc.removeEventListener('visibilitychange', autosaveWhenHidden);
             if (autosaveEnabled && win && typeof win.removeEventListener === 'function') win.removeEventListener('pagehide', autosaveOnPageHide);
             syncUnloadWarning();

@@ -2885,7 +2885,7 @@ describe('ready Cyber composition', () => {
     const control = (h, label) => h.elements.dashboardApp.querySelectorAll('button').find(button => button.textContent === label);
     function inputEvent(input, event = 'input') { for (const callback of input.events[event] || []) callback(); }
     function unsavedScope(h) {
-        control(h, 'Start an assessment').click();
+        control(h, 'Change scope').click();
         const input = h.elements.dashboardApp.querySelector('textarea'); input.value = 'Synthetic unsaved scope';
         inputEvent(input); input.focus(); return input;
     }
@@ -3322,7 +3322,7 @@ describe('ready Cyber composition', () => {
         prototype.close = function () { this.open = false; };
         prototype.removeChild = function (node) { this.children = this.children.filter(item => item !== node); node.parentElement = null; };
         const button = label => app.querySelectorAll('button').find(item => item.textContent === label);
-        button('Start an assessment').click();
+        button('Change scope').click();
         const input = app.querySelector('textarea'); input.value = 'Synthetic HQ scope';
         for (const callback of input.events.input) callback();
         if (action === 'sign-out') h.click('dashboardSignOut');
@@ -3342,7 +3342,7 @@ describe('ready Cyber composition', () => {
     test.each(['network', '503', 'timeout'])('uncertain focus %s hides and locks draft until same-generation retry', async failure => {
         const h = harness({ cyber: true, hash: '#cyber-security' }); await ready(h);
         const app = h.elements.dashboardApp;
-        app.querySelectorAll('button').find(item => item.textContent === 'Start an assessment').click();
+        app.querySelectorAll('button').find(item => item.textContent === 'Change scope').click();
         const input = app.querySelector('textarea'); input.value = 'Retained synthetic scope';
         for (const callback of input.events.input) callback();
         h.window.dispatch('focus'); await flush();
@@ -3364,7 +3364,7 @@ describe('ready Cyber composition', () => {
         const h = harness({ cyber: true, hash: '#cyber-security' }); await ready(h);
         const app = h.elements.dashboardApp;
         const button = label => app.querySelectorAll('button').find(item => item.textContent === label);
-        button('Start an assessment').click();
+        button('Change scope').click();
         const input = app.querySelector('textarea'); input.value = 'Synthetic scope with uncertain save';
         for (const callback of input.events.input) callback();
         button('Create assessment').click(); await flush();
@@ -4524,7 +4524,7 @@ describe('Consultant paging view', () => {
         return first;
     }
     function editScope(h) {
-        button(h, 'Start an assessment').click();
+        button(h, 'Change scope').click();
         const input = h.elements.dashboardApp.querySelector('textarea'); input.value = 'Synthetic retained scope';
         for (const callback of input.events.input) callback();
         return input;

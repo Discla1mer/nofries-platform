@@ -109,13 +109,33 @@ function createNcscQuestionnaireMetadata() {
  * small-business wording. Served only while NOFRIES_NCSC_PROFILE_V2 is on.
  */
 function createNcscQuestionnaireMetadataV2() {
-    return project(createNcscFrameworkProfileV2(), null);
+    return project(createNcscFrameworkProfileV2(), null, V2_PLAIN_WORDS);
 }
+
+// #1551: one short "In plain words" line for every v2 question, shown under the question.
+const V2_PLAIN_WORDS = Object.freeze({
+    'NF-NCSC-MCSS-RM-01-Q1': 'list the computer problems that could hurt the business, and who looks after each one.',
+    'NF-NCSC-MCSS-SA-01-Q1': 'teach your team to spot fake emails, texts and calls, and tell them who to ask.',
+    'NF-NCSC-MCSS-AI-01-Q1': 'know what devices, accounts and information you have, and which matter most.',
+    'NF-NCSC-MCSS-PA-01-Q1': 'install updates quickly, and replace anything that no longer gets them.',
+    'NF-NCSC-MCSS-MF-01-Q1': 'a password alone is not enough. Important logins also need a code or an app approval.',
+    'NF-NCSC-MCSS-MF-01-Q2': 'text codes are the easiest to steal. Passkeys and security keys are the hardest.',
+    'NF-NCSC-MCSS-DU-01-Q1': 'notice odd activity early, such as logins from places you do not expect.',
+    'NF-NCSC-MCSS-LP-01-Q1': 'give each person only the access their job needs, so one stolen login cannot open everything.',
+    'NF-NCSC-MCSS-DR-01-Q1': 'keep copies of your files that a virus or a break-in cannot reach or delete.',
+    'NF-NCSC-MCSS-DR-01-Q2': 'check you can actually get your files back before you need to.',
+    'NF-NCSC-MCSS-RP-01-Q1': 'decide now who does what if you are hacked, and try it out once a year.',
+    'NF-NCSC-CC-PM-01-Q1': 'use an app that makes and remembers a different password for every login.',
+    'NF-NCSC-CC-SV-01-Q1': 'if someone asks you to change bank details or a login, call them on a number you already have.',
+    'NF-NCSC-CC-NS-01-Q1': 'lock down your router and Wi-Fi, and keep guests off the network your business uses.',
+    'NF-NCSC-CC-SU-01-Q1': 'outside companies that can see your systems should only get what they need, and tell you if they are hacked.',
+    'NF-NCSC-CC-EM-01-Q1': 'stop scammers sending email that looks like it came from you, and block junk before it arrives.'
+});
 
 const PAYMENT_QUESTION = 'NF-NCSC-CC-SV-01-Q1';
 const PAYMENT_CALLBACK = 'When bank details change, pause the payment. Call a number already in your records. If you cannot confirm the change, do not pay.';
 
-function project(accepted, plainWording) {
+function project(accepted, plainWording, plainWords) {
     identifiers(accepted.sources);
     const sourceById = new Map(accepted.sources.map(source => [source.id, source]));
     const licenceSource = accepted.sources.find(source => source.id === 'ncsc-framework');
@@ -134,6 +154,7 @@ function project(accepted, plainWording) {
         (controlOrder.get(left.controlId) ?? -1) - (controlOrder.get(right.controlId) ?? -1)).map(question => ({ id: question.id, controlId: question.controlId,
         order: question.order, prompt: displayText(question.prompt), guidance: guidance(question.guidance, !plainWording && question.id === PAYMENT_QUESTION),
         ...(plainWording ? { smallBusiness: plainWording(question.id) } : {}),
+        ...(plainWords ? { plainWords: displayText(plainWords[question.id]) } : {}),
         responseOptionIds: [...question.responseOptionIds], sources: questionSources(question, sourceById) }));
     const responseOptions = accepted.responseOptions.map(option => {
         if (typeof option.applicable !== 'boolean') invalid();
