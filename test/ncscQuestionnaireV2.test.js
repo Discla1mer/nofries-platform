@@ -267,7 +267,7 @@ describe('v2 results in the questionnaire', () => {
         expect(byId.endpoint.basis).toBe('This check does not ask about this. Confirm it before answering.');
         if (saved === 'unknown') expect(byId.assets.basis).toBe("Your saved answer: I don't know. Confirm this before answering.");
         // The copied text is the answers only; coaching stays on screen.
-        expect(report.text).not.toContain('To answer Yes'); expect(report.text).not.toContain('Check the exact coverage');
+        expect(report.text).not.toContain('Do this first'); expect(report.text).not.toContain('To answer Yes'); expect(report.text).not.toContain('Check the exact coverage');
         expect(byId['restore-tests'].question).toContain('three months');
         expect(byId['backup-storage'].question).toContain('out of reach of ransomware');
     });

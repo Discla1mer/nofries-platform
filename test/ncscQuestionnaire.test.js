@@ -3945,11 +3945,11 @@ describe('insurer and customer questionnaire answers', () => {
         const blocks = report.text.split('\n\n').slice(2, -1);
         expect(blocks).toHaveLength(expected.length);
         report.items.forEach((item, index) => {
-            expect(item.question).toMatch(/\?$/); expect(item.action).toMatch(/^To answer Yes: /);
+            expect(item.question).toMatch(/\?$/); expect(item.action).toMatch(item.answer === 'Yes' ? /^What good looks like: / : /^Do this first: /);
             const lines = [item.question, 'Suggested answer: ' + item.answer, item.basis, item.action];
             if (item.answer === 'Yes') expect(item.evidence).toBe('');
             else {
-                expect(item.evidence).toMatch(/^What to gather: [^\n]+\.$/);
+                expect(item.evidence).toMatch(/^What to keep as proof: [^\n]+\.$/);
                 lines.push(item.evidence);
             }
             expect(blocks[index]).toBe(lines.join('\n'));
