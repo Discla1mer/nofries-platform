@@ -3979,13 +3979,13 @@ describe('insurer and customer questionnaire answers', () => {
             expect(ui.root.querySelector('.ncsc-questionnaire-answers').querySelectorAll('li')).toHaveLength(12);
             expect(input.readOnly).toBe(true);
             expect(input.hidden).toBe(true);
-            expect(input.value).toContain('?\nPartly.');
+            expect(input.value).toContain('?\nPartly, on the broader question. Check which part is missing.');
             expect(input.value).not.toMatch(/did not ask|broader check|which parts are missing/);
             // The CSV holds the same rows and answers as the on-screen list.
             const csv = decodeURIComponent(ui.root.querySelector('.ncsc-questionnaire-answers').querySelectorAll('a')
                 .find(link => link.getAttribute('download') === 'questionnaire-answers.csv').getAttribute('href').split(',').slice(1).join(','));
             expect(csv.split('\r\n')).toHaveLength(13);
-            expect(csv).toContain('"Partly."'); expect(csv).not.toMatch(/did not ask|broader check/);
+            expect(csv).toContain('"Partly, on the broader question. Check which part is missing."'); expect(csv).not.toMatch(/did not ask|broader check/);
             expect(input.value).not.toContain('View suggested improvement');
             control(ui, 'Copy all').click(); await until(() => ui.root.textContent.includes('Summary copied.'));
             expect(writeText).toHaveBeenCalledWith(input.value);

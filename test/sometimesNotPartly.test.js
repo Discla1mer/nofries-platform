@@ -34,6 +34,6 @@ test('both restore rows in the insurer pack use the Sometimes wording for ad_hoc
         .filter(item => item.sourceQuestionId === RESTORE).map(item => item.answer);
     const sometimes = pack('ad_hoc');
     expect(sometimes.length).toBeGreaterThan(0);
-    sometimes.forEach(text => { expect(text).toBe('Only sometimes.'); expect(text).not.toMatch(/partly/i); });
+    sometimes.forEach(text => { expect(text).toMatch(/^Only sometimes\b/); expect(text).not.toMatch(/partly/i); });
     pack('partly').forEach(text => expect(text).toMatch(/partly/i));
 });

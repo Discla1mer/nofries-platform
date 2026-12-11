@@ -25,11 +25,10 @@ test('a submitted fixture yields plain answers and a next step only where needed
     expect(item(fixture, 'mfa-method').answer).toBe('Main method: a code from an authenticator app.');
     expect(item(fixture, 'email-protection')).toMatchObject({ status: 'partly', answer: 'Only sometimes.' });
     expect(item(fixture, 'restore-timing')).toMatchObject({ status: 'not_in_place', answer: 'No.', followUp: expect.stringContaining('dates') });
-    // A Partly backup answer covers the whole backup question, not the offline copy on its own.
-    expect(item(fixture, 'backups')).toMatchObject({ status: 'partly', answer: 'Partly.' });
-    expect(item(fixture, 'isolated-backup')).toMatchObject({ status: 'not_confirmed', answer: 'Not sure.' });
+    // A broader source question can't confirm a narrower row, so it stays unconfirmed and says why.
+    expect(item(fixture, 'isolated-backup')).toMatchObject({ status: 'not_confirmed', answer: 'Partly, on the broader question. Check which part is missing.' });
     for (const id of ['supplier-access', 'supplier-mfa', 'supplier-breach-terms']) {
-        expect(item(fixture, id)).toMatchObject({ status: 'check_applicability', answer: 'Not applicable.' });
+        expect(item(fixture, id)).toMatchObject({ status: 'check_applicability', answer: 'Not applicable, on the broader question. Check this fits the form.' });
     }
     expect(item(fixture, 'payment')).toMatchObject({ status: 'not_confirmed', answer: 'Not sure.' });
     for (const row of result.items) {
@@ -158,18 +157,18 @@ test.each([['v1', v1()], ['v2', v2Meta]])('%s rows claim no more than the source
 });
 
 // F1: a Partly answer to a broader question does not say this narrower part is partly in place.
-test('a Partly answer reads Not sure on rows that cover only one part of the source question', () => {
+test('a Partly answer stays unconfirmed on rows that cover only one part of the source question', () => {
     const v2Partly = id => make(v2Meta, q => q.id === id ? 'partly' : 'yes');
     expect(item(v2Partly('NF-NCSC-MCSS-MF-01-Q1'), 'mfa')).toMatchObject({ status: 'partly', answer: 'Partly.' });
     for (const id of ['admin-logins', 'staff-access']) {
-        expect(item(v2Partly('NF-NCSC-MCSS-LP-01-Q1'), id)).toMatchObject({ status: 'not_confirmed', answer: 'Not sure.', followUp: expect.any(String) });
-        expect(item(make(v2Meta, q => q.id === 'NF-NCSC-MCSS-LP-01-Q1' ? 'ad_hoc' : 'yes'), id).answer).toBe('Not sure.');
+        expect(item(v2Partly('NF-NCSC-MCSS-LP-01-Q1'), id)).toMatchObject({ status: 'not_confirmed', answer: 'Partly, on the broader question. Check which part is missing.', followUp: expect.any(String) });
+        expect(item(make(v2Meta, q => q.id === 'NF-NCSC-MCSS-LP-01-Q1' ? 'ad_hoc' : 'yes'), id).answer).toBe('Only sometimes, on the broader question. Check this part.');
     }
-    expect(item(v2Partly('NF-NCSC-MCSS-RP-01-Q1'), 'incident-practice').answer).toBe('Not sure.');
+    expect(item(v2Partly('NF-NCSC-MCSS-RP-01-Q1'), 'incident-practice').answer).toBe('Partly, on the broader question. Check which part is missing.');
     expect(item(v2Partly('NF-NCSC-MCSS-SA-01-Q1'), 'phishing-refresher').answer).toBe('Partly.');
-    expect(item(v2Partly('NF-NCSC-CC-SV-01-Q1'), 'payment').answer).toBe('Not sure.');
+    expect(item(v2Partly('NF-NCSC-CC-SV-01-Q1'), 'payment').answer).toBe('Partly, on the broader question. Check which part is missing.');
     // v1 asked a broader backup question, so the backup row is one part of it there.
-    expect(item(make(v1(), q => q.id === 'NF-NCSC-MCSS-DR-01-Q1' ? 'partial' : 'yes'), 'backups').answer).toBe('Not sure.');
+    expect(item(make(v1(), q => q.id === 'NF-NCSC-MCSS-DR-01-Q1' ? 'partial' : 'yes'), 'backups').answer).toBe('Partly, on the broader question. Check which part is missing.');
 });
 
 // F19: the v2 supplier question asks three things, so each gets its own row; nothing else is added.
@@ -177,8 +176,8 @@ test('the supplier question splits into access, extra sign-in and breach-notice 
     const supplier = value => make(v2Meta, q => q.id === 'NF-NCSC-CC-SU-01-Q1' ? value : 'yes');
     const ids = ['supplier-access', 'supplier-mfa', 'supplier-breach-terms'];
     expect(pack(supplier('yes')).items.filter(row => row.sourceQuestionId === 'NF-NCSC-CC-SU-01-Q1').map(row => row.id)).toEqual(ids);
-    for (const [value, status, answer] of [['yes', 'in_place', 'Yes.'], ['no', 'not_in_place', 'No.'], ['partly', 'not_confirmed', 'Not sure.'],
-        ['ad_hoc', 'not_confirmed', 'Not sure.'], ['unknown', 'not_confirmed', 'Not sure.']]) {
+    for (const [value, status, answer] of [['yes', 'in_place', 'Yes.'], ['no', 'not_confirmed', 'No, on the broader question. Check which part is missing.'],
+        ['partly', 'not_confirmed', 'Partly, on the broader question. Check which part is missing.'], ['ad_hoc', 'not_confirmed', 'Only sometimes, on the broader question. Check this part.'], ['unknown', 'not_confirmed', 'Not sure.']]) {
         for (const id of ids) expect(item(supplier(value), id)).toMatchObject({ status, answer });
     }
     expect(item(supplier('yes'), 'supplier-access').question).toBe('For suppliers who can see your data or systems, do you limit what they can access?');
