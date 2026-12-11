@@ -121,7 +121,8 @@ describe('Overview with v1 and v2 results in one organisation', () => {
         expect(picker(dom).children.map(option => option.value)).toEqual(['assessment-a', 'assessment-b', 'assessment-c']);
         // Newest is the v2 worked example.
         const primary = dom.root.querySelector('.picture-primary');
-        expect(primary.textContent).toContain('26.1%');
+        expect(primary.querySelector('.picture-large').textContent).toBe('26% in place');
+        expect(primary.querySelector('.score-band').textContent).toBe('Needs work');
         const gaps = dom.root.querySelector('.picture-ranked-gaps');
         expect(gaps.querySelector('h3').textContent).toBe('Start with these checks');
         expect(gaps.querySelector('ol').children.map(item => item.dataset.gapItem)).toEqual(['NF-NCSC-MCSS-DR-01-Q2',

@@ -9,6 +9,25 @@
     function enoughAnswersToEstimate(model) {
         return !!model && model.total > 0 && model.completed / model.total >= 0.5;
     }
+    // #1551: the headline NCSC score is one whole number everywhere, with a plain verdict.
+    // Display only: the saved figures and the scoring are unchanged.
+    function wholePercent(value) {
+        const number = typeof value === 'string' ? (/^\d+(?:\.\d+)?%$/.test(value) ? Number(value.slice(0, -1)) : NaN) : value;
+        return typeof number === 'number' && number >= 0 && number <= 100 ? Math.round(number) : null;
+    }
+    const BANDS = Object.freeze([[70, 'good', 'In good shape'], [40, 'fair', 'Getting there'], [0, 'low', 'Needs work']]);
+    function scoreBand(value) {
+        const percent = wholePercent(value);
+        if (percent === null) return null;
+        const [, key, label] = BANDS.find(([floor]) => percent >= floor);
+        return Object.freeze({ key, label, percent });
+    }
+    function bandBadge(doc, band) {
+        const badge = doc.createElement('span');
+        badge.className = 'score-band score-band-' + band.key;
+        badge.textContent = band.label;
+        return badge;
+    }
     function ncsc(model) {
         if (!model || !count(model.total) || !count(model.completed) || !count(model.unknown)) return null;
         if (!enoughAnswersToEstimate(model)) return { headline: 'Not enough answers to estimate yet, confirm your Unknowns first', note: '' };
@@ -16,8 +35,8 @@
             ? Number(value.slice(0, -1)) : NaN;
         const low = percentage(model.lowerDisplay), high = percentage(model.upperDisplay);
         if (!(low >= 0 && low <= high && high <= 100)) return null;
-        return { headline: Math.round(low) + '% in place', note: model.unknown
-            ? 'Up to ' + Math.round(high) + '% if your ' + model.unknown + ' Unknown ' + (model.unknown === 1 ? 'answer is' : 'answers are') + ' Yes'
+        return { headline: wholePercent(low) + '% in place', band: scoreBand(low), note: model.unknown
+            ? 'Up to ' + wholePercent(high) + '% if your ' + model.unknown + ' Unknown ' + (model.unknown === 1 ? 'answer is' : 'answers are') + ' Yes'
             : '' };
     }
     function practices(key, questions, answers) {
@@ -53,6 +72,7 @@
         heading.className = 'ncsc-result-value';
         heading.textContent = result.headline;
         section.append(heading);
+        if (result.band) section.append(bandBadge(doc, result.band));
         if (result.note) {
             const note = doc.createElement('p');
             note.textContent = result.note;
@@ -60,5 +80,5 @@
         }
         return section;
     }
-    return Object.freeze({ ncsc, practices, itReview, card, enoughAnswersToEstimate });
+    return Object.freeze({ ncsc, practices, itReview, card, enoughAnswersToEstimate, wholePercent, scoreBand, bandBadge });
 }));
