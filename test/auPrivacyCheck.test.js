@@ -5,7 +5,11 @@ const { createDom } = require('./fixtures/dashboardDom');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 test('covers each APP separately, the federal scope decision and eligible breaches with OAIC sources', () => {
-    expect(c.questions.map(q => q.id)).toEqual([...Array.from({ length: 13 }, (_, i) => 'app' + (i + 1)), 'ndb']);
+    expect(c.questions.map(q => q.id)).toEqual([...Array.from({ length: 13 }, (_, i) => 'app' + (i + 1)), 'ndb', 'tfn']);
+    expect(c.tfnNote).toContain('even one covered by the small business exemption');
+    for (const term of ['related to a business', 'AML/CTF Act', 'credit reporting body', 'credit provider', 'Consumer Data Right']) {
+        expect(c.exceptionList.some(item => item.includes(term))).toBe(true);
+    }
     expect(c.turnoverChoices.small).toBe('A$3 million or less');
     expect(c.scopeNote).toContain('project a full year');
     expect(c.breachNote).toMatch(/assessment within 30 calendar days/);
@@ -34,6 +38,9 @@ test('read-only user can see results and sources without any save control', () =
     mount(root, { answers: { answers: { scope: 'covered', app1: 'no' } }, canWrite: false, save: jest.fn() });
     expect(root.textContent).toContain('Next steps');
     expect(root.querySelectorAll('button')).toHaveLength(0);
+    expect(root.textContent).toContain('Being accredited under the Consumer Data Right');
+    expect(root.textContent).toContain(c.tfnNote);
+    expect(root.querySelectorAll('summary').map(el => el.textContent)).toContain('Tax file numbers');
     const [turnover, exception, ...saved] = root.querySelectorAll('select');
     expect(turnover.disabled || exception.disabled).toBeFalsy();
     expect(saved.every(el => el.disabled)).toBe(true);
