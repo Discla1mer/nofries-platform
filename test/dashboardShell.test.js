@@ -1202,3 +1202,38 @@ test('design review 9 Dec: the Overview NCSC card leads with the gauge the pictu
     assert.match(card.querySelector('.overview-headline').className, /visually-hidden/);
     assert.equal(card.querySelector('a').textContent, 'View results →');
 });
+
+test('checks that came with a paid plan are in the menu and open directly (#1566)', async () => {
+    const opened = [];
+    const paidHost = ref => { opened.push(ref.profileId); return { renderer: () => new Promise(() => {}), destroy() {}, live: () => true }; };
+    const leave = { destroy() {}, requestLeave(commit) { commit(); return Promise.resolve(true); } };
+    const dom = mount(readyCyber(), { paidHost, mountCyber: () => leave, mountPicture: () => leave,
+        paidFrameworks: [{ moduleId: 'cyber_security', profileId: 'nf-nist-csf-2-0-core', version: '2026-09-08.1' }] });
+    const menu = dom.root.querySelector('.dashboard-rail').querySelector('.dashboard-menu-other');
+    const links = menu.querySelectorAll('.dashboard-paid-menu-link');
+    assert.equal(links.length, 1);
+    assert.match(links[0].textContent, /NIST CSF 2\.0/);
+    assert.match(links[0].textContent, /Paid plan/);
+    assert.doesNotMatch(menu.textContent, /ISO 27001|Health Level 2/);
+    const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
+    opened.length = 0;
+    links[0].click(); await settle();
+    assert.deepEqual(opened, ['nf-nist-csf-2-0-core']);
+    assert.match(dom.root.textContent, /Opening assessment/);
+    assert.equal(links[0].getAttribute('aria-current'), null);
+    // From inside the checks area the same link opens the check again.
+    const back = [...buttons(dom)].find(item => item.textContent === 'Back to assessment choices');
+    back.click(); await settle();
+    assert.match(dom.root.textContent, /Included with your paid plan/);
+    opened.length = 0;
+    dom.root.querySelector('.dashboard-rail').querySelector('.dashboard-paid-menu-link').click(); await settle();
+    assert.deepEqual(opened, ['nf-nist-csf-2-0-core']);
+    assert.match(dom.root.textContent, /Opening assessment/);
+    dom.controller.destroy();
+});
+
+test('no paid checks means no paid menu links (#1566)', () => {
+    const dom = mount(view(), { paidFrameworks: [], paidHost: () => ({ renderer: () => new Promise(() => {}), destroy() {}, live: () => true }) });
+    assert.equal(dom.root.querySelectorAll('.dashboard-paid-menu-link').length, 0);
+    dom.controller.destroy();
+});
