@@ -6,10 +6,16 @@ const { resolveOrganisation } = require('../appLifecycle/tenantDomain');
 const { normaliseMembershipState } = require('../appLifecycle/membershipDomain');
 const { normaliseEntitlementState, resolveEntitlements } = require('../appLifecycle/entitlementDomain');
 
+const PAID_CHECKS = Object.freeze(['all', 'not_all', 'no_plan']);
+
 // This is a projection of an exact scope, never an identity directory. In
 // particular neither membership nor entitlement state proves signup success.
 function projectAuthorityRead(input, selector) {
-    const value = fields(copy(input), ['snapshot', 'revisions', 'evaluatedAt']);
+    const detached = copy(input);
+    // The native read also says whether every paid check is already given.
+    const paid = Object.hasOwn(detached, 'paidChecks');
+    const value = fields(detached, ['snapshot', 'revisions', 'evaluatedAt', ...(paid ? ['paidChecks'] : [])]);
+    if (paid && !PAID_CHECKS.includes(value.paidChecks)) throw new Error('paid');
     const at = dataCodec.instant(value.evaluatedAt);
     const snapshot = fields(value.snapshot, ['tenantAggregate', 'membershipState', 'entitlementState',
         'flags', 'advisorAssignments', 'usage']);
@@ -49,7 +55,8 @@ function projectAuthorityRead(input, selector) {
         entitlements: entitlement.grants.map(row => ({ grantId: row.grantId, code: row.code, status: row.status,
             validFrom: row.validFrom, validUntil: row.validUntil })),
         flags: { enabled: snapshot.flags.enabled },
-        usage: usage.map(row => ({ grantId: row.grantId, revision: row.revision, counters: row.counters })) });
+        usage: usage.map(row => ({ grantId: row.grantId, revision: row.revision, counters: row.counters })),
+        ...(paid ? { paidChecks: value.paidChecks } : {}) });
 }
 
 module.exports = { projectAuthorityRead };
