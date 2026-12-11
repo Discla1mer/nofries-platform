@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { openCheck } = require('./readiness-check-page.cjs');
 const checks = [
-    ['essential_eight_ml1', require('../../api/shared/tools/essentialEightMl1Content').groups[0].questions[0], 29, 8],
+    ['essential_eight_ml1', require('../../api/shared/tools/essentialEightMl1Content').groups[0].questions[0], 36, 8],
     ['nz_privacy', require('../../api/shared/tools/nzPrivacyContent').questions[0], 16, 0],
     ['au_privacy', require('../../api/shared/tools/auPrivacyContent').questions[0], 14, 3]
 ];

@@ -7,10 +7,18 @@ test('shows the four distinct answers, keeps omissions separate and groups every
     const { profile, result } = fixture(), { root } = createDom();
     result.responses.reverse();
     render(root, profile, result);
-    expect(root.querySelectorAll('summary').map(n => n.textContent)).toEqual(profile.domains.map(d => d.title));
+    // Only Yes counts toward a strategy; Partly earns no credit.
+    const yes = new Set(result.responses.filter(r => r.optionId === 'yes').map(r => r.itemId));
+    expect(root.querySelectorAll('summary').map(n => n.textContent)).toEqual(profile.domains.map(d => {
+        const items = profile.questions.filter(q => q.controlId === 'ml1-' + d.id);
+        return d.title + ' · ' + items.filter(q => yes.has(q.id)).length + ' of ' + items.length + ' Yes';
+    }));
+    expect(root.querySelector('summary').textContent).toBe('Patch applications · 2 of 6 Yes');
+    expect(root.querySelectorAll('li').map(n => n.textContent)).toEqual(profile.statements.limitations);
+    expect(root.textContent).toContain('newer Essentials guidance, released on 15 October 2026');
     expect(root.querySelectorAll('dt').map(n => n.textContent)).toEqual(profile.questions.map(q => q.prompt));
     expect(root.querySelectorAll('dd').slice(0, 5).map(n => n.textContent)).toEqual(['Yes', 'Partly', 'No', 'Not sure', 'Not answered']);
-    expect(root.textContent).toContain('Yes: 6 · Partly: 6 · No: 6 · Not sure: 6 · Not answered: 5');
+    expect(root.textContent).toContain('Yes: 8 · Partly: 7 · No: 7 · Not sure: 7 · Not answered: 7');
     expect(root.querySelector('aside').textContent).toContain(profile.statements.attribution);
     expect(root.querySelectorAll('a')[1].getAttribute('href')).toBe('https://creativecommons.org/licenses/by/4.0/');
     expect(root.textContent).toContain(profile.statements.claim);

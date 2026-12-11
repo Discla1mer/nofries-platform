@@ -2,7 +2,9 @@
 
 This profile is a small-business conversation starter for **Appendix A of the November 2023 Essential Eight maturity model**. It is not the newer Essentials series, an ASD assessment, or a finding that a business has achieved a maturity level.
 
-The 29 questions group related checks under the eight named strategies. Read “Yes” as covering the whole stated scope, “Partly” as covering some systems or steps, “No” as absent, and “Unknown” as needing confirmation. Unknown is not a negative answer or an exclusion. Use the original model for full requirements, exceptions and assessment decisions. There is no maturity award from averaging answers.
+ASD has since published newer Essentials guidance, released on 15 October 2026, so read the results alongside ASD’s current guidance. “Start here” lists gaps by risk: multi-factor authentication, then fixes for internet-facing applications and operating systems, backups, admin rights, Office macros, application control, then the rest.
+
+The 36 questions group related checks under the eight named strategies. Read “Yes” as covering the whole stated scope, “Partly” as covering some systems or steps (Partly earns no credit, so a strategy lines up with Maturity Level One only when every answer in it is Yes), “No” as absent, and “Unknown” as needing confirmation. Unknown is not a negative answer or an exclusion. Use the original model for full requirements, exceptions and assessment decisions. There is no maturity award from averaging answers.
 
 ## Source and changes
 
