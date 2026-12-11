@@ -1615,12 +1615,13 @@ test('scoring v2 (#399): top gaps rank by weight × gap factor, count "I don\'t 
     const rowsFor = values => ({ domains: [{ controls: [{ questions: profile.questions.map((question, index) =>
         ({ itemId: question.id, responseOptionId: values[index], weight: question.weight, answer: values[index] })) }] }] });
     const result = rowsFor(EXAMPLE);
-    assert.deepEqual(picture.topGaps(result, metadata, 5).map(gap => gap.itemId), ['NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1',
-        'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-CC-EM-01-Q1']);
     // v2 shows up to five by default (#399, 18 Nov); the accepted profile keeps three.
-    // #1520: text or email codes take the last visible place when no MFA gap in the five names them.
+    // #1520: text or email codes take fifth place when no MFA gap in the five names them, so
+    // email (fifth by score) moves to sixth. #1551: every length reads that same order.
     assert.deepEqual(picture.topGaps(result, metadata).map(gap => gap.itemId), ['NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1',
         'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-MCSS-MF-01-Q2']);
+    assert.deepEqual(picture.topGaps(result, metadata, 6).map(gap => gap.itemId), ['NF-NCSC-MCSS-DR-01-Q2', 'NF-NCSC-CC-SV-01-Q1',
+        'NF-NCSC-CC-PM-01-Q1', 'NF-NCSC-CC-SU-01-Q1', 'NF-NCSC-MCSS-MF-01-Q2', 'NF-NCSC-CC-EM-01-Q1']);
     // Every I don't know is confirmed next, in gap order, including email (top five) and logging (#877).
     assert.deepEqual(picture.confirmNext(result, metadata).map(gap => gap.itemId), ['NF-NCSC-CC-EM-01-Q1', 'NF-NCSC-MCSS-DU-01-Q1']);
     const supplier = picture.topGaps(result, metadata, 4)[3];

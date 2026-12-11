@@ -38,15 +38,17 @@
     const V2_CRITICAL = /^NF-NCSC-CC-(?:PM|SV|NS)-01-Q\d+$/;
     const SHORTFALL = Object.freeze({ no: 100, unknown: 85, partial: 50 });
     const KIND_GROUP = Object.freeze({ implementation: 0, assessment: 0, applicability: 1, evidence: 2 });
-    // The plan holds the answer's credit band, not the exact option, so a "Sometimes" or a
-    // part-credit login method ranks as Partly here. The notice says "biggest gaps first",
-    // not "same as Results", for that reason.
-    function gapOrder(actions) {
+    // The plan holds the answer's credit band, not the exact option, so on its own a "Sometimes"
+    // or a part-credit login method ranks as Partly here. #1551: when the host gives the Results
+    // ranking for the plan's own submission (item ids, best first), gaps follow it exactly.
+    function gapOrder(actions, ranking) {
         if (!actions.length || !actions.every(action => V2_WEIGHT.has(action.itemId))) return null;
         const group = action => own(KIND_GROUP, action.rationale.kind) ? KIND_GROUP[action.rationale.kind] : 3;
+        const rank = new Map((Array.isArray(ranking) ? ranking : []).map((itemId, index) => [itemId, index]));
+        const place = action => group(action) === 0 && rank.has(action.itemId) ? rank.get(action.itemId) : rank.size;
         const size = action => group(action) === 0 && own(SHORTFALL, action.rationale.response)
             ? V2_WEIGHT.get(action.itemId) * SHORTFALL[action.rationale.response] : 0;
-        return actions.slice().sort((a, b) => group(a) - group(b) || size(b) - size(a) ||
+        return actions.slice().sort((a, b) => group(a) - group(b) || place(a) - place(b) || size(b) - size(a) ||
             V2_WEIGHT.get(b.itemId) - V2_WEIGHT.get(a.itemId) ||
             Number(V2_CRITICAL.test(b.itemId)) - Number(V2_CRITICAL.test(a.itemId)) ||
             V2_POSITION.get(a.itemId) - V2_POSITION.get(b.itemId));
@@ -377,7 +379,7 @@
             // can hold only items that v2 also has, so it could pass for a v2 plan (#656 review).
             const whole = model.filters.status === 'all' && model.filters.owner === 'all' && model.filters.overdueOnly === false &&
                 model.counts.all.total === model.actions.length;
-            const ordered = whole ? gapOrder(model.actions) : null;
+            const ordered = whole ? gapOrder(model.actions, options && options.gapRanking) : null;
             const about = disclosure('About this plan');
             about.append(node('p', '', 'Self-reported progress: completing actions does not verify controls or change your score.'),
                 node('p', '', guidance),
@@ -438,7 +440,10 @@
             if (!model.actions.length) panel.append(node('p', 'dashboard-muted', model.counts.all.total ?
                 'No actions match these filters. Review the selection under About this plan, in Counts and filters, to see what is included.' :
                 'No retained improvement actions. Check that this is the assessment version you intended to review.'));
-            const groupTitles = { implementation: 'Gaps to fix', assessment: 'Answers to check', applicability: 'Answers to check', evidence: 'Proof to add' };
+            // #1551: a v2 Results list counts "I don't know" as a gap, so in a v2-ordered plan those
+            // answers sit with the gaps, in the same order, and keep "Answer to check" in their title.
+            const groupTitles = { implementation: 'Gaps to fix', assessment: ordered ? 'Gaps to fix' : 'Answers to check',
+                applicability: 'Answers to check', evidence: 'Proof to add' };
             const selectedGap = model.actions.find(action => action.actionId === options?.selectedGapId);
             const titlesInOrder = ['Gaps to fix', 'Answers to check', 'Proof to add', 'Done'];
             if (selectedGap) titlesInOrder.unshift('Selected action');
@@ -454,7 +459,7 @@
                 const work = actionWork(action, followUps);
                 // Dashboard declutter (Joel, 10 Dec 2026): the group heading already says "Gaps to fix" or
                 // "Answers to check", so a card in that group carries only the control name.
-                const inKindGroup = action !== selectedGap && action.status !== 'completed';
+                const inKindGroup = action !== selectedGap && action.status !== 'completed' && !(ordered && kind === 'assessment');
                 const heading = kind === 'evidence' ? 'Add proof for ' + controlName(action, titles) : inKindGroup ? controlName(action, titles) : actionTitle(action, titles);
                 card.append(node('h3', '', heading), node('span', 'dashboard-badge', action.labels.status));
                 const extra = disclosure(action.history.length ? 'Details and history (' + action.history.length + (action.history.length === 1 ? ' update)' : ' updates)') : 'Details');

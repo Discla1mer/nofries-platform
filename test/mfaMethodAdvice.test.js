@@ -65,12 +65,15 @@ describe('a weak MFA method stays in the visible list', () => {
     }) }] }] });
     test.each(['mfa_text_code', 'mfa_mixed', 'mfa_none'])('%s takes the last of the five places', method => {
         const metadata = v2();
-        expect(view.topGaps(many(metadata, method), metadata, 16).findIndex(gap => gap.itemId === METHOD)).toBeGreaterThan(4);
         const gaps = view.topGaps(many(metadata, method), metadata);
         expect(gaps).toHaveLength(5);
         expect(gaps[4].itemId).toBe(METHOD);
         expect(gaps[4].firstCheck).toMatch(method === 'mfa_none' ? /^Turn on an extra login step/ : CODES);
-        expect(view.topGaps(many(metadata, method), metadata, 5).map(gap => gap.itemId)).not.toContain(METHOD);
+        // #1551: every length reads the same ranking, so a longer list (the board summary,
+        // Board Reports, the plan) starts with the same five in the same order.
+        const full = view.topGaps(many(metadata, method), metadata, 16);
+        expect(full.slice(0, 5).map(gap => gap.itemId)).toEqual(gaps.map(gap => gap.itemId));
+        expect(view.topGaps(many(metadata, method), metadata, 5).map(gap => gap.itemId)).toEqual(gaps.map(gap => gap.itemId));
     });
     test('a stronger method is not promoted', () => {
         const metadata = v2();
