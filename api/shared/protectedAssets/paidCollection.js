@@ -67,7 +67,8 @@
         // Every sealed answer must be one of the published options. The card needs only these
         // counts, so it does not load the full results page (which differs by check).
         const options = new Map((Array.isArray(publication.responseOptions) ? publication.responseOptions : []).map(option => [option?.id, option]));
-        if (sealed && a.responses.some(row => !options.has(row.optionId))) throw host.invalid();
+        // A sealed record answers every published question (review on #1588).
+        if (sealed && (a.responses.length !== questions.size || a.responses.some(row => !options.has(row.optionId)))) throw host.invalid();
         const headline = sealed ? sealedHeadline(ref, options, a.responses) : a.responses.length + ' of ' + questions.size + ' answered';
         return { headline, assessmentId: latest.assessmentId, updatedAt: latest.updatedAt, submitted: sealed,
             answered: a.responses.length, total: questions.size, link: sealed ? 'View results' : 'Resume assessment' };

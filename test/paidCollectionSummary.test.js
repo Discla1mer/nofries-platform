@@ -71,3 +71,9 @@ test('a submitted answer outside the published options is refused', async () => 
         [{ itemId: 'q1', optionId: 'invented' }]);
     await expect(summary(HEALTH, host)).rejects.toThrow('invalid');
 });
+
+test('a submitted record that leaves a published question unanswered is refused', async () => {
+    const { host } = setup(NIST, [{ assessmentId: 'sealed-2', status: 'submitted', revision: 2, updatedAt: SUBMITTED_AT }],
+        answers('yes', 'partly'));
+    await expect(summary(NIST, host)).rejects.toThrow('invalid');
+});
