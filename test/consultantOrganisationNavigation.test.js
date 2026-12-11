@@ -573,9 +573,9 @@ test('the last opened organisation ID is remembered and reopened on the next pla
     const first = lastOpened(harness(), store); await flush();
     await first.reply(0, 200, state()); await first.reply(1, 200, listing([row(A, 'Own consultancy'), row(B, 'Client')]));
     first.elements.dashboardChoices.children[1].click(); await flush();
-    expect(first.elements.dashboardStatus.textContent).toBe('Opening Client…');
+    expect(first.elements.dashboardHeading.textContent).toBe('Opening Client');
     await first.reply(2, 200, { schemaVersion: 1, generation: GB, selectedBindingId: B });
-    expect(first.elements.dashboardStatus.textContent).toBe('Opening Client…');
+    expect(first.elements.dashboardHeading.textContent).toBe('Opening Client');
     await first.reply(3, 200, state(B, GB));
     expect(store.values.size).toBe(0);
     await first.reply(4, 200, listing([row(B, 'Client')])); await first.mount(5, state(B, GB), 'Client');

@@ -928,6 +928,11 @@ body[data-page="operator-dashboard"]:not([data-dashboard-state="ready"]):not([da
 body[data-page="operator-dashboard"]:not([data-dashboard-state="ready"]):not([data-dashboard-state="selection"]):not([data-dashboard-state="queue"]) #dashboardStatusPanel { max-width: 40rem; margin: 24px auto 40px; padding: clamp(20px, 4vw, 32px); border-top: 3px solid var(--yellow); box-shadow: none; }
 body[data-page="operator-dashboard"]:not([data-dashboard-state="ready"]):not([data-dashboard-state="selection"]):not([data-dashboard-state="queue"]) #dashboardHeading { margin: 12px 0; font-size: clamp(1.75rem, 3vw, 2.25rem); }
 body[data-page="operator-dashboard"]:not([data-dashboard-state="ready"]):not([data-dashboard-state="selection"]):not([data-dashboard-state="queue"]) #dashboardStatusPanel > div { margin-top: 20px; }
+/* #1551: switching organisation while signed in shows one small loading line, not the opening card. */
+body[data-dashboard-loading="inline"] #dashboardEntry #dashboardStatusPanel { max-width: 72rem; margin: 1rem auto; padding: 0; border: 0; background: transparent; box-shadow: none; }
+body[data-dashboard-loading="inline"] #dashboardEntry #dashboardStatusPanel > .eyebrow { display: none; }
+body[data-dashboard-loading="inline"] #dashboardEntry #dashboardHeading { margin: .5rem 0 .25rem; font-size: 1.25rem; }
+body[data-dashboard-loading="inline"] #dashboardEntry #dashboardMessage { margin: 0; color: var(--muted); font-size: .875rem; }
 /* A single workspace heading and secondary account actions after sign-in. */
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="selection"] #dashboardStatusPanel { max-width: 72rem; margin: 1rem auto 1.5rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5rem; }
 body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-dashboard-state="selection"] #dashboardStatusPanel > :is(h1, h2, p) { grid-column: 1; }
