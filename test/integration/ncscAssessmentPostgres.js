@@ -237,7 +237,7 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             }
 
             const transport = composed(first, { loseSave: true }); let ui = uiFor(transport);
-            await until(() => button(ui, 'Start an assessment')); button(ui, 'Start an assessment').click();
+            await until(() => button(ui, 'Start an assessment')); button(ui, 'Change scope').click();
             const declaration = '  Synthetic cloud and office services.\nMāori \uD83D\uDE80  ';
             enter(id(ui, 'ncsc-scope'), declaration); button(ui, 'Create assessment').click();
             await until(() => button(ui, 'Save progress'));

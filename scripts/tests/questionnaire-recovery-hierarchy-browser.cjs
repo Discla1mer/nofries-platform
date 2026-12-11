@@ -270,7 +270,7 @@ async function doubleText(page) {
             page.on('dialog', observe); await page.reload(); await page.waitForFunction(() => document.body.dataset.dashboardState === 'ready'); page.off('dialog', observe);
             if (enlarged) await doubleText(page);
             assert.deepEqual(cleanDialogs, [], 'Clean browser reload has no native warning');
-            await button(page, 'Start an assessment').click(); const scope = page.locator('#ncsc-scope');
+            await button(page, 'Change scope').click(); const scope = page.locator('#ncsc-scope');
             await scope.fill(' \n\t '); assert.equal(await listenerCount(page), 0, 'Whitespace-only scope is not meaningful dirty content');
             await scope.fill('Synthetic declared scope 😀'); assert.equal(await listenerCount(page), 1);
             await cancelReload(page); assert.equal(await scope.inputValue(), 'Synthetic declared scope 😀');
