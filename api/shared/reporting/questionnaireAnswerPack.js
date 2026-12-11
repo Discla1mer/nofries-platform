@@ -27,8 +27,11 @@ const methodAnswers = new Map([
 // Each row is answered only from the user's own answer to the mapped question:
 // Yes, Partly (or Only sometimes), No or Not sure, with at most one short clause. Rows the check
 // did not ask about are left out. `yes` is an optional clause for a Yes that
-// carries a detail the form may test (such as a deadline).
-function row(id, question, sources, next, yes = '') { return { id, question, sources, next, yes }; }
+// carries a detail the form may test (such as a deadline). `exact` lists the check
+// versions whose source question asks this row directly; for any other version the
+// source is broader, so a No, Partly or Not applicable can't say which part is
+// missing: the answer says so and the row stays unconfirmed.
+function row(id, question, sources, next, yes = '', exact = []) { return { id, question, sources, next, yes, exact }; }
 const both = source => [source, source];
 const rules = [
     row('mfa', 'Do you require an extra sign-in step on important accounts?', both(mc('MF')),
@@ -42,14 +45,14 @@ const rules = [
     row('restore', 'Have you tested restoring from backup?', [mc('DR'), restoreV2],
         'Get the last restore record and check what was recovered.'),
     row('restore-timing', 'Was a file restored in the past three months and a fuller restore tested in the past year?', [null, restoreV2],
-        'Check the dates and scope of both restore tests.'),
+        'Check the dates and scope of both restore tests.', '', [2]),
     row('patches', 'Do you keep important systems up to date?', both(mc('PA')),
-        'Check recent update records with the person responsible.'),
+        'Check recent update records with the person responsible.', '', [2]),
     // #702: since #729 the v2 patching question asks for the NCSC NZ targets, so it answers this
     // row directly. The form's own deadline may differ, so the follow-up still says to compare.
     row('patch-deadline', 'Do you install urgent updates within the deadline on this form?', [null, mc('PA')],
         'Compare dated patch records with the deadline on this particular form.',
-        'critical fixes within 2 days on internet-facing systems, 2 weeks elsewhere.'),
+        'critical fixes within 2 days on internet-facing systems, 2 weeks elsewhere.', [2]),
     row('admin-logins', 'Are administrator logins separate from everyday accounts?', both(mc('LP')),
         'Check the administrator account list against everyday logins.'),
     row('staff-access', 'Is access reviewed when staff join, change roles or leave?', both(mc('LP')),
@@ -61,17 +64,17 @@ const rules = [
     row('training', 'Do staff receive security guidance from the time they join?', both(mc('SA')),
         'Check induction and refresher records.'),
     row('phishing-refresher', 'Do staff get guidance on spotting phishing when they start and at least yearly afterwards?', [null, mc('SA')],
-        'Ask who completed the last phishing refresher and when.'),
+        'Ask who completed the last phishing refresher and when.', '', [2]),
     row('email-protection', 'Do you protect your email domain against impersonation and filter phishing messages?', [null, cc('EM')],
-        'Ask the email provider to confirm domain protection and mail filtering.'),
+        'Ask the email provider to confirm domain protection and mail filtering.', '', [2]),
     row('payment', 'Do you verify bank-detail changes through a separate trusted channel?', both(cc('SV')),
         'Check a recent change against a phone number or other trusted contact already on record.'),
     row('alerts', 'Are activity records brought together so suspicious activity can trigger an alert?', both(mc('DU')),
         'Check which activity records are collected and who receives alerts.'),
     row('inventory', 'Do you keep a current list of important devices, software, cloud services and data, with owners?', both(mc('AI')),
-        'Review the latest inventory and check that each important item has an owner.'),
+        'Review the latest inventory and check that each important item has an owner.', '', [2]),
     row('supplier-access', 'Do you limit supplier access, require an extra login step and have written breach-notification terms?', [null, cc('SU')],
-        'Check the supplier access list, sign-in settings and written terms.'),
+        'Check the supplier access list, sign-in settings and written terms.', '', [2]),
     row('passwords', 'Do staff use a business password manager for unique passwords and shared logins?', both(cc('PM')),
         'Check that staff actually use the password manager for these accounts.')
 ];
@@ -86,9 +89,11 @@ function singleOption(responses, itemId, profile) {
 const NOT_SURE = ['not_confirmed', 'Not sure.'];
 // A Yes never stands in for a detail the user did not give; missing, duplicate
 // or unknown answers read as Not sure, never as a positive.
-function suggestion(rule, option, coverage, method) {
+function suggestion(rule, version, option, coverage, method) {
+    const exact = rule.exact.includes(version);
     if (!option || option === 'unknown') return NOT_SURE;
-    if (option === 'not_applicable') return ['check_applicability', 'Not applicable.'];
+    if (option === 'not_applicable') return exact ? ['check_applicability', 'Not applicable. Check this fits the form.']
+        : ['check_applicability', 'Not applicable, on the broader question. Check this fits the form.'];
     if (rule.id === 'mfa-method') {
         if (option === 'mfa_none') return ['not_in_place', 'None.'];
         if (!methodAnswers.has(option)) return NOT_SURE;
@@ -99,9 +104,9 @@ function suggestion(rule, option, coverage, method) {
     }
     if (rule.id === 'mfa' && option === 'yes' && method === 'mfa_none') return ['not_confirmed', 'Not sure. Our sign-in answers disagree.'];
     if (option === 'yes') return ['in_place', rule.yes ? 'Yes, ' + rule.yes : 'Yes.'];
-    if (option === 'no') return ['not_in_place', 'No.'];
-    if (option === 'ad_hoc') return ['partly', 'Only sometimes.'];
-    if (['partial', 'partly'].includes(option)) return ['partly', 'Partly.'];
+    if (option === 'no') return exact ? ['not_in_place', 'No.'] : ['not_confirmed', 'No, on the broader question. Check which part is missing.'];
+    if (option === 'ad_hoc') return exact ? ['partly', 'Only sometimes.'] : ['not_confirmed', 'Only sometimes, on the broader question. Check this part.'];
+    if (['partial', 'partly'].includes(option)) return exact ? ['partly', 'Partly.'] : ['not_confirmed', 'Partly, on the broader question. Check which part is missing.'];
     return NOT_SURE;
 }
 
@@ -114,7 +119,7 @@ function projectAnswerPack(assessment, profile, version, attribution) {
         // Only questions this version of the check asked are listed.
         items: rules.filter(rule => rule.sources[version - 1]).map(rule => {
             const sourceQuestionId = rule.sources[version - 1];
-            const [status, answer] = suggestion(rule, get(sourceQuestionId), coverage, method);
+            const [status, answer] = suggestion(rule, version, get(sourceQuestionId), coverage, method);
             const followUp = (status === 'in_place' || status === 'reported_method') && rule.id !== 'patch-deadline' ? null : rule.next;
             return { id: rule.id, question: rule.question, sourceQuestionId, status, answer, followUp };
         }) };

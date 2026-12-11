@@ -24,8 +24,9 @@ test('a submitted fixture yields plain answers and a next step only where needed
     expect(item(fixture, 'mfa-method').answer).toBe('Weakest method we use: a code from an authenticator app.');
     expect(item(fixture, 'email-protection')).toMatchObject({ status: 'partly', answer: 'Only sometimes.' });
     expect(item(fixture, 'restore-timing')).toMatchObject({ status: 'not_in_place', answer: 'No.', followUp: expect.stringContaining('dates') });
-    expect(item(fixture, 'isolated-backup')).toMatchObject({ status: 'partly', answer: 'Partly.' });
-    expect(item(fixture, 'supplier-access')).toMatchObject({ status: 'check_applicability', answer: 'Not applicable.' });
+    // A broader source question can't confirm a narrower row, so it stays unconfirmed and says why.
+    expect(item(fixture, 'isolated-backup')).toMatchObject({ status: 'not_confirmed', answer: 'Partly, on the broader question. Check which part is missing.' });
+    expect(item(fixture, 'supplier-access')).toMatchObject({ status: 'check_applicability', answer: 'Not applicable. Check this fits the form.' });
     expect(item(fixture, 'payment')).toMatchObject({ status: 'not_confirmed', answer: 'Not sure.' });
     for (const row of result.items) {
         expect(row.question).toMatch(/\?$/);
