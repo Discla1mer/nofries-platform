@@ -3153,8 +3153,13 @@
                 Date.parse(cycle.session.expiresAt) > Date.now();
             const loading = document.createElement('p');
             loading.textContent = 'Loading your evidence…';
-            root.replaceChildren(loading);
-            (async function () {
+            const clear = function () {
+                for (const part of [devices, microsoft365, google, preview, handle]) if (part && typeof part.destroy === 'function') part.destroy();
+                devices = microsoft365 = google = preview = handle = null;
+            };
+            const load = async function () {
+                if (!alive || !current(cycle)) return;
+                clear(); root.replaceChildren(loading);
                 try {
                     const actions = await cyber.readToolActions(read);
                     if (!alive || !current(cycle) || cycle.authorityPending) return;
@@ -3193,10 +3198,11 @@
                     });
                     informationRead(cycle);
                 } catch (_) {
-                    if (alive && current(cycle)) loading.textContent = 'Evidence could not load. Refresh the page to try again.';
+                    if (alive && current(cycle)) { clear(); panelFailure(root, 'Evidence could not load.', load); }
                 }
-            })();
-            return { destroy: function () { alive = false; devices?.destroy(); microsoft365?.destroy(); google?.destroy(); preview?.destroy(); if (handle) handle.destroy(); } };
+            };
+            load();
+            return { destroy: function () { alive = false; clear(); } };
         };
     }
     function readinessQuestions(key) {
@@ -3245,8 +3251,10 @@
             let alive = true, handle = null;
             const loading = document.createElement('p');
             loading.textContent = 'Loading your board report…';
-            root.replaceChildren(loading);
-            (async function () {
+            const load = async function () {
+                if (!alive || !current(cycle)) return;
+                if (handle) { handle.destroy(); handle = null; }
+                root.replaceChildren(loading);
                 try {
                     const [checks, results] = await Promise.all([cyber.readBoardChecks(), Promise.allSettled(boardTools.map(async tool => {
                         const readiness = tool.key !== 'ai_governance' && tool.key !== 'it_optimisation';
@@ -3275,9 +3283,13 @@
                         openCyber: function () { presentation.navigate('cyber_security'); } });
                     informationRead(cycle);
                 } catch (_) {
-                    if (alive && current(cycle)) loading.textContent = 'Board Reports could not load. Refresh the page to try again.';
+                    if (alive && current(cycle)) {
+                        if (handle) { handle.destroy(); handle = null; }
+                        panelFailure(root, 'Board Reports could not load.', load);
+                    }
                 }
-            })();
+            };
+            load();
             return { destroy: function () { alive = false; if (handle) handle.destroy(); } };
         };
     }
@@ -3391,6 +3403,17 @@
         return out;
     }
     // Mounts a tool page; on a stale save it re-reads and shows the latest saved version.
+    // Usability review 12 Dec: a panel that fails to load offers its own Retry. Retry reloads only this
+    // panel; the selected organisation and the rest of the dashboard stay as they are.
+    function panelFailure(root, text, retry) {
+        const message = document.createElement('p');
+        message.setAttribute('role', 'status');
+        message.textContent = text;
+        const again = document.createElement('button');
+        again.type = 'button'; again.className = 'dashboard-button dashboard-button-secondary'; again.textContent = 'Retry';
+        again.addEventListener('click', function () { if (root.contains(again)) retry(); });
+        root.replaceChildren(message, again);
+    }
     function toolPage(cycle, port, loadingText, failedText, draw) {
         return function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
@@ -3405,15 +3428,18 @@
                 if (note) { const p = document.createElement('p'); p.className = 'dashboard-muted'; p.setAttribute('role', 'status'); p.textContent = note; root.append(p); }
                 handles = draw(root, presentation, tools, stale);
             };
+            const load = async function () {
+                if (!alive || !current(cycle)) return;
+                clear(); root.replaceChildren(loading);
+                try { const tools = await port.read(); show(tools); informationRead(cycle); }
+                catch (_) { if (alive && current(cycle)) { clear(); panelFailure(root, failedText, load); } }
+            };
             const stale = function () {
                 port.read().then(function (latest) {
                     show(latest, 'Someone else saved this page just now. It shows their latest version; make your change again.');
-                }).catch(function () { if (alive && current(cycle)) root.replaceChildren(Object.assign(document.createElement('p'), { textContent: failedText })); });
+                }).catch(function () { if (alive && current(cycle)) { clear(); panelFailure(root, failedText, load); } });
             };
-            (async function () {
-                try { const tools = await port.read(); show(tools); informationRead(cycle); }
-                catch (_) { if (alive && current(cycle)) { loading.textContent = failedText; root.replaceChildren(loading); } }
-            })();
+            load();
             return { destroy: function () { alive = false; clear(); } };
         };
     }
@@ -3471,7 +3497,7 @@
     function readinessCheck(cycle, snapshot, tool, component, canWrite, checkDrillAccess) {
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, tool.route, tool.key);
-            return toolPage(cycle, port, 'Loading saved answers…', 'Saved answers could not load. Reopen this page to try again.',
+            return toolPage(cycle, port, 'Loading saved answers…', 'Saved answers could not load.',
                 function (host, nav, tools, reload) {
                     if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
                     const holder = document.createElement('div');
@@ -3511,7 +3537,7 @@
     }
     function supplierReviewPage(cycle, snapshot, organisationId, showAiRegister) {
         const port = toolPort(cycle, snapshot, 'supplier-review');
-        return toolPage(cycle, port, 'Loading supplier reviews…', 'The supplier register could not load. Refresh to check access.',
+        return toolPage(cycle, port, 'Loading supplier reviews…', 'The supplier register could not load.',
             function (host, nav, tools, stale) {
                 if (tools.module !== 'supplier_review' || tools.answers !== null || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
                 const panel = document.createElement('div');
@@ -3632,7 +3658,7 @@
             throw invalid();
         }
         const port = { read: async function () { return send(undefined); } };
-        return toolPage(cycle, port, 'Loading your requirements…', 'Your requirements could not load. Refresh to check access.', function (host, nav, tools) {
+        return toolPage(cycle, port, 'Loading your requirements…', 'Your requirements could not load.', function (host, nav, tools) {
             const panel = document.createElement('div');
             host.append(panel);
             const canWrite = tools.canWrite === true;
@@ -3702,7 +3728,7 @@
     // #1417: the personal information map and privacy request log read and write tools/nz-privacy-register.
     function privacyRegistersPage(cycle, snapshot) {
         const port = toolPort(cycle, snapshot, 'nz-privacy-register');
-        return toolPage(cycle, port, 'Loading your privacy registers…', 'The privacy registers could not load. Refresh to check access.',
+        return toolPage(cycle, port, 'Loading your privacy registers…', 'The privacy registers could not load.',
             function (host, nav, tools, stale) {
                 if (tools.module !== 'nz_privacy_register' || tools.answers !== null || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
                 const panel = document.createElement('div');
@@ -3737,7 +3763,7 @@
         if (!check || typeof check.mount !== 'function' || !register || typeof register.mount !== 'function') return null;
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, 'ai-governance');
-            return toolPage(cycle, port, 'Loading your AI use check…', 'The AI use check could not load. Refresh the page to try again.', function (host, nav, tools, stale) {
+            return toolPage(cycle, port, 'Loading your AI use check…', 'The AI use check could not load.', function (host, nav, tools, stale) {
                 const checkRoot = document.createElement('div'), registerRoot = document.createElement('div');
                 host.append(checkRoot, registerRoot);
                 const rows = tools.records.filter(function (row) { return row.kind === 'ai_tool'; })
@@ -3784,7 +3810,7 @@
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, 'it-optimisation');
             const rowKey = function (record) { return record.kind + ':' + (record.payload.rowId || record.recordId); };
-            return toolPage(cycle, port, 'Loading your IT review…', 'The IT review could not load. Refresh the page to try again.', function (host, nav, tools, stale) {
+            return toolPage(cycle, port, 'Loading your IT review…', 'The IT review could not load.', function (host, nav, tools, stale) {
                 const holder = document.createElement('div');
                 host.append(holder);
                 const inputs = itReviewInputs(tools);
