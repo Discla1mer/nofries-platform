@@ -351,11 +351,23 @@
             },
             mountPicture: function (root, presentation) {
                 return picture.mount(root, { metadata: backend.metadata, client: client, organisationId: ORGANISATION_ID,
-                    displayName: presentation.displayName, initialAssessmentId: pictureSelection || undefined,
+                    displayName: presentation.displayName, summary: presentation.summary, initialAssessmentId: pictureSelection || undefined,
                     onSelection: function (assessmentId, source) { if (source === 'user') pictureSelection = assessmentId; },
-                    openCyber: presentation.openCyber });
+                    openCyber: presentation.openCyber, openImprovement: presentation.openImprovement });
             },
             mountImprovement: mountSamplePlan,
+            // Usability review 12 Dec: the demo Overview is the signed-in one ("Your checks", then "Do these next"),
+            // with the AI use check and IT review cards scored from the same fictional sample answers.
+            ...(win.NoFriesCheckHeadlines ? { readOverviewCheck: function (item) {
+                const headlines = win.NoFriesCheckHeadlines, updatedAt = '2026-12-01T01:00:00.000Z';
+                let result = null;
+                if (item.key === 'ai_governance' && win.NoFriesAiUseCheckContent) {
+                    result = headlines.practices(item.key, win.NoFriesAiUseCheckContent.questions, sampleAi().answers.answers);
+                } else if (item.key === 'it_optimisation' && win.NoFriesItReviewContent) {
+                    result = headlines.itReview(win.NoFriesItReviewContent.findings(sampleIt()));
+                }
+                return Promise.resolve(result ? Object.assign({}, result, { updatedAt: updatedAt }) : null);
+            } } : {}),
             ...(win.NoFriesEvidenceRegister ? { mountEvidence: function (root) {
                 return withNote(win, root, function (holder) {
                     return win.NoFriesEvidenceRegister.mount(holder, { plan: samplePlan(), now: new Date('2026-12-06T00:00:00.000Z') });
@@ -369,9 +381,17 @@
                 const previous = { assessmentId: 'sample-september', submittedAt: '2026-09-01T01:00:00.000Z', framework: 'NCSC cyber check',
                     score: { kind: 'range', lower: 54, upper: 80 }, gaps: [] };
                 return withNote(win, root, function (holder) {
-                    return win.NoFriesBoardReports.mount(holder, { latest: latest, previous: previous, submitted: [latest, previous],
+                    const handle = win.NoFriesBoardReports.mount(holder, { latest: latest, previous: previous, submitted: [latest, previous],
                         plan: samplePlan().actions,
                         now: new Date('2026-12-06T00:00:00.000Z'), organisationName: BUSINESS });
+                    // Usability review 12 Dec: say why a control is off, right beside it.
+                    for (const control of holder.querySelectorAll('button:disabled')) {
+                        const why = win.document.createElement('p');
+                        why.className = 'dashboard-muted try-demo-disabled-note';
+                        why.textContent = 'Example only. Create a free account to make reports from your own check.';
+                        control.after(why);
+                    }
+                    return handle;
                 });
             } } : {}),
             ...(win.NoFriesAiUseCheck && win.NoFriesAiToolRegister ? { mountAiGovernance: function (root, presentation) {

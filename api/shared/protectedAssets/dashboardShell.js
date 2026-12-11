@@ -1235,6 +1235,7 @@
             heading.append(element('h2', '', 'Your checks'));
             if (available.some(item => item.key === 'board_reports' && stateFor(item.key) === 'ready')) heading.append(route('Board summary →', 'board-reports'));
             section.append(heading, grid, missing);
+            renderDemoGuide();
             main.append(section, priorities);
             let hasActions = null, noPlan = !options.mountImprovement;
             priorities.hidden = true;
@@ -1336,13 +1337,15 @@
             if (model.summary.state === 'stale') main.append(panel('This snapshot needs a refresh',
                 'These figures are historical. Reopen through the authenticated dashboard before relying on them.'));
         }
+        function renderDemoGuide() {
+            if (options.demoGuide !== true) return;
+            const guide = panel('Start here', 'Take the assessment for this fictional business. The result already on screen is only an example.');
+            const cyber = available.find(function (item) { return item.key === 'cyber_security' && stateFor(item.key) === 'ready'; });
+            if (cyber) guide.append(button('Take the assessment', function () { navigate(cyber.route, true, undefined, START_NEW_ASSESSMENT); }));
+            main.append(guide);
+        }
         function renderOverview() {
-            if (options.demoGuide === true) {
-                const guide = panel('Start here', 'Take the assessment for this fictional business. The result already on screen is only an example.');
-                const cyber = available.find(function (item) { return item.key === 'cyber_security' && stateFor(item.key) === 'ready'; });
-                if (cyber) guide.append(button('Take the assessment', function () { navigate(cyber.route, true, undefined, START_NEW_ASSESSMENT); }));
-                main.append(guide);
-            }
+            renderDemoGuide();
             const connectedPicture = pictureAvailable;
             if (connectedPicture) renderPicture();
             renderFrameworkOverview();
