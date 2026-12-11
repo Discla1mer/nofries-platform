@@ -1331,7 +1331,7 @@
             const help = panel('Want this done for you?');
             help.classList.add('overview-managed');
             const contact = element('a', 'dashboard-button', 'Talk to Managed IT →');
-            contact.setAttribute('aria-label', 'Talk to No Fries about Managed IT');
+            contact.setAttribute('aria-label', 'Talk to Managed IT at No Fries');
             contact.href = '/contact.html?service=managed_it';
             help.append(element('p', '', 'Talk to No Fries about Managed IT.'), contact); main.append(help);
             if (model.summary.state === 'stale') main.append(panel('This snapshot needs a refresh',
