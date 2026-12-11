@@ -35,14 +35,14 @@ test('without saved details the footer says so, and the copy has no Prepared by 
     expect(root.querySelector('footer').textContent).toContain('Author and role are not available in this report.');
 });
 
-test('plan progress replaces the blank "Next steps agreed" line in the copy', () => {
+test('plan progress replaces the general "Next steps" line in the copy (#1529)', () => {
     const dom = createDom();
     let setProgress;
     const root = block(dom, undefined, (board, set) => { setProgress = set; });
-    expect(root.querySelector('textarea').value).toMatch(/Next steps agreed \(owner and date\): $/);
+    expect(root.querySelector('textarea').value).toMatch(/\nNext steps: Agree [^\n]+$/);
     setProgress([{ status: 'Completed', title: 'Patching', owner: 'Site manager (synthetic)', due: '18 Dec 2026' }]);
     const text = root.querySelector('textarea').value;
-    expect(text).not.toContain('Next steps agreed (owner and date)');
+    expect(text).not.toContain('Next steps:');
     expect(text).toMatch(/Progress on this plan \(submitted answers unchanged\):\nCompleted \(1\)\nPatching — Owner: Site manager \(synthetic\) · Due: 18 Dec 2026$/);
 });
 

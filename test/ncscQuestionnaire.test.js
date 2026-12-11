@@ -4276,7 +4276,9 @@ describe('campaign Results next steps', () => {
                 expect(ui.document.activeElement).toBe(byId(ui, 'ncsc-results-top-gaps'));
             }
             const boardText = byId(ui, 'ncsc-board-summary').value;
-            expect(withoutTopGaps(boardText)).toBe(renderer.boardSummary(projectNcscDetail([...h.versions.values()][0]), metadata()).text);
+            // #1529: with reported gaps the copy ends on the same first-gap next step as the paper.
+            expect(withoutTopGaps(boardText)).toBe(withoutTopGaps(renderer.boardSummary(projectNcscDetail([...h.versions.values()][0]), metadata(),
+                answer === 'no' ? [{ title: 'gap', answer: 'No' }] : undefined).text));
             const shown = [...ui.root.querySelectorAll('#ncsc-results-top-gaps ~ * h4, .ncsc-ranked-gaps h4')].map(node => node.textContent);
             expect(boardText.includes('What needs attention first:')).toBe(answer === 'no');
             shown.forEach((title, index) => expect(boardText).toContain((index + 1) + '. ' + title + ' (your answer: '));

@@ -266,3 +266,13 @@ test('#1551: the board paper shows whole numbers only, with the verdict for the 
     expect(setup({ latest: { ...sample.latest, score: range(72, 80) } }).root.querySelector('.score-band').textContent).toBe('In good shape');
     expect(setup({ latest: { ...sample.latest, score: points(4) } }).root.querySelector('.score-band')).toBeNull();
 });
+
+// #1529: the copied Board Reports summary carries the same assessment reference as the Results paper.
+test('the paper and its copy carry the assessment reference', async () => {
+    const latest = { ...sample.latest, assessmentId: 'abcdef12-3456-7890' };
+    const { root, copied, button } = setup({ latest });
+    expect(root.querySelector('article').textContent).toContain('Assessment reference: abcdef12');
+    button('Copy board summary').click();
+    await Promise.resolve();
+    expect(copied.mock.calls[0][0]).toContain('Assessment reference: abcdef12');
+});

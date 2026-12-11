@@ -169,6 +169,8 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
         line(header, 'h2', 'Board summary');
         const byline = [text(options.organisationName), ...(latest ? [text(latest.framework), checkDate(latest)] : [])].filter(Boolean);
         if (byline.length) line(header, 'p', byline.join(' · '), 'dashboard-muted');
+        // #1529: the same reference as the Results paper, so copies can be matched.
+        if (latest && text(latest.assessmentId)) line(header, 'p', 'Assessment reference: ' + latest.assessmentId.slice(0, 8), 'dashboard-muted');
         paper.append(header);
         if (latest) {
             const score = scoreOf(latest);

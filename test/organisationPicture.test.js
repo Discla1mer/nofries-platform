@@ -1123,7 +1123,7 @@ test('the board maps saved actions in ranked question order and opens only each 
     actions = [{ ...actions[0], kind: 'evidence' }, { ...actions[1], controlId: 'other' }, actions[2], actions[2]];
     openBoard(dom); await flush();
     expect(handoff.querySelector('.picture-board-actions').children).toHaveLength(0);
-    expect(board.value).toMatch(/Next steps agreed \(owner and date\): $/);
+    expect(board.value).toMatch(/\nNext steps: Agree [^\n]+$/);
     dom.controller.destroy();
 });
 
@@ -1738,12 +1738,12 @@ describe('next step under the top gaps', () => {
         assert.ok(board); assert.equal(labels[1].htmlFor, board.id); assert.equal(board.readOnly, true);
         const { questionnaire, record, metadata } = summarySource();
         // #655: the copy names the organisation and the assessment reference, like the paper.
-        assert.equal(withoutTopGaps(board.value), questionnaire.boardSummary(record, metadata, undefined, undefined, { organisationName: 'Synthetic organisation A' }).text);
+        assert.equal(withoutTopGaps(board.value), withoutTopGaps(questionnaire.boardSummary(record, metadata, [{ title: 'gap', answer: 'No' }], undefined, { organisationName: 'Synthetic organisation A' }).text));
         assert.match(board.value, /^Cyber security position: summary for the board or insurer\nOrganisation: Synthetic organisation A\nAssessment reference: [^\n]{8}\n/);
         assert.match(board.value, /What needs attention first:\n1\. /);
         assert.match(board.value, /^Cyber security position: summary for the board or insurer\nOrganisation: Synthetic organisation A\nAssessment reference: [^\n]{8}\nScope: Synthetic office and cloud scope\./);
         assert.match(board.value, /Not certification or independent assurance\./);
-        assert.match(board.value, /Next steps agreed \(owner and date\): $/);
+        assert.match(board.value, /\nNext steps: Agree [^\n]+$/);
         // #655: the board copy names its own organisation once, never another one, and still leaves the score to the paper.
         assert.equal(board.value.split("Synthetic organisation A").length, 2);
         assert.doesNotMatch(board.value, /shared-preview-organisation|46\.4%/);

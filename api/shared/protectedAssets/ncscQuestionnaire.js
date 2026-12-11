@@ -495,6 +495,8 @@
         return gap.title + ' (your answer: ' + gap.answer + (gap.methodLabel ? '; weakest method: ' + gap.methodLabel : '') + ')';
     }
     // identity (#655): optional { organisationName, preparedBy } for the lines under the title.
+    const BOARD_NEXT_GAP = 'Agree who will take the first gap and by when. Record the owner and due date in the Improvement Plan.';
+    const BOARD_NEXT_NONE = 'Agree when to repeat the check and review any answers still to confirm.';
     function boardSummary(assessment, metadata, gaps, previousInput, identity) {
         const optionOf = function (id) { const response = assessment.responses.find(function (item) { return item.itemId === id; }); return response ? response.optionId : null; };
         const previous = earlierSubmission(assessment, previousInput);
@@ -538,7 +540,8 @@
         // #873: how much weight Not applicable answers leave out or leave not confirmed, and the rule.
         const naWeightNote = isV2(metadata) ? notApplicableWeightNote(notApplicableWeight(assessment.responses)) : '';
         if (naWeightNote) lines.push('', 'Not applicable answers: ' + naWeightNote + ' ' + NA_RULE_V2);
-        lines.push('', 'Next steps agreed (owner and date): ');
+        // #1529: never a blank line to fill in; the same next step the board paper shows.
+        lines.push('', 'Next steps: ' + (Array.isArray(gaps) && gaps.length ? BOARD_NEXT_GAP : BOARD_NEXT_NONE));
         return { text: lines.join('\n'), answerGroups, changedAnswers };
     }
     // Read-only suggestions for the current catalogue, never evidence or scores.
@@ -680,9 +683,10 @@
         function render() {
             const model = boardSummary(detail, metadata, gaps, earlier);
             // #655: the copied text carries the same organisation, author and reference as the paper,
-            // and the blank "Next steps agreed" line gives way to the plan's progress when there is one.
+            // and the general "Next steps" line gives way to the plan's progress when there is one.
             const lines = boardSummary(detail, metadata, gaps, earlier, { organisationName, preparedBy: author, liveAssessmentAvailable }).text.split('\n');
-            if (progress.length && /^Next steps agreed \(owner and date\): $/.test(lines[lines.length - 1])) lines.pop();
+            // The plan's progress, or a progress message, replaces the general next step.
+            if ((progress.length || progressMessage) && /^Next steps: /.test(lines[lines.length - 1])) lines.pop();
             board.value = lines.join('\n');
             const header = node('header');
             header.append(node('p', 'eyebrow', 'No Fries'), node('h1', '', 'Cyber security summary for the board'));
@@ -725,8 +729,7 @@
             } else {
                 if (progressMessage) board.value += '\n' + progressMessage;
                 paper.append(node('p', 'board-paper-next', progressMessage || (ranked.children.length
-                    ? 'Agree who will take the first gap and by when. Record the owner and due date in the Improvement Plan.'
-                    : 'Agree when to repeat the check and review any answers still to confirm.')));
+                    ? BOARD_NEXT_GAP : BOARD_NEXT_NONE)));
             }
             const footer = node('footer');
             footer.append(node('p', '', 'Source: self-assessment using the No Fries questionnaire adapted from New Zealand NCSC guidance. Not certification or independent assurance.'),
