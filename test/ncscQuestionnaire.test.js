@@ -4151,6 +4151,54 @@ describe('campaign Results next steps', () => {
             expect(dom.window.fetch).toHaveBeenCalledTimes(1);
         } finally { ui.controller.destroy(); }
     });
+    test.each(['', 'board'])('#1551: each top gap and the board summary carry one short fix link, screen only (%s)', async campaign => {
+        const h = await backend(); await h.execute(createCommand());
+        await h.execute(saveCommand(undefined, undefined, undefined, allResponses('no'))); await h.execute(submitCommand());
+        const dom = campaignDom(campaign), ui = await resumeUi(h, { dom });
+        try {
+            const panel = ui.root.querySelector('.ncsc-results');
+            const gapCards = panel.querySelector('.picture-ranked-gaps').querySelectorAll('.picture-top-gap');
+            expect(gapCards.length).toBeGreaterThan(0);
+            for (const gapCard of gapCards) {
+                const fix = gapCard.querySelectorAll('.picture-gap-fix');
+                expect(fix).toHaveLength(1);
+                const link = fix[0].querySelector('a');
+                expect(link.textContent).toBe('Want us to fix this?');
+                expect(link.href).toBe('/contact.html?service=managed_it');
+                expect(link.getAttribute('aria-label')).toBe('Want us to fix this? ' + gapCard.querySelector('h4').textContent);
+            }
+            // Still one offer block, not a button on every gap (#657).
+            expect(panel.querySelectorAll('a').filter(link => link.textContent === 'Fix these with us')).toHaveLength(1);
+            const boardFix = panel.querySelector('.ncsc-board-next-step').querySelectorAll('.picture-gap-fix');
+            expect(boardFix).toHaveLength(1);
+            expect(boardFix[0].querySelector('a').textContent).toBe('Want us to fix these?');
+            expect(boardFix[0].querySelector('a').href).toBe('/contact.html?service=managed_it');
+            // Copied text and the printed paper are unchanged.
+            const paper = panel.querySelector('.board-paper');
+            expect(paper.textContent).not.toContain('Want us to fix');
+            expect(paper.querySelectorAll('a')).toEqual([]);
+            control(ui, 'Copy board summary').click();
+            const copied = dom.window.navigator.clipboard.writeText.mock.calls.at(-1)[0];
+            expect(copied).toBe(byId(ui, 'ncsc-board-summary').value);
+            expect(copied).not.toContain('Want us to fix');
+            // Printing hides the link with the rest of the page around the paper.
+            let hiddenInPrint = null;
+            dom.window.print.mockImplementationOnce(() => { hiddenInPrint = boardFix[0].classList.contains('picture-print-hide'); });
+            control(ui, 'Print board summary').click();
+            expect(hiddenInPrint).toBe(true);
+        } finally { ui.controller.destroy(); }
+    });
+    test('#1551: a details gate on the board summary does not hide its fix link', async () => {
+        const h = await backend(); await h.execute(createCommand());
+        await h.execute(saveCommand(undefined, undefined, undefined, allResponses('no'))); await h.execute(submitCommand());
+        const dom = campaignDom(''), gated = () => dom.document.createElement('div');
+        const ui = await resumeUi(h, { dom, boardExportGate: gated });
+        try {
+            expect(control(ui, 'Copy board summary')).toBeFalsy();
+            const boardFix = ui.root.querySelector('.ncsc-board-next-step').querySelectorAll('.picture-gap-fix');
+            expect(boardFix).toHaveLength(1);
+        } finally { ui.controller.destroy(); }
+    });
     test.each(['', 'scam', 'insurance'])('consultant result keeps the report and has no sales link or enquiry probe (%s)', async campaign => {
         const h = await backend(); await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
         const dom = campaignDom(campaign); dom.document.body = { dataset: { dashboardAccountType: 'consultant' } };
