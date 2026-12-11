@@ -116,7 +116,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/@anthropic-ai/sdk",
-      "version": "1.6.0",
+      "version": "1.12.0",
       "license": "Apache-2.0",
       "development": true,
       "optional": false
@@ -484,7 +484,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/@azure/keyvault-keys",
-      "version": "4.10.2",
+      "version": "4.11.0",
       "license": "MIT",
       "development": false,
       "optional": false
@@ -1132,7 +1132,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/@fal-ai/client",
-      "version": "1.10.1",
+      "version": "1.11.0",
       "license": "MIT",
       "development": true,
       "optional": true
@@ -1500,7 +1500,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/@isaacs/nonrecursive-glob-match",
-      "version": "1.0.3",
+      "version": "1.1.0",
       "license": "BlueOak-1.0.0",
       "development": true,
       "optional": false
@@ -1892,7 +1892,15 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/@modelcontextprotocol/core",
-      "version": "2.4.0",
+      "version": "2.5.0",
+      "license": "Apache-2.0",
+      "development": true,
+      "optional": true
+    },
+    {
+      "lockfile": "package-lock.json",
+      "path": "node_modules/@modelcontextprotocol/node",
+      "version": "2.1.2",
       "license": "Apache-2.0",
       "development": true,
       "optional": true
@@ -1932,7 +1940,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/@modelcontextprotocol/server",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "license": "Apache-2.0",
       "development": true,
       "optional": true
@@ -1940,8 +1948,16 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/@modelcontextprotocol/server-filesystem",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "license": "SEE LICENSE IN LICENSE",
+      "development": true,
+      "optional": true
+    },
+    {
+      "lockfile": "package-lock.json",
+      "path": "node_modules/@modelcontextprotocol/server/node_modules/@opentelemetry/api",
+      "version": "1.9.1",
+      "license": "Apache-2.0",
       "development": true,
       "optional": true
     },
@@ -2268,7 +2284,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/@opentelemetry/core",
-      "version": "3.1.0",
+      "version": "3.1.1",
       "license": "Apache-2.0",
       "development": true,
       "optional": false
@@ -2291,14 +2307,6 @@
     },
     {
       "lockfile": "package-lock.json",
-      "path": "node_modules/@opentelemetry/otlp-exporter-base/node_modules/@opentelemetry/core",
-      "version": "3.1.1",
-      "license": "Apache-2.0",
-      "development": true,
-      "optional": false
-    },
-    {
-      "lockfile": "package-lock.json",
       "path": "node_modules/@opentelemetry/otlp-transformer",
       "version": "0.301.2",
       "license": "Apache-2.0",
@@ -2307,23 +2315,7 @@
     },
     {
       "lockfile": "package-lock.json",
-      "path": "node_modules/@opentelemetry/otlp-transformer/node_modules/@opentelemetry/core",
-      "version": "3.1.1",
-      "license": "Apache-2.0",
-      "development": true,
-      "optional": false
-    },
-    {
-      "lockfile": "package-lock.json",
       "path": "node_modules/@opentelemetry/resources",
-      "version": "3.1.1",
-      "license": "Apache-2.0",
-      "development": true,
-      "optional": false
-    },
-    {
-      "lockfile": "package-lock.json",
-      "path": "node_modules/@opentelemetry/resources/node_modules/@opentelemetry/core",
       "version": "3.1.1",
       "license": "Apache-2.0",
       "development": true,
@@ -2339,14 +2331,6 @@
     },
     {
       "lockfile": "package-lock.json",
-      "path": "node_modules/@opentelemetry/sdk-logs/node_modules/@opentelemetry/core",
-      "version": "3.1.1",
-      "license": "Apache-2.0",
-      "development": true,
-      "optional": false
-    },
-    {
-      "lockfile": "package-lock.json",
       "path": "node_modules/@opentelemetry/sdk-metrics",
       "version": "3.1.1",
       "license": "Apache-2.0",
@@ -2355,23 +2339,7 @@
     },
     {
       "lockfile": "package-lock.json",
-      "path": "node_modules/@opentelemetry/sdk-metrics/node_modules/@opentelemetry/core",
-      "version": "3.1.1",
-      "license": "Apache-2.0",
-      "development": true,
-      "optional": false
-    },
-    {
-      "lockfile": "package-lock.json",
       "path": "node_modules/@opentelemetry/sdk-trace",
-      "version": "3.1.1",
-      "license": "Apache-2.0",
-      "development": true,
-      "optional": false
-    },
-    {
-      "lockfile": "package-lock.json",
-      "path": "node_modules/@opentelemetry/sdk-trace/node_modules/@opentelemetry/core",
       "version": "3.1.1",
       "license": "Apache-2.0",
       "development": true,
@@ -2644,7 +2612,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/@simple-git/argv-parser",
-      "version": "2.0.1",
+      "version": "3.0.0",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -3596,7 +3564,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/brace-expansion",
-      "version": "5.0.12",
+      "version": "5.1.2",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -3972,7 +3940,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -4068,7 +4036,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/degenerator",
-      "version": "7.0.1",
+      "version": "7.0.2",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -4220,7 +4188,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/engine.io",
-      "version": "6.6.11",
+      "version": "6.6.13",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -4276,7 +4244,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/entities",
-      "version": "8.0.0",
+      "version": "9.0.0",
       "license": "BSD-2-Clause",
       "development": true,
       "optional": false
@@ -4956,7 +4924,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/get-uri",
-      "version": "8.0.1",
+      "version": "8.0.2",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -4988,7 +4956,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/glob",
-      "version": "14.0.3",
+      "version": "14.0.7",
       "license": "BlueOak-1.0.0",
       "development": true,
       "optional": false
@@ -6196,7 +6164,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/minimatch",
-      "version": "11.0.3",
+      "version": "11.0.10",
       "license": "BlueOak-1.0.0",
       "development": true,
       "optional": false
@@ -6340,7 +6308,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/netmask",
-      "version": "2.1.1",
+      "version": "2.1.2",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -6540,7 +6508,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/onnxruntime-web/node_modules/protobufjs",
-      "version": "7.6.5",
+      "version": "7.6.6",
       "license": "BSD-3-Clause",
       "development": true,
       "optional": true
@@ -6684,7 +6652,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/pac-proxy-agent",
-      "version": "9.1.0",
+      "version": "9.1.1",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -6732,7 +6700,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/pac-resolver",
-      "version": "9.0.1",
+      "version": "9.0.2",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -6748,7 +6716,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/parse5",
-      "version": "8.0.1",
+      "version": "8.1.1",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -7052,7 +7020,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/promptfoo",
-      "version": "0.126.0",
+      "version": "0.127.0",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -7164,7 +7132,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/proxy-agent",
-      "version": "8.0.2",
+      "version": "8.0.3",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -7284,7 +7252,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/quickjs-wasi",
-      "version": "2.2.0",
+      "version": "3.7.1",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -7692,7 +7660,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/simple-git",
-      "version": "4.0.2",
+      "version": "4.1.0",
       "license": "MIT",
       "development": true,
       "optional": false
@@ -8428,7 +8396,7 @@
     {
       "lockfile": "package-lock.json",
       "path": "node_modules/ws",
-      "version": "8.21.3",
+      "version": "8.23.1",
       "license": "MIT",
       "development": true,
       "optional": false
