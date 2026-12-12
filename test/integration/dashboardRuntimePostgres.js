@@ -717,7 +717,7 @@ function registerRealPostgresTests() {
                 'dashboard_ncsc_assessments', 'dashboard_ncsc_assessment_receipts',
                 'dashboard_evidence_revisions', 'dashboard_evidence_heads', 'dashboard_evidence_receipts',
                 'signup_acceptance_receipts', 'signup_registrations', 'dashboard_starter_scopes', 'dashboard_starter_accounts',
-                'dashboard_improvement_revisions', 'dashboard_improvement_heads', 'email_outbox', 'email_preferences',
+                'dashboard_risk_reviews', 'dashboard_improvement_revisions', 'dashboard_improvement_heads', 'email_outbox', 'email_preferences',
                 'dashboard_contact_requests', 'dashboard_representative_details', 'dashboard_deferred_agreements',
                 'dashboard_framework_revisions', 'dashboard_iso_report_artifacts', 'dashboard_iso_report_decisions',
                 'dashboard_paid_framework_access', 'dashboard_organisation_name_changes', 'dashboard_organisation_profiles', 'dashboard_share_links', 'dashboard_consultant_assignments', 'dashboard_colleague_invitations', 'dashboard_answer_events', 'dashboard_applicability_reviews', 'dashboard_assessment_successions', 'dashboard_own_requirements', 'dashboard_tool_records',
