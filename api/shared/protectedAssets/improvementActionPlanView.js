@@ -267,11 +267,14 @@
     }
     // A gap's concrete follow-up for its topic, as the results show it (F1-R10).
     // The retained rationale stays the record; this is display wording only.
+    function directStep(step) {
+        return step.replace(/^Ask your (?:email or )?IT provider to ([a-z])/, (_, initial) => initial.toUpperCase());
+    }
     function actionWork(action, followUps) {
         const followUp = action.rationale.kind === 'implementation' && followUps && typeof followUps === 'object' &&
             own(followUps, action.itemId) && typeof followUps[action.itemId] === 'string' &&
             followUps[action.itemId].trim() && followUps[action.itemId].length <= 1000 ? followUps[action.itemId] : null;
-        return followUp || action.rationale.suggestedAction;
+        return directStep(followUp || action.rationale.suggestedAction);
     }
     function ownerText(action, currentOwner) {
         if (labelled(action)) return action.ownerLabel + ' (named owner)';
@@ -505,7 +508,7 @@
                 [['Assessment response', action.labels.response],
                     ['Response origin', action.labels.responseOrigin], ['Assessment evidence', action.labels.evidenceState]]
                     .forEach(pair => fact(moreFacts, pair[0], pair[1]));
-                if (work !== action.rationale.suggestedAction) fact(moreFacts, 'Plan record wording', action.rationale.suggestedAction);
+                if (work !== directStep(action.rationale.suggestedAction)) fact(moreFacts, 'Plan record wording', action.rationale.suggestedAction);
                 more.append(node('p', 'ncsc-preserve-text improvement-action-work', work), detailFacts, moreFacts);
                 const evidence = part('Supporting evidence'), evidenceFacts = node('dl');
                 evidence.append(node('p', 'dashboard-muted', 'The assessment claim and completion reference are self-reported. No supporting document version is linked to this action; its date and version are unknown.'));

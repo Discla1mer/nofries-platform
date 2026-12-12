@@ -2109,11 +2109,15 @@
             });
             summary.append(clients);
         }
+        // Use the task itself for display, search and accessible names. Leave saved notes alone.
+        function actionTitle(row) {
+            return row.suggestedAction.replace(/^Ask your (?:email or )?IT provider to ([a-z])/, (_, initial) => initial.toUpperCase());
+        }
         function visible(row) {
             if (filters.status === 'unfinished' && row.status === 'completed' || filters.status === 'completed' && row.status !== 'completed') return false;
             if (filters.organisation && row.bindingId !== filters.organisation) return false;
             const query = filters.query.trim().toLocaleLowerCase();
-            if (query && !(row.organisationLabel + ' ' + row.suggestedAction).toLocaleLowerCase().includes(query)) return false;
+            if (query && !(row.organisationLabel + ' ' + actionTitle(row)).toLocaleLowerCase().includes(query)) return false;
             if (filters.attention === 'overdue') return row.isOverdue;
             if (filters.attention === 'blocked') return row.status === 'blocked';
             if (filters.attention === 'unassigned') return !row.assigned;
@@ -2146,7 +2150,8 @@
                 }).forEach(function (row) {
                     const article = element('article', undefined, 'work-queue-action');
                     const content = element('div', undefined, 'work-queue-action-copy');
-                    content.append(element('h3', row.suggestedAction));
+                    const title = actionTitle(row);
+                    content.append(element('h3', title));
                     if (row.status === 'blocked' && row.blockedReason) content.append(element('p', row.blockedReason, 'work-queue-blocked-reason'));
                     const facts = element('div', undefined, 'work-queue-facts');
                     const labels = { open: 'Open', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed' };
@@ -2156,7 +2161,7 @@
                             row.isOverdue ? 'work-queue-overdue' : ''));
                     content.append(facts);
                     const open = button('Open action', function () { openAction(row); });
-                    open.setAttribute('aria-label', 'Open action: ' + row.suggestedAction + ' · ' + organisation.organisationLabel);
+                    open.setAttribute('aria-label', 'Open action: ' + title + ' · ' + organisation.organisationLabel);
                     open.dataset.workQueueAction = [row.bindingId, row.planId, row.actionId].join('/');
                     article.append(content, open); section.append(article);
                 });
