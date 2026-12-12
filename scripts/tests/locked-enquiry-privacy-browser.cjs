@@ -143,6 +143,11 @@ const server = http.createServer((req, res) => {
             await dialog.waitFor({ state: 'detached' }); await ready();
             await open(paidFrameworks[1]);
             await page.goto(origin + '/contact.html');
+            await page.waitForFunction(name => document.getElementById('contact-organisation').value === name, model.context.displayName);
+            assert.equal(await page.locator('#contact-message').inputValue(), '');
+            admitted = false;
+            await page.reload({ waitUntil: 'networkidle' });
+            admitted = true;
             assert.equal(await page.locator('#contact-message').inputValue(), '');
             assert.equal(await page.locator('#contact-organisation').inputValue(), '');
             await page.goBack(); await ready(); assert.equal(await dialog.count(), 0);

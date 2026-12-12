@@ -2743,12 +2743,30 @@ function registerRealPostgresTests() {
                 expect(f.state.borrows - initialBorrows).toBe(2);
                 expect(f.state.borrows).toBe(f.state.releases); await loginClean();
             });
+            test.each([['bootstrap', 3], ['modules/cyber_security', 5]])(
+                '#1447 %s batches each scoped snapshot after its tenant lock and reads again after audit', async (route, count) => {
+                    const f = await resourceSetup(), call = host(f, route, { ncscEnabled: true }), observed = observeHost(f, call);
+                    try { expect((await call.invoke()).status).toBe(200); } finally { f.state.hook = null; }
+                    const business = observed.business();
+                    const reads = business.filter(row => /FROM nofries\.dashboard_(tenants|organisations|membership_states|entitlement_states|feature_flags|advisor_assignments|usage)\b/.test(row.sql));
+                    expect(reads).toHaveLength(2 * count);
+                    for (let i = 0; i < reads.length; i += 2) {
+                        expect(reads[i].sql).toMatch(/dashboard_tenants WHERE tenant_id = \$1 FOR SHARE/);
+                        const batch = reads[i + 1];
+                        expect(batch.params).toEqual([f.scope.tenantId, f.scope.organisationId]);
+                        expect(batch.sql.match(/tenant_id = \$1 AND organisation_id = \$2/g)).toHaveLength(6);
+                    }
+                    const audit = business.findIndex(observed.isTarget);
+                    expect(business.indexOf(reads[1])).toBeLessThan(audit);
+                    expect(business.indexOf(reads.at(-2))).toBeGreaterThan(audit);
+                    expect(observed.commits).toBe(1);
+                });
             test('HN-P02 selected operator assets use null transport and current selection authority', async () => {
                 const f = await resourceSetup({ purpose: 'operator_dashboard' });
                 for (const route of ['app.js', 'dashboard.css']) {
                     const call = host(f, route), before = await exportAll(), response = await call.invoke();
                     expect(response.status).toBe(200); expect(response.isRaw).toBe(true);
-                    const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'accessReview.js', 'deviceHealthCard.js', 'microsoft365Card.js', 'googleWorkspaceCard.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../supplierReview/record.js', 'supplierReviewRegister.js', '../ownRequirements/parseRequirements.js', '../ownRequirements/requirementsReviewReport.js', 'ownRequirementsRegister.js', 'obligationReview.js', '../healthPack/proofPack.js', 'healthProofPackPanel.js', 'healthSupplierRequestPanel.js', 'apiKeysPanel.js', 'webhooksPanel.js', '../tools/itReviewContent.js', 'itReview.js',
+                    const expectedBytes = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'accessReview.js', 'deviceHealthCard.js', 'microsoft365Card.js', 'googleWorkspaceCard.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../supplierReview/record.js', 'supplierReviewRegister.js', '../ownRequirements/parseRequirements.js', '../ownRequirements/requirementsReviewReport.js', '../ownRequirements/questionnaireWorkbook.js', '../ownRequirements/questionnaireSources.js', '../ownRequirements/questionnaire.js', 'ownRequirementsRegister.js', 'obligationReview.js', '../healthPack/proofPack.js', 'healthProofPackPanel.js', 'healthSupplierRequestPanel.js', 'apiKeysPanel.js', 'webhooksPanel.js', '../tools/itReviewContent.js', 'itReview.js',
         '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', 'nzPrivacyRegisters.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');
@@ -4888,6 +4906,37 @@ function registerRealPostgresTests() {
                 };
                 return h;
             }
+            test('#1447 first-page session witness keeps scoped reads and exact customer JSON', async () => {
+                const h = await ncscHttpSetup({ customerProvider: true, customerAccountType: 'company' });
+                const marker = 'x-nofries-dashboard-witness';
+                const capabilities = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1 activity-v1 live-assessment-v1 evidence-uploads-v1 na-review-v1 assessment-report-v1';
+                const request = (path, generation) => h.get(path, generation).set('X-NoFries-Dashboard-Capabilities', capabilities);
+                const session = await request('session'); httpJson(session, 200);
+                expect(session.headers[marker]).toBeUndefined();
+                const opening = await request('session').set(marker, '1'); httpJson(opening, 200);
+                expect(opening.body).toEqual(session.body);
+                expect(opening.headers[marker]).toBe(digest(JSON.stringify(opening.body)));
+                const checks = async () => (await rows('dashboard_runtime_audit', 'session_sha256', h.sessionSha256))
+                    .filter(row => row.payload.action === 'readSession' && row.payload.outcome === 'succeeded').length;
+                const before = await checks();
+                for (const path of ['ncsc/assessments?limit=100', 'ncsc/assessments?limit=50', 'modules/overview?view=first-paint']) {
+                    const plain = await request(path, h.generation); httpJson(plain, 200);
+                    expect(plain.headers[marker]).toBeUndefined();
+                    const page = await request(path, h.generation).set(marker, '1'); httpJson(page, 200);
+                    expect(page.body).toEqual(plain.body);
+                    expect(page.headers[marker]).toBe(opening.headers[marker]);
+                }
+                const rotated = await h.select(h.binding, h.generation);
+                const denied = await request('ncsc/assessments?limit=100', h.generation).set(marker, '1');
+                httpJson(denied, 403, 'ncsc_access_denied');
+                expect(denied.headers[marker]).toBeUndefined();
+                expect(await checks()).toBe(before + 3);
+                const updated = await request('ncsc/assessments?limit=100', rotated).set(marker, '1');
+                httpJson(updated, 200);
+                expect(updated.headers[marker]).toMatch(/^[0-9a-f]{64}$/);
+                expect(updated.headers[marker]).not.toBe(opening.headers[marker]);
+                await loginClean();
+            });
             test.each(['admin', 'viewer'])('HTTP configured NCSC %s receives guarded metadata and truthful presentation', async role => {
                 const h = await ncscHttpSetup({ role });
                 const bootstrap = await h.get('bootstrap', h.generation); httpJson(bootstrap, 200);
@@ -5135,7 +5184,7 @@ function registerRealPostgresTests() {
                     const response = await h.get(route); expect(response.status).toBe(200);
                     expect(response.headers['cache-control']).toMatch(/private.*no-store/);
                     expect(response.headers['content-type']).toMatch(route === 'app.js' ? /javascript/ : /^text\/css/);
-                    const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'accessReview.js', 'deviceHealthCard.js', 'microsoft365Card.js', 'googleWorkspaceCard.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../supplierReview/record.js', 'supplierReviewRegister.js', '../ownRequirements/parseRequirements.js', '../ownRequirements/requirementsReviewReport.js', 'ownRequirementsRegister.js', 'obligationReview.js', '../healthPack/proofPack.js', 'healthProofPackPanel.js', 'healthSupplierRequestPanel.js', 'apiKeysPanel.js', 'webhooksPanel.js', '../tools/itReviewContent.js', 'itReview.js',
+                    const expected = route === 'app.js' ? ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', '../reporting/questionnaireAnswerPack.js', 'checkHeadlines.js', 'ncscQuestionnaire.js', 'assessmentExplanation.js', 'liveCategoryEdits.js', 'liveCategoryPanel.js', 'ncscChanges.js', 'naReviewPanel.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'evidenceRegister.js', 'adminReportPreview.js', 'accessReview.js', 'deviceHealthCard.js', 'microsoft365Card.js', 'googleWorkspaceCard.js', 'boardReports.js', '../tools/aiUseCheckContent.js', 'aiUseCheck.js', 'aiToolRegister.js', '../supplierReview/record.js', 'supplierReviewRegister.js', '../ownRequirements/parseRequirements.js', '../ownRequirements/requirementsReviewReport.js', '../ownRequirements/questionnaireWorkbook.js', '../ownRequirements/questionnaireSources.js', '../ownRequirements/questionnaire.js', 'ownRequirementsRegister.js', 'obligationReview.js', '../healthPack/proofPack.js', 'healthProofPackPanel.js', 'healthSupplierRequestPanel.js', 'apiKeysPanel.js', 'webhooksPanel.js', '../tools/itReviewContent.js', 'itReview.js',
         '../tools/essentialEightMl1Content.js', 'essentialEightCheck.js', '../tools/nzPrivacyContent.js', 'nzPrivacy.js', 'nzPrivacyRegisters.js', '../tools/auPrivacyContent.js', 'auPrivacyCheck.js', 'readinessAnswerForms.js']
                         .map(file => fs.readFileSync(path.resolve(__dirname, '../../api/shared/protectedAssets', file), 'utf8')).join('\n')
                         : fs.readFileSync(path.resolve(__dirname, '../../app/dashboard.css'), 'utf8');

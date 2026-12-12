@@ -70,13 +70,13 @@ function createPostgresDashboardRepository(options) {
         fail('dependencies_invalid');
     }
 
-    async function readAdmissionSnapshot(scopeInput, principalInput) {
+    async function readAdmissionSnapshot(scopeInput, principalInput, batch = false) {
         const scope = normaliseScope(detach(scopeInput));
         const principal = fields(detach(principalInput), ['authenticated', 'subjectKey']);
         if (principal.authenticated !== true) fail('authentication_required', 403);
         const subjectKey = subject(principal.subjectKey);
         return database.withTenantTransaction(scope.tenantId, async tx => {
-            const snapshot = await load(tx, scope, 'SHARE');
+            const snapshot = await loadSnapshotForShare(tx, scope, batch);
             const at = now();
             const member = resolveActiveMembership(snapshot.membershipState, snapshot.tenantAggregate, { ...scope, subjectKey }, at);
             const advisorAssignments = {};

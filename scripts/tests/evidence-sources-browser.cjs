@@ -20,11 +20,38 @@ const origin = 'http://127.0.0.1:3000', binding = '10000000-0000-4000-8000-00000
 
 async function check(browser, width, persona) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
-    const errors = [], writes = [];
+    const errors = [], writes = [], calls = [];
+    const latest = { observedAt: new Date(Date.now() - 3 * 86400000).toISOString(),
+        acceptedAt: new Date().toISOString(), usersTotal: 12, mfaRegistered: 10, mfaCapable: 9 };
+    const reading = { observedAt: new Date().toISOString(), usersTotal: 13, mfaRegistered: 11, mfaCapable: 10 };
+    const digest = 'c'.repeat(64);
+    let reviewed = null;
     page.on('pageerror', e => errors.push(e.message));
     page.setDefaultTimeout(5000);
     await page.route('**/*', async route => {
         const req = route.request(), url = new URL(req.url()), p = url.pathname;
+        if (url.origin === origin && req.method() === 'POST' && ['managed', 'paid'].includes(persona) &&
+            /^\/api\/dashboard\/evidence\/(device-health|microsoft-365|google-workspace)$/.test(p)) {
+            const body = req.postDataJSON();
+            if (body.action === 'status' && Object.keys(body).sort().join() === 'action,operationId') {
+                calls.push(p.split('/').pop());
+                return route.fulfill({ json: p.endsWith('microsoft-365') ? { state: 'connected', latest } : { state: 'not_available' } });
+            }
+            if (p.endsWith('microsoft-365') && body.action === 'review' && Object.keys(body).sort().join() === 'action,operationId') {
+                calls.push('review');
+                reviewed = body.operationId;
+                return route.fulfill({ json: { state: 'review', operationId: reviewed, reviewDigest: digest, reading, latest } });
+            }
+            if (p.endsWith('microsoft-365') && body.action === 'confirm' && body.confirmed === true && body.reviewDigest === digest &&
+                body.operationId === reviewed && Object.keys(body).sort().join() === 'action,confirmed,operationId,reviewDigest') {
+                calls.push('confirm');
+                return route.fulfill({ json: { state: 'confirmed', operationId: reviewed, latest: { ...reading, acceptedAt: reading.observedAt } } });
+            }
+            if (p.endsWith('microsoft-365') && body.action === 'disconnect' && Object.keys(body).sort().join() === 'action,operationId') {
+                calls.push('disconnect');
+                return route.fulfill({ json: { state: 'not_connected' } });
+            }
+        }
         if (url.origin !== origin || req.method() !== 'GET') {
             writes.push(req.method() + ' ' + p); return route.abort();
         }
@@ -61,6 +88,36 @@ async function check(browser, width, persona) {
     }
     if (!['paid', 'managed'].includes(persona)) assert.equal(await heading.count(), 0);
     else {
+        const card = page.getByRole('heading', { name: 'Microsoft 365 MFA' }).locator('..');
+        await card.getByText(/10 registered for MFA/).waitFor();
+        const capture = async state => {
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            if (!process.env.NOFRIES_SOURCE_SCREENSHOTS) return;
+            fs.mkdirSync(process.env.NOFRIES_SOURCE_SCREENSHOTS, { recursive: true });
+            await card.screenshot({ path: path.join(process.env.NOFRIES_SOURCE_SCREENSHOTS, state + '-' + width + '.png') });
+        };
+        await capture('reading');
+        assert.match(await card.innerText(), /3 days ago/);
+        assert.match(await card.innerText(), /Microsoft Graph/);
+        assert.match(await card.innerText(), /member accounts/);
+        assert.match(await card.innerText(), /require MFA/);
+        await card.getByRole('button', { name: 'Check MFA now' }).press('Enter');
+        await card.getByText(/11 registered for MFA/).waitFor();
+        assert.match(await card.innerText(), /New reading/);
+        await card.getByRole('button', { name: 'Save as evidence' }).press('Enter');
+        await card.getByText('Saved as evidence.').waitFor();
+        assert.equal(await card.getByText(/10 registered for MFA/).count(), 0);
+        const disconnect = card.getByRole('button', { name: 'Disconnect' });
+        await disconnect.press('Enter');
+        await card.getByRole('button', { name: 'Connect Microsoft 365' }).waitFor();
+        await card.getByText('Write a manual note').press('Enter');
+        await page.keyboard.press('Tab');
+        const note = card.getByRole('textbox', { name: 'Manual MFA note' });
+        assert.ok(await note.evaluate(el => document.activeElement === el));
+        await note.fill('Fictional directory, 10 of 12 registered. Enforcement unknown.');
+        assert.equal(await card.getByText(/11 registered for MFA/).count(), 0);
+        await capture('manual');
+        assert.deepEqual(calls.sort(), ['confirm', 'device-health', 'disconnect', 'google-workspace', 'microsoft-365', 'review']);
         await heading.waitFor();
         const panel = heading.locator('..');
         const graph = panel.locator('article').filter({ has: page.getByRole('heading', { name: 'Microsoft Graph' }) });
