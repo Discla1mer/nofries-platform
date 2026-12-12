@@ -1,8 +1,8 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./parseRequirements'));
-    else root.NoFriesCustomerQuestionnaire = factory(root.NoFriesRequirementsParser);
-}(globalThis, function (requirements) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./parseRequirements'), require('./questionnaireWorkbook'));
+    else root.NoFriesCustomerQuestionnaire = factory(root.NoFriesRequirementsParser, root.NoFriesQuestionnaireWorkbook);
+}(globalThis, function (requirements, spreadsheets) {
     'use strict';
 
     // Keep spreadsheet row numbers, repeated questions and line breaks. A question
@@ -42,12 +42,13 @@
         return rows;
     }
 
-    function questions(rows, column, headings) {
+    function questions(rows, column, headings, sheet) {
         const selected = rows.slice(headings ? 1 : 0).map(({ number, cells }) => {
             const question = cells[column];
+            if (question === null) throw new RangeError('Use plain text for the question in row ' + number + '.');
             if (!question?.trim()) throw new RangeError('Row ' + number + ' has no question in that column.');
             if (question.length > 2000) throw new RangeError('The question in row ' + number + ' exceeds 2,000 characters.');
-            return { source: 'Row ' + number, question };
+            return { source: (sheet ? sheet + ' · ' : '') + 'Row ' + number, question };
         });
         if (!selected.length || selected.length > 200) throw new RangeError('Choose between 1 and 200 questions.');
         requirements.validateReviewSize(selected.map(row => row.question));
@@ -98,8 +99,8 @@
             const file = node('input');
             file.autocomplete = 'off';
             file.type = 'file';
-            file.accept = '.csv';
-            field('Customer or insurer CSV', file);
+            file.accept = '.csv,.xlsx';
+            field('Customer or insurer CSV or XLSX', file);
             error.textContent = '';
             panel.append(error);
             file.addEventListener('change', async () => {
@@ -107,14 +108,20 @@
                 if (!selected || !live(file)) return;
                 file.disabled = true;
                 try {
-                    if (!/\.csv$/i.test(selected.name) || selected.size > 1024 * 1024) throw new RangeError('Choose a CSV up to 1 MB.');
+                    if (!/\.(csv|xlsx)$/i.test(selected.name) || selected.size > 1024 * 1024) throw new RangeError('Choose a CSV or XLSX up to 1 MB.');
                     const bytes = await selected.arrayBuffer();
-                    if (live(file)) columns(readCsv(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+                    if (!live(file)) return;
+                    if (/\.csv$/i.test(selected.name)) columns(readCsv(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+                    else {
+                        const book = await spreadsheets.workbook(bytes);
+                        if (live(file)) worksheets(book);
+                    }
                 } catch (cause) {
                     if (!live(file)) return;
                     file.value = '';
                     file.disabled = false;
-                    error.textContent = cause instanceof RangeError ? cause.message : 'Save the file as UTF-8 CSV and try again.';
+                    error.textContent = /\.xlsx$/i.test(selected.name) ? 'Choose an unprotected XLSX workbook or save the questions as CSV.' :
+                        cause instanceof RangeError ? cause.message : 'Save the file as UTF-8 CSV and try again.';
                 }
             });
             const sources = node('div', '', 'dashboard-contact-actions');
@@ -128,11 +135,31 @@
             actions.append(button('Cancel', leave));
             panel.append(actions);
         }
-        function columns(rows) {
+        function worksheets(book) {
+            page('Choose a worksheet');
+            const choices = node('div', '', 'dashboard-contact-actions');
+            error.textContent = '';
+            panel.append(choices, error, button('Choose another file', choose));
+            for (const sheet of book) {
+                const select = button(sheet.name, async () => {
+                    for (const option of choices.children) option.disabled = true;
+                    try {
+                        const rows = await sheet.read();
+                        if (live(select)) columns(rows, sheet.name);
+                    } catch (cause) {
+                        if (!live(select)) return;
+                        for (const option of choices.children) option.disabled = false;
+                        error.textContent = cause instanceof RangeError ? cause.message : 'Choose another sheet or save the questions as CSV.';
+                    }
+                });
+                choices.append(select);
+            }
+        }
+        function columns(rows, sheet) {
             page('Choose the question column');
             const headings = node('input');
             headings.type = 'checkbox';
-            headings.checked = rows[0].cells.some(value => /^(question|question text|requirement)s?$/i.test(value.trim()));
+            headings.checked = rows[0].cells.some(value => /^(question|question text|requirement)s?$/i.test(value?.trim()));
             const label = node('label', ' First row contains headings');
             label.prepend(headings);
             const choices = node('div', '', 'dashboard-contact-actions');
@@ -142,7 +169,7 @@
             for (let column = 0; column < width; column++) {
                 const sample = rows[0].cells[column] || '';
                 choices.append(button('Column ' + (column + 1) + (sample ? ' · ' + sample.slice(0, 60) : ''), () => {
-                    try { start(questions(rows, column, headings.checked)); }
+                    try { start(questions(rows, column, headings.checked, sheet)); }
                     catch (cause) { if (!(cause instanceof RangeError)) throw cause; error.textContent = cause.message; }
                 }));
             }
