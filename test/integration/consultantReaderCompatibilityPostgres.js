@@ -227,7 +227,7 @@ function registerConsultantReaderCompatibility() {
                 '0051_confirmed_admin_report_imports.sql', '0052_health_workflow_documents.sql',
                 '0053_device_health_reads.sql', '0054_provider_site_bindings.sql', '0055_microsoft_365_mfa.sql', '0056_api_keys.sql', '0057_colleague_invitations.sql',
                 '0058_webhooks.sql', '0059_nz_privacy_register_records.sql', '0060_google_workspace_2sv_reads.sql', '0061_plain_dashboard_agreement.sql',
-                '0062_organisation_profile_names.sql', '0063_dashboard_policy_versions.sql', '0066_staff_checks.sql'
+                '0062_organisation_profile_names.sql', '0063_dashboard_policy_versions.sql', '0066_staff_checks.sql', '0067_auditor_assignments.sql'
             ]));
         });
         for (const stage of ['before_claim', 'incomplete_claim', 'committed_claim']) api.test(`${stage}: normal enabled reader exposes saved own details and never completes a new-policy lifecycle`, async () => atFixtureTime(async () => {
