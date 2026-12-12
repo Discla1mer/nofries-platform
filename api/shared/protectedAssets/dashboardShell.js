@@ -323,6 +323,9 @@
             const label = element('span', 'dashboard-route-label', item.label);
             if (availability) label.append(element('span', 'dashboard-menu-state dashboard-muted', availability));
             link.append(icon, label);
+            // Error documents retain their own URL and HTTP status. Workspace
+            // links enter the real dashboard, where the usual route checks run.
+            if (options.errorView) { link.href = '/dashboard#' + item.route; return link; }
             if (item.key === current.key) link.setAttribute('aria-current', 'page');
             link.addEventListener('click', function (event) { event.preventDefault(); if (open) open(); else navigate(item.route, true); });
             return link;
@@ -510,6 +513,7 @@
             return bar;
         }
         function menuState(item) {
+            if (options.errorView && stateFor(item.key) === 'ready') return null;
             const unmounted = item.key === 'improvement_plan' && typeof options.mountImprovement !== 'function' ||
                 item.key === 'evidence' && typeof options.mountEvidence !== 'function' ||
                 item.key === 'board_reports' && typeof options.mountBoardReports !== 'function' ||
@@ -598,6 +602,7 @@
             workspace.append(top, status, mobilePagesBar(), main); layout.append(rail, workspace);
             if (skip) root.append(skip);
             root.append(layout);
+            if (options.errorView) { main.append(options.errorView); return; }
             navigate(options.initialRoute == null ? (win && win.location.hash || '') : options.initialRoute, false);
         }
         function updateNavigation() {
@@ -2122,7 +2127,7 @@
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
         } };
         initialise(); tagInitial();
-        if (win) { win.addEventListener('hashchange', locationChanged); win.addEventListener('popstate', locationChanged); }
+        if (win && !options.errorView) { win.addEventListener('hashchange', locationChanged); win.addEventListener('popstate', locationChanged); }
         mounted.set(root, controller); return controller;
     }
 
