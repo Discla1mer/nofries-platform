@@ -3059,6 +3059,11 @@
             isCurrent,
             async preview(name) {
                 if (!isCurrent() || !cyber) throw invalid();
+                // Another admin may have edited or cleared the name since Settings opened.
+                if (cycle.session?.organisationProfileAvailable === true) {
+                    const profile = await profilePort(cycle, snapshot).read();
+                    name = profile.displayName || profile.signUpName;
+                }
                 const summary = await cyber.readShareSummary(name);
                 if (!isCurrent()) throw invalid();
                 return summary;

@@ -3103,9 +3103,13 @@ describe('ready Cyber composition', () => {
             stored.execute(saveCommand(id, 0, 'save-' + id, allResponses(id.endsWith('b') ? 'yes' : 'unknown')));
             stored.execute(submitCommand(id, 1, 'submit-' + id));
         }
-        await ready(h, 'editable', {}, state(A, GA, { purpose: 'customer', shareLinksAvailable: true }));
-        const before = h.requests.length;
-        const preview = h.mounts[0].config.shareLinks.preview('Fictional Workshop'); await flush();
+        await ready(h, 'editable', {}, state(A, GA, { purpose: 'customer', shareLinksAvailable: true, organisationProfileAvailable: true }));
+        const start = h.requests.length;
+        const preview = h.mounts[0].config.shareLinks.preview('Old name'); await flush();
+        expect(h.requests[start].url).toBe('/api/dashboard/organisation-profile');
+        await h.reply(start, 200, { schemaVersion: 1, revision: 2, website: '', industry: '', region: '', sizeBand: '',
+            displayName: 'Fictional Workshop', boardName: null, boardRole: null, updatedAt: NOW, choices: {}, signUpName: 'Old name' });
+        const before = start + 1;
         const [a, b] = stored.list().assessments;
         await ncscReply(h, before, 200, { schemaVersion: 1, assessments: [a], nextAfterAssessmentId: a.assessmentId });
         await ncscReply(h, before + 1, 200, { schemaVersion: 1, assessments: [b], nextAfterAssessmentId: null });
@@ -3115,7 +3119,7 @@ describe('ready Cyber composition', () => {
             organisationName: 'Fictional Workshop', envelope: stored.versions.get(b.assessmentId).envelope
         });
         await expect(preview).resolves.toEqual(expected);
-        expect(h.requests.slice(before).every(request => request.init.method === 'GET')).toBe(true);
+        expect(h.requests.slice(start).every(request => request.init.method === 'GET')).toBe(true);
     });
     test('the coming-next plan follows a later assessment page before saying there is no baseline', async () => {
         const h = harness({ cyber: true, hash: '#improvement-plan' });

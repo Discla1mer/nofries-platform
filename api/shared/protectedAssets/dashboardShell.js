@@ -1123,7 +1123,7 @@
                     return paper;
                 }
                 function showPreview(summary, days, end, changed) {
-                    const title = element('h3', '', changed ? 'The summary or expiry has changed. Check it again.' : 'What the recipient will see');
+                    const title = element('h3', '', changed ? 'The summary or expiry has changed. Check it again.' : 'Recipient preview');
                     title.tabIndex = -1;
                     const audience = element('p', '', 'Anyone with the link can read and save this summary, even if someone forwards it. ' +
                         'It expires on ' + end + ' (NZ time) if you create it now. You can revoke it earlier.');
@@ -1135,7 +1135,7 @@
                     const confirm = button('Create a share link', () => check({ summary, days, end }));
                     confirm.setAttribute('aria-describedby', audience.id);
                     const actions = element('div', 'picture-toolbar'); actions.append(cancel, confirm);
-                    review.replaceChildren(title, element('p', 'dashboard-muted', 'Preview only. No link has been created.'),
+                    review.replaceChildren(title, element('p', 'dashboard-muted', 'No link yet. The link will use the organisation name and latest submitted result at the time you create it. These may change after this preview.'),
                         recipientPage(summary, end), element('h4', '', 'What stays private'),
                         element('p', '', 'Your individual answers, notes, evidence files and improvement plan stay private.'), audience, actions);
                     form.hidden = true; review.hidden = false; title.focus();
