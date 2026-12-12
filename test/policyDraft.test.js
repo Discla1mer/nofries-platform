@@ -34,7 +34,10 @@ test('leaving a changed draft needs confirmation and a stale draft cannot be pre
     expect(body.value).toBe('');
     body.value = 'Synthetic policy';
     ['Backup', 'Owner', 'Director', '1', '2027-01-01'].forEach((value, i) => { inputs[i].value = value; });
+    expect(window.listenerCount('beforeunload')).toBe(0);
     fire('input');
+    fire('input');
+    expect(window.listenerCount('beforeunload')).toBe(1);
     window.confirm = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
     handle.requestLeave(accept);
     expect(accept).toHaveBeenCalledTimes(1);
@@ -44,6 +47,7 @@ test('leaving a changed draft needs confirmation and a stale draft cannot be pre
     fire('submit');
     expect(root.querySelector('.policy-copy').textContent).toBe('');
     handle.destroy();
+    expect(window.listenerCount('beforeunload')).toBe(0);
     expect(body.value).toBe('');
     expect(root.children).toEqual([]);
 });

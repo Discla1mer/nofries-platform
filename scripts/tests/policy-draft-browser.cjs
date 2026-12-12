@@ -95,6 +95,8 @@ async function check(browser, width, persona) {
         await panel.getByRole('heading', { name: 'Draft for review' }).waitFor();
         assert.equal(await panel.locator('example').count(), 0);
         await capture('preview');
+        const guarded = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+        assert.equal(await guarded(), true);
         const download = page.waitForEvent('download');
         await panel.getByText('Download draft (.txt)').click();
         const file = await download;
@@ -108,6 +110,7 @@ async function check(browser, width, persona) {
         await title.waitFor();
         page.once('dialog', dialog => dialog.accept());
         await panel.getByText('Start again').click();
+        assert.equal(await guarded(), false);
         await choose.selectOption({ index: 0 });
         await panel.getByText('Start draft').click();
         assert.equal(await text.inputValue(), '');

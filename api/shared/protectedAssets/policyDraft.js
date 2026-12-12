@@ -90,7 +90,21 @@
         });
         const fields = [title, body, owner, approver, version];
         let dirty = false;
-        editor.addEventListener('input', () => { dirty = true; });
+        function beforeUnload(event) {
+            if (!dirty || !root.contains(panel)) return;
+            event.preventDefault();
+            event.returnValue = true;
+        }
+        function clearGuard() {
+            dirty = false;
+            win.removeEventListener('beforeunload', beforeUnload);
+        }
+        editor.addEventListener('input', () => {
+            if (!dirty && root.contains(panel)) {
+                dirty = true;
+                win.addEventListener('beforeunload', beforeUnload);
+            }
+        });
         const review = make('button', 'Preview draft', 'dashboard-button');
         review.type = 'submit';
         const discard = button('Start again', () => {
@@ -98,7 +112,7 @@
             editor.reset();
             fields.forEach(el => el.setCustomValidity(''));
             links.open = false;
-            dirty = false;
+            clearGuard();
             editor.hidden = true;
             start.hidden = false;
             select.focus();
@@ -165,6 +179,7 @@
                 if (!dirty || win.confirm('Leave and discard the draft in this tab?')) return accept();
             },
             destroy() {
+                clearGuard();
                 fields.concat(due).forEach(el => { el.value = ''; });
                 copy.textContent = '';
                 panel.remove();
