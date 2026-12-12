@@ -317,7 +317,6 @@ async function adLinks(page, base, route) {
                 await page.unroute(base + '/api/enquiry');
             }
         } finally { await contactContext.close(); }
-        await require('./launch-offer.cjs')(browser, base);
         assert.deepEqual(unexpected, [], 'Unexpected network request or page error');
         assert.deepEqual(failures, [], 'Public accessibility failures');
     } finally {

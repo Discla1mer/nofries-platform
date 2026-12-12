@@ -13,7 +13,8 @@
     "Origin-Agent-Cluster": "?1"
   },
   "routes": [
-    { "route": "/offer", "rewrite": "/offer.html" },
+    { "route": "/offer", "redirect": "/managed-it.html", "statusCode": 301 },
+    { "route": "/offer.html", "redirect": "/managed-it.html", "statusCode": 301 },
     { "route": "/about", "rewrite": "/about.html" },
     { "route": "/security", "rewrite": "/security.html" },
     { "route": "/faq", "rewrite": "/faq.html" },

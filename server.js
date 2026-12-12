@@ -1175,6 +1175,9 @@ app.get(['/scams', '/scam', '/scams.html', '/scam.html'], (req, res) => {
     const query = req.originalUrl.indexOf('?');
     res.redirect(301, '/invoice-scams' + (query < 0 ? '' : req.originalUrl.slice(query)));
 });
+// The retired Special Launch Offer (#1393). Both old addresses go to the
+// current Managed IT plans; the query string is dropped.
+app.get(['/offer', '/offer.html'], (_req, res) => res.redirect(301, '/managed-it.html'));
 const SIGNED_OUT_HOME_LOGIN = '<a class="homepage-login" href="/login?intent=login">Log in</a>';
 const SIGNED_IN_HOME_LOGIN = '<a class="homepage-login" href="/dashboard">Your dashboard</a>';
 if ([gatewayDocument, externalGatewayDocument].some(doc => !doc.publicHtml.includes(SIGNED_OUT_HOME_LOGIN))) throw new Error('homepage_login_link_missing');
@@ -1335,7 +1338,6 @@ function mountPublicAssets(application) {
     rootRoutes.push(['/', 'index.html']);
     rootRoutes.push(['/pricing', 'pricing.html']);
     rootRoutes.push(['/for/law-firms', 'law-firms.html'], ['/for/accountants', 'accountants.html'], ['/for/health', 'health.html']);
-    rootRoutes.push(['/offer', 'offer.html']);
     rootRoutes.push(['/invoice-scams', 'invoice-scams.html']);
     // #675: short addresses for the trust pages.
     rootRoutes.push(['/about', 'about.html']);
