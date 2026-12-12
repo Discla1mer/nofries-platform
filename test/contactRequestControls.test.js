@@ -224,7 +224,7 @@ describe('dashboard loader', () => {
         const requests = [];
         const fetch = (url, init) => { const work = deferred(); requests.push({ url, init, ...work }); return work.promise; };
         window.fetch = fetch;
-        vm.runInContext(SOURCE, vm.createContext({ document, window, fetch, AbortController, Date, console }), { filename: 'dashboard-loader.js' });
+        vm.runInContext(SOURCE, vm.createContext({ document, window, fetch, AbortController, Date, console, TextEncoder }), { filename: 'dashboard-loader.js' });
         async function reply(index, status, value) { expect(requests[index]).toBeDefined(); requests[index].resolve(response(status, value)); await settle(); }
         async function fail(index) { expect(requests[index]).toBeDefined(); requests[index].reject(new TypeError('synthetic network')); await settle(); }
         function loadAssets() { window.NoFriesDashboard = shell; native.slice(-2).forEach(node => node.onload()); }
@@ -361,14 +361,42 @@ describe('dashboard loader', () => {
             expect(shareCalls(h)).toEqual([]);
         });
         test('Settings lists links with the generation, creates one and shows its address once', async () => {
-            const h = harness(); await ready(h, account({ shareLinksAvailable: true })); await settings(h);
+            const h = harness(), session = account({ shareLinksAvailable: true });
+            const fixtures = buildFixtures(), seed = fixtures.tenants[0], model = seed.model;
+            const transport = createSyntheticTransport(seed, fixtures.metadata, fixtures);
+            h.window.NoFriesNcscQuestionnaire = require('../api/shared/protectedAssets/ncscQuestionnaire');
+            h.window.crypto.subtle = { digest: async (_, bytes) => crypto.createHash('sha256').update(bytes).digest() };
+            h.window.NoFriesNcscAssessmentClient = { createClient: input => createClient({ ...input, metadata: JSON.parse(JSON.stringify(input.metadata)) }) };
+            await settle(); await h.reply(0, 200, session); await h.reply(1, 200, directory);
+            await h.reply(2, 200, model); h.loadAssets(); await settle();
+            await h.reply(3, 200, { schemaVersion: 1, context: model.context, generatedAt: model.generatedAt,
+                module: model.modules.find(item => item.key === 'cyber_security'), summary: { state: 'empty', attention: [], metrics: [] },
+                services: [], admissionGranted: false, providerAccessGranted: false, metadata: fixtures.metadata, presentationMode: 'editable' });
+            await h.reply(4, 200, session);
+            await settings(h);
+            async function answerPreviewReads() {
+                for (const path of ['?limit=100', '?limit=100&afterAssessmentId=assessment-b', '/assessment-submitted']) {
+                    const request = h.requests.at(-1);
+                    expect(request.url).toBe('/api/dashboard/ncsc/assessments' + path);
+                    expect(request.init.method).toBe('GET');
+                    expect(request.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+                    request.resolve(await transport.fetch(request.url, request.init));
+                    await settle();
+                }
+            }
             const [read] = shareCalls(h);
             expect(read.init.method).toBe('GET'); expect(read.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
             await h.reply(h.requests.indexOf(read), 200, { schemaVersion: 1, resultsAvailable: true, expiryDays: [30, 90, 180, 365], defaultExpiryDays: 90, links: [] });
             const form = walk(h.elements.dashboardApp).find(node => node.tagName === 'FORM' && node.className === 'dashboard-share-form');
             for (const fn of form.events.submit) fn({ preventDefault() {} }); await settle();
+            await answerPreviewReads();
+            expect(shareCalls(h)).toHaveLength(1);
+            expect(byId(h, 'share-links').querySelector('article').textContent).toContain(model.context.displayName);
+            byText(h.elements.dashboardApp, 'Create a share link').click(); await settle();
+            await answerPreviewReads();
             const create = shareCalls(h)[1];
-            expect(create.init.method).toBe('POST'); expect(JSON.parse(create.init.body)).toEqual({ action: 'create', expiresInDays: 90 });
+            expect(create.init.method).toBe('POST'); expect(JSON.parse(create.init.body)).toEqual({ action: 'create', expiresInDays: 90,
+                expiryDate: '8 December 2026', previewSha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
             await h.reply(h.requests.indexOf(create), 200, { created: link, token: 'B'.repeat(43), links: [link] });
             expect(byId(h, 'share-link-url').value).toMatch(new RegExp('/api/share/' + 'B'.repeat(43) + '$'));
         });

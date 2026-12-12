@@ -182,7 +182,7 @@ function failure(error, category) {
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof ShareLinkError) {
         const known = { share_link_invalid: 400, share_links_access_denied: 403, share_link_not_found: 404,
-            share_link_no_results: 409, share_link_limit: 409, share_links_unavailable: 503 };
+            share_link_changed: 409, share_link_no_results: 409, share_link_limit: 409, share_links_unavailable: 503 };
         code = 'share_links_unavailable';
         if (own(known, error.code) && known[error.code] === error.statusCode) { status = error.statusCode; code = error.code; }
     } else if (error instanceof ConsultantAssignmentError) {

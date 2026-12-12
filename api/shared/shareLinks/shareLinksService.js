@@ -54,6 +54,7 @@ function normaliseRequests(items) {
     return Object.freeze(requests);
 }
 
+// The preview is a precondition only. The server always builds the public content.
 function normaliseShareLinkCommand(input) {
     try {
         if (!input || typeof input !== 'object' || Array.isArray(input) || Object.getPrototypeOf(input) !== Object.prototype) throw new Error();
@@ -62,9 +63,12 @@ function normaliseShareLinkCommand(input) {
             if (!EXPIRY_DAYS.includes(input.expiresInDays)) throw new Error();
             return Object.freeze({ action: 'createReview', expiresInDays: input.expiresInDays, requests: normaliseRequests(input.requests) });
         }
-        if (input.action === 'create' && keys === 'action,expiresInDays') {
-            if (!EXPIRY_DAYS.includes(input.expiresInDays)) throw new Error();
-            return Object.freeze({ action: 'create', expiresInDays: input.expiresInDays });
+        if (input.action === 'create' && keys === 'action,expiresInDays,expiryDate,previewSha256') {
+            if (!EXPIRY_DAYS.includes(input.expiresInDays) ||
+                typeof input.previewSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(input.previewSha256) ||
+                typeof input.expiryDate !== 'string' || !/^\d{1,2} [A-Za-z]{3,9} \d{4}$/.test(input.expiryDate)) throw new Error();
+            return Object.freeze({ action: 'create', expiresInDays: input.expiresInDays,
+                previewSha256: input.previewSha256, expiryDate: input.expiryDate });
         }
         if (input.action === 'revoke' && keys === 'action,shareId') {
             if (typeof input.shareId !== 'string' || !UUID.test(input.shareId)) throw new Error();
@@ -196,15 +200,21 @@ async function shareLinks({ database, context: contextInput, newId = () => crypt
             schemaVersion: 2, kind: 'ncsc-review', organisationName: result.organisationName,
             submittedAt: result.submittedAt, requests: command.requests
         } : result;
+        // Hash and insert the same bytes, even if a submission changes during this transaction.
+        const frozen = JSON.stringify(summary);
+        if (command.action === 'create' && crypto.createHash('sha256').update(frozen).digest('hex') !== command.previewSha256) fail('share_link_changed', 409);
         const token = newToken(), shareId = newId();
         if (!TOKEN.test(token) || typeof shareId !== 'string' || !UUID.test(shareId)) fail();
         const inserted = await tx.query(INSERT_SQL, [shareId, scope.tenantId, scope.organisationId, tokenDigest(token),
-            JSON.stringify(summary), subjectKey, command.expiresInDays]);
+            frozen, subjectKey, command.expiresInDays]);
         if (inserted.rowCount !== 1) fail();
-        await audit.writeEvent(audit.createEvent(context, { action: 'organisation.manage', module: 'overview', result: 'succeeded' }));
         const links = await listLinks(tx, scope, subjectKey);
         const created = links.find(link => link.shareId === shareId);
         if (!created) fail();
+        // A date rollover must roll back the insert before an audit success or URL is returned.
+        const expiry = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'long', timeZone: 'Pacific/Auckland' });
+        if (command.action === 'create' && expiry.format(new Date(created.expiresAt)) !== command.expiryDate) fail('share_link_changed', 409);
+        await audit.writeEvent(audit.createEvent(context, { action: 'organisation.manage', module: 'overview', result: 'succeeded' }));
         return Object.freeze({ created, token, links });
     });
 }

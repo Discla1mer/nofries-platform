@@ -52,17 +52,45 @@ function harness({ latest = envelope(), live = 0, organisation = 'Synthetic Ltd'
             throw new Error('unexpected SQL');
         }
     };
-    const database = { withTenantTransaction: jest.fn(async (tenantId, work) => { expect(tenantId).toBe('tenant-a'); return work(tx); }) };
+    const database = { withTenantTransaction: jest.fn(async (tenantId, work) => {
+        expect(tenantId).toBe('tenant-a');
+        const before = structuredClone(links);
+        try { return await work(tx); }
+        catch (error) { links.splice(0, links.length, ...before); throw error; }
+    }) };
     const audit = { createEvent: jest.fn((ctx, action) => ({ action })), writeEvent: jest.fn(async event => { events.push(event); }) };
     const run = input => shareLinks({ database, context: context(), newId: () => SHARE_ID, audit }, input);
     return { run, calls, events, links };
 }
 
+function command(expiresInDays = 90) {
+    const preview = buildShareSummary({ organisationName: 'Synthetic Ltd', envelope: envelope() });
+    return { action: 'create', expiresInDays, expiryDate: expiresInDays === 90 ? '28 February 2027' : '30 December 2026',
+        previewSha256: crypto.createHash('sha256').update(JSON.stringify(preview)).digest('hex') };
+}
+
+test.each(['submission', 'name', 'range'])('a changed %s after confirmation cannot publish a different summary', async change => {
+    const latest = envelope();
+    const h = harness({ latest, organisation: change === 'name' ? 'New name' : 'Synthetic Ltd' });
+    const reviewed = command();
+    if (change === 'submission') latest.state.submission.submittedAt = '2026-12-01T01:00:00.000Z';
+    if (change === 'range') latest.submission.evaluation.attainment = scored(0, 750);
+    await expect(h.run(reviewed)).rejects.toMatchObject({ code: 'share_link_changed', statusCode: 409 });
+    expect(h.calls.some(call => call.sql === INSERT_SQL)).toBe(false);
+    expect(h.links).toEqual([]); expect(h.events).toEqual([]);
+});
+
+test('an NZ expiry rollover aborts the transaction before audit or publication', async () => {
+    const h = harness();
+    await expect(h.run({ ...command(), expiryDate: '27 February 2027' })).rejects.toMatchObject({ code: 'share_link_changed', statusCode: 409 });
+    expect(h.links).toEqual([]); expect(h.events).toEqual([]);
+});
+
 test('commands accept only create with a listed expiry or revoke with a share id', () => {
-    expect(normaliseShareLinkCommand({ action: 'create', expiresInDays: 90 })).toEqual({ action: 'create', expiresInDays: 90 });
+    expect(normaliseShareLinkCommand(command())).toEqual(command());
     expect(normaliseShareLinkCommand({ action: 'revoke', shareId: SHARE_ID })).toEqual({ action: 'revoke', shareId: SHARE_ID });
-    for (const bad of [null, [], { action: 'create' }, { action: 'create', expiresInDays: 400 }, { action: 'create', expiresInDays: '90' },
-        { action: 'create', expiresInDays: 90, summary: {} }, { action: 'revoke', shareId: 'x' }, { action: 'delete', shareId: SHARE_ID }]) {
+    for (const bad of [null, [], { action: 'create' }, { ...command(), expiresInDays: 400 }, { ...command(), expiresInDays: '90' },
+        { action: 'create', expiresInDays: 90 }, { ...command(), previewSha256: 'abc' }, { ...command(), summary: {} }, { action: 'revoke', shareId: 'x' }, { action: 'delete', shareId: SHARE_ID }]) {
         expect(() => normaliseShareLinkCommand(bad)).toThrow(ShareLinkError);
     }
 });
@@ -87,7 +115,7 @@ test('no submitted assessment, or an unscored one, cannot be shared', () => {
 
 test('a list shows whether results exist and every link without its token or summary', async () => {
     const h = harness();
-    await h.run({ action: 'create', expiresInDays: 30 });
+    await h.run(command(30));
     const read = await h.run();
     expect(read).toMatchObject({ schemaVersion: 1, resultsAvailable: true, defaultExpiryDays: 90, expiryDays: [30, 90, 180, 365] });
     expect(read.links).toEqual([{ shareId: SHARE_ID, status: 'live', createdAt: '2026-11-30T09:10:00.000Z', expiresAt: '2026-12-30T09:10:00.000Z',
@@ -98,10 +126,11 @@ test('a list shows whether results exist and every link without its token or sum
 
 test('create stores only the digest of a fresh 32-byte token, returns the token once and writes one audit event', async () => {
     const h = harness();
-    const created = await h.run({ action: 'create', expiresInDays: 90 });
+    const created = await h.run(command());
     expect(created.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(Buffer.from(created.token, 'base64url')).toHaveLength(32);
     const insert = h.calls.find(call => call.sql === INSERT_SQL);
+    expect(crypto.createHash('sha256').update(insert.params[4]).digest('hex')).toBe(command().previewSha256);
     expect(insert.params[3]).toBe(crypto.createHash('sha256').update(created.token).digest('hex'));
     expect(insert.params[3]).toBe(tokenDigest(created.token));
     expect(insert.params).not.toContain(created.token);
@@ -113,14 +142,14 @@ test('create stores only the digest of a fresh 32-byte token, returns the token 
 test('create is refused without results or at the live-link limit, and writes nothing', async () => {
     for (const [options, code] of [[{ latest: null }, 'share_link_no_results'], [{ live: 20 }, 'share_link_limit']]) {
         const h = harness(options);
-        await expect(h.run({ action: 'create', expiresInDays: 90 })).rejects.toMatchObject({ code, statusCode: 409 });
+        await expect(h.run(command())).rejects.toMatchObject({ code, statusCode: 409 });
         expect(h.calls.some(call => call.sql === INSERT_SQL)).toBe(false); expect(h.events).toEqual([]);
     }
 });
 
 test('revoke marks one live link once; an unknown or already revoked link is not found', async () => {
     const h = harness();
-    await h.run({ action: 'create', expiresInDays: 90 });
+    await h.run(command());
     h.links[0].created_by = OTHER;
     const revoked = await h.run({ action: 'revoke', shareId: SHARE_ID });
     expect(revoked.links[0]).toMatchObject({ status: 'revoked', revokedAt: '2026-11-30T09:20:00.000Z', createdByYou: false });

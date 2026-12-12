@@ -12,7 +12,7 @@ const uid = n => `74000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const NOW = Date.parse('2026-11-27T08:00:00.000Z');
 const GENERATION = 'a'.repeat(64);
 const ROUTE = '/api/dashboard/share-links';
-const BODY = Object.freeze({ action: 'create', expiresInDays: 90 });
+const BODY = Object.freeze({ action: 'create', expiresInDays: 90, expiryDate: '28 February 2027', previewSha256: 'a'.repeat(64) });
 let serial = 0;
 
 function harness({ enabled = true } = {}) {
@@ -101,7 +101,8 @@ describe('share links route refusals', () => {
         noPrivateWork(h);
     });
     test.each([
-        ['an unlisted expiry', { action: 'create', expiresInDays: 400 }], ['a string expiry', { action: 'create', expiresInDays: '90' }],
+        ['a missing preview', { action: 'create', expiresInDays: 90 }], ['a malformed digest', { ...BODY, previewSha256: 'wrong' }],
+        ['an unlisted expiry', { ...BODY, expiresInDays: 400 }], ['a string expiry', { ...BODY, expiresInDays: '90' }],
         ['a browser-supplied summary', { ...BODY, summary: { overall: '100%' } }], ['a bad share id', { action: 'revoke', shareId: '../x' }],
         ['an unknown action', { action: 'delete', shareId: '74000000-0000-4000-8000-000000000001' }]
     ])('refuses %s before the session or database is touched', async (_, body) => {
