@@ -99,12 +99,14 @@
             dirty = false;
             win.removeEventListener('beforeunload', beforeUnload);
         }
-        editor.addEventListener('input', () => {
+        function markDirty() {
             if (!dirty && root.contains(panel)) {
                 dirty = true;
                 win.addEventListener('beforeunload', beforeUnload);
             }
-        });
+        }
+        editor.addEventListener('input', markDirty);
+        editor.addEventListener('change', markDirty);
         const review = make('button', 'Preview draft', 'dashboard-button');
         review.type = 'submit';
         const discard = button('Start again', () => {

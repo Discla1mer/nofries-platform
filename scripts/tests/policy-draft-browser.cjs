@@ -105,9 +105,24 @@ async function check(browser, width, persona) {
         assert.match(copy, /DRAFT · Backup\nVersion 1/);
         assert.ok(copy.includes(control.id) && copy.includes(await text.inputValue()));
         await panel.getByText('Edit draft').click();
-        page.once('dialog', dialog => dialog.dismiss());
-        await page.getByRole('button', { name: 'Open Improvement Plan' }).click();
-        await title.waitFor();
+        const plan = page.getByRole('button', { name: 'Open Improvement Plan' });
+        const edited = 'Additional unsaved policy text';
+        await text.fill(edited);
+        async function cancelExit(action, type) {
+            const dialogs = [];
+            const cancel = dialog => { dialogs.push(dialog.type()); return dialog.dismiss(); };
+            page.on('dialog', cancel);
+            try {
+                await action();
+                await page.waitForURL('**/dashboard#evidence');
+                assert.deepEqual(dialogs, [type]);
+                assert.equal(await text.inputValue(), edited);
+                assert.equal(await guarded(), true);
+            } finally { page.off('dialog', cancel); }
+        }
+        await cancelExit(() => plan.click(), 'confirm');
+        await cancelExit(() => page.evaluate(() => location.reload()), 'beforeunload');
+        await cancelExit(() => page.evaluate(() => { location.hash = '#overview'; }), 'confirm');
         page.once('dialog', dialog => dialog.accept());
         await panel.getByText('Start again').click();
         assert.equal(await guarded(), false);
@@ -115,6 +130,12 @@ async function check(browser, width, persona) {
         await panel.getByText('Start draft').click();
         assert.equal(await text.inputValue(), '');
         assert.equal(await panel.getByLabel(control.title).isChecked(), false);
+        await text.fill(edited);
+        page.once('dialog', dialog => dialog.accept());
+        await plan.click();
+        await page.waitForURL('**/dashboard#improvement-plan');
+        assert.equal(await panel.count(), 0);
+        assert.equal(await guarded(), false);
     } else assert.equal(await panel.count(), 0);
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);

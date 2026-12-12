@@ -51,3 +51,30 @@ test('leaving a changed draft needs confirmation and a stale draft cannot be pre
     expect(body.value).toBe('');
     expect(root.children).toEqual([]);
 });
+
+test('an unowned history entry cannot silently destroy a changed Evidence draft', async () => {
+    const { projectDashboard } = require('../api/shared/appLifecycle/dashboardProjection');
+    const shell = require('../api/shared/protectedAssets/dashboardShell');
+    const { fixture } = require('./fixtures/dashboardFixture');
+    const model = JSON.parse(JSON.stringify(projectDashboard(fixture())));
+    model.modules.find(item => item.key === 'evidence').state = 'ready';
+    const { root, window } = createDom();
+    window.history.go = jest.fn();
+    const listen = window.addEventListener;
+    window.addEventListener = (type, fn) => listen(type, type === 'popstate' ? () => fn({ type }) : fn);
+    window.confirm = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const controller = shell.mount(root, model, { initialRoute: 'evidence', mountImprovement: jest.fn(),
+        mountEvidence: node => mount(node, () => true, { controls: [], profileRef: { profileVersion: 'test' } }) });
+    const form = root.querySelector('.policy-draft').querySelector('form');
+    form.events.change.forEach(fn => fn());
+    window.location.hash = '#overview';
+    window.dispatch('popstate');
+    await new Promise(resolve => setImmediate(resolve));
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(window.location.hash).toBe('#evidence');
+    expect(window.listenerCount('beforeunload')).toBe(1);
+    await controller.navigate('overview');
+    expect(window.confirm).toHaveBeenCalledTimes(2);
+    expect(window.listenerCount('beforeunload')).toBe(0);
+    controller.destroy();
+});
