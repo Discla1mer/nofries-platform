@@ -1286,8 +1286,9 @@
         const toolReady = function (key) { return value.purpose === 'customer' && model.modules.some(function (item) { return item.key === key && item.state === 'ready'; }); };
         const toolWrite = model.audience === 'IT manager';
         const aiPage = toolReady('ai_governance') ? aiGovernancePageOptions(cycle, snapshot, toolWrite) : null;
-        const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId, Boolean(aiPage)) : null;
+        const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite,
+            model.context.displayName, Boolean(aiPage), Boolean(reviewPage)) : null;
         const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot,
             gateOwnExports, evidencePage?.readQuestionnaireSources || cyber?.readQuestionnaireSources) : null;
         const privacyPage = toolReady('nz_privacy_register') && window.NoFriesNzPrivacyRegisters ? privacyRegistersPage(cycle, snapshot) : null;
@@ -3968,20 +3969,45 @@
         if (tools.answers) { inputs.support = tools.answers.payload.support || {}; inputs.actions = tools.answers.payload.actions || {}; }
         return inputs;
     }
-    function itOptimisationPageOptions(cycle, snapshot, canWrite) {
+    function itOptimisationPageOptions(cycle, snapshot, canWrite, organisation, includeAi, includeReviews) {
         const review = window.NoFriesItReview;
         if (!review || typeof review.mount !== 'function') return null;
         return function (root, presentation) {
             const port = toolPort(cycle, snapshot, 'it-optimisation');
             const rowKey = function (record) { return record.kind + ':' + (record.payload.rowId || record.recordId); };
             return toolPage(cycle, port, 'Loading your IT review…', 'The IT review could not load.', function (host, nav, tools, stale) {
-                const holder = document.createElement('div');
-                host.append(holder);
+                if (tools.module !== 'it_optimisation' || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                const panel = document.createElement('div'), holder = document.createElement('div');
+                host.append(panel, holder);
+                const sources = [['it_optimisation', IT_KINDS]];
+                if (includeAi) sources.push(['ai_governance', ['ai_tool']]);
+                if (includeReviews) sources.push(['supplier_review', ['supplier_review']]);
+                const inventory = window.NoFriesAssetInventory.mount(panel, holder, {
+                    organisation, includeAi, includeReviews,
+                    async read(selected) {
+                        const live = () => panel.isConnected && selected() && readinessSelectionCurrent(cycle, snapshot);
+                        const rows = [];
+                        for (const [key, kinds] of sources) {
+                            if (!live()) throw invalid();
+                            // Independent reads must never advance the IT editor's concurrency tokens.
+                            const fresh = await toolPort(cycle, snapshot, key.replaceAll('_', '-')).read();
+                            if (!live() || fresh.module !== key) throw invalid();
+                            for (const row of fresh.records) {
+                                if (!kinds.includes(row.kind) || typeof row.archived !== 'boolean') throw invalid();
+                                if (row.archived) continue;
+                                if (!canonicalDate(row.updatedAt) || !row.payload || typeof row.payload !== 'object' ||
+                                    Array.isArray(row.payload)) throw invalid();
+                                rows.push(row);
+                            }
+                        }
+                        return rows;
+                    }
+                });
                 const inputs = itReviewInputs(tools);
                 const step = function (result) {
                     if (result.status === 'conflict') { stale(); throw new Error('tool_records_conflict'); }
                 };
-                return [review.mount(holder, { layout: 'findings-first', pageHeading: nav.pageHeading, inputs: inputs, canWrite: canWrite,
+                return [inventory, review.mount(holder, { layout: 'findings-first', pageHeading: nav.pageHeading, inputs: inputs, canWrite: canWrite,
                     save: async function (state) {
                         const shown = new Map(port.shownRecords().filter(function (row) { return IT_KINDS.includes(row.kind) && !row.archived; })
                             .map(function (row) { return [rowKey(row), row]; }));

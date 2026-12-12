@@ -2663,6 +2663,135 @@ describe('ready Cyber composition', () => {
         expect(stored.versions.size).toBe(1);
         h.window.dispatch('pagehide');
     });
+    describe('IT review asset inventory', () => {
+        const saved = (kind, payload, overrides = {}) => ({ recordId: 'private-id', kind, archived: false,
+            payload, updatedAt: NOW, ...overrides });
+        const tools = (module, records = []) => ({ schemaVersion: 1, module, records, answers: null });
+        const devices = tools('it_optimisation', [
+            saved('device_group', { name: 'Studio laptops', count: 0, warranty: 'Expired', serial: 'private-serial' }),
+            saved('licence', { name: 'Office', used: 1, paid: 2, perSeat: 99 }),
+            saved('subscription', { name: 'Old app' }, { archived: true })
+        ]);
+        const ai = tools('ai_governance', [saved('ai_tool', { name: '=Office, "Lab"', owner: '@team', data: 'Project notes',
+            approved: false, usedFor: 'Meeting notes', account: 'private-account' }),
+            saved('ai_tool', { name: 'Draft assistant', approved: true }, { recordId: 'private-draft' }),
+            saved('ai_tool', { name: 'Research assistant' }, { recordId: 'private-research' })]);
+        const reviews = tools('supplier_review', [saved('supplier_review', { product: 'Office', vendor: 'Studio',
+            instance: 'Lab', plan: 'Team', intendedUse: 'Filing', decision: 'needs_review', layers: 'private-layers' })]);
+        async function start({ optional = false, enabled = true, purpose = 'customer' } = {}) {
+            const h = harness({ cyber: true, hash: '#it-optimisation' });
+            Object.defineProperty(Object.getPrototypeOf(h.elements.dashboardApp), 'isConnected', {
+                get() { return h.elements.dashboardApp.contains(this); }
+            });
+            Object.assign(h.window, { NoFriesDashboardRegistry: registry, NoFriesItReview: require('../api/shared/protectedAssets/itReview'),
+                NoFriesAssetInventory: require('../api/shared/protectedAssets/assetInventory'),
+                NoFriesAiUseCheck: { mount: jest.fn() }, NoFriesAiToolRegister: { mount: jest.fn() },
+                NoFriesSupplierReviewRegister: { mount: jest.fn() }, Blob,
+                URL: { createObjectURL: jest.fn(() => 'blob:synthetic'), revokeObjectURL: jest.fn() } });
+            await ready(h, 'editable', {}, state(A, GA, { purpose }), model => {
+                model.modules.find(row => row.key === 'it_optimisation').state = enabled ? 'ready' : 'disabled';
+                model.modules.find(row => row.key === 'ai_governance').state = optional ? 'ready' : 'disabled';
+                if (optional) model.modules.push({ key: 'supplier_review', state: 'ready' });
+            });
+            if (enabled && purpose === 'customer') {
+                expect(h.requests[5].url).toBe('/api/dashboard/tools/it-optimisation');
+                await h.reply(5, 200, tools('it_optimisation'));
+                expect(h.requests).toHaveLength(6);
+                control(h, 'View asset inventory').click(); await flush();
+            }
+            return h;
+        }
+        test.each([{ enabled: false }, { purpose: 'operator_dashboard' }])('no IT inventory without a ready customer page %j', async opts => {
+            const h = await start(opts);
+            expect(control(h, 'View asset inventory')).toBeUndefined();
+            expect(h.requests.some(r => r.url.includes('/tools/'))).toBe(false);
+            h.window.dispatch('pagehide');
+        });
+        test('only ready sources, active rows and allowed fields reach the screen and freshly checked CSV', async () => {
+            const h = await start({ optional: true });
+            for (const offset of [6, 9]) {
+                for (const [i, data] of [devices, ai, reviews].entries()) {
+                    const request = h.requests[offset + i];
+                    expect(request.url).toBe('/api/dashboard/tools/' + data.module.replaceAll('_', '-'));
+                    expect(request.init.method).toBe('GET');
+                    expect(request.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+                    await h.reply(offset + i, 200, data);
+                }
+                expect(h.elements.dashboardApp.textContent).toMatch(/0 devices.*Warranty expired.*Not approved.*Draft assistant.*Approved.*Research assistant.*Approval unknown.*Needs review/);
+                expect(h.elements.dashboardApp.textContent).not.toMatch(/private-|Old app/);
+                if (offset === 6) { control(h, 'Download CSV').click(); await flush(); }
+            }
+            const url = h.window.URL;
+            expect(url.createObjectURL).toHaveBeenCalledTimes(1);
+            const file = await url.createObjectURL.mock.calls[0][0].text();
+            expect(file.split('\r\n')).toHaveLength(7);
+            expect(file).toContain('"Meeting notes","Not approved"');
+            expect(file).toContain('"Draft assistant","AI tool","AI tool register","Not recorded","Approved"');
+            expect(file).toContain('"Research assistant","AI tool","AI tool register","Not recorded","Approval unknown"');
+            expect(file).toContain('"Current organisation","Studio laptops","Device group","IT review"');
+            expect(file).toContain('"\'=Office, ""Lab"""');
+            expect(file).toContain('"\'@team","Project notes","' + NOW + '"');
+            expect(file).toContain('Studio · Team · Lab · Filing');
+            expect(file).not.toMatch(/private-|Old app|99/);
+            jest.advanceTimersByTime(1000);
+            expect(url.revokeObjectURL).toHaveBeenCalledWith('blob:synthetic');
+            h.window.dispatch('pagehide');
+        });
+        test('a lost supplier grant clears the entire preview before export', async () => {
+            const h = await start({ optional: true });
+            for (const [i, data] of [devices, ai, reviews, devices, ai].entries()) {
+                if (i === 3) { control(h, 'Download CSV').click(); await flush(); }
+                await h.reply(6 + i, 200, data);
+            }
+            await h.reply(11, 403, { code: 'dashboard_access_denied' });
+            expect(h.window.URL.createObjectURL).not.toHaveBeenCalled();
+            expect(h.elements.dashboardApp.children).toHaveLength(0);
+            expect(h.status).toBe('denied');
+            h.window.dispatch('pagehide');
+        });
+        test('IT-only read leaves unsaved entries alone and stops late replies after Back', async () => {
+            const h = await start();
+            await h.reply(6, 200, tools('it_optimisation'));
+            expect(h.elements.dashboardApp.textContent).toContain('No saved assets');
+            expect(control(h, 'Download CSV')).toBeUndefined();
+            control(h, 'Back to IT review').click(); await flush();
+            control(h, 'Add licence').click(); await flush();
+            const field = h.elements.dashboardApp.querySelectorAll('input').find(el => el.name === 'name');
+            field.value = 'Unsaved';
+            inputEvent(field);
+            control(h, 'View asset inventory').click(); await flush();
+            control(h, 'Back to IT review').click(); await flush();
+            await h.reply(7, 200, devices);
+            expect(h.elements.dashboardApp.textContent).not.toContain('Studio laptops');
+            expect(h.elements.dashboardApp.contains(field)).toBe(true);
+            expect(field.value).toBe('Unsaved');
+            expect(h.requests).toHaveLength(8);
+            h.window.dispatch('pagehide');
+        });
+        test.each([ai, tools('it_optimisation', [saved('ai_tool', {})]),
+            tools('it_optimisation', [saved('licence', {}, { updatedAt: null })])])('rejects unexpected sources or timestamps', async data => {
+            const h = await start();
+            await h.reply(6, 200, data);
+            expect(control(h, 'Download CSV')).toBeUndefined();
+            control(h, 'Retry').click(); await flush();
+            await h.reply(7, 200, devices);
+            expect(control(h, 'Download CSV')).toBeDefined();
+            h.window.dispatch('pagehide');
+        });
+        test.each(['changed', 'revoked', 'left'])('no stale export when the selection or data changed (%s)', async reason => {
+            const h = await start();
+            await h.reply(6, 200, devices);
+            control(h, 'Download CSV').click(); await flush();
+            if (reason === 'left') h.window.dispatch('pagehide');
+            if (reason === 'revoked') await h.reply(7, 403, { code: 'dashboard_access_denied' });
+            else await h.reply(7, 200, reason === 'changed'
+                ? tools('it_optimisation', [saved('subscription', { name: 'New storage' })]) : devices);
+            expect(h.window.URL.createObjectURL).not.toHaveBeenCalled();
+            expect(h.elements.dashboardApp.textContent).not.toContain('Studio laptops');
+            if (reason === 'changed') expect(h.elements.dashboardApp.textContent).toMatch(/entries changed.*New storage/);
+            h.window.dispatch('pagehide');
+        });
+    });
     test.each(['customer', 'operator_dashboard'])('Board Reports reads eligible saved checks in the selected %s session', async purpose => {
         const h = harness({ cyber: true, hash: '#board-reports' });
         const nz = registry.readinessChecks.find(tool => tool.key === 'nz_privacy');

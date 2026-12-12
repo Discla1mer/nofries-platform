@@ -381,6 +381,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 @media screen and (max-width: 72rem) {
     .evidence-table, .evidence-table :is(thead, tbody) { display: block; }
     .evidence-table thead tr { display: flex; flex-wrap: wrap; }
+    .asset-inventory thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .evidence-table thead th { padding: .15rem .45rem; }
     .evidence-table tbody tr { display: grid; padding-block: .75rem; border-bottom: 1px solid var(--dashboard-line); }
     .evidence-table tbody :is(th, td) { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 2fr); gap: .4rem; border: 0; }
