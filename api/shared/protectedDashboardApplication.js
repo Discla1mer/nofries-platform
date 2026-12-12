@@ -22,7 +22,7 @@ function protectedDashboardApplication() {
         'supplierReview/record.js', 'protectedAssets/supplierReviewRegister.js',
         // #1056: Your requirements, used only while that paid module is ready.
         'ownRequirements/parseRequirements.js', 'ownRequirements/requirementsReviewReport.js', 'protectedAssets/ownRequirementsRegister.js', 'protectedAssets/obligationReview.js', 'healthPack/proofPack.js', 'protectedAssets/healthProofPackPanel.js', 'protectedAssets/healthSupplierRequestPanel.js', 'protectedAssets/apiKeysPanel.js', 'protectedAssets/webhooksPanel.js',
-        'tools/itReviewContent.js', 'protectedAssets/itReview.js',
+        'tools/itReviewContent.js', 'protectedAssets/itReview.js', 'protectedAssets/assetInventory.js',
         'tools/essentialEightMl1Content.js', 'protectedAssets/essentialEightCheck.js',
         'tools/nzPrivacyContent.js', 'protectedAssets/nzPrivacy.js', 'protectedAssets/nzPrivacyRegisters.js',
         'tools/auPrivacyContent.js', 'protectedAssets/auPrivacyCheck.js', 'protectedAssets/readinessAnswerForms.js'];
