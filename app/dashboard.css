@@ -349,6 +349,10 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
         top: calc(4.5rem + 8px);
     }
 }
+.evidence-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .6rem; }
+.evidence-filters .dashboard-button { display: flex; align-items: center; justify-content: space-between;
+    gap: .5rem; min-height: 2.875rem; white-space: normal; text-align: start; }
+.evidence-filters .dashboard-button strong { font-variant-numeric: tabular-nums; }
 .evidence-table { table-layout: fixed; overflow-wrap: anywhere; }
 .evidence-table .evidence-cell-label { display: none; }
 .evidence-table .evidence-sort {
