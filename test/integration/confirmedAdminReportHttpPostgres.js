@@ -41,6 +41,43 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
         return h;
     }
 
+    describe('HTTP policy versions', () => {
+        const send = (h, command) => h.post('evidence/policies', command).set(generationHeader, h.generation);
+        const create = () => ({ action: 'save', id: nextId(), version: 1, revision: 0, title: 'Backup', body: 'Synthetic private text',
+            due: '2027-06-01', owner: 'Lead', approver: 'Director', controls: ['NF-NCSC-MCSS-DR-01'] });
+        test('admin reviews the exact draft before publication and the next draft stays private', async () => {
+            const h = await setup({ role: 'admin', pins: [freePin] }), draft = create(), { id } = draft;
+            const post = async (input, status = 200) => {
+                const result = await send(h, input);
+                expect(result.status).toBe(status);
+                return result.body;
+            };
+            await post({ ...draft, due: '2027-02-29' }, 400);
+            await post({ ...draft, approved: true }, 400);
+            await post(draft);
+            expect((await post({ action: 'list' })).policies[0]).toMatchObject({ id, published: false });
+            await post({ action: 'published', id }, 409);
+            const review = async () => ({ action: 'publish', id, version: 1, confirmed: true,
+                review: (await post({ action: 'draft', id })).review });
+            const old = await review();
+            await post({ ...draft, revision: 1, body: 'Reviewed' });
+            await post({ ...old, revision: 2 }, 409);
+            await post({ ...await review(), revision: 2 });
+            await post({ ...draft, version: 2 });
+            const current = await post({ action: 'published', id });
+            expect(current.policy).toMatchObject({ body: 'Reviewed', version: 1 });
+            expect(JSON.stringify(current)).not.toContain('Synthetic private text');
+            expect(JSON.stringify(await audits())).not.toContain('Synthetic private text');
+        }, 60000);
+        test('editors cannot approve and read-only roles cannot access drafts', async () => {
+            const h = await setup(), draft = create();
+            expect((await send(h, draft)).status).toBe(200);
+            expect((await send(h, { action: 'publish', confirmed: true, id: draft.id, version: 1,
+                revision: 1, review: 'a'.repeat(64) })).status).toBe(403);
+            expect((await send(await setup({ role: 'viewer' }), { action: 'list' })).status).toBe(403);
+        }, 60000);
+    });
+
     describe('Microsoft 365 access review', () => {
         const post = (h, input) => h.post('evidence/access-reviews', input).set(generationHeader, h.generation);
         const start = () => ({ action: 'start', operationId: nextId() });
