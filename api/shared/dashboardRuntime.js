@@ -6,7 +6,7 @@ const { createDashboardRequestDatabase } = require('./database/dashboardRequestD
 const { createTenantRequestContext, requireTenantRequestContext } = require('./appLifecycle/tenantRequestContext');
 const { createPostgresDashboardRepository, DashboardPersistenceError } = require('./appLifecycle/postgresDashboardRepository');
 const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage, normaliseNcscSelector,
-    normaliseNcscApplicabilityDecision } = require('./ncscAssessmentService');
+    normaliseReviewedAnswer, normaliseNcscApplicabilityDecision } = require('./ncscAssessmentService');
 const { copy, fields, freeze, equal, scope, subject, digest } = require('./appLifecycle/dashboardRuntimeRecords');
 const { hostResourceForRoute } = require('./appLifecycle/dashboardRuntimeEvents');
 const { createPostgresEvidenceMetadataRepository } = require('./appLifecycle/postgresEvidenceMetadataRepository');
@@ -102,7 +102,7 @@ function createDashboardResourceRuntime(options) {
 
             async function invoke(operation, method, args) {
                 let pair;
-                const ncsc = ['ncsc.list', 'ncsc.read', 'ncsc.execute'].includes(operation);
+                const ncsc = ['ncsc.list', 'ncsc.read', 'ncsc.execute', 'ncsc.review'].includes(operation);
                 const evidence = operation === 'evidence.read' || operation === 'evidence.upload';
                 try {
                     pair = binding.createOperation(operation);
@@ -243,6 +243,16 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ToolRecordsError ? error : new ToolRecordsError(); }
                 finally { if (pair) pair.finish(); }
             }
+            async function accessReview(account, command, onDisclosure) {
+                const reports = require('./adminReports/accessReview');
+                const pair = binding.createOperation(reports.operation, context, { account, operationId: reports.auditKey(context, command) });
+                try {
+                    const result = await reports.review(pair, context, command);
+                    pair.assertReportDisclosure();
+                    onDisclosure(pair.assertReportDisclosure);
+                    return result;
+                } finally { pair.finish(); }
+            }
             async function adminReport(account, command, onDisclosure) {
                 const reports = require('./adminReports/confirmedImport');
                 const pair = binding.createOperation(reports.operation, context, { account, operationId: command.operationId });
@@ -368,7 +378,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, googleWorkspace, obligations, healthPacks, apiKeys, webhooks } : {}),
+                ...(paidFrameworksEnabled ? { accessReview, adminReport, deviceHealth, microsoft365, googleWorkspace, obligations, healthPacks, apiKeys, webhooks } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {
@@ -452,6 +462,12 @@ function createDashboardResourceRuntime(options) {
                         return invoke('ncsc.execute', 'confirmNcscAnswers', [selected, input]);
                     },
                     // #1008: Not applicable answers and their reviews, as one read operation.
+                    async readReviewedAnswers(contextInput, selector) {
+                        return invoke('ncsc.read', 'readReviewedAnswers', [matchingContext(contextInput), normaliseNcscSelector(selector)]);
+                    },
+                    async saveReviewedAnswer(contextInput, command) {
+                        return invoke('ncsc.review', 'saveReviewedAnswer', [matchingContext(contextInput), normaliseReviewedAnswer(command)]);
+                    },
                     async readNcscApplicability(contextInput, selector) {
                         const selected = matchingContext(contextInput), input = normaliseNcscSelector(selector);
                         return invoke('ncsc.read', 'readNcscApplicability', [selected, input]);

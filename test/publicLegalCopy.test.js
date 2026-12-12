@@ -117,5 +117,5 @@ test('the shared summary links section matches what the service stores and count
     expect(section).not.toBeNull();
     for (const sentence of ['does not show answers or who answered', 'work out which are not', 'until it expires (at most a year) or an admin revokes it',
         'We count how often it is opened.', 'removed when the account is reset or deleted']) expect(section[1]).toContain(sentence);
-    expect(read('api/shared/shareLinks/sharePage.js')).toContain('Link previews that GET the page do count as views.');
+    expect(require('../api/shared/shareLinks/sharePage').VIEW_SQL).toContain('view_count = view_count + 1');
 });

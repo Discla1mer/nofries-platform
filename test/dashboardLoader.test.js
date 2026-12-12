@@ -2278,13 +2278,15 @@ describe('ready Cyber composition', () => {
                 'nf-nist-csf-2-0-core': ['/fictional-nist-example.html', 'View a fictional NIST CSF 2.0 example'],
                 'nf-iso-27001-2022-readiness': [previewHref, 'View a fictional ISO 27001 example']
             };
-            // Locked checks are tiles in one "Paid checks" panel with a single price and Request access.
+            // Locked checks are tiles in one "Paid checks" panel with a single pricing link and Request access.
             const paid = root.querySelectorAll('.dashboard-paid-checks');
             const anyLocked = included.length < registry.paidFrameworks.length;
             expect(paid).toHaveLength(anyLocked ? 1 : 0);
             if (anyLocked) {
                 expect(paid[0].querySelectorAll('a').filter(link => link.href === '/contact.html?service=framework_readiness').map(link => link.textContent)).toEqual(['Request access']);
-                expect(paid[0].textContent.match(/NZ\$9\.90 \+ GST a month unlocks NIST, ISO and Health Level 2\./g)).toHaveLength(1);
+                expect(paid[0].querySelectorAll('a').filter(link => link.href === '/pricing.html#pricing-checks')).toHaveLength(1);
+                expect(paid[0].textContent).toContain('NIST CSF 2.0, ISO 27001, Health Level 2 and evidence file uploads');
+                expect(paid[0].textContent).not.toContain('NZ$');
             }
             for (const [index, ref] of registry.paidFrameworks.entries()) {
                 const locked = !included.includes(index);

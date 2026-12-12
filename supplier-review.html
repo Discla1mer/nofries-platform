@@ -37,10 +37,10 @@
             <h2>Evidence by layer</h2>
             <p>Coverage is the combined weight of categories with current evidence. Each layer needs at least 70% coverage to show a score.</p>
             <div class="public-roadmap-grid" id="layers"></div>
-            <details class="review-method">
-                <summary>How the scores are calculated</summary>
-                <p>Identity and data each carry 25%, sharing 20%, and visibility and recovery 15% each. A pass earns the full weight, partial earns half and fail earns zero. The score is earned weight divided by the weight covered. Unknown and stale evidence earn no weight and reduce coverage. Each layer stands on its own.</p>
-            </details>
+            <section class="review-method" aria-labelledby="method-title">
+                <h2 id="method-title">How the scores are calculated</h2>
+                <p>A pass earns the full weight shown, a partial pass earns half and a fail earns zero. Each score is the weight earned divided by the weight covered. Unknown and stale evidence reduce coverage.</p>
+            </section>
             <section class="review-decision" aria-labelledby="decision-title">
                 <h2 id="decision-title">Your decision for this use</h2>
                 <p>You choose the outcome after reviewing the evidence. Changing it leaves every score as calculated. Your choices last until you leave or reload this page.</p>

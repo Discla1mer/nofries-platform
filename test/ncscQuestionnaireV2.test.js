@@ -213,6 +213,65 @@ describe('v2 results in the questionnaire', () => {
         expect(questionnaire.notApplicableWeightNote(questionnaire.notApplicableWeight([]))).toBe('');
     });
 
+    test('#632 a saved draft needs a fresh review, and never changes the pack or the check', async () => {
+        const { h, assessment } = await submittedV2();
+        const item = require('../api/shared/reporting/questionnaireAnswerPack').buildQuestionnaireAnswerPack(assessment).items[0];
+        const previous = { ...item, version: 1, originalAnswer: item.answer, answer: 'Prior wording',
+            sourceRevisionSha256: '0'.repeat(64), sourceAssessmentId: 'older',
+            submittedAt: '2025-01-02T00:00:00.000Z', reviewedAt: '2025-02-02T00:00:00.000Z' };
+        const reviewedAnswers = jest.fn(async (_, body) => {
+            if (!body) return { answers: [previous] };
+            Object.assign(previous, { version: 2, answer: body.answer, sourceRevisionSha256: body.revisionSha256, sourceAssessmentId: assessment.assessmentId });
+            return { version: 2 };
+        });
+        const ui = mountUi(h, { reviewedAnswers });
+        const find = label => ui.root.querySelectorAll('button').find(b => b.textContent === label);
+        await until(() => listButton(ui)); listButton(ui).click();
+        await until(() => find('Review and reuse answers'));
+        expect(reviewedAnswers).not.toHaveBeenCalled();
+        find('Review and reuse answers').click();
+        await until(() => find('Review saved draft'));
+        find('Review saved draft').click();
+        const row = ui.root.querySelector('.ncsc-answer-list').querySelector('li');
+        expect(row.textContent).toContain('Earlier check');
+        expect(row.textContent).toContain('2025');
+        const field = row.querySelector('textarea'), check = row.querySelector('input');
+        expect(field.value).toBe(item.answer);
+        find('Use previous wording').click();
+        expect(field.value).toBe('Prior wording');
+        const save = find('Save reviewed draft');
+        expect(save.disabled).toBe(true);
+        const confirm = () => { check.checked = true; for (const fn of check.events.change) fn(); };
+        confirm(); expect(save.disabled).toBe(false);
+        field.value = 'We need to check the accounts.';
+        for (const fn of field.events.input) fn();
+        expect(save.disabled).toBe(true);
+        confirm(); save.click();
+        await until(() => find('Copy reviewed draft'));
+        expect(reviewedAnswers.mock.calls[1][1]).toEqual({ id: item.id, answer: field.value,
+            expectedVersion: 1, reviewed: true, reuse: true, revisionSha256: assessment.revisionSha256 });
+        find('Copy reviewed draft').click();
+        await until(() => field.hidden === false);
+        expect(field.value).toContain('We need to check the accounts.');
+        expect(field.value).toContain(item.answer);
+        expect(field.value).toContain(item.sourceQuestion);
+        expect(ui.root.querySelector('.ncsc-questionnaire-answers').querySelector('textarea').value).not.toContain('Prior wording');
+        expect((await h.client.read(assessment.assessmentId)).assessment).toEqual(assessment);
+        ui.controller.destroy();
+    });
+
+    test('#632 unavailable storage leaves the existing answer pack usable', async () => {
+        const { h } = await submittedV2();
+        const ui = mountUi(h, { reviewedAnswers: async () => { throw new Error('unavailable'); } });
+        await until(() => listButton(ui)); listButton(ui).click();
+        const open = () => ui.root.querySelectorAll('button').find(b => b.textContent === 'Review and reuse answers');
+        await until(open); open().click();
+        await until(() => ui.root.textContent.includes('Saved drafts are unavailable'));
+        expect(open().disabled).toBe(false);
+        expect(ui.root.querySelector('.ncsc-questionnaire-answers').textContent).toContain('Copy all');
+        ui.controller.destroy();
+    });
+
     test('the worked example renders 26.1% (patching weight 3, #729) with v2 question text, weights and answer labels', async () => {
         const { h, assessment } = await submittedV2(), before = clone(assessment);
         const model = questionnaire.resultModel(assessment, V2(), h.organisationId);
@@ -228,6 +287,17 @@ describe('v2 results in the questionnaire', () => {
         await until(() => ui.root.querySelector('.ncsc-result-metric'));
         const panel = ui.root.querySelector('.ncsc-results');
         expect(panel.querySelector('.ncsc-result-value').textContent).toBe('26% in place');
+        const card = panel.querySelector('.ncsc-scorecard');
+        expect(card.querySelectorAll('.ncsc-result-value')).toHaveLength(1);
+        expect(card.querySelector('.ncsc-answer-totals').textContent).toMatch(/16 submitted.*14 of 16.*87.5%/);
+        expect(card.querySelectorAll('button')).toHaveLength(1);
+        const action = card.querySelector('.ncsc-result-action');
+        expect(action.textContent).toBe('Review 2 unknown answers');
+        action.click();
+        const confirm = panel.querySelector('.picture-confirm-next');
+        expect(confirm.parentElement.open).toBe(true);
+        expect(confirm.querySelectorAll('li')).toHaveLength(2);
+        expect(ui.document.activeElement).toBe(confirm.querySelector('h4'));
         // #1551 item 6: one short line under the score, no caveat in the method notes.
         expect(panel.querySelectorAll('.ncsc-result-basis').map(p => p.textContent)).toEqual(['Based on your own answers.']);
         expect(panel.textContent).not.toContain('not an official NCSC or CS-CMM rating');
@@ -246,6 +316,44 @@ describe('v2 results in the questionnaire', () => {
         // 9 graded part-credit answers and 5 No: 14 gaps to fix, 2 "I don't know" to check.
         expect(panel.querySelector('.ncsc-verdict').textContent).toBe('You have 14 gaps to fix and 2 answers to check.');
         ui.controller.destroy();
+    });
+
+    test('the restore rows share a source but return to the chosen draft, keeping the filter and qualifications', async () => {
+        const answers = EXAMPLE.slice();
+        answers[NCSC_V2_CONTEXT.questionIds.indexOf('NF-NCSC-MCSS-DR-01-Q2')] = 'ad_hoc';
+        answers[NCSC_V2_CONTEXT.questionIds.indexOf('NF-NCSC-MCSS-AI-01-Q1')] = 'yes';
+        const { h, assessment } = await submittedV2(answers);
+        const ui = mountUi(h);
+        try {
+            await until(() => listButton(ui)); listButton(ui).click();
+            await until(() => ui.root.querySelector('.ncsc-questionnaire-answers'));
+            const pack = ui.root.querySelector('.ncsc-questionnaire-answers');
+            const { items } = require('../api/shared/reporting/questionnaireAnswerPack').buildQuestionnaireAnswerPack(assessment);
+            const remaining = items.filter(item => item.followUp).length;
+            expect(pack.textContent).toContain(remaining + ' of ' + items.length + ' answers to check.');
+            const filter = pack.querySelectorAll('button').find(button => button.textContent === 'Show only answers to check');
+            const list = pack.querySelector('ol');
+            filter.click();
+            expect(list.classList.contains('ncsc-to-check')).toBe(true);
+            expect(list.querySelectorAll('.ncsc-checked-row')).toHaveLength(items.length - remaining);
+            const csv = decodeURIComponent(pack.querySelectorAll('a').find(a => a.getAttribute('download')).getAttribute('href'));
+            for (const id of ['restore', 'restore-timing']) {
+                const item = items.find(value => value.id === id);
+                const row = list.querySelectorAll('li').find(value => value.getAttribute('data-answer-id') === id);
+                row.querySelector('a').click();
+                expect(ui.document.activeElement.textContent).toBe(item.sourceQuestion);
+                expect(ui.document.activeElement.closest('details').open).toBe(true);
+                pack.closest('details').open = false;
+                ui.root.querySelectorAll('button').find(button => button.textContent === 'Back to this insurer answer').click();
+                expect(pack.closest('details').open).toBe(true);
+                expect(ui.document.activeElement).toBe(row.querySelector('h4'));
+                expect(pack.querySelector('textarea').value).toContain(item.question + '\n' + item.answer + '\nNext step: ' + item.followUp);
+                expect(csv).toContain([item.question, item.answer, item.followUp].join('","'));
+            }
+            expect(filter.textContent).toBe('Show all answers');
+            filter.click();
+            expect(list.classList.contains('ncsc-to-check')).toBe(false);
+        } finally { ui.controller.destroy(); }
     });
 
     test.each([['yes', 'Yes'], ['partly', 'Partly'], ['ad_hoc', 'Partly'], ['no', 'No'],

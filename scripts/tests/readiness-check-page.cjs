@@ -29,7 +29,7 @@ async function openCheck(browser, width, role, key, initial) {
             '/api/dashboard/dashboard.css': ['text/css', css] };
         const file = files[url.pathname];
         if (file) return route.fulfill({ contentType: file[0], body: file[1], headers: { 'Content-Security-Policy': doc.contentSecurityPolicy } });
-        if (/^\/(assets\/fonts\/|images\/|favicon\.|(?:style|home|board-paper)\.css$)/.test(url.pathname)) return route.fulfill({ path: path.join(root, url.pathname) });
+        if (/^\/(assets\/fonts\/|images\/|favicon\.|(?:style|home|board-paper|customer-review-report)\.css$)/.test(url.pathname)) return route.fulfill({ path: path.join(root, url.pathname) });
         const session = { schemaVersion: 1, authenticated: true, purpose: 'customer', accountType: 'company',
             generation: 'a'.repeat(64), selectedBindingId: bindingId, expiresAt: new Date(Date.now() + 3600000).toISOString() };
         const json = { '/api/dashboard/session': session, '/api/dashboard/bootstrap': bootstrap,

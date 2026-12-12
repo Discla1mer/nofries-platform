@@ -52,3 +52,11 @@ body:has(#try-demo-dashboard [data-module="overview"][aria-current="page"]) .try
 .try-demo-path li { counter-increment: try-step; }
 .try-demo-path li::before { content: counter(try-step) ". "; font-weight: 650; }
 .try-demo-example a:focus-visible { outline: 3px solid var(--dashboard-focus, #17140f); outline-offset: 2px; }
+
+.try-demo-restore { border-inline-start: .25rem solid var(--dashboard-yellow, #e5b53b); padding-inline-start: 1rem; }
+.nofries-dashboard .picture-top-gap.try-demo-restore { border-color: #a27b1e; }
+.try-demo-restore:focus { outline: 3px solid var(--dashboard-ink, #17140f); outline-offset: 3px; }
+.try-demo-continue { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-block: .75rem; }
+.try-demo-continue a { display: inline-flex; align-items: center; min-block-size: 2.875rem; color: inherit; }
+.try-demo-continue a:first-child { font-weight: 650; }
+@media print { .try-demo-continue { display: none; } }
