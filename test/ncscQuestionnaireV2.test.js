@@ -824,3 +824,69 @@ describe('#1551: plain words on every question, and moving on once an answer is 
         ui.controller.destroy();
     });
 });
+
+describe('submitted NZISM reference view', () => {
+    test('uses only the submitted answer and evidence level, preserving the source result and unmapped topics', async () => {
+        const answers = EXAMPLE.slice();
+        answers[13] = 'not_applicable';
+        const { h, assessment } = await submittedV2(answers);
+        const ui = mountUi(h);
+        try {
+            await until(() => listButton(ui)); listButton(ui).click();
+            await until(() => ui.root.querySelector('.ncsc-nzism-view'));
+            const view = ui.root.querySelector('.ncsc-nzism-view');
+            const card = ui.root.querySelector('.ncsc-scorecard').textContent;
+            const reads = h.fetch.mock.calls.length;
+            expect(Boolean(view.parentElement.open)).toBe(false);
+            expect(view.textContent).toContain('No Fries NCSC check ' + assessment.profileRef.profileVersion);
+            expect(view.textContent).toContain('NZISM v3.9, November 2025');
+            expect(view.textContent).toContain('Topics without a mapping · Limit supplier access · Protect your business email');
+            expect(view.textContent).not.toContain('Synthetic: no office network.');
+            expect(view.querySelectorAll('li')).toHaveLength(14);
+            const result = questionnaire.resultModel(assessment, V2(), h.organisationId);
+            const questions = result.domains.flatMap(d => d.controls.flatMap(c => c.questions));
+            for (const item of view.querySelectorAll('li')) {
+                const ref = item.querySelector('a');
+                expect(ref.href).toBe('https://nzism.gcsb.govt.nz/ism-document/pdf');
+                expect(ref.rel).toBe('noopener noreferrer');
+                expect(ref.textContent).toMatch(/^NZISM v3\.9 · .+\(CIDs [\d, ]+\)$/);
+                item.querySelector('button').click();
+                const target = ui.document.activeElement;
+                const question = questions.find(q => 'ncsc-source-' + q.itemId === target.id);
+                if (question.itemId === 'NF-NCSC-MCSS-RP-01-Q1') expect(target.textContent).toContain('including technical help and NCSC if needed');
+                else expect(target.textContent).toBe(question.prompt);
+                expect(target.closest('details').open).toBe(true);
+                expect(item.textContent).toContain('Saved answer · ' + question.answer);
+                expect(item.textContent).toContain('Evidence · ' + question.evidence);
+            }
+            const search = value => {
+                const input = view.querySelector('input');
+                input.value = value;
+                input.events.input.forEach(fn => fn());
+                return view.querySelector('ul').textContent;
+            };
+            expect(search(' 16.7.42.c.06 ')).toContain('Text or email code only');
+            expect(search('16.7.42.C.02')).not.toContain('Text or email code only');
+            expect(search('5815')).toContain('Saved answer · Not applicable');
+            expect(search('2013')).toContain("Saved answer · I don't know");
+            expect(search('2013')).toContain('Evidence · Not provided');
+            expect(search('patching')).toContain('12.4.4.C.01');
+            expect(search('unknown-topic')).toBe('');
+            expect(view.textContent).toContain('No matching answers');
+            search('');
+            expect(view.querySelectorAll('li')).toHaveLength(14);
+            expect(ui.root.querySelector('.ncsc-scorecard').textContent).toBe(card);
+            expect(h.fetch.mock.calls).toHaveLength(reads);
+        } finally { ui.controller.destroy(); }
+    });
+    test('an earlier submitted profile never acquires a new mapping', async () => {
+        const h = await backend(ACCEPTED_NCSC_CONTEXT);
+        await h.execute(createCommand()); await h.execute(saveCommand()); await h.execute(submitCommand());
+        const ui = mountUi(h);
+        try {
+            await until(() => listButton(ui)); listButton(ui).click();
+            await until(() => ui.root.querySelector('.ncsc-result-metric'));
+            expect(ui.root.querySelector('.ncsc-nzism-view')).toBeNull();
+        } finally { ui.controller.destroy(); }
+    });
+});

@@ -2981,6 +2981,7 @@
             }
             reportJumps.hidden = !reportJumps.children.length;
             panel.append(scoreDetails(results));
+            if (isV2(metadata)) fold('NZISM references').append(nzismView(panel, results, sources));
             const questionDetails = fold('Every answer');
             results.domains.forEach(function (domain) {
                 const detail = node('details', 'ncsc-result-domain'); detail.append(node('summary', '', domain.title + ' — ' + domain.attainment));
@@ -3003,6 +3004,70 @@
                     }); detail.append(item);
                 }); questionDetails.append(detail);
             });
+        }
+        // The view consumes the same evaluated rows as Every answer. A reference
+        // has no score and cannot decide whether a government control applies.
+        function nzismView(panel, results, sources) {
+            const section = node('section', 'ncsc-nzism-view');
+            const pin = metadata.profileRef;
+            section.append(node('h3', '', 'NZISM for government work'),
+                node('p', '', 'Check the controls your agency or customer requires. These topic links do not establish compliance or certification.'),
+                node('p', 'dashboard-muted', 'No Fries NCSC check ' + pin.profileVersion + ' · Submitted ' +
+                    localDate(acknowledged.submission.submittedAt) + '. Answers and evidence below belong to that check.'),
+                node('p', 'dashboard-muted', 'No Fries interpretation of NZISM v3.9, November 2025. © Crown, GCSB. CC BY 4.0, changes made.'));
+            const field = node('label', 'dashboard-field', 'Find a topic, control or CID');
+            const filter = node('input');
+            filter.type = 'search';
+            filter.autocomplete = 'off';
+            field.append(filter);
+            const count = node('p', 'dashboard-muted');
+            count.setAttribute('role', 'status');
+            const list = node('ul', 'dashboard-attention-list');
+            const entries = [], missing = [];
+            for (const domain of results.domains) for (const control of domain.controls) for (const question of control.questions) {
+                const source = questions.find(q => q.id === question.itemId);
+                const title = plainControlTitle(questionTitle(metadata, source, control.title)).replace(': ', ' · ');
+                const points = TALKING_POINTS[question.itemId];
+                if (!points?.[3]) { missing.push(title); continue; }
+                const references = points[3], item = node('li', 'dashboard-attention-item');
+                const manual = node('a', '', 'NZISM v3.9 · ' + references);
+                manual.href = 'https://nzism.gcsb.govt.nz/ism-document/pdf';
+                manual.setAttribute('aria-label', manual.textContent + ' (PDF opens in a new tab)');
+                manual.target = '_blank';
+                manual.rel = 'noopener noreferrer';
+                const jump = button('View NCSC answer', function () {
+                    const saved = sources.get(question.itemId);
+                    if (!saved) return;
+                    saved.back.replaceChildren(button('Back to NZISM references', function () {
+                        const target = list.contains(item) ? jump : filter;
+                        openFolds(target, panel);
+                        focusTarget(target);
+                    }, 'dashboard-text-button'));
+                    openFolds(saved.prompt, panel);
+                    focusTarget(saved.prompt);
+                }, 'dashboard-text-button');
+                jump.setAttribute('aria-label', 'View NCSC answer for ' + title);
+                item.append(node('h4', '', title), manual,
+                    node('p', '', 'Saved answer · ' + question.answer),
+                    node('p', '', 'Evidence · ' + question.evidence),
+                    node('p', 'picture-scope', points[4]), jump);
+                // Index each number in abbreviated ranges such as 16.7.42.C.01–03.
+                const expanded = references.replace(/(\d+\.\d+\.\d+\.C\.)(\d\d)–(\d\d)/g, (_, prefix, first, last) =>
+                    Array.from({ length: Number(last) - Number(first) + 1 }, (v, i) => prefix + String(Number(first) + i).padStart(2, '0')).join(' '));
+                entries.push({ item, terms: [title, references, expanded].join(' ').toLowerCase() });
+            }
+            function search() {
+                const term = (filter.value || '').trim().toLowerCase();
+                const matching = entries.filter(entry => entry.terms.includes(term));
+                count.textContent = matching.length ? matching.length + ' of ' + entries.length + ' linked answers' :
+                    'No matching answers. Try a topic or control number.';
+                list.replaceChildren(...matching.map(entry => entry.item));
+            }
+            filter.addEventListener('input', search);
+            search();
+            section.append(field, count, list);
+            if (missing.length) section.append(node('p', 'dashboard-muted', 'Topics without a mapping · ' + missing.join(' · ')));
+            return section;
         }
         // Open every drop-down between a target and the panel, so a jump or a printout shows it.
         function openFolds(target, panel) {
