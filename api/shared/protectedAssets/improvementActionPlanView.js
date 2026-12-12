@@ -267,11 +267,14 @@
     }
     // A gap's concrete follow-up for its topic, as the results show it (F1-R10).
     // The retained rationale stays the record; this is display wording only.
+    function directStep(step) {
+        return step.replace(/^Ask your (?:email or )?IT provider to ([a-z])/, (_, initial) => initial.toUpperCase());
+    }
     function actionWork(action, followUps) {
         const followUp = action.rationale.kind === 'implementation' && followUps && typeof followUps === 'object' &&
             own(followUps, action.itemId) && typeof followUps[action.itemId] === 'string' &&
             followUps[action.itemId].trim() && followUps[action.itemId].length <= 1000 ? followUps[action.itemId] : null;
-        return followUp || action.rationale.suggestedAction;
+        return directStep(followUp || action.rationale.suggestedAction);
     }
     function ownerText(action, currentOwner) {
         if (labelled(action)) return action.ownerLabel + ' (named owner)';
@@ -301,11 +304,13 @@
         const followUps = options && options.itemFollowUps;
         if (!root || !root.ownerDocument || typeof root.replaceChildren !== 'function') throw new Error('improvement_view_root_required');
         if (mounted.has(root)) mounted.get(root).destroy();
-        const doc = root.ownerDocument, actionCards = new Map(), updateButtons = new Map();
+        const doc = root.ownerDocument, actionCards = new Map(), updateButtons = new Map(), cardOrder = [];
         const consultant = Boolean(doc.body && doc.body.dataset && doc.body.dataset.dashboardAccountType === 'consultant');
         const controller = Object.freeze({ destroy() {
-            actionCards.clear(); updateButtons.clear();
+            actionCards.clear(); updateButtons.clear(); cardOrder.length = 0;
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
+        }, actionsInCardOrder() {
+            return cardOrder.slice();
         }, updateActions(ids, locked, selected) {
             if (mounted.get(root) !== controller) return;
             const permitted = new Set(ids);
@@ -450,11 +455,11 @@
             if (selectedGap) titlesInOrder.unshift('Selected action');
             const groups = new Map(titlesInOrder.map(title => {
                 const group = disclosure(title); group.className = 'improvement-action-group';
-                group.open = title === (selectedGap ? 'Selected action' : 'Gaps to fix'); return [title, group];
+                group.open = title === (selectedGap ? 'Selected action' : 'Gaps to fix'); return [title, { group, actions: [] }];
             }));
             (ordered || model.actions).forEach(action => {
                 const kind = action.rationale.kind;
-                const group = groups.get(action === selectedGap ? 'Selected action' : action.status === 'completed' ? 'Done' : groupTitles[kind]);
+                const { group, actions } = groups.get(action === selectedGap ? 'Selected action' : action.status === 'completed' ? 'Done' : groupTitles[kind]);
                 const card = node('article', 'improvement-action-row improvement-status-' + action.status);
                 card.setAttribute('tabindex', '-1'); actionCards.set(action.actionId, card);
                 const work = actionWork(action, followUps);
@@ -503,7 +508,7 @@
                 [['Assessment response', action.labels.response],
                     ['Response origin', action.labels.responseOrigin], ['Assessment evidence', action.labels.evidenceState]]
                     .forEach(pair => fact(moreFacts, pair[0], pair[1]));
-                if (work !== action.rationale.suggestedAction) fact(moreFacts, 'Plan record wording', action.rationale.suggestedAction);
+                if (work !== directStep(action.rationale.suggestedAction)) fact(moreFacts, 'Plan record wording', action.rationale.suggestedAction);
                 more.append(node('p', 'ncsc-preserve-text improvement-action-work', work), detailFacts, moreFacts);
                 const evidence = part('Supporting evidence'), evidenceFacts = node('dl');
                 evidence.append(node('p', 'dashboard-muted', 'The assessment claim and completion reference are self-reported. No supporting document version is linked to this action; its date and version are unknown.'));
@@ -521,6 +526,11 @@
                 }
                 fact(evidenceFacts, 'Verification', action.evidence.completionVerification === 'not_verified' ? 'Not verified' : 'No verification recorded');
                 evidence.append(evidenceFacts, node('p', 'dashboard-muted', 'Completing an action does not verify a control or change scores.'));
+                if (action.status === 'completed' && action.completion && action.evidence.completionReference &&
+                    typeof options?.policyHandoff === 'function') {
+                    const slip = options.policyHandoff(action, heading, () => mounted.get(root) === controller);
+                    if (slip) evidence.append(slip);
+                }
                 evidence.append(node('h5', '', 'Assessment source'));
                 const assessmentFacts = node('dl');
                 [['Assessment submitted', nzDateTime(model.source.scoreAsOf)]]
@@ -547,17 +557,18 @@
                 });
                 // History first: it is what people open this for. Identifiers are for support, so they go last.
                 history.append(timeline);
-                extra.append(history, evidence, more, identifiers); card.append(extra); group.append(card);
+                extra.append(history, evidence, more, identifiers); card.append(extra); group.append(card); actions.push(action);
             });
-            groups.forEach(group => {
-                const size = group.children.length - 1;
-                if (!size) return;
-                if (group !== groups.get('Selected action')) group.children[0].textContent += ' (' + size + ')';
+            groups.forEach(({ group, actions }, title) => {
+                if (!actions.length) return;
+                if (title !== 'Selected action') group.children[0].textContent += ' (' + actions.length + ')';
+                // Jobs follows the final group order, including any selected action pinned first.
+                cardOrder.push(...actions);
                 panel.append(group);
             });
             root.replaceChildren(panel);
         } catch (_) {
-            actionCards.clear();
+            actionCards.clear(); cardOrder.length = 0;
             const error = node('p', 'dashboard-status-panel', 'Improvement action plan is unavailable. Refresh the page to try again. ' +
                 'If the problem continues, email No Fries at hello@nofries.nz.'); error.setAttribute('role', 'status'); root.replaceChildren(error);
         }
