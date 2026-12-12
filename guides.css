@@ -72,11 +72,22 @@ dd.guide-chip-unsure { background: var(--red-soft); border-color: var(--red); }
 .sample-rank-note { margin: -4px 0 16px; } .sample-rank-note summary { cursor: pointer; font-weight: 600; color: var(--green-dark); } .sample-rank-note p { max-width: 75ch; }
 
 /* Changelog as a timeline (26 Nov): one rail, a dot per change, and the repeated "Published" label kept for screen readers only. */
-body[data-page="product-changelog"] .public-roadmap-grid { display: block; position: relative; max-width: 760px; padding-left: 34px; }
+body[data-page="product-changelog"] .public-roadmap-grid { display: block; position: relative; max-width: 1040px; padding-left: 34px; }
 body[data-page="product-changelog"] .public-roadmap-grid::before { content: ""; position: absolute; left: 9px; top: 10px; bottom: 10px; border-left: 3px solid var(--green); }
 body[data-page="product-changelog"] .public-roadmap-grid > article { position: relative; margin: 0 0 18px; padding: 16px 20px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
 body[data-page="product-changelog"] .public-roadmap-grid > article .roadmap-status { position: absolute; left: -34px; top: 20px; width: 21px; height: 21px; padding: 0; margin: 0; border: 4px solid var(--green); border-radius: 50%; background: var(--yellow); box-sizing: border-box; overflow: hidden; color: transparent; font-size: 0; }
 body[data-page="product-changelog"] .public-roadmap-grid > article h3 { margin: 0 0 6px; }
+body[data-page="product-changelog"] .public-roadmap-grid > article .changelog-date { margin: 0 0 6px; color: var(--ink-soft); font-size: 0.9rem; font-weight: 700; }
+/* Desktop: date and title on the left, detail on the right, so the timeline uses the page width. */
+@media (min-width: 900px) {
+    body[data-page="product-changelog"] .public-roadmap-grid > article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: 28px; grid-template-rows: auto 1fr; align-items: start; }
+    body[data-page="product-changelog"] .public-roadmap-grid > article > :not(.roadmap-status) { grid-column: 2; }
+    body[data-page="product-changelog"] .public-roadmap-grid > article > :is(h3, .changelog-date) { grid-column: 1; }
+    body[data-page="product-changelog"] .public-roadmap-grid > article > h3 { grid-row: 1; }
+    body[data-page="product-changelog"] .public-roadmap-grid > article > .changelog-date { grid-row: 2; }
+    body[data-page="product-changelog"] .public-roadmap-grid > article > p:not(.roadmap-status):not(.changelog-date) { margin: 0 0 6px; }
+    body[data-page="product-changelog"] .public-roadmap-grid > article > .roadmap-status + p { grid-row: 1 / span 2; }
+}
 body[data-page="product-changelog"] .changelog-period { font-weight: 700; color: var(--green-dark); }
 
 /* Fictional NIST and ISO examples. */
