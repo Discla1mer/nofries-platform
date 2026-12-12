@@ -7,6 +7,7 @@ const { buildScopingDocument } = require('../lib/scopingDocument');
 const { buildSupportDocument } = require('../lib/supportDocument');
 const { buildPortalDocument } = require('../lib/portalDocument');
 const { buildDashboardDocument } = require('../lib/dashboardDocument');
+const { errorDocument } = require('../lib/errorDocument');
 const { buildGatewayDocument } = require('../lib/gatewayDocument');
 const { buildHostedSignupDocument } = require('../lib/signupDocument');
 const {
@@ -71,7 +72,8 @@ const tryDemoDocument = require('../demo/try/document').buildTryDemoDocument();
 fs.writeFileSync(path.join(distDir, 'app', 'try.html'), tryDemoDocument.html);
 for (const fileName of PUBLIC_ROOT_FILES.filter(file => file.endsWith('.html'))) {
     const documentPath = path.join(distDir, fileName);
-    fs.writeFileSync(documentPath, withFrontendReleaseInformation(fs.readFileSync(documentPath, 'utf8')));
+    const html = withFrontendReleaseInformation(fs.readFileSync(documentPath, 'utf8'));
+    fs.writeFileSync(documentPath, ['404.html', 'error.html'].includes(fileName) ? errorDocument(html, dashboardDocument) : html);
 }
 
 copyIfExists(staticWebAppConfig, path.join(distDir, 'staticwebapp.config.json'));

@@ -2008,3 +2008,11 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .nofries-dashboard .access-review .dashboard-field > :is(select, input) { min-width: 0; }
 .nofries-dashboard .access-review .dashboard-button { margin: .25rem .5rem .25rem 0; }
 .nofries-dashboard .access-review [role=status]:empty { margin: 0; }
+
+/* Error pages link straight back to the selected dashboard. */
+body[data-page="operator-dashboard"][data-dashboard-state="ready"] .dashboard-account-menu > a#dashboardAccountToggle::after { content: none; }
+body[data-page="operator-dashboard"][data-dashboard-state="ready"] .consultant-navigation a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .75rem; }
+.dashboard-error-reference { white-space: nowrap; }
+@media (max-width: 48rem) {
+    #dashboardAccountMenu:has(> a#dashboardAccountToggle) > .dashboard-account-identity { display: none !important; }
+}
