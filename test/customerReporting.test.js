@@ -4,6 +4,8 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const report = require('../js/customer-report');
+const request = require('supertest');
+const app = require('../server');
 const root = path.resolve(__dirname, '..');
 const reference = 'NF-0123456789ABCDEF';
 const at = '2026-10-13T09:30:00.000Z';
@@ -198,7 +200,6 @@ test('mount clears URL parameters, uses only text/value projections and does not
 });
 
 test('report document and script are publicly packaged with inherited strict CSP and accessible labels', async () => {
-    const request = require('supertest'); const app = require('../server');
     const response = await request(app).get('/report.html');
     expect(response.status).toBe(200);
     expect(response.headers['content-security-policy']).toContain("script-src 'self'; script-src-attr 'none'");
@@ -216,7 +217,6 @@ test('report document and script are publicly packaged with inherited strict CSP
 });
 
 test('generic error and missing-page help use the same report composer and preserve the primary return action', async () => {
-    const request = require('supertest'); const app = require('../server');
     const missing = await request(app).get('/synthetic-missing-report-page');
     expect(missing.status).toBe(404);
     expect(missing.text).toContain('href="/report.html#kind=bug&amp;screen=website"');
@@ -255,4 +255,12 @@ test('real static and App Service builders include identical reporting sources w
         expect(Buffer.byteLength(JSON.stringify(config))).toBeLessThanOrEqual(20000);
         expect(config.routes.some(route => String(route.route).startsWith('/report'))).toBe(false);
     } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('a static error report carries its original number without claiming a server receipt', () => {
+    const h = fixture({ hash: '#kind=error&screen=website&code=page_not_found&reportReference=' + reference });
+    h.preview();
+    expect(h.nodes.body.value).toContain('Report reference: ' + reference);
+    expect(h.nodes.body.value).not.toContain('Support reference:');
+    expect(h.nodes.body.value).toContain('Error code: page_not_found');
 });
