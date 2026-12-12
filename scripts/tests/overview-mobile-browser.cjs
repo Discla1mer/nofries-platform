@@ -25,7 +25,7 @@ fs.mkdirSync(artifacts, { recursive: true });
 const baseline = process.env.NOFRIES_MOBILE_BASELINE === '1';
 const css = process.env.NOFRIES_MOBILE_CSS ? fs.readFileSync(process.env.NOFRIES_MOBILE_CSS) : read('app/dashboard.css');
 const app = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js',
-    'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']
+    'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'riskWorksheet.js']
     .map(file => read('api/shared/protectedAssets/' + file)).join('\n');
 const options = { customerLogin: true, customerTransport: 'auto', loaderSource: read('js/dashboard-loader.js').toString(),
     protectedAppSource: app, protectedStyleSource: css.toString() };

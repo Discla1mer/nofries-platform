@@ -25,7 +25,7 @@ const viewport = { width: 375, height: 844 }, campaign = 'meta/paid/insurance';
 const taggedLanding = '/insurance.html?utm_source=meta&utm_medium=paid&utm_campaign=insurance';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const bundle = ['dashboardRegistry.js', 'dashboardShell.js', 'ncscAssessmentClient.js', 'checkHeadlines.js', 'ncscQuestionnaire.js',
-    'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js'];
+    'assessmentExplanation.js', 'organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'riskWorksheet.js'];
 const app = bundle.map(file => read('api/shared/protectedAssets/' + file)).join('\n');
 const dashboard = buildDashboardDocument({ template: read('app/dashboard.html'), customerLogin: true, customerTransport: 'auto',
     loaderSource: read('js/dashboard-loader.js'), protectedAppSource: app, protectedStyleSource: read('app/dashboard.css') });

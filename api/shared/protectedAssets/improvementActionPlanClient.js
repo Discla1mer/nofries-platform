@@ -514,6 +514,20 @@
             selectedSource.className = 'ncsc-preserve-text'; toolbar.append(selectedSource, createControl, existingNote);
         }
         toolbar.append(retryControl);
+        const risk = options.riskWorksheet;
+        const worksheet = button('Prepare risk register', () => {
+            const snap = model;
+            const current = () => active() && risk.current() && model === snap && !!editor?.canWrite && !busy && !pending && !draft;
+            if (!risk || !snap || !current() || worksheet.hidden || content.querySelector('.risk-worksheet')) return;
+            risk.open(content, {
+                source: risk.organisation + ' · Improvement Plan · ' + when(snap.source.scoreAsOf) + ' · Revision ' + snap.planRevision,
+                actions: snap.actions.map(a => ({
+                    label: actionName(a) + ' · ' + a.itemId + ' · ' + a.labels.status + (a.ownerSubjectKey ? ' · Assigned to a team member' : ''),
+                    work: actionWork(a), owner: a.ownerLabel || ''
+                })), day, current, readLinks: risk.readLinks
+            });
+        }, false, true);
+        toolbar.append(worksheet);
         const editorPanel = node('section'), editorHeading = node('h3', 'Update an improvement action'), actionSummary = node('p'), actionState = node('p');
         const actionControls = node('div'), editorMessage = node('p');
         editorPanel.className = 'dashboard-panel'; editorPanel.setAttribute('aria-label', 'Update an improvement action'); editorPanel.hidden = true;
@@ -770,6 +784,7 @@
                 if (createControl) { createControl.hidden = planExists; createControl.disabled = busy || !!pending || !!draft || scope === null; }
                 existingNote.textContent = createdHere ? CREATED_NOTE : EXISTING_NOTE; existingNote.hidden = !planExists || showingGap();
                 retryControl.hidden = !pending || busy; retryControl.disabled = busy;
+                worksheet.hidden = !risk || !editor?.canWrite || !model?.actions.length || busy || !!draft || !!pending;
                 toolbar.hidden = Array.from(toolbar.children).every(child => child.hidden);
                 renderEditor();
                 if (!busy && focusAfterRead) {

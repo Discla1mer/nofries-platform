@@ -1211,7 +1211,14 @@
         const gateOwnExports = value.questionnaireExportGateAvailable === true && value.accountType === 'company' && model.audience !== 'Scoped advisor';
         const cyber = cyberReady ? await cyberOptions(cycle, snapshot, model.context.organisationId, prepared[1], gateOwnExports) : null;
         const improvementReady = model.modules.some(function (item) { return item.key === 'improvement_plan' && item.state === 'ready'; });
-        const improvement = improvementReady ? improvementOptions(cycle, snapshot, model.context.organisationId, cyber) : null;
+        const risk = value.purpose === 'customer' && window.NoFriesRiskWorksheet ? {
+            organisation: model.context.displayName,
+            current: () => readinessSelectionCurrent(cycle, snapshot),
+            open: window.NoFriesRiskWorksheet.open,
+            readLinks: model.modules.some(item => item.key === 'own_requirements' && item.state === 'ready')
+                ? () => riskReviewLinks(cycle, snapshot) : null
+        } : null;
+        const improvement = improvementReady ? improvementOptions(cycle, snapshot, model.context.organisationId, cyber, risk) : null;
         const evidenceReady = model.modules.some(function (item) { return item.key === 'evidence' && item.state === 'ready'; });
         const adminReportPreview = value.purpose === 'customer' && value.accountType === 'company' &&
             model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' &&
@@ -3112,13 +3119,40 @@
             return 'failed';
         };
     }
-    function improvementOptions(cycle, snapshot, organisationId, cyber) {
+    // Only the monthly queue can connect a saved requirement to a particular guide edition.
+    async function riskReviewLinks(cycle, snapshot) {
+        async function read(path) {
+            if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+            const result = await request(cycle, path, undefined, snapshot.generation);
+            if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+            if (result.status === 401) { const error = invalid(); error.status = 401; failure(cycle, error); throw error; }
+            if (result.status !== 200 || result.value?.schemaVersion !== 1) throw invalid();
+            return result.value;
+        }
+        const { queue, editions } = await read('/api/dashboard/obligations');
+        if (!Array.isArray(queue?.items) || !Array.isArray(editions)) throw invalid();
+        const more = !!queue.next;
+        if (!queue.items.length) return { items: [], more };
+        const data = await read('/api/dashboard/tools/own-requirements');
+        if (data.module !== 'own_requirements' || !Array.isArray(data.requirements)) throw invalid();
+        const items = [];
+        for (const item of queue.items) {
+            const row = data.requirements.find(r => r.requirementId === item.requirementId);
+            const guide = editions.find(g => g.id === item.id && g.version === item.version);
+            if (item.applicability === 'applies' && UUID.test(item.requirementId) && typeof row?.name === 'string' &&
+                typeof guide?.title === 'string' && typeof guide.version === 'string') {
+                items.push(row.name + ' · ' + guide.title + ' (' + guide.version + ')');
+            }
+        }
+        return { items, more };
+    }
+    function improvementOptions(cycle, snapshot, organisationId, cyber, riskWorksheet) {
         const factory = window.NoFriesImprovementActionPlanClient;
         if (!factory || typeof factory.mount !== 'function') throw invalid();
         return function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
             const result = factory.mount(root, {
-                organisationId: organisationId,
+                riskWorksheet, organisationId: organisationId,
                 ...(cycle.workQueueTarget && cycle.workQueueTarget.bindingId === snapshot.selectedBindingId
                     ? { openOwnerForm: cycle.workQueueTarget.openOwnerForm === true,
                         initialTarget: { planId: cycle.workQueueTarget.planId, actionId: cycle.workQueueTarget.actionId,

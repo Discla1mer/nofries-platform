@@ -56,7 +56,7 @@ function deliveredAssets() {
         assert.equal(lists.length, 2, file + ': both protected document/SRI paths are checked');
         lists.forEach(list => assert.deepEqual(list, selected, file + ': protected bytes match the actual API bundle'));
     }
-    for (const required of ['organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js']) {
+    for (const required of ['organisationPicture.js', 'improvementActionPlanView.js', 'improvementActionPlanClient.js', 'riskWorksheet.js']) {
         assert.ok(selected.includes(required), required + ' must be in delivered application bytes');
     }
     return selected.map(file => 'api/shared/protectedAssets/' + file);
