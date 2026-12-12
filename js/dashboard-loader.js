@@ -1224,7 +1224,7 @@
         const aiPage = toolReady('ai_governance') ? aiGovernancePageOptions(cycle, snapshot, toolWrite) : null;
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId, Boolean(aiPage)) : null;
-        const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot) : null;
+        const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot, gateOwnExports) : null;
         const privacyPage = toolReady('nz_privacy_register') && window.NoFriesNzPrivacyRegisters ? privacyRegistersPage(cycle, snapshot) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
@@ -3659,7 +3659,7 @@
             setRecords: function (rows) { records = rows; if (alive && show && live()) show(rows); } };
     }
     // #1056: "Your requirements" reads and writes the 0046 rows through tools/own-requirements.
-    function ownRequirementsPage(cycle, snapshot) {
+    function ownRequirementsPage(cycle, snapshot, gateOwnExports) {
         const PATH = '/api/dashboard/tools/own-requirements';
         const valid = function (value) {
             return !!value && value.schemaVersion === 1 && value.module === 'own_requirements' && Array.isArray(value.requirements) &&
@@ -3670,13 +3670,16 @@
         };
         const live = function () { return current(cycle) && !cycle.authorityPending && readinessSelectionCurrent(cycle, snapshot); };
         let shownCount = 0;
-        async function send(body) {
+        async function send(body, updateCount = true) {
             if (!live()) throw invalid();
             const result = await request(cycle, PATH, body, snapshot.generation);
             if (!live()) throw invalid();
             if (result.status === 401 || result.status === 403) { const error = invalid(); error.status = result.status; failure(cycle, error); throw error; }
-            if (result.status === 200 && valid(result.value)) { shownCount = result.value.requirements.length; return { status: 'saved', requirements: result.value.requirements, canWrite: result.value.canWrite === true }; }
-            if (result.status === 409 && result.value?.code === 'tool_records_conflict' && valid(result.value.tools)) {
+            if (result.status === 200 && valid(result.value)) {
+                if (updateCount) shownCount = result.value.requirements.length;
+                return { status: 'saved', requirements: result.value.requirements, canWrite: result.value.canWrite === true };
+            }
+            if (updateCount && result.status === 409 && result.value?.code === 'tool_records_conflict' && valid(result.value.tools)) {
                 shownCount = result.value.tools.requirements.length;
                 return { status: 'conflict', requirements: result.value.tools.requirements };
             }
@@ -3695,7 +3698,20 @@
                 if (review && result && (result.status === 'saved' || result.status === 'conflict')) review.setRequirements(result.requirements);
                 return result;
             };
-            return [review, window.NoFriesOwnRequirementsRegister.mount(panel, { requirements: tools.requirements, canWrite: canWrite,
+            // Separate reads keep the register's last displayed count intact for the next import.
+            const selected = () => panel.isConnected && live();
+            const questionnairePort = canWrite ? {
+                isCurrent: selected,
+                gate: content => gateOwnExports ? window.NoFriesDashboard.detailsGate(document,
+                    { ...detailsPort(cycle, snapshot), isCurrent: selected }, content, 'questionnaire') : content(),
+                async check() {
+                    if (!selected()) throw invalid();
+                    const fresh = await send(undefined, false);
+                    if (!selected() || gateOwnExports && (await detailsPort(cycle, snapshot).read()).status !== 'ready') throw invalid();
+                    return fresh;
+                }
+            } : null;
+            return [review, window.NoFriesOwnRequirementsRegister.mount(panel, { requirements: tools.requirements, canWrite, questionnairePort,
                 organisationName: typeof cycle.selectedOrganisationName === 'string' ? cycle.selectedOrganisationName : '',
                 importRequirements: canWrite ? function (draft) {
                     return send({ action: 'import', source: draft.source, owner: draft.owner, names: draft.names, expectedCount: shownCount }).then(saved);
