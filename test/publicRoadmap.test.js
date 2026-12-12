@@ -273,6 +273,6 @@ test('the consultant plan and record storage limits are distinct', () => {
 });
 
 test('planned continuous checks make no claim about Microsoft 365 activation', () => {
-    expect(data.items.find(item => item.id === 'connected-evidence')).toMatchObject({ lane: 'Later', title: 'Continuous evidence checks' });
+    expect(data.items.find(item => item.id === 'connected-evidence')).toMatchObject({ lane: 'Later', title: 'Connected evidence and continuous checks' });
     expect(html).not.toMatch(/Microsoft 365|not active integrations/);
 });
