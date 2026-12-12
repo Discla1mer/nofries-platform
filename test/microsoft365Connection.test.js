@@ -38,7 +38,7 @@ function harness({ rows = [], configured = true, redeem, consent, read } = {}) {
         redeemSignIn: jest.fn(redeem || (async dir => ({ directoryId: dir }))), checkConsent: jest.fn(consent || (async () => true)),
         readMfaRegistration: jest.fn(read || (async dir => ({ directoryId: dir, readAt: '2026-12-09T00:59:00.000Z', usersTotal: 12, mfaRegistered: 10, mfaCapable: 11 }))) };
     const run = (input, ctx = context) => connection(pair, ctx, command({ operationId: id(9), ...input }), { createClient: () => client, secret: SECRET });
-    return { run, client, inserts, events, rows, reads };
+    return { run, client, inserts, events, rows, reads, pair };
 }
 const param = (url, key) => new URL(url).searchParams.get(key);
 
@@ -94,6 +94,35 @@ describe('Microsoft 365 connection', () => {
     });
 
     const connected = (options = {}) => harness({ rows: [{ revision: 1, status: 'connected', directoryId: DIRECTORY }], ...options });
+
+    test('additional checks need an active reader and a confirmed directory', async () => {
+        const h = harness();
+        expect(await connected().run({ action: 'checks' })).toEqual({ state: 'not_available' });
+        h.client.readChecks = jest.fn();
+        expect(await h.run({ action: 'checks' })).toEqual({ state: 'not_connected' });
+        expect(h.client.readChecks).not.toHaveBeenCalled();
+        expect(() => command({ operationId: id(9), action: 'checks', directoryId: DIRECTORY })).toThrow();
+    });
+
+    test('checks refuse a stale or misbound response, impossible counts and a disconnect before disclosure', async () => {
+        const h = connected(), good = { directoryId: DIRECTORY, readAt: Date.parse(NOW), expiresAt: Date.parse(NOW) + 1000, defaults: false };
+        for (const changed of [{ directoryId: id(2) }, { readAt: good.readAt - 1 }, { readAt: good.readAt + 1 },
+            { expiresAt: Date.parse(NOW) }, { adminMfa: { matched: 2, total: 1 } }]) {
+            h.client.readChecks = async () => ({ ...good, ...changed });
+            await expect(h.run({ action: 'checks' })).rejects.toMatchObject({ statusCode: 503 });
+        }
+        h.client.readChecks = async () => { h.rows.push({ revision: 2, status: 'disconnected' }); return good; };
+        await expect(h.run({ action: 'checks' })).rejects.toMatchObject({ statusCode: 409 });
+        expect([h.reads, h.events]).toEqual([[], []]);
+    });
+
+    test('a reading expiring during the final authority check is withheld', async () => {
+        const h = connected(), readAt = Date.parse(NOW), expiresAt = readAt + 1000;
+        const transactions = jest.spyOn(h.pair.database, 'withTenantTransaction');
+        h.pair.clock = () => transactions.mock.calls.length < 2 ? NOW : new Date(expiresAt).toISOString();
+        h.client.readChecks = async () => ({ directoryId: DIRECTORY, readAt, expiresAt, defaults: true });
+        await expect(h.run({ action: 'checks' })).rejects.toMatchObject({ statusCode: 503 });
+    });
 
     test('review reads the saved directory, and confirm saves the same counts once with one audit event', async () => {
         const h = connected();

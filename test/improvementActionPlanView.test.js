@@ -426,6 +426,24 @@ test('reassessment guidance follows confirmed completion only and leaves the sav
 });
 
 describe('plain action names, owners and plan summary', () => {
+    test.each([
+        ['Ask your IT provider to send high-risk alerts to a named person.', 'Send high-risk alerts to a named person.'],
+        ['Ask your email or IT provider to switch on anti-spoofing and phishing filters.', 'Switch on anti-spoofing and phishing filters.']
+    ])('show the direct instruction for %s without rewriting the retained plan', (stored, step) => {
+        const model = clone(presentation());
+        const action = model.actions.find(row => row.rationale.kind === 'implementation');
+        action.rationale.suggestedAction = stored;
+        for (const text of [stored, step, undefined]) {
+            const itemFollowUps = { [action.itemId]: text };
+            const dom = createDom();
+            mount(dom.root, model, { itemFollowUps });
+            expect(view.actionWork(action, itemFollowUps)).toBe(step);
+            expect(card(dom, action.actionId).textContent).toContain(step);
+            expect(dom.root.textContent).not.toContain(stored);
+            expect(action.rationale.suggestedAction).toBe(stored);
+        }
+    });
+
     test('gap actions carry each topic\'s concrete follow-up; owner and due date lead the facts (F1-R10)', () => {
         const model = presentation(), followUps = Object.fromEntries(model.actions.map(action => [action.itemId, 'Do the work for ' + action.itemId + '.']));
         const dom = createDom(); mount(dom.root, model, { itemFollowUps: followUps });

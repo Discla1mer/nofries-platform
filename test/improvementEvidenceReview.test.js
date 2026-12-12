@@ -60,6 +60,21 @@ test('reviews recur: each one moves the next review date and the latest is shown
     expect(action.completion.lastReview).toEqual({ reviewedAt: '2027-03-01T08:00:00.000Z', reviewedBy: ACTOR, note: 'Second check.' });
 });
 
+test('the register dates the exact reference from its first recorded revision, even when reviewed again', () => {
+    const { mount } = require('../api/shared/protectedAssets/evidenceRegister');
+    const { validate } = require('../api/shared/protectedAssets/improvementActionPlanView');
+    const { root } = require('./fixtures/dashboardDom').createDom();
+    const changed = step(completed(), 'complete', review, '2026-12-01T08:00:00.000Z');
+    const kept = step(changed, 'complete', review, '2026-12-30T23:00:00.000Z');
+    const plan = validate(projectImprovementActionPlanPresentation(list(kept)));
+    mount(root, { plan, now: plan.asOf });
+    expect(root.textContent).toMatch(/evidence:reviewed.*Reference first recorded 31 days ago.*31 Dec 2026.*1 Mar 2027/);
+    expect(root.textContent).not.toContain(done.evidenceReference);
+    expect(root.textContent).not.toContain(review.note);
+    expect(root.textContent).not.toContain(ACTOR);
+    expect(target(plan).evidence).toMatchObject({ completionVerification: 'not_verified', scoreEffect: 'none' });
+});
+
 test('work that needs attention after a review is reopened with the existing reopen command', () => {
     const state = step(step(completed(), 'complete', review, '2026-12-01T08:00:00.000Z'), 'reopen',
         { reason: 'Backups stopped in November.' }, '2026-12-02T08:00:00.000Z');

@@ -79,7 +79,9 @@ test('every item has source PRs; only Done has release proof and a period', () =
                 // 5 December ~21:15 NZ receipt: f9a4106 with report download, evidence reviews, N/A review and reminders switched on.
                 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946',
                 // 9 December receipt: Evidence and Board Reports pages, AI use check and IT review switched on, free on every account.
-                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807'
+                'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807',
+                // 12 December triage confirms the paid requirements page is live.
+                'https://github.com/Discla1mer/nofries-platform/issues/673#issuecomment-7642172116'
             ]).toContain(item.release);
             for (const pr of item.prs) expect(source).toMatch(new RegExp(`\\| \\[#${pr}\\]\\([^\\n]+\\| \\x60[a-f0-9]{40}\\x60 \\|`));
         } else {
@@ -159,7 +161,7 @@ test('942ea19 examples and the activated items are Done in Oct–Dec 2026', () =
         expect(data.items.find(item => item.id === id)).toMatchObject({ period: 'Oct–Dec 2026', lane: 'Done',
             release: 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7084596099' });
     }
-    expect(data.lastUpdated).toBe('2026-12-11');
+    expect(data.lastUpdated).toBe('2026-12-12');
     expect(data.items.filter(item => item.lane === 'Done' && item.period !== 'Oct–Dec 2026')).toEqual([]);
 });
 
@@ -237,4 +239,40 @@ test('live free tools are Done and Done cards name the paid plan they need', () 
     expect(free).not.toContain('data-feature="evidence-uploads"');
     const planned = html.match(/<section class="roadmap-lane" data-lane="In progress"[\s\S]*?<section class="roadmap-lane" data-lane="Later"/)[0];
     expect(planned).not.toMatch(/Evidence and Board Reports|Check how your business uses AI|Find IT savings and risks/);
+});
+
+test.each([
+    ['essential-eight', 'Essential Eight ML1 self-check', 1240],
+    ['nz-privacy', 'NZ Privacy check', 1238],
+    ['au-privacy', 'AU Privacy check', 1241]
+])('%s is a free check in Done and in the framework key', (id, title, pr) => {
+    const label = title.replace(/ (ML1 self-check|check)$/, '');
+    expect(data.items.find(item => item.id === id)).toMatchObject({
+        lane: 'Done', theme: 'check', title, text: expect.stringMatching(/free self-check/),
+        prs: [pr, 1242, 1243, 1256], release: 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807'
+    });
+    expect(html.match(/<li class="roadmap-key-free">.*?<\/li>/)[0]).toContain(id === 'essential-eight' ? title : label);
+    expect(html.match(/<svg class="roadmap-orbit".*?<\/svg>/)[0]).not.toContain(label);
+    expect(html.match(/<li class="roadmap-key-later">.*?<\/li>/)[0]).not.toContain(label);
+    for (const item of data.items.filter(item => item.lane !== 'Done')) expect(item.text).not.toContain(label);
+});
+
+test('Your requirements is a paid workflow separate from check scores (#673)', () => {
+    const item = data.items.find(entry => entry.id === 'client-requirements');
+    expect(item).toMatchObject({ lane: 'Done', title: 'Your requirements', prs: [1023, 1047, 1050, 1054, 1394, 1395],
+        release: 'https://github.com/Discla1mer/nofries-platform/issues/673#issuecomment-7642172116' });
+    expect(item.text).toMatch(/paid NIST and ISO.*separately from your check scores/);
+    expect(item.text).not.toMatch(/being built|not available|PDF|DOCX/i);
+});
+
+test('the consultant plan and record storage limits are distinct', () => {
+    const item = data.items.find(entry => entry.id === 'consultant-client-limit');
+    expect(item.lane).toBe('Done');
+    expect(item.text).toContain('no plan limit on active clients');
+    expect(item.text).toContain('up to 25 client records, including drafts and discarded drafts');
+});
+
+test('planned continuous checks make no claim about Microsoft 365 activation', () => {
+    expect(data.items.find(item => item.id === 'connected-evidence')).toMatchObject({ lane: 'Later', title: 'Connected evidence and continuous checks' });
+    expect(html).not.toMatch(/Microsoft 365|not active integrations/);
 });
