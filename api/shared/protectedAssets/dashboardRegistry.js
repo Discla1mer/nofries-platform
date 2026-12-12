@@ -64,7 +64,7 @@
     const rendererIntegrity = Object.freeze({
         collection: 'sha256-NvoQzW88NjDJL4wrlwI6JTRyUfaxeH2AlRokITzBYcM=',
         questionnaire: 'sha256-X/ZPK8ejHvAxcP5twfsLxVY8V+ehGFDrXaXRj/P8TMY=',
-        results: 'sha256-C+lptQ0oNfECQAkeaKAvvhqwIzpxGpu7R9Tei6wE56w='
+        results: 'sha256-EmxShWPE72YcLDSu2242Sjq5yRwVsjOFTlx8F9zQdkE='
     });
     function rendererAsset(ref, name) {
         if (!ref || !Object.hasOwn(rendererIntegrity, name) || !paidFrameworks.some(row => sameFramework(row, ref))) return null;

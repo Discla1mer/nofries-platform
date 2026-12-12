@@ -162,6 +162,10 @@
     const gapLabel = gap => gap.id + ' · ' + gap.title + ' — ' + gap.status;
     const rowDetail = row => 'Applicability: ' + (row.applies ? 'Applicable' : 'Marked not applicable') +
         '\nReason: ' + (row.reason || 'No reason recorded') + '\nStatus: ' + row.status;
+    // #1200: on screen, only an excluded control has a reason to show. The form asks for no reason
+    // on applicable controls. Issued Copy and Print output keeps rowDetail, so format 1 is unchanged.
+    const rowScreenDetail = row => row.applies ? 'Applicable\nStatus: ' + row.status
+        : 'Marked not applicable\nReason: ' + (row.reason || 'No reason given');
 
     function boardCopy(model, publication) {
         return {
@@ -315,7 +319,7 @@
             for (const row of model.statement) {
                 const label = row.id + ' · ' + row.title;
                 const item = node('article');
-                item.append(node('h4', label), node('p', rowDetail(row)));
+                item.append(node('h4', label), node('p', rowScreenDetail(row)));
                 section.append(item);
             }
             panel.append(section);
