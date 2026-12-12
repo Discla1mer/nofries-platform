@@ -3202,6 +3202,105 @@
             section.append(handoff);
             panel.append(section);
         }
+        function draftLibrary(actions, status, section, pack, source) {
+            if (!editable || typeof options.reviewedAnswers !== 'function') return;
+            const secondary = 'dashboard-button dashboard-button-secondary';
+            const active = () => live() && root.contains(actions) && acknowledged === source;
+            const message = error => error?.message === 'draft_changed' ?
+                'The check or saved answer changed. Reopen Results to review it.' : 'Saved drafts are unavailable. Try again.';
+            const open = button('Review and reuse answers', async () => {
+                open.disabled = true;
+                status.textContent = 'Loading drafts…';
+                try {
+                    const { answers } = await options.reviewedAnswers(source);
+                    if (!active()) return;
+                    const rows = Array.from(section.querySelectorAll('li'));
+                    for (const item of pack.items) {
+                        const row = rows.find(el => el.getAttribute('data-answer-id') === item.id);
+                        if (!row) continue;
+                        const box = node('div', 'ncsc-questionnaire-answer-controls');
+                        const saved = answers.find(answer => answer.id === item.id);
+                        const start = button(saved ? 'Review saved draft' : 'Review draft', () => edit(box, item, saved, start), secondary);
+                        box.append(start); row.append(box);
+                    }
+                    status.textContent = 'Copy all, print and CSV use the check answers.';
+                    open.hidden = true;
+                    section.querySelector('.ncsc-answer-list')?.querySelector('button')?.focus();
+                } catch (error) {
+                    if (active()) { status.textContent = message(error); open.disabled = false; }
+                }
+            }, secondary);
+            actions.append(open);
+            function edit(box, item, saved, start) {
+                const field = node('textarea', 'ncsc-textarea');
+                field.rows = 4; field.maxLength = 1000; field.value = item.answer;
+                field.setAttribute('aria-label', 'Draft for ' + item.question);
+                const basis = 'NCSC self-assessment · ' + localDate(source.submission.submittedAt);
+                const current = [basis, item.sourceQuestion, item.answer, item.followUp].filter(Boolean).join('\n');
+                let reuse = false;
+                box.replaceChildren(node('p', 'dashboard-muted', basis + ' · ' + item.sourceQuestion));
+                const notice = node('p', 'dashboard-muted'); notice.setAttribute('role', 'status');
+                const review = node('input'); review.type = 'checkbox';
+                const label = node('label'); label.append(review, node('span', '', ' I reviewed this draft against our settings.'));
+                const valid = () => active() && root.contains(box) && box.contains(field);
+                const refresh = () => { save.disabled = !review.checked || !field.value.trim(); };
+                const reset = () => { review.checked = false; refresh(); notice.textContent = ''; };
+                if (saved) {
+                    const changed = saved.sourceAssessmentId !== source.assessmentId || saved.sourceRevisionSha256 !== source.revisionSha256 ||
+                        saved.question !== item.question || saved.originalAnswer !== item.answer || saved.followUp !== item.followUp;
+                    const previous = [changed && 'Earlier check · ' + localDate(saved.submittedAt),
+                        saved.wordingReviewedAt && 'Original review · ' + localDate(saved.wordingReviewedAt),
+                        changed && saved.question !== item.question && saved.question,
+                        changed && saved.originalAnswer, changed && saved.followUp,
+                        'Draft reviewed ' + localDate(saved.reviewedAt), saved.answer].filter(Boolean).join('\n');
+                    box.append(node('p', 'ncsc-preserve-text', previous));
+                    if (saved.question === item.question && saved.sourceQuestionId === item.sourceQuestionId) {
+                        box.append(button('Use previous wording', () => {
+                            reuse = true; field.value = saved.answer; reset(); field.focus();
+                        }, secondary));
+                    }
+                }
+                const cancel = button('Cancel', () => { box.replaceChildren(start); start.focus(); }, secondary);
+                const save = button('Save reviewed draft', async () => {
+                    const answer = field.value.trim();
+                    if (!review.checked || !answer || !valid()) return;
+                    const command = { id: item.id, revisionSha256: source.revisionSha256, answer, reviewed: true, reuse, expectedVersion: saved?.version || 0 };
+                    const controls = Array.from(box.querySelectorAll('button')).concat(field, review);
+                    controls.forEach(el => { el.disabled = true; });
+                    notice.textContent = 'Saving…';
+                    try {
+                        const receipt = await options.reviewedAnswers(source, command);
+                        if (!valid()) return;
+                        const copy = button('Copy reviewed draft', async () => {
+                            copy.disabled = true;
+                            try {
+                                const fresh = await options.reviewedAnswers(source);
+                                if (!active() || !root.contains(copy)) return;
+                                const latest = fresh.answers.find(row => row.id === item.id);
+                                if (!latest || latest.version !== receipt.version || latest.answer !== answer || latest.sourceAssessmentId !== source.assessmentId ||
+                                    latest.sourceRevisionSha256 !== source.revisionSha256) throw new Error('draft_changed');
+                                const origin = latest.wordingReviewedAt && 'Wording from the check on ' + localDate(latest.wordingSubmittedAt) +
+                                    ', reviewed ' + localDate(latest.wordingReviewedAt);
+                                field.value = [item.question, answer, current, origin, 'Reviewed ' + localDate(latest.reviewedAt),
+                                    pack.attribution, pack.licenceUrl].filter(Boolean).join('\n');
+                                copySummary(win, field, notice, () => { field.hidden = false; });
+                            } catch (error) { notice.textContent = message(error); }
+                            finally { copy.disabled = false; }
+                        }, secondary);
+                        field.disabled = false; field.readOnly = true; field.hidden = true;
+                        notice.textContent = 'Draft saved for this organisation.';
+                        box.replaceChildren(notice, node('p', 'ncsc-preserve-text', answer), copy, field);
+                        copy.focus();
+                    } catch (error) {
+                        if (!valid()) return;
+                        controls.forEach(el => { el.disabled = false; }); reset(); notice.textContent = message(error);
+                    }
+                });
+                field.addEventListener('input', reset); review.addEventListener('change', refresh); refresh();
+                const actions = node('div'); actions.append(save, cancel);
+                box.append(field, label, actions, notice); field.focus();
+            }
+        }
         // Shown once (#717): the heading, then Copy, Print and CSV, then the answers. Links reach the whole panel.
         function renderQuestionnaireAnswers(panel, results, into, pack, sources) {
             const section = node('section', 'ncsc-questionnaire-answers');
@@ -3243,6 +3342,7 @@
                 csv.setAttribute('href', 'data:text/csv;charset=utf-8,' + encodeURIComponent(contents));
                 csv.setAttribute('download', 'questionnaire-answers.csv');
                 actions.append(csv); controls.append(actions, status, input);
+                draftLibrary(actions, status, section, pack, acknowledged);
                 if (gated) section.setAttribute('data-export-ready', 'true');
                 return controls;
             }
