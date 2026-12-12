@@ -292,12 +292,14 @@ pages free on every account from `132dc70`, and migration 0047 applied.
   names all three live checks. Each has its own route in `dashboardRegistry.js`
   and uses the existing assessment permissions on the free plan. The paid
   privacy registers and the separate planned ASD Essentials work are distinct.
+  The card and framework key name ML1 per the [12 December review](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7645043539).
 - **Consultant clients.** The [#826 receipt](https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7265408523)
   confirms removal of the active-client plan limit. `starterAccountAllocation.js`
   still stops at 25 stored records including drafts and discarded drafts.
   [#1564](https://github.com/Discla1mer/nofries-platform/pull/1564) updated the remaining count message and kept the same limit.
 - **Microsoft 365.** [#1386](https://github.com/Discla1mer/nofries-platform/pull/1386)
-  is in `66bfd41`. The Evidence card requires a paid company editor or admin
+  is in `1f4d93a`, confirmed deployed in the same review. The Evidence card
+  requires a paid company editor or admin
   and configured Microsoft access. `microsoft365Connection.js` can return
   `not_available` and `microsoft365Card.js` then hides the card. No production
   activation receipt was found. The roadmap makes no availability claim for
@@ -351,7 +353,7 @@ pages free on every account from `132dc70`, and migration 0047 applied.
     {"id": "evidence-reviews", "lane": "Done", "theme": "prove", "short": "Reviews", "period": "Oct–Dec 2026", "title": "Regular reviews of completed actions", "text": "Record a review on a completed improvement action: a note, where the proof is kept and when to review it next. Cards show when a review is due or overdue. A completed review does not independently verify a control.", "prs": [1053, 1057], "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7434811946"},
     {"id": "evidence-board-pages", "lane": "Done", "theme": "prove", "short": "Evidence & board", "title": "Evidence and Board Reports pages", "text": "Evidence lists the proof noted on your completed improvement actions and when each is due for review. Board Reports gives a board summary of your latest cyber check to print or download, with your past reports. Both are free on every account.", "prs": [1085, 1086, 1087, 1091, 1147], "period": "Oct–Dec 2026", "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807"},
     {"id": "client-requirements", "lane": "Done", "theme": "prove", "short": "Your requirements", "title": "Your requirements", "text": "On the paid NIST and ISO plan, paste requirements from a contract or questionnaire. Track each source, owner and status separately from your check scores.", "prs": [1023, 1047, 1050, 1054, 1394, 1395], "period": "Oct–Dec 2026", "release": "https://github.com/Discla1mer/nofries-platform/issues/673#issuecomment-7642172116"},
-    {"id": "essential-eight", "lane": "Done", "theme": "check", "short": "Essential Eight", "title": "Essential Eight check", "text": "Use the free self-check to see which Maturity Level 1 practices to work on first.", "prs": [1240, 1242, 1243, 1256], "period": "Oct–Dec 2026", "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807"},
+    {"id": "essential-eight", "lane": "Done", "theme": "check", "short": "Essential Eight ML1", "title": "Essential Eight ML1 self-check", "text": "Use the free self-check to see which Maturity Level 1 practices to work on first.", "prs": [1240, 1242, 1243, 1256], "period": "Oct–Dec 2026", "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807"},
     {"id": "nz-privacy", "lane": "Done", "theme": "check", "short": "NZ Privacy", "title": "NZ Privacy check", "text": "A free self-check on how you collect, use and share personal information under New Zealand’s privacy principles.", "prs": [1238, 1242, 1243, 1256], "period": "Oct–Dec 2026", "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807"},
     {"id": "au-privacy", "lane": "Done", "theme": "check", "short": "AU Privacy", "title": "AU Privacy check", "text": "A free self-check on the Australian Privacy Principles and how you would respond to a data breach.", "prs": [1241, 1242, 1243, 1256], "period": "Oct–Dec 2026", "release": "https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807"},
     {"id": "consultant-services", "lane": "In progress", "theme": "fix", "short": "Client overview", "title": "Client and service overview", "text": "Planned status views for agreed No Fries services across all the client organisations a consultant is authorised to manage.", "prs": [527, 1022]},

@@ -242,15 +242,16 @@ test('live free tools are Done and Done cards name the paid plan they need', () 
 });
 
 test.each([
-    ['essential-eight', 'Essential Eight', 1240],
-    ['nz-privacy', 'NZ Privacy', 1238],
-    ['au-privacy', 'AU Privacy', 1241]
-])('%s is a free check in Done and in the framework key', (id, label, pr) => {
+    ['essential-eight', 'Essential Eight ML1 self-check', 1240],
+    ['nz-privacy', 'NZ Privacy check', 1238],
+    ['au-privacy', 'AU Privacy check', 1241]
+])('%s is a free check in Done and in the framework key', (id, title, pr) => {
+    const label = title.replace(/ (ML1 self-check|check)$/, '');
     expect(data.items.find(item => item.id === id)).toMatchObject({
-        lane: 'Done', theme: 'check', title: label + ' check', text: expect.stringMatching(/free self-check/),
+        lane: 'Done', theme: 'check', title, text: expect.stringMatching(/free self-check/),
         prs: [pr, 1242, 1243, 1256], release: 'https://github.com/Discla1mer/nofries-platform/issues/151#issuecomment-7529815807'
     });
-    expect(html.match(/<li class="roadmap-key-free">.*?<\/li>/)[0]).toContain(label);
+    expect(html.match(/<li class="roadmap-key-free">.*?<\/li>/)[0]).toContain(id === 'essential-eight' ? title : label);
     expect(html.match(/<svg class="roadmap-orbit".*?<\/svg>/)[0]).not.toContain(label);
     expect(html.match(/<li class="roadmap-key-later">.*?<\/li>/)[0]).not.toContain(label);
     for (const item of data.items.filter(item => item.lane !== 'Done')) expect(item.text).not.toContain(label);
