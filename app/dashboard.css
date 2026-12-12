@@ -1957,3 +1957,12 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .nofries-dashboard .ai-answer-list.ncsc-result-metrics::before { content: ""; position: absolute; top: -.6rem; left: 1.4rem; width: 5.5rem; height: 1.45rem; transform: rotate(-4deg);
         background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; pointer-events: none; }
 }
+
+/* Settings • private trust page */
+.trust-checks { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.trust-checks legend { padding: 0; font-weight: bold; }
+.trust-checks label { display: flex; align-items: center; gap: .7rem; min-height: 44px; cursor: pointer; }
+.trust-checks input { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; }
+.trust-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .8rem; }
+.trust-preview { overflow-wrap: anywhere; border-block: 2px solid currentColor; padding-block: 1rem; }
+.trust-preview > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .3rem .75rem; padding-block: .85rem; border-top: 1px solid var(--dashboard-line); }
