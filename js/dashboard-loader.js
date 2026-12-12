@@ -34,6 +34,8 @@
     const ACTION_PLAN_LIMIT = 5;
     // The improvement plan client's first page (its PAGE_SIZE is 20).
     const FIRST_PLAN_PAGE = '/api/dashboard/improvement/plans?limit=20';
+    const WITNESS = 'X-NoFries-Dashboard-Witness';
+    const FIRST_PAINT = '/api/dashboard/modules/overview?view=first-paint';
     // One steady message while the dashboard opens (round 2: three changing
     // lines over 6 to 16 seconds read as separate waits). Retries still say so.
     const OPENING_MESSAGE = 'Getting your dashboard ready. This can take up to 20 seconds.';
@@ -762,7 +764,21 @@
     function clientSetupWrite(path, body) {
         return path === '/api/customer-signup/clients' && ['create', 'accept', 'resume', 'resume_acceptance'].includes(body?.action);
     }
-    function request(cycle, path, body, generation, csrf, refresh, readBody) {
+    function sessionWitness(response) {
+        return response?.status === 200 && !response.redirected && !['opaque', 'opaqueredirect'].includes(response.type) &&
+            /^application\/json(?:\s*;|\s*$)/i.test(response.headers?.get('content-type') || '') ? response.headers.get(WITNESS) : null;
+    }
+    function takeFirstRead(cycle, path, generation, signal) {
+        const read = cycle.firstReads?.get(path);
+        if (!read || read.generation !== generation || read.route !== currentRoute()) return null;
+        cycle.firstReads.delete(path);
+        if (signal) signal.addEventListener('abort', read.cancel, { once: true });
+        return read.response;
+    }
+    function pageRead(cycle, path, generation, options) {
+        return request(cycle, path, undefined, generation, undefined, options?.refresh, options);
+    }
+    function request(cycle, path, body, generation, csrf, refresh, { readBody, preload, witness } = {}) {
         if (!current(cycle) || refresh && !currentRefresh(cycle, refresh)) return Promise.reject(invalid());
         const abort = typeof AbortController === 'function' ? new AbortController() : null;
         return new Promise(function (resolve, reject) {
@@ -784,8 +800,10 @@
             if (refresh) refresh.requests.add(cancel);
             else cycle.cleanup.push(cancel);
             const headers = { Accept: 'application/json' };
-            if (body === undefined) headers['X-NoFries-Support-Receipt'] = '1';
-            if (body === undefined && path === '/api/dashboard/session') {
+            if (body === undefined && !(preload && path.startsWith('/api/dashboard/ncsc/assessments?'))) headers['X-NoFries-Support-Receipt'] = '1';
+            if (path === '/api/dashboard/share-links') headers['X-NoFries-Dashboard-Capabilities'] = 'review-links-v1';
+            if (body === undefined && (path === '/api/dashboard/session' || witness)) {
+                if (witness) headers[WITNESS] = '1';
                 headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1 activity-v1 live-assessment-v1 evidence-uploads-v1 na-review-v1 assessment-report-v1';
             }
             if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -795,11 +813,15 @@
                 redirect: 'error', headers: headers };
             if (abort) options.signal = abort.signal;
             if (body !== undefined) options.body = JSON.stringify(body);
+            if (preload) preload.cancel = cancel;
+            const pending = !preload && !refresh && body === undefined && takeFirstRead(cycle, path, generation, options.signal);
             Promise.resolve().then(function () {
                 if (!current(cycle) || settled || refresh && !currentRefresh(cycle, refresh)) throw invalid();
-                return fetch(path, options);
+                return pending || fetch(path, options);
             }).then(async function (response) {
                 if (!current(cycle) || settled || refresh && !currentRefresh(cycle, refresh)) throw invalid();
+                // The normal caller still owns validation and the single body read.
+                if (preload) { finish(resolve, response); return; }
                 if (body === undefined && path === '/api/dashboard/session' && response?.status === 401 &&
                     !response.redirected && !['opaque', 'opaqueredirect'].includes(response.type)) {
                     finish(resolve, { status: 401 }); return;
@@ -813,7 +835,9 @@
                 if (!current(cycle) || settled || refresh && !currentRefresh(cycle, refresh)) throw invalid();
                 const ref = response.status >= 500 && response.status <= 599 ? response.headers.get('x-nofries-support-reference') : null;
                 const supportReference = typeof ref === 'string' && ref.length === 19 && /^NF-[A-F0-9]{16}$/.test(ref) ? ref : null;
-                finish(resolve, { status: response.status, value: value, supportReference });
+                const result = { status: response.status, value: value, supportReference };
+                if (witness) result.witness = sessionWitness(response);
+                finish(resolve, result);
             }).catch(function (error) { finish(reject, error); });
         });
     }
@@ -941,12 +965,12 @@
     }
     // Opening read and the closing witness. A focus refresh uses readSession
     // and keeps its own single-try behaviour.
-    async function sessionForReconcile(cycle, message, detail) {
+    async function sessionForReconcile(cycle, message, detail, witness = false) {
         for (let attempt = 0; ; attempt += 1) {
             if (!current(cycle)) throw invalid();
             loadingStage(cycle, attempt ? 'Checking your sign-in again…' : message, attempt ? 'We\'ll keep trying…' : detail);
             let result;
-            try { result = await request(cycle, '/api/dashboard/session'); }
+            try { result = await pageRead(cycle, '/api/dashboard/session', undefined, { witness }); }
             catch (error) {
                 if (current(cycle) && error && error.platform && !unresolved && attempt < PLATFORM_RETRY_LIMIT) {
                     await waitForRetry(cycle, PLATFORM_RETRY_MS, true);
@@ -1118,8 +1142,44 @@
         cycle.reconciling = (cycle.reconciling || 0) + 1;
         return reconcileCurrent(cycle, transitions, initializeAllowed).finally(function () { cycle.reconciling -= 1; });
     }
+    // #1447. Only after the middle reads and protected assets have passed
+    // validation, start the reads the initial page will consume. One read
+    // carries a fresh server check of the entire negotiated session.
+    async function closingSession(cycle, opening, value, { cyber, improvement, evidence, board, readStatus }) {
+        const route = currentRoute(), paths = [];
+        if (cyber) {
+            if (route === '#evidence' && evidence || route === '#board-reports' && board) {
+                paths.push('/api/dashboard/ncsc/assessments?limit=100');
+                if (value.liveAssessmentAvailable) paths.push('/api/dashboard/ncsc/assessments?view=current');
+                if (route === '#evidence') paths.push(FIRST_PLAN_PAGE);
+            } else if ((!route || route === '#overview') && cyber.mountPicture) {
+                paths.push(FIRST_PAINT + (improvement ? '&actions=1' : ''));
+            } else if (route === '#cyber-security') paths.push('/api/dashboard/ncsc/assessments?limit=50');
+        }
+        if (paths.length || readStatus) {
+            const reads = new Map();
+            for (const path of paths) {
+                const read = { route, generation: value.generation };
+                read.response = pageRead(cycle, path, value.generation, { preload: read, witness: !readStatus && !reads.size });
+                read.response.catch(function () {});
+                reads.set(path, read);
+            }
+            // A consultant's status page can confirm the session even on a
+            // route without an assessment list. Its rows remain optional.
+            const marker = readStatus ? await readStatus(true)
+                : sessionWitness(await reads.get(paths[0]).response.catch(() => null));
+            if (!current(cycle)) throw invalid();
+            if (route === currentRoute() && (!marker || marker === opening.witness)) {
+                // A failed page still goes to its usual consumer after a full
+                // session check. Never retry it silently or lose its error.
+                cycle.firstReads = reads;
+                if (marker === opening.witness) return opening;
+            } else reads.forEach(read => read.cancel());
+        }
+        return sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
+    }
     async function reconcileCurrent(cycle, transitions, initializeAllowed) {
-        const result = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
+        const result = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL, true);
         if (!current(cycle)) return;
         if (result.status === 409 && initializeAllowed && fields(result.value, ['code']) && result.value.code === 'dashboard_initialization_required') {
             const pending = command('initialize', { operationId: secureId() });
@@ -1160,7 +1220,8 @@
         // protected assets still wait for both reads and the route decision,
         // and nothing mounts before the closing session witness.
         const early = prefetchProjection ? {} : null;
-        const listed = directory(cycle, value, [], null);
+        const canConfirm = value.purpose === 'customer' && typeof result.witness === 'string' && DIGEST.test(result.witness);
+        const listed = directory(cycle, value, [], null, undefined, false, early && canConfirm);
         if (early) {
             early.projection = request(cycle, '/api/dashboard/bootstrap', undefined, snapshot.generation).then(requireSuccess);
             // D-013: the module read no longer waits for the projection (one
@@ -1185,7 +1246,10 @@
         // disposes the cycle and cancels siblings; neither response admits the protected shell.
         const middle = early ? await Promise.all([listed, early.projection]) : [await listed];
         if (!current(cycle)) return;
+        const readStatus = middle[0];
         if (value.selectedBindingId === null || value.accountType === 'consultant' && !cycle.openSelection && (cycle.forcePortfolio || window.location.hash === '#organisations')) {
+            if (readStatus) await readStatus();
+            if (!current(cycle)) return;
             if (resumeLastOrganisation(cycle, value)) return;
             cycle.busy = false; show(cycle, 'selection'); return;
         }
@@ -1224,7 +1288,8 @@
         const aiPage = toolReady('ai_governance') ? aiGovernancePageOptions(cycle, snapshot, toolWrite) : null;
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId, Boolean(aiPage)) : null;
-        const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot) : null;
+        const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot,
+            gateOwnExports, evidencePage?.readQuestionnaireSources || cyber?.readQuestionnaireSources) : null;
         const privacyPage = toolReady('nz_privacy_register') && window.NoFriesNzPrivacyRegisters ? privacyRegistersPage(cycle, snapshot) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
@@ -1248,7 +1313,8 @@
             ...(itPage ? [{ key: 'it_optimisation', route: 'it-optimisation', label: 'IT review' }] : [])];
         const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, cyber, improvement, boardTools,
             value.representativeDetailsAvailable === true ? detailsPort(cycle, snapshot) : null) : null;
-        const witnessed = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
+        const witnessed = canConfirm ? await closingSession(cycle, result, value, { cyber, improvement, evidence: evidencePage, board: boardPage, readStatus })
+            : await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
         const fresh = session(requireSuccess(witnessed));
         if (!current(cycle)) return;
         if (!sameSession(value, fresh)) {
@@ -1303,6 +1369,12 @@
             ...(fresh.consultantsAvailable === true ? { consultants: consultantPort(cycle, snapshot) } : {}),
             ...(fresh.activityAvailable === true ? { activity: activityPort(cycle, snapshot) } : {}),
             ...(fresh.purpose === 'customer' && securityBases.length ? { accountSecurity: securityPort(cycle) } : {}) });
+        // Picker cards start in mount's first microtask. Discard unclaimed
+        // responses before any subsequent navigation, retry or refresh.
+        if (cycle.firstReads) Promise.resolve().then(function () {
+            cycle.firstReads.forEach(read => read.cancel());
+            cycle.firstReads = null;
+        });
         if (!controller || typeof controller.destroy !== 'function') throw invalid();
         if (cycle.openSelection && fresh.purpose === 'customer') saveLastOrganisation(fresh.selectedBindingId, fresh.expiresAt);
         elements.app.hidden = false;
@@ -2039,11 +2111,15 @@
             });
             summary.append(clients);
         }
+        // Use the task itself for display, search and accessible names. Leave saved notes alone.
+        function actionTitle(row) {
+            return row.suggestedAction.replace(/^Ask your (?:email or )?IT provider to ([a-z])/, (_, initial) => initial.toUpperCase());
+        }
         function visible(row) {
             if (filters.status === 'unfinished' && row.status === 'completed' || filters.status === 'completed' && row.status !== 'completed') return false;
             if (filters.organisation && row.bindingId !== filters.organisation) return false;
             const query = filters.query.trim().toLocaleLowerCase();
-            if (query && !(row.organisationLabel + ' ' + row.suggestedAction).toLocaleLowerCase().includes(query)) return false;
+            if (query && !(row.organisationLabel + ' ' + actionTitle(row)).toLocaleLowerCase().includes(query)) return false;
             if (filters.attention === 'overdue') return row.isOverdue;
             if (filters.attention === 'blocked') return row.status === 'blocked';
             if (filters.attention === 'unassigned') return !row.assigned;
@@ -2076,7 +2152,8 @@
                 }).forEach(function (row) {
                     const article = element('article', undefined, 'work-queue-action');
                     const content = element('div', undefined, 'work-queue-action-copy');
-                    content.append(element('h3', row.suggestedAction));
+                    const title = actionTitle(row);
+                    content.append(element('h3', title));
                     if (row.status === 'blocked' && row.blockedReason) content.append(element('p', row.blockedReason, 'work-queue-blocked-reason'));
                     const facts = element('div', undefined, 'work-queue-facts');
                     const labels = { open: 'Open', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed' };
@@ -2086,7 +2163,7 @@
                             row.isOverdue ? 'work-queue-overdue' : ''));
                     content.append(facts);
                     const open = button('Open action', function () { openAction(row); });
-                    open.setAttribute('aria-label', 'Open action: ' + row.suggestedAction + ' · ' + organisation.organisationLabel);
+                    open.setAttribute('aria-label', 'Open action: ' + title + ' · ' + organisation.organisationLabel);
                     open.dataset.workQueueAction = [row.bindingId, row.planId, row.actionId].join('/');
                     article.append(content, open); section.append(article);
                 });
@@ -2239,7 +2316,8 @@
             // The existing client owns the bounded endpoint and command schema.
             // Bind transport to this exact selection; caller-supplied generations
             // cannot replace the dashboard snapshot.
-            const result = await fetch(path, Object.assign({}, options, { headers: Object.assign({}, options.headers,
+            const pending = options.method === 'GET' && takeFirstRead(cycle, path, snapshot.generation, options.signal);
+            const result = pending ? await pending : await fetch(path, Object.assign({}, options, { headers: Object.assign({}, options.headers,
                 { 'X-NoFries-Dashboard-Generation': snapshot.generation }) }));
             funnelMarked(result);
             if (!current(cycle)) throw invalid();
@@ -2268,6 +2346,22 @@
             if (!current(cycle)) throw invalid();
             return questionnaire.mount(root, { window: window, metadata: value.metadata, ...profileMetadata, client: client,
                 ...reportOptions(),
+                async reviewedAnswers(source, command) {
+                    const selected = () => !cycle.revalidating && !cycle.quietRefreshFailed && !unresolved && readinessSelectionCurrent(cycle, snapshot);
+                    if (!selected() || value.presentationMode !== 'editable') throw invalid();
+                    const path = '/api/dashboard/ncsc/assessments/' + encodeURIComponent(source.assessmentId) + '/reviewed';
+                    const result = await request(cycle, path, command, snapshot.generation);
+                    if (!selected()) throw invalid();
+                    if ([401, 403].includes(result.status)) {
+                        const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+                    }
+                    const data = result.value;
+                    if (result.status === 409 || data?.revisionSha256 && data.revisionSha256 !== source.revisionSha256) throw new Error('draft_changed');
+                    if (result.status !== 200 || data?.schemaVersion !== 1 || data.assessmentId !== source.assessmentId ||
+                        data.revisionSha256 !== source.revisionSha256 || (command ? data.saved !== command.id ||
+                            data.version !== command.expectedVersion + 1 : !Array.isArray(data.answers))) throw invalid();
+                    return data;
+                },
                 presentationMode: value.presentationMode, organisationId: organisationId,
                 displayName: presentation && presentation.displayName,
                 initialAssessmentId: presentation && presentation.initialAssessmentId,
@@ -2637,6 +2731,21 @@
             }
             return plans.readApplicableActions(planRead, organisationId, submitted.map(toolSource), history, assessment);
         };
+        // The questionnaire stays in its own page. Read an authorised source
+        // without passing any of the customer's questions to the transport.
+        mountCyber.readQuestionnaireSources = async function (read) {
+            const context = await submittedForTools();
+            const latest = context.submitted[0];
+            if (!latest) return [];
+            const detail = context.currentAssessment || (await client.read(latest.assessmentId)).assessment;
+            if (!current(cycle) || cycle.authorityPending || !readinessSelectionCurrent(cycle, snapshot) ||
+                detail.assessmentId !== latest.assessmentId || detail.revision !== latest.revision ||
+                detail.revisionSha256 !== latest.revisionSha256 || detail.updatedAt !== latest.updatedAt ||
+                !keys.every(key => detail.profileRef[key] === latest.profileRef[key])) throw invalid();
+            const actions = read && await mountCyber.readToolActions(read, context);
+            if (!current(cycle) || cycle.authorityPending || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+            return window.NoFriesQuestionnaireSources.fromCheck(detail, metadataFor(detail.profileRef), organisationId, actions || []);
+        };
         mountCyber.readBoardChecks = async function () {
             const context = await submittedForTools();
             const { submitted, currentAssessment } = context;
@@ -2723,8 +2832,8 @@
                     ...(!pictureSelection && !presentation.detailsId ? { readFirstPaint: async function () {
                         if (!current(cycle) || cycle.authorityPending) throw invalid();
                         const actions = typeof presentation.openImprovement === 'function' && cycle.improvement;
-                        const response = await request(cycle, '/api/dashboard/modules/overview?view=first-paint' + (actions ? '&actions=1' : ''),
-                            undefined, snapshot.generation, undefined, undefined, client.readOverviewBody);
+                        const response = await pageRead(cycle, FIRST_PAINT + (actions ? '&actions=1' : ''),
+                            snapshot.generation, { readBody: client.readOverviewBody });
                         if (response.status === 401 || response.status === 403 && response.value?.code === 'dashboard_access_denied') {
                             const error = invalid(); error.status = response.status; failure(cycle, error); throw error;
                         }
@@ -3047,13 +3156,29 @@
         const PATH = '/api/dashboard/share-links';
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
         const listed = value => value && Array.isArray(value.links) && value.links.length <= 50 && value.links.every(link =>
-            fields(link, ['shareId', 'status', 'createdAt', 'expiresAt', 'revokedAt', 'viewCount', 'lastViewedAt', 'createdByYou']) &&
+            fields(link, ['shareId', 'status', 'createdAt', 'expiresAt', 'revokedAt', 'viewCount', 'lastViewedAt', 'createdByYou', ...(link?.review === true ? ['review'] : [])]) &&
             UUID.test(link.shareId) && ['live', 'revoked', 'expired'].includes(link.status) && Number.isSafeInteger(link.viewCount));
         async function call(body) {
             if (!isCurrent()) throw invalid();
             const result = await request(cycle, PATH, body, snapshot.generation);
             if (!isCurrent()) throw invalid();
             return result;
+        }
+        async function create(command) {
+            const result = await call(command);
+            const value = result.value;
+            if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
+                const shareId = value.created?.shareId;
+                if (!value.links.some(link => link.shareId === shareId && link.status === 'live' &&
+                    (link.review === true) === (command.action === 'createReview'))) throw invalid();
+                return { status: 'created', shareId, url: window.location.origin + '/api/share/' + value.token, links: value.links };
+            }
+            const code = value && value.code;
+            if (result.status === 403) return { status: 'denied' };
+            if (result.status === 409 && code === 'share_link_no_results') return { status: 'no_results' };
+            if (result.status === 409 && code === 'share_link_changed') return { status: 'changed' };
+            if (result.status === 409 && code === 'share_link_limit') return { status: 'limit' };
+            throw invalid();
         }
         return {
             isCurrent,
@@ -3079,20 +3204,9 @@
                 const bytes = new TextEncoder().encode(JSON.stringify(summary));
                 const digest = await window.crypto.subtle.digest('SHA-256', bytes);
                 const previewSha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-                const result = await call({ action: 'create', expiresInDays, expiryDate, previewSha256 });
-                const value = result.value;
-                if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
-                    const shareId = value.created?.shareId;
-                    if (!value.links.some(link => link.shareId === shareId && link.status === 'live')) throw invalid();
-                    return { status: 'created', shareId, url: window.location.origin + '/api/share/' + value.token, links: value.links };
-                }
-                const code = value && value.code;
-                if (result.status === 403) return { status: 'denied' };
-                if (result.status === 409 && code === 'share_link_no_results') return { status: 'no_results' };
-                if (result.status === 409 && code === 'share_link_changed') return { status: 'changed' };
-                if (result.status === 409 && code === 'share_link_limit') return { status: 'limit' };
-                throw invalid();
+                return create({ action: 'create', expiresInDays, expiryDate, previewSha256 });
             },
+            createReview: (expiresInDays, requests) => create({ action: 'createReview', expiresInDays, requests }),
             async revoke(shareId) {
                 const result = await call({ action: 'revoke', shareId: shareId });
                 if (result.status === 200 && fields(result.value, ['revoked', 'links']) && result.value.revoked === shareId && listed(result.value)) return { status: 'revoked', links: result.value.links };
@@ -3218,17 +3332,17 @@
             }
             return result;
         };
-        return function (root, presentation) {
+        const mount = function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
-            let alive = true, handle = null, preview = null, devices = null, microsoft365 = null, google = null;
+            let alive = true, handle = null, preview = null, accessReview = null, devices = null, microsoft365 = null, google = null;
             const isCurrent = () => alive && current(cycle) && !cycle.authorityPending &&
                 cycle.session?.selectedBindingId === snapshot.selectedBindingId && cycle.session.generation === snapshot.generation &&
                 Date.parse(cycle.session.expiresAt) > Date.now();
             const loading = document.createElement('p');
             loading.textContent = 'Loading your evidence…';
             const clear = function () {
-                for (const part of [devices, microsoft365, google, preview, handle]) if (part && typeof part.destroy === 'function') part.destroy();
-                devices = microsoft365 = google = preview = handle = null;
+                for (const part of [devices, microsoft365, google, accessReview, preview, handle]) if (part && typeof part.destroy === 'function') part.destroy();
+                devices = microsoft365 = google = accessReview = preview = handle = null;
             };
             const load = async function () {
                 if (!alive || !current(cycle)) return;
@@ -3266,6 +3380,11 @@
                             send: evidencePost('/api/dashboard/evidence/google-workspace'),
                             navigate: function (url) { if (isCurrent()) window.location.assign(url); } });
                     }
+                    if (adminReportPreview && isCurrent() && window.NoFriesAccessReview) {
+                        accessReview = window.NoFriesAccessReview.mount(root, isCurrent, {
+                            organisation: cycle.selectedOrganisationName, newId: secureId, send: evidencePost('/api/dashboard/evidence/access-reviews')
+                        });
+                    }
                     if (adminReportPreview && isCurrent()) preview = window.NoFriesAdminReportPreview.mount(root, isCurrent, {
                         organisation: cycle.selectedOrganisationName, newId: secureId, send: evidencePost('/api/dashboard/evidence/admin-reports')
                     });
@@ -3277,6 +3396,8 @@
             load();
             return { destroy: function () { alive = false; clear(); } };
         };
+        mount.readQuestionnaireSources = () => cyber.readQuestionnaireSources(read);
+        return mount;
     }
     function readinessQuestions(key) {
         if (key === 'essential_eight_ml1') return window.NoFriesEssentialEightMl1Content.groups.flatMap(group => group.questions);
@@ -3711,7 +3832,7 @@
             setRecords: function (rows) { records = rows; if (alive && show && live()) show(rows); } };
     }
     // #1056: "Your requirements" reads and writes the 0046 rows through tools/own-requirements.
-    function ownRequirementsPage(cycle, snapshot) {
+    function ownRequirementsPage(cycle, snapshot, gateOwnExports, readSources) {
         const PATH = '/api/dashboard/tools/own-requirements';
         const valid = function (value) {
             return !!value && value.schemaVersion === 1 && value.module === 'own_requirements' && Array.isArray(value.requirements) &&
@@ -3722,13 +3843,16 @@
         };
         const live = function () { return current(cycle) && !cycle.authorityPending && readinessSelectionCurrent(cycle, snapshot); };
         let shownCount = 0;
-        async function send(body) {
+        async function send(body, updateCount = true) {
             if (!live()) throw invalid();
             const result = await request(cycle, PATH, body, snapshot.generation);
             if (!live()) throw invalid();
             if (result.status === 401 || result.status === 403) { const error = invalid(); error.status = result.status; failure(cycle, error); throw error; }
-            if (result.status === 200 && valid(result.value)) { shownCount = result.value.requirements.length; return { status: 'saved', requirements: result.value.requirements, canWrite: result.value.canWrite === true }; }
-            if (result.status === 409 && result.value?.code === 'tool_records_conflict' && valid(result.value.tools)) {
+            if (result.status === 200 && valid(result.value)) {
+                if (updateCount) shownCount = result.value.requirements.length;
+                return { status: 'saved', requirements: result.value.requirements, canWrite: result.value.canWrite === true };
+            }
+            if (updateCount && result.status === 409 && result.value?.code === 'tool_records_conflict' && valid(result.value.tools)) {
                 shownCount = result.value.tools.requirements.length;
                 return { status: 'conflict', requirements: result.value.tools.requirements };
             }
@@ -3747,7 +3871,24 @@
                 if (review && result && (result.status === 'saved' || result.status === 'conflict')) review.setRequirements(result.requirements);
                 return result;
             };
-            return [review, window.NoFriesOwnRequirementsRegister.mount(panel, { requirements: tools.requirements, canWrite: canWrite,
+            // Separate reads keep the register's last displayed count intact for the next import.
+            const selected = () => panel.isConnected && live();
+            const questionnairePort = canWrite ? {
+                isCurrent: selected,
+                sources: readSources && (async () => {
+                    if (!selected() || !(await send(undefined, false)).canWrite || !selected()) throw invalid();
+                    return readSources();
+                }),
+                gate: content => gateOwnExports ? window.NoFriesDashboard.detailsGate(document,
+                    { ...detailsPort(cycle, snapshot), isCurrent: selected }, content, 'questionnaire') : content(),
+                async check() {
+                    if (!selected()) throw invalid();
+                    const fresh = await send(undefined, false);
+                    if (!selected() || gateOwnExports && (await detailsPort(cycle, snapshot).read()).status !== 'ready') throw invalid();
+                    return fresh;
+                }
+            } : null;
+            return [review, window.NoFriesOwnRequirementsRegister.mount(panel, { requirements: tools.requirements, canWrite, questionnairePort,
                 organisationName: typeof cycle.selectedOrganisationName === 'string' ? cycle.selectedOrganisationName : '',
                 importRequirements: canWrite ? function (draft) {
                     return send({ action: 'import', source: draft.source, owner: draft.owner, names: draft.names, expectedCount: shownCount }).then(saved);
@@ -4061,12 +4202,12 @@
     // status line is display-only, so a network error, an HTML gateway page or
     // an unreadable body must not take the organisation list down with it.
     // A stale cycle is still caught by the check below.
-    async function paidFrameworkStatus(cycle, value, bindings, cursor, refresh) {
+    async function paidFrameworkStatus(cycle, value, bindings, cursor, refresh, witness) {
         const statuses = new Map(bindings.map(function (binding) { return [binding.bindingId, []]; }));
         let result;
         try {
-            result = await request(cycle, '/api/dashboard/organisations/paid-framework-status' + (cursor === null ? '' : '?afterBindingId=' + cursor),
-                undefined, value.generation, undefined, refresh);
+            result = await pageRead(cycle, '/api/dashboard/organisations/paid-framework-status' + (cursor === null ? '' : '?afterBindingId=' + cursor),
+                value.generation, { refresh, witness });
         } catch (_) {
             result = { status: 503 };
         }
@@ -4081,12 +4222,13 @@
             list.push(profile[1] + ': ' + PAID_STATUS_LABELS[row.status]);
             return true;
         });
-        return bindings.map(function (binding) {
+        const rows = bindings.map(function (binding) {
             return Object.freeze({ bindingId: binding.bindingId, organisationLabel: binding.organisationLabel,
                 paidStatus: valid ? statuses.get(binding.bindingId).join(' · ') : null });
         });
+        return { rows, witness: result.witness };
     }
-    async function directory(cycle, value, previous, cursor, refresh, quiet) {
+    async function directory(cycle, value, previous, cursor, refresh, quiet, deferStatus) {
         const pageCount = cursor === null ? 1 : cycle.directoryPageCount + 1;
         const paidStatus = value.paidFrameworkStatusAvailable === true;
         const path = '/api/dashboard/organisations?limit=' + (paidStatus ? 10 : 50) + (cursor === null ? '' : '&afterBindingId=' + cursor);
@@ -4103,10 +4245,17 @@
         });
         if (page.nextAfterBindingId !== null && (!page.bindings.length || page.nextAfterBindingId !== last || page.nextAfterBindingId === cursor)) throw invalid();
         const bindings = page.bindings.map(function (row) { return Object.freeze({ bindingId: row.bindingId, organisationLabel: row.organisationLabel }); });
-        const rows = previous.concat(paidStatus && bindings.length ? await paidFrameworkStatus(cycle, value, bindings, cursor, refresh) : bindings);
-        if (!current(cycle) || refresh && !currentRefresh(cycle, refresh)) return;
-        if (quiet) return { rows: rows, nextAfterBindingId: page.nextAfterBindingId };
-        renderDirectory(cycle, value, rows, page.nextAfterBindingId, pageCount);
+        // The directory may activate assignments. Validate this exact page
+        // before scheduling its optional status beside the selected page data.
+        async function finish(witness = false) {
+            const status = paidStatus && bindings.length ? await paidFrameworkStatus(cycle, value, bindings, cursor, refresh, witness) : null;
+            if (!current(cycle) || refresh && !currentRefresh(cycle, refresh)) return;
+            const rows = previous.concat(status ? status.rows : bindings);
+            if (quiet) return { rows: rows, nextAfterBindingId: page.nextAfterBindingId };
+            renderDirectory(cycle, value, rows, page.nextAfterBindingId, pageCount);
+            return status?.witness;
+        }
+        return deferStatus && paidStatus && bindings.length ? finish : finish();
     }
     async function refreshDirectory(cycle, value, refresh) {
         // Recheck only pages explicitly loaded with More. Use fresh cursors,

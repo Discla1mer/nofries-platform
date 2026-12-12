@@ -20,6 +20,7 @@ const scopeOptions = ['covered', 'potentially_exempt', 'unsure'];
 
 const KINDS = Object.freeze({
     ...Object.fromEntries(READINESS_MODULES.map(key => [key, Object.freeze([])])),
+    people: Object.freeze(['staff_check']),
     supplier_review: Object.freeze(['supplier_review']),
     nz_privacy_register: Object.freeze(['privacy_system', 'privacy_request']),
     ai_governance: Object.freeze(['ai_tool']),
@@ -107,7 +108,25 @@ function privacyPayload(value) {
     if (kind === 'privacy_request' && record.extensionDays > 365) invalid();
     return record;
 }
+function staffDate(value) {
+    if (typeof value !== 'string' || !/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+function staffPayload(value) {
+    if (!exact(value, ['staff', 'task', 'owner', 'due', 'version', 'completed'])) invalid();
+    const { staff, task, owner, due, version, completed } = value;
+    if (typeof staff !== 'string' || !/^Staff-[0-9]{1,6}$/.test(staff) ||
+        !['confirm_access', 'set_up_mfa', 'training', 'acknowledgement', 'hand_over_files', 'remove_access', 'collect_equipment'].includes(task) ||
+        !['Team lead', 'IT manager', 'Business owner', 'People lead'].includes(owner) ||
+        !staffDate(due) || (completed !== null && !staffDate(completed))) invalid();
+    if (task === 'acknowledgement') {
+        if (typeof version !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,17}-[vV][0-9]{1,5}([.][0-9]{1,3})?$/.test(version)) invalid();
+    } else if (version !== null) invalid();
+    return normalisePayload(value);
+}
 function modulePayload(moduleKey, value) {
+    if (moduleKey === 'people') return staffPayload(value);
     if (moduleKey === 'nz_privacy_register') return normalisePayload(privacyPayload(value));
     if (moduleKey === 'supplier_review') {
         try { return require('../supplierReview/record').normaliseRecord(value); }
@@ -142,21 +161,24 @@ function normaliseToolCommand(moduleKey, input) {
     if (!MODULES.includes(moduleKey) || moduleKey === 'own_requirements') fail('tool_records_not_found', 404);
     if (input === undefined) return null;
     if (!plain(input)) invalid();
-    if (!PAID_WORKFLOW_MODULES.includes(moduleKey) && input.action === 'answers' && exact(input, ['action', 'expectedUpdatedAt', 'payload'])) {
+    const acknowledgement = moduleKey === 'people' && input.payload?.task === 'acknowledgement' && input.payload.completed !== null;
+    if (acknowledgement && input.confirmed !== true) invalid();
+    const confirmation = acknowledgement ? { confirmed: true } : {};
+    if (moduleKey !== 'people' && !PAID_WORKFLOW_MODULES.includes(moduleKey) && input.action === 'answers' && exact(input, ['action', 'expectedUpdatedAt', 'payload'])) {
         return Object.freeze({ action: 'answers', expectedUpdatedAt: stamp(input.expectedUpdatedAt), payload: modulePayload(moduleKey, input.payload) });
     }
     if (READINESS_MODULES.includes(moduleKey)) invalid();
-    if (input.action === 'add' && exact(input, ['action', 'kind', 'payload'])) {
+    if (input.action === 'add' && exact(input, ['action', 'kind', 'payload', ...Object.keys(confirmation)])) {
         if (!KINDS[moduleKey].includes(input.kind)) invalid();
         const payload = modulePayload(moduleKey, input.payload);
         if (moduleKey === 'nz_privacy_register' && privacyKind(payload) !== input.kind) invalid();
-        return Object.freeze({ action: 'add', kind: input.kind, payload });
+        return Object.freeze({ action: 'add', kind: input.kind, payload, ...confirmation });
     }
-    if (input.action === 'update' && exact(input, ['action', 'recordId', 'expectedUpdatedAt', 'payload', 'archived'])) {
+    if (input.action === 'update' && exact(input, ['action', 'recordId', 'expectedUpdatedAt', 'payload', 'archived', ...Object.keys(confirmation)])) {
         if (typeof input.recordId !== 'string' || !UUID.test(input.recordId) || typeof input.archived !== 'boolean') invalid();
         const expectedUpdatedAt = stamp(input.expectedUpdatedAt);
         if (expectedUpdatedAt === null) invalid();
-        return Object.freeze({ action: 'update', recordId: input.recordId, expectedUpdatedAt, payload: modulePayload(moduleKey, input.payload), archived: input.archived });
+        return Object.freeze({ action: 'update', recordId: input.recordId, expectedUpdatedAt, payload: modulePayload(moduleKey, input.payload), archived: input.archived, ...confirmation });
     }
     return invalid();
 }
@@ -164,6 +186,7 @@ function normaliseToolCommand(moduleKey, input) {
 function rowOut(moduleKey, row) {
     try {
         const kind = row.record_kind, order = Number(row.display_order);
+        if (moduleKey === 'people' && kind !== 'staff_check') throw new Error();
         if (kind !== 'answers' && !KINDS[moduleKey].includes(kind) || !UUID.test(row.record_id) ||
             !Number.isSafeInteger(order) || order < 0 || (kind === 'answers') !== (order === 0) || typeof row.archived !== 'boolean') throw new Error();
         const updatedAt = (row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at)).toISOString();
@@ -194,7 +217,10 @@ async function toolRecords({ database, context: contextInput, clock, audit, newI
         // The stamp is the concurrency token, so every change must move it strictly forward,
         // even when the clock repeats or steps back.
         const latest = [current.answers, ...current.records].reduce((max, row) => row ? Math.max(max, Date.parse(row.updatedAt)) : max, 0);
-        const at = new Date(Math.max(Date.parse(new Date(clock()).toISOString()), latest + 1)).toISOString();
+        const now = new Date(clock());
+        if (moduleKey === 'people' && command.payload.completed &&
+            command.payload.completed > now.toLocaleDateString('sv-SE', { timeZone: 'Pacific/Auckland' })) invalid();
+        const at = new Date(Math.max(Date.parse(now.toISOString()), latest + 1)).toISOString();
         const subject = context.identity.subjectKey;
         const base = [scope.tenantId, scope.organisationId, moduleKey];
         let result, recordId;
@@ -215,6 +241,9 @@ async function toolRecords({ database, context: contextInput, clock, audit, newI
             const existing = current.records.find(row => row.recordId === command.recordId);
             if (!existing) fail('tool_records_not_found', 404);
             if (existing.updatedAt !== command.expectedUpdatedAt) return Object.freeze({ conflict: current });
+            if (moduleKey === 'people' && (existing.archived ||
+                ['staff', 'task', 'due', 'version'].some(key => existing.payload[key] !== command.payload[key]) ||
+                (existing.payload.completed && existing.payload.completed !== command.payload.completed))) invalid();
             // A privacy map row cannot become a request row, or the other way round.
             if (moduleKey === 'nz_privacy_register' && privacyKind(command.payload) !== existing.kind) invalid();
             if (moduleKey === 'supplier_review' && ['vendor', 'product', 'plan', 'instance', 'intendedUse']

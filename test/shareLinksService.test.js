@@ -35,7 +35,7 @@ function harness({ latest = envelope(), live = 0, organisation = 'Synthetic Ltd'
         async query(sql, params) {
             calls.push({ sql, params });
             if (sql === LATEST_SQL) return { rows: latest ? [{ payload: latest }] : [] };
-            if (sql === LIST_SQL) return { rows: links.map(link => ({ ...link })) };
+            if (sql === LIST_SQL) return { rows: links.map(link => ({ ...link, review: link.summary.kind === 'ncsc-review' })) };
             if (/count\(\*\)::int AS live/.test(sql)) return { rows: [{ live }] };
             if (/displayName/.test(sql)) return { rows: organisation === null ? [] : [{ name: organisation }] };
             if (sql === INSERT_SQL) {
@@ -155,4 +155,37 @@ test('revoke marks one live link once; an unknown or already revoked link is not
     expect(revoked.links[0]).toMatchObject({ status: 'revoked', revokedAt: '2026-11-30T09:20:00.000Z', createdByYou: false });
     await expect(h.run({ action: 'revoke', shareId: SHARE_ID })).rejects.toMatchObject({ code: 'share_link_not_found', statusCode: 404 });
     expect(h.events).toHaveLength(2);
+});
+
+describe('NCSC review requests', () => {
+    const request = { topic: 'restore', status: 'requested' };
+    const command = { action: 'createReview', expiresInDays: 30, requests: [request, { topic: 'mfa', status: 'supplied' }] };
+    test('only the selected requests and their organisation and check context enter the snapshot', async () => {
+        const h = harness();
+        const result = await h.run(command);
+        expect(h.links[0].summary).toEqual({ schemaVersion: 2, kind: 'ncsc-review', organisationName: 'Synthetic Ltd',
+            submittedAt: '2026-11-30T09:00:00.000Z', requests: command.requests });
+        expect(result.created).toMatchObject({ review: true, expiresAt: '2026-12-30T09:10:00.000Z' });
+        expect(h.calls.find(c => c.sql === INSERT_SQL).params.slice(1, 4)).toEqual(['tenant-a', 'org-a', tokenDigest(result.token)]);
+        expect(h.events).toEqual([{ action: { action: 'organisation.manage', module: 'overview', result: 'succeeded' } }]);
+        expect(JSON.stringify(await h.run())).not.toMatch(/restore|requested|supplied|token|Synthetic Ltd/);
+    });
+    test('the command cannot attach private data or select a different scope', async () => {
+        const h = harness();
+        for (const change of [{ organisationId: 'other' }, { framework: 'other' }, { action: 'create' }, { requests: [] },
+            { requests: [request, request] }, { expiresInDays: 45 }, { requests: [{ ...request, note: 'private' }] },
+            { requests: [{ ...request, topic: 'other' }] }, { requests: [{ ...request, status: 'unlisted' }] },
+            { requests: [{ ...request, topic: ['restore'] }] }]) {
+            await expect(h.run({ ...command, ...change })).rejects.toMatchObject({ code: 'share_link_invalid', statusCode: 400 });
+        }
+        expect(h.calls).toEqual([]);
+    });
+    test('requires a readable NCSC submission and uses the existing live link limit', async () => {
+        const other = envelope(); other.state.profileRef = { profileId: 'other' };
+        for (const options of [{ latest: null }, { latest: other }, { live: 20 }]) {
+            const h = harness(options);
+            await expect(h.run(command)).rejects.toMatchObject({ statusCode: 409 });
+            expect(h.links).toEqual([]); expect(h.events).toEqual([]);
+        }
+    });
 });

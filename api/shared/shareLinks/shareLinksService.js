@@ -17,6 +17,7 @@
 const crypto = require('node:crypto');
 const { requireTenantRequestContext } = require('../appLifecycle/tenantRequestContext');
 const { readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
+const { reviewRequests } = require('../protectedAssets/dashboardRegistry');
 
 const EXPIRY_DAYS = Object.freeze([30, 90, 180, 365]);
 const DEFAULT_EXPIRY_DAYS = 90;
@@ -37,11 +38,31 @@ const fail = (code, status) => { throw new ShareLinkError(code, status); };
 const tokenDigest = token => crypto.createHash('sha256').update(token, 'utf8').digest('hex');
 const newToken = () => crypto.randomBytes(32).toString('base64url');
 
+// Reviews are a separate, explicit command. Never accept notes, recipients,
+// identifiers, links, or any of the assessment fields from the browser.
+function normaliseRequests(items) {
+    const { topics, statuses } = reviewRequests;
+    if (!Array.isArray(items) || !items.length || items.length > Object.keys(topics).length) fail('share_link_invalid', 400);
+    const seen = new Set(), requests = [];
+    for (const item of items) {
+        if (!item || Object.getPrototypeOf(item) !== Object.prototype || Object.keys(item).sort().join(',') !== 'status,topic' ||
+            typeof item.topic !== 'string' || !Object.hasOwn(topics, item.topic) || seen.has(item.topic) ||
+            typeof item.status !== 'string' || !Object.hasOwn(statuses, item.status)) fail('share_link_invalid', 400);
+        seen.add(item.topic);
+        requests.push(Object.freeze({ topic: item.topic, status: item.status }));
+    }
+    return Object.freeze(requests);
+}
+
 // The preview is a precondition only. The server always builds the public content.
 function normaliseShareLinkCommand(input) {
     try {
         if (!input || typeof input !== 'object' || Array.isArray(input) || Object.getPrototypeOf(input) !== Object.prototype) throw new Error();
         const keys = Object.keys(input).sort().join(',');
+        if (input.action === 'createReview' && keys === 'action,expiresInDays,requests') {
+            if (!EXPIRY_DAYS.includes(input.expiresInDays)) throw new Error();
+            return Object.freeze({ action: 'createReview', expiresInDays: input.expiresInDays, requests: normaliseRequests(input.requests) });
+        }
         if (input.action === 'create' && keys === 'action,expiresInDays,expiryDate,previewSha256') {
             if (!EXPIRY_DAYS.includes(input.expiresInDays) ||
                 typeof input.previewSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(input.previewSha256) ||
@@ -103,6 +124,7 @@ function buildShareSummary({ organisationName, envelope }) {
 }
 
 const LIST_SQL = `SELECT share_id, created_by, created_at, expires_at, revoked_at, view_count, last_viewed_at,
+        summary->>'kind' = 'ncsc-review' AS review,
         expires_at <= clock_timestamp() AS expired
     FROM nofries.dashboard_share_links WHERE tenant_id=$1 AND organisation_id=$2
     ORDER BY (revoked_at IS NULL AND expires_at > clock_timestamp()) DESC, created_at DESC, share_id LIMIT ${MAX_LISTED}`;
@@ -132,7 +154,8 @@ function linkFromRow(row, subjectKey) {
     const status = row.revoked_at ? 'revoked' : row.expired ? 'expired' : 'live';
     return Object.freeze({ shareId: row.share_id, status, createdAt: iso(row.created_at), expiresAt: iso(row.expires_at),
         revokedAt: row.revoked_at ? iso(row.revoked_at) : null, viewCount: row.view_count,
-        lastViewedAt: row.last_viewed_at ? iso(row.last_viewed_at) : null, createdByYou: row.created_by === subjectKey });
+        lastViewedAt: row.last_viewed_at ? iso(row.last_viewed_at) : null, createdByYou: row.created_by === subjectKey,
+        ...(row.review === true ? { review: true } : {}) });
 }
 
 async function listLinks(tx, scope, subjectKey) {
@@ -170,10 +193,16 @@ async function shareLinks({ database, context: contextInput, newId = () => crypt
         if (!payload) fail('share_link_no_results', 409);
         const organisation = (await tx.query(ORGANISATION_SQL, [scope.tenantId, scope.organisationId])).rows;
         if (organisation.length !== 1) fail();
-        const summary = buildShareSummary({ organisationName: organisation[0].name, envelope: payload });
+        const result = buildShareSummary({ organisationName: organisation[0].name, envelope: payload });
+        // Use the same pinned NCSC result checks. Store only the selected list
+        // and its context for this kind of link, never a hidden score summary.
+        const summary = command.action === 'createReview' ? {
+            schemaVersion: 2, kind: 'ncsc-review', organisationName: result.organisationName,
+            submittedAt: result.submittedAt, requests: command.requests
+        } : result;
         // Hash and insert the same bytes, even if a submission changes during this transaction.
         const frozen = JSON.stringify(summary);
-        if (crypto.createHash('sha256').update(frozen).digest('hex') !== command.previewSha256) fail('share_link_changed', 409);
+        if (command.action === 'create' && crypto.createHash('sha256').update(frozen).digest('hex') !== command.previewSha256) fail('share_link_changed', 409);
         const token = newToken(), shareId = newId();
         if (!TOKEN.test(token) || typeof shareId !== 'string' || !UUID.test(shareId)) fail();
         const inserted = await tx.query(INSERT_SQL, [shareId, scope.tenantId, scope.organisationId, tokenDigest(token),
@@ -184,11 +213,11 @@ async function shareLinks({ database, context: contextInput, newId = () => crypt
         if (!created) fail();
         // A date rollover must roll back the insert before an audit success or URL is returned.
         const expiry = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'long', timeZone: 'Pacific/Auckland' });
-        if (expiry.format(new Date(created.expiresAt)) !== command.expiryDate) fail('share_link_changed', 409);
+        if (command.action === 'create' && expiry.format(new Date(created.expiresAt)) !== command.expiryDate) fail('share_link_changed', 409);
         await audit.writeEvent(audit.createEvent(context, { action: 'organisation.manage', module: 'overview', result: 'succeeded' }));
         return Object.freeze({ created, token, links });
     });
 }
 
 module.exports = { DEFAULT_EXPIRY_DAYS, EXPIRY_DAYS, MAX_LIVE_LINKS, ShareLinkError, TOKEN, buildShareSummary,
-    normaliseShareLinkCommand, shareLinks, tokenDigest, LIST_SQL, LATEST_SQL, INSERT_SQL, REVOKE_SQL };
+    normaliseShareLinkCommand, normaliseRequests, shareLinks, tokenDigest, LIST_SQL, LATEST_SQL, INSERT_SQL, REVOKE_SQL };

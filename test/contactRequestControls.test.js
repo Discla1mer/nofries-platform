@@ -318,6 +318,40 @@ describe('dashboard loader', () => {
         const link = { shareId: ID, status: 'live', createdAt: '2026-11-30T09:10:00.000Z', expiresAt: '2027-02-28T09:10:00.000Z',
             revokedAt: null, viewCount: 0, lastViewedAt: null, createdByYou: true };
         async function settings(h) { h.window.location.hash = '#settings'; h.window.dispatch('hashchange'); await settle(); }
+        test('a review link requires explicit selection and a separate generation-bound action', async () => {
+            const h = harness(); await ready(h, account({ shareLinksAvailable: true })); await settings(h);
+            const [read] = shareCalls(h);
+            expect(read.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('review-links-v1');
+            const previous = { ...link, review: true, viewCount: 1, lastViewedAt: '2026-12-04T09:10:00.000Z' };
+            await h.reply(h.requests.indexOf(read), 200, { schemaVersion: 1, resultsAvailable: true, expiryDays: [30, 90, 180, 365], defaultExpiryDays: 90, links: [previous] });
+            expect(byId(h, 'share-links-list').textContent).toMatch(/Review requests\. Created .*Opened once\. Last opened 4 Dec 2026\./);
+            const area = byId(h, 'share-links').querySelector('.dashboard-review-requests');
+            const create = byText(area, 'Create a review link');
+            expect(byId(h, 'review-link-expiry').value).toBe('90');
+            create.click(); await settle();
+            expect(shareCalls(h)).toHaveLength(1);
+            expect(area.textContent).toContain('Choose a status for at least one request.');
+            byId(h, 'review-request-mfa').value = 'supplied';
+            byId(h, 'review-request-restore').value = 'requested';
+            byId(h, 'review-link-expiry').value = '30';
+            create.click(); create.click(); await settle();
+            expect(shareCalls(h)).toHaveLength(2);
+            const send = shareCalls(h)[1];
+            expect(send.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+            expect(send.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('review-links-v1');
+            expect(JSON.parse(send.init.body)).toEqual({ action: 'createReview', expiresInDays: 30,
+                requests: [{ topic: 'mfa', status: 'supplied' }, { topic: 'restore', status: 'requested' }] });
+            const created = { ...link, review: true };
+            await h.reply(h.requests.indexOf(send), 200, { created, token: 'C'.repeat(43), links: [created] });
+            expect(byId(h, 'share-link-url').value).toMatch(new RegExp('/api/share/' + 'C'.repeat(43) + '$'));
+            expect(byId(h, 'review-request-restore').value).toBe('');
+            expect(byId(h, 'share-links-list').textContent).toContain('Review requests');
+            byText(byId(h, 'share-links-list'), 'Revoke').click();
+            byText(byId(h, 'share-links-list'), 'Confirm revoke').click(); await settle();
+            expect(JSON.parse(shareCalls(h)[2].init.body)).toEqual({ action: 'revoke', shareId: ID });
+            await h.reply(h.requests.indexOf(shareCalls(h)[2]), 200, { revoked: ID, links: [{ ...created, status: 'revoked' }] });
+            expect(byId(h, 'share-link-url')).toBeNull();
+        });
         test.each([false, 'true', 1, null])('a malformed shareLinksAvailable %p fails closed', async value => {
             const h = harness(); await settle(); await h.reply(0, 200, account({ shareLinksAvailable: value }));
             expect(h.status).toBe('unavailable'); expect(h.requests).toHaveLength(1);
