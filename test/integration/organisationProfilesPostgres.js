@@ -147,6 +147,26 @@ module.exports = function registerOrganisationProfileTests() {
         expect((await set('board_name=NULL, board_role=NULL, display_name=NULL', [])).error).toBeUndefined();
     });
 
+    test('0062: name changes are kept insert-only, scoped and stamped with the subject', async () => {
+        const CHANGE = `INSERT INTO nofries.dashboard_organisation_name_changes
+            (tenant_id, organisation_id, revision, field, previous_value, new_value, changed_at, changed_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`;
+        const change = (tenantId, organisationId, overrides = {}) => [tenantId, organisationId, overrides.revision ?? 3,
+            overrides.field ?? 'display_name', 'previous' in overrides ? overrides.previous : null, 'next' in overrides ? overrides.next : 'Kauri Ltd',
+            '2026-12-12T04:00:00.000Z', overrides.subject ?? SUBJECT];
+        expect((await asTenant(tenantA, tx => tx.query(CHANGE, change(tenantA, orgA)))).error).toBeUndefined();
+        expect((await asTenant(tenantA, tx => tx.query(CHANGE, change(tenantB, orgB)))).error).toMatchObject({ code: '42501' });
+        expect((await asTenant(tenantA, tx => tx.query(CHANGE, change(tenantA, orgA, { revision: 4, subject: OTHER })))).error).toMatchObject({ code: '42501' });
+        for (const overrides of [{ field: 'website' }, { previous: 'Same', next: 'Same' }, { next: 'x'.repeat(201) }]) {
+            expect((await asTenant(tenantA, tx => tx.query(CHANGE, change(tenantA, orgA, { revision: 5, ...overrides })))).error).toMatchObject({ code: '23514' });
+        }
+        expect((await asTenant(tenantB, tx => tx.query('SELECT 1 FROM nofries.dashboard_organisation_name_changes'))).value.rowCount).toBe(0);
+        for (const statement of ["UPDATE nofries.dashboard_organisation_name_changes SET new_value='x'", 'DELETE FROM nofries.dashboard_organisation_name_changes']) {
+            expect((await asTenant(tenantA, tx => tx.query(statement))).error).toMatchObject({ code: '42501' });
+        }
+        // Clean up so the wipe test below counts profiles only.
+        await ownerPool.query('DELETE FROM nofries.dashboard_organisation_name_changes');
+    });
+
     test('runtime cannot remove a profile', async () => {
         for (const statement of ['DELETE FROM nofries.dashboard_organisation_profiles', 'TRUNCATE nofries.dashboard_organisation_profiles']) {
             expect((await asTenant(tenantA, tx => tx.query(statement))).error).toMatchObject({ code: '42501' });
