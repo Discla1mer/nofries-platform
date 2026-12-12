@@ -1844,6 +1844,16 @@ function actionsCard(settings = {}) {
     return { ...dom, opened, reads, targeted };
 }
 
+test('Overview gives the work directly while retaining the saved suggestion and owner', () => {
+    const action = planAction('mail', 'open', null, { ownerLabel: 'Office manager' });
+    const stored = 'Ask your email or IT provider to switch on anti-spoofing and phishing filters.';
+    action.rationale.suggestedAction = stored;
+    const summary = picture.actionSummary({ more: false, lists: [planList([action])] });
+    assert.equal(summary.next[0].title, 'Switch on anti-spoofing and phishing filters.');
+    assert.equal(summary.next[0].owner, 'Office manager');
+    assert.equal(action.rationale.suggestedAction, stored);
+});
+
 test('Actions card shows overdue and next-14-day counts with up to three titles and label owners only', async () => {
     const value = { more: false, lists: [planList([
         planAction('o1', 'open', '2026-11-01', { ownerLabel: 'Aroha (office manager)' }),

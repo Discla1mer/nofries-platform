@@ -89,6 +89,77 @@ window.mountEnquiryForm = async function (root, prefill) {
         messageField.value = 'I would like to talk about this service: ' + topic + '.\n\n';
     }
 
+    // Only the public page reads the account. The embedded enquiry already
+    // belongs to a dashboard selection and has its own handoff.
+    function useAccountDetails() {
+        const edited = new Set();
+        const filled = new Set();
+        let pending;
+        form.addEventListener('input', function (event) {
+            edited.add(event.target);
+            filled.delete(event.target);
+        });
+        form.addEventListener('submit', function () { pending?.abort(); });
+
+        function fill(id, value) {
+            const input = field(id);
+            if (!input || input.value || edited.has(input) || typeof value !== 'string' ||
+                !value.trim() || value.length > input.maxLength || /[\u0000-\u001f\u007f-\u009f\p{Cf}]/u.test(value)) return;
+            input.value = value.trim();
+            filled.add(input);
+        }
+
+        async function prefillAccount() {
+            pending = new AbortController();
+            const { signal } = pending;
+            async function read(path, headers) {
+                const response = await window.fetch(path, {
+                    method: 'GET', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal,
+                    headers: { Accept: 'application/json', ...headers }
+                });
+                return response.ok ? response.json() : null;
+            }
+            try {
+                const session = await read('/api/dashboard/session', {
+                    'X-NoFries-Dashboard-Capabilities': 'work-queue-v1 account-label-v1 contact-request-v1 account-identity-v1'
+                });
+                if (signal.aborted || session?.schemaVersion !== 1 || session.authenticated !== true ||
+                    session.purpose !== 'customer' || !(Date.parse(session.expiresAt) > Date.now()) ||
+                    typeof session.generation !== 'string' || !/^[0-9a-f]{64}$/.test(session.generation)) return;
+
+                // The dashboard binds this read to the current selection. Never
+                // guess an organisation from a list or use a different session.
+                let organisation;
+                if (session.selectedBindingId !== null) {
+                    if (typeof session.selectedBindingId !== 'string' ||
+                        !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(session.selectedBindingId)) return;
+                    const dashboard = await read('/api/dashboard/bootstrap', {
+                        'X-NoFries-Dashboard-Generation': session.generation
+                    });
+                    if (signal.aborted || dashboard?.schemaVersion !== 1 || !(Date.parse(session.expiresAt) > Date.now())) return;
+                    organisation = dashboard.context?.displayName;
+                }
+                const name = session.accountName;
+                const email = session.accountLabel;
+                if (typeof name === 'string' && !/^unknown$/i.test(name.trim()) &&
+                    (typeof email !== 'string' || name.toLowerCase() !== email.toLowerCase())) fill('contact-name', name);
+                if (typeof email === 'string' && !checks['contact-email'](email)) fill('contact-email', email);
+                fill('contact-organisation', organisation);
+            } catch (_) { /* The public form works without account details. */ }
+        }
+
+        // A history restore must not reveal a previous account's details.
+        window.addEventListener('pagehide', function () {
+            pending?.abort();
+            filled.forEach(function (input) { input.value = ''; });
+            filled.clear();
+        });
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) prefillAccount();
+        });
+        prefillAccount();
+    }
+
     let available = false;
     let checking;
     let submitting = false;
@@ -162,6 +233,7 @@ window.mountEnquiryForm = async function (root, prefill) {
     });
     // The handler is attached, so the button can be used while availability is checked.
     send.disabled = false;
+    if (!prefill && typeof window.fetch === 'function' && typeof AbortController === 'function') useAccountDetails();
     checking = (async function () {
         // #788: one slow or failed read (a deploy, a flaky phone connection) should
         // not mark the channel as broken. Check up to three times, about 1.5 s apart.

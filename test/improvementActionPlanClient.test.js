@@ -95,6 +95,32 @@ function harness(settings = {}) {
     return { ...dom, state, request, options, controller: mount(dom.root, options) };
 }
 
+test.each(['Results', 'fallback'])('#1527: unassigned Jobs follow the cards in %s order', async order => {
+    const model = clone(presentation(seed()));
+    const { questionIds } = require('../api/shared/assessmentEngine/ncscProfileSet').NCSC_V2_CONTEXT;
+    // Use the plan fixture's mix of gaps, checks and proof with v2 question IDs.
+    model.actions.forEach((action, index) => { action.itemId = questionIds[index]; });
+    expect(model.counts.all.unassigned).toBe(model.actions.length);
+    const titles = Object.fromEntries(model.actions.map((a, i) => [a.itemId, 'Question ' + (i + 1)]));
+    const ranked = view.gapOrder(model.actions).filter(a => ['implementation', 'assessment'].includes(a.rationale.kind));
+    const gapRanking = { outputSha256: model.source.evaluationOutputSha256, itemIds: ranked.map(a => a.itemId).reverse() };
+    const h = harness({
+        options: { planWording: async () => ({ controlTitles: titles, gapRanking: order === 'Results' ? gapRanking : null }) },
+        respond: async path => ({ status: 200, value: path.includes('/plans?') ? page() : model })
+    });
+    expect(await h.controller.ready).toBe(true);
+    const jobs = h.root.querySelector('.improvement-jobs');
+    jobs.open = true;
+    const cards = h.root.querySelectorAll('article').map(card => card.querySelector('h3').textContent.match(/Question \d+/)[0]);
+    expect(cards[0]).toBe(titles[order === 'Results' ? gapRanking.itemIds[0] : ranked[0].itemId]);
+    const lines = jobs.querySelectorAll('li').map(item => item.textContent);
+    expect(lines.map(line => line.split(' · ')[0])).toEqual(cards);
+    const clipboard = { writeText: jest.fn().mockResolvedValue() };
+    h.document.defaultView.navigator = { clipboard };
+    button(h, 'Copy jobs').click(); await settle();
+    expect(clipboard.writeText).toHaveBeenCalledWith(['All owners', ...lines].join('\n'));
+});
+
 test('#689: named owner and due-week filters drive both copy and print without another read', async () => {
     let st = seed(); const ids = presentation(st).actions.slice(0,3).map(a => a.actionId);
     st = append(st, 'assign', { ownerLabel:'Casey', dueDate:'2026-10-02' }, ids[0]);
@@ -1675,4 +1701,72 @@ test('action groups show as a row of buttons with one group open at a time (no a
     expect(groups.map(group => group.open)).toEqual(groups.map((_, index) => index === 1));
     expect(row.children[1].getAttribute('aria-pressed')).toBe('true');
     expect(row.children[0].getAttribute('aria-pressed')).toBe('false');
+});
+
+describe('policy handoff from the current written reference', () => {
+    function policyPlan(reference = 'Staff policy POL-04', named = true) {
+        const assigned = named ? { ownerLabel: 'Casey' } : { ownerSubjectKey: ACTOR };
+        let plan = append(seed(), 'assign', { ...assigned, dueDate: '2026-10-02' });
+        plan = append(plan, 'start', {});
+        return append(plan, 'complete', { note: 'Private workflow note', evidenceReference: reference,
+            ...(named ? { nextReviewDate: '2027-02-05' } : {}) });
+    }
+    async function slip(plan) {
+        const h = harness({ plan });
+        await h.controller.ready;
+        const page = createDom();
+        page.document.body = page.root;
+        page.document.documentElement = {};
+        const sheet = { document: page.document, addEventListener: jest.fn(), print: jest.fn() };
+        h.window.open = jest.fn(() => sheet);
+        const print = button(h, 'Print policy handoff');
+        const inputs = print?.parentElement.querySelectorAll('input');
+        return { ...h, print, inputs, sheet, paper: page.root };
+    }
+    test('prints one unverified reference and independent records, without a write or history', async () => {
+        const h = await slip(policyPlan());
+        const [owner, version, location, date, approval, staff] = h.inputs;
+        expect([owner.value, date.value]).toEqual(['Casey', '2027-02-05']);
+        expect([approval.value, staff.value]).toEqual(['', '']);
+        version.value = '2.1';
+        location.value = 'Handbook <staff>';
+        approval.value = 'Minutes 18';
+        h.print.click();
+        expect(h.sheet.print).toHaveBeenCalledTimes(1);
+        expect(h.sheet.opener).toBeNull();
+        expect(h.paper.querySelectorAll('strong').map(el => el.textContent)).toEqual([
+            'Staff policy POL-04', 'Casey', '2.1', 'Handbook <staff>', '5 Feb 2027', 'Minutes 18', 'Unknown'
+        ]);
+        expect(h.paper.querySelector('staff')).toBeNull();
+        expect(h.paper.textContent).not.toMatch(/Private workflow note|synthetic-tenant|Action history/);
+        staff.value = 'Team register 4';
+        version.value = '3';
+        emit(version, 'input');
+        expect([approval.value, staff.value]).toEqual(['', '']);
+        expect(h.request).toHaveBeenCalledTimes(3);
+    });
+    test('unnamed owners and missing details stay unknown, with no account identifiers', async () => {
+        const h = await slip(policyPlan('Security policies', false));
+        h.print.click();
+        expect(h.paper.querySelectorAll('strong').slice(1).map(el => el.textContent)).toEqual(Array(6).fill('Unknown'));
+        expect(h.paper.textContent).not.toContain(ACTOR);
+        h.controller.destroy();
+        h.print.click();
+        expect(h.window.open).toHaveBeenCalledTimes(1);
+    });
+    test('handles blocked print windows and stops on a change of organisation', async () => {
+        const h = await slip(policyPlan());
+        h.window.open.mockReturnValueOnce(null);
+        h.print.click();
+        expect(h.root.textContent).toContain('Allow the print window');
+        h.state.current = false;
+        h.print.click();
+        expect(h.window.open).toHaveBeenCalledTimes(1);
+    });
+    test('does not treat a ticket, upload or reopened action as a current policy', async () => {
+        for (const plan of [policyPlan('Ticket 123'), policyPlan('ev-11111111-1111-4111-8111-111111111111'),
+            append(policyPlan(), 'reopen', { reason: 'Check the version again' })]) {
+            expect((await slip(plan)).print).toBeUndefined();
+        }
+    });
 });

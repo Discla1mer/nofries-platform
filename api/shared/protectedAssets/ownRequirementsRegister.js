@@ -1,9 +1,10 @@
 (function (root, factory) {
     'use strict';
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory(require('../ownRequirements/parseRequirements'), require('../ownRequirements/requirementsReviewReport'));
-    } else root.NoFriesOwnRequirementsRegister = factory(root.NoFriesRequirementsParser, root.NoFriesRequirementsReviewReport);
-}(globalThis, function (parser, reviewReport) {
+        module.exports = factory(require('../ownRequirements/parseRequirements'), require('../ownRequirements/requirementsReviewReport'),
+            require('../ownRequirements/questionnaire'));
+    } else root.NoFriesOwnRequirementsRegister = factory(root.NoFriesRequirementsParser, root.NoFriesRequirementsReviewReport, root.NoFriesCustomerQuestionnaire);
+}(globalThis, function (parser, reviewReport, questionnaire) {
     'use strict';
     // "Your requirements" (#1056): a customer's or contract's requirements, who owns
     // each one and where it stands. Statuses are recorded by the organisation and
@@ -15,7 +16,7 @@
     // resolve to { status: 'saved' | 'conflict', requirements }. Anything else throws.
     // organisationName labels the printable review (#1392). The review details are typed
     // at print time and are not stored; every row prints as recorded, with no evidence.
-    function mount(root, { requirements = [], canWrite = false, importRequirements, update, organisationName = '' }) {
+    function mount(root, { requirements = [], canWrite = false, importRequirements, update, questionnairePort, organisationName = '' }) {
         const doc = root.ownerDocument;
         const win = doc.defaultView;
         let rows = requirements.slice(), query = '';
@@ -70,9 +71,16 @@
             content.append(node('p', 'Track the security requirements a customer or contract asks of you: who owns each one and where it stands. ' +
                 'These statuses are what your organisation records. They are separate from your check scores.', 'dashboard-intro'));
             const counts = STATUSES.map(key => STATUS_LABELS[key] + ': ' + rows.filter(row => row.status === key).length);
-            if (rows.length) content.append(node('p', rows.length + ' requirements. ' + counts.join(', ') + '.'));
-            if (canWrite && importRequirements) content.append(button('Add requirements', () => compose(), false));
-            if (rows.length && reviewReport && typeof win?.print === 'function') content.append(button('Prepare a review report', () => prepare()));
+            if (rows.length) content.append(node('p', rows.length + (rows.length === 1 ? ' requirement. ' : ' requirements. ') + counts.join(', ') + '.'));
+            const actions = node('div', '', 'dashboard-contact-actions');
+            if (canWrite && importRequirements) actions.append(button('Add requirements', () => compose(), false));
+            if (canWrite && questionnairePort) actions.append(button('Answer a questionnaire', () => {
+                if (!questionnairePort.isCurrent() || !content.contains(actions)) return;
+                notice.textContent = '';
+                questionnaire.mount(content, rows, questionnairePort, () => list(true));
+            }));
+            if (rows.length && reviewReport && typeof win?.print === 'function') actions.append(button('Prepare a review report', () => prepare()));
+            if (actions.children.length) content.append(actions);
             if (!rows.length) {
                 content.append(node('p', canWrite ? 'No requirements yet. Paste a list from a contract or questionnaire to start.' : 'No requirements yet.'));
                 return;
@@ -270,7 +278,7 @@
             }
         }
         list(false);
-        return { destroy() { root.replaceChildren(); } };
+        return { destroy() { content.replaceChildren(); root.replaceChildren(); } };
     }
     return { STATUS_LABELS, mount };
 }));

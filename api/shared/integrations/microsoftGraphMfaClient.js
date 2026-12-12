@@ -169,7 +169,28 @@ function createGraphMfaClient(options = {}) {
         return true;
     }
 
-    return Object.freeze({ status, readMfaRegistration, consentUrl, signInUrl, redeemSignIn, checkConsent });
+    // The existing MFA read, confirmation and consent paths never initiate additional checks.
+    const checksEnabled = () => configured && env.NOFRIES_M365_CHECKS_ENABLED === 'true';
+    async function readChecks(directoryId, recheck) {
+        if (!checksEnabled() || typeof recheck !== 'function') fail('graph_not_configured');
+        const tenant = directory(directoryId), readAt = now().getTime();
+        const token = await accessToken(tenant);
+        async function get(url) {
+            await recheck();
+            if (!checksEnabled()) fail('graph_not_configured');
+            const result = await send(url, { method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + token } });
+            if (result.status === 401) fail('graph_not_consented');
+            if (result.status === 403) return null;
+            if (result.status !== 200 || !result.body) fail('graph_response_invalid');
+            return result.body;
+        }
+        const counts = await require('./microsoftGraphChecks').read({ get, report: GRAPH + REPORT, now: readAt, maxPages, maxUsers });
+        if (!checksEnabled()) fail('graph_not_configured');
+        return { directoryId: tenant, readAt, ...counts };
+    }
+
+    return Object.freeze({ status, readMfaRegistration, consentUrl, signInUrl, redeemSignIn, checkConsent,
+        ...(checksEnabled() ? { readChecks } : {}) });
 }
 
 module.exports = { createGraphMfaClient, GraphMfaError, PERMISSION, REPORT, REDIRECT_PATH };
