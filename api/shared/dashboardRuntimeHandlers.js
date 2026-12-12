@@ -452,6 +452,10 @@ function createDashboardRuntimeHandlers(configuration) {
         const epochStore = Object.fromEntries(['loadSignOutEpoch', 'updateSignOutEpoch']
             .map(name => [name, method(authOptions.store, name, true)]).filter(([, fn]) => fn));
         if (Object.keys(epochStore).length === 1) throw unavailable();
+        // #734: the person's session list for Settings, both methods or neither. Display only.
+        const listStore = Object.fromEntries(['loadSessionList', 'updateSessionList']
+            .map(name => [name, method(authOptions.store, name, true)]).filter(([, fn]) => fn));
+        if (Object.keys(listStore).length === 1) throw unavailable();
         const proof = Object.fromEntries(['createOriginalProof', 'readOriginalProof'].map(name => [name, method(supplied.proofStore, name)]));
         const connect = method(supplied.pool, 'connect'), end = method(supplied.pool, 'end');
         clock = supplied.clock; budget = supplied.requestBudgetMs;
@@ -462,7 +466,8 @@ function createDashboardRuntimeHandlers(configuration) {
         authOptions.store = Object.freeze({ ...Object.fromEntries(STORE.map(name => [name,
             provider(originalStore[name], { load: name === 'loadSession', consume: name === 'consumeTransaction' })])),
             ...Object.fromEntries(Object.entries(setupFence).map(([name, fn]) => [name, provider(fn)])),
-            ...Object.fromEntries(Object.entries(epochStore).map(([name, fn]) => [name, provider(fn, { load: name === 'loadSignOutEpoch' })])) });
+            ...Object.fromEntries(Object.entries(epochStore).map(([name, fn]) => [name, provider(fn, { load: name === 'loadSignOutEpoch' })])),
+            ...Object.fromEntries(Object.entries(listStore).map(([name, fn]) => [name, provider(fn, { load: name === 'loadSessionList' })])) });
         if (own(authOptions, 'clientApplication')) {
             const client = authOptions.clientApplication;
             const cache = method(client, 'getTokenCache', true);

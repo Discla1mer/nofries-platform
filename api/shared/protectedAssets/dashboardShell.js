@@ -1137,7 +1137,10 @@
             const status = element('p', 'dashboard-muted', 'Checking your recent sign-ins…');
             status.setAttribute('role', 'status'); status.id = 'account-security-status';
             const previous = element('p', ''); previous.id = 'account-previous-signin'; previous.hidden = true;
-            section.append(previous, status);
+            // The sessions still signed in as this person, newest first (#734 A).
+            const sessions = element('ul', 'dashboard-session-list'); sessions.id = 'account-sessions'; sessions.hidden = true;
+            sessions.setAttribute('aria-label', 'Signed in now');
+            section.append(previous, sessions, status);
             const nzTime = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(value)) + ' NZ time'; } catch (_) { return null; } };
             function show(value) {
                 if (value.signInHistoryAvailable === false) {
@@ -1149,7 +1152,19 @@
                 previous.textContent = latest && before ? 'Recent sign-ins to your account: ' + latest + ', and before that ' + before + '. If one wasn\'t you, sign out of all other sessions and contact us.'
                     : latest ? 'Recent sign-in to your account: ' + latest + '.' : 'No recent sign-ins have been recorded for you.';
                 previous.hidden = false;
+                showSessions(value.sessions);
                 status.textContent = value.signedOutOthersAt && nzTime(value.signedOutOthersAt) ? 'Other sessions were last signed out ' + nzTime(value.signedOutOthersAt) + '.' : '';
+            }
+            function showSessions(list) {
+                sessions.replaceChildren();
+                if (!Array.isArray(list) || !list.length) { sessions.hidden = true; return; }
+                list.forEach(function (item) {
+                    const since = nzTime(item.signedInAt);
+                    const row = element('li', item.current ? 'dashboard-session-current' : '',
+                        (item.device || 'This browser') + (since ? ' · signed in ' + since : '') + (item.current && item.device ? ' · this browser' : ''));
+                    sessions.append(row);
+                });
+                sessions.hidden = false;
             }
             function load() {
                 port.read().then(function (value) {
@@ -1162,6 +1177,7 @@
                             yes.disabled = true; keep.disabled = true; status.textContent = 'Signing out your other sessions…';
                             port.signOutOthers().then(function () {
                                 question.remove(); yes.remove(); keep.remove(); start.hidden = false;
+                                Array.from(sessions.children).forEach(function (row) { if (row.className !== 'dashboard-session-current') row.remove(); });
                                 status.textContent = 'Other sessions are signed out. This browser stays signed in.';
                             }).catch(function () {
                                 yes.disabled = false; keep.disabled = false;

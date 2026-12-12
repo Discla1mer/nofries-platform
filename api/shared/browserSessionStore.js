@@ -18,6 +18,7 @@ class MemoryBrowserSessionStore {
         this.sessions = new Map();
         this.fences = new Map();
         this.epochs = new Map();
+        this.sessionLists = new Map();
     }
 
     async createTransaction(id, record) {
@@ -101,6 +102,21 @@ class MemoryBrowserSessionStore {
         const existing = this.epochs.has(key) ? repairedSignOutEpoch(clone(this.epochs.get(key))) : null;
         const next = validateSignOutEpoch(update(existing && existing.record, { repaired: !!existing && existing.repaired }));
         this.epochs.set(key, clone(next));
+        return clone(next);
+    }
+
+    // #734: the person's recent sessions, for the Settings list. Display only.
+    async loadSessionList(key) {
+        validateOpaqueId(key);
+        const record = this.sessionLists.get(key);
+        return record ? repairedSessionList(clone(record)) : null;
+    }
+
+    async updateSessionList(key, update) {
+        validateOpaqueId(key);
+        const existing = this.sessionLists.has(key) ? repairedSessionList(clone(this.sessionLists.get(key))) : null;
+        const next = validateSessionList(update(existing));
+        this.sessionLists.set(key, clone(next));
         return clone(next);
     }
 }
@@ -261,14 +277,29 @@ class AzureBlobBrowserSessionStore {
     // Read, change and write back with an ETag condition, so two concurrent
     // updates (a sign-in and a sign-out of other sessions) never lose one.
     async updateSignOutEpoch(key, update) {
+        return this.updateTagged('epochs', key, found => {
+            const existing = found ? repairedSignOutEpoch(found) : null;
+            return validateSignOutEpoch(update(existing && existing.record, { repaired: !!existing && existing.repaired }));
+        });
+    }
+
+    async loadSessionList(key) {
+        const found = await this.readWithTag('session-lists', key);
+        return found ? repairedSessionList(found.record) : null;
+    }
+
+    async updateSessionList(key, update) {
+        return this.updateTagged('session-lists', key, found => validateSessionList(update(found ? repairedSessionList(found) : null)));
+    }
+
+    async updateTagged(kind, key, change) {
         for (let attempt = 0; attempt < 4; attempt++) {
-            const found = await this.readWithTag('epochs', key);
+            const found = await this.readWithTag(kind, key);
             if (found && typeof found.etag !== 'string') throw new BrowserSessionStoreError();
-            const existing = found ? repairedSignOutEpoch(found.record) : null;
-            const next = validateSignOutEpoch(update(existing && existing.record, { repaired: !!existing && existing.repaired }));
+            const next = change(found ? found.record : null);
             const body = Buffer.from(JSON.stringify(next), 'utf8');
             try {
-                await this.blob('epochs', key).uploadData(body, {
+                await this.blob(kind, key).uploadData(body, {
                     conditions: found ? { ifMatch: found.etag } : { ifNoneMatch: '*' },
                     blobHTTPHeaders: { blobContentType: 'application/json', blobCacheControl: 'no-store' }
                 });
@@ -548,6 +579,34 @@ function repairedSignOutEpoch(record) {
     }
 }
 
+// #734: { v, kind, sessions: [{ digest, issuedAt, expiresAt, device }] }, newest
+// first. digest is the kept-session digest (never the session id); device is
+// one of a fixed set of coarse labels, never the raw user agent. Display only:
+// whether a session is valid is decided by the session record and the epoch.
+const MAX_LISTED_SESSIONS = 10;
+const SESSION_DEVICE_LABELS = Object.freeze((() => {
+    const browsers = ['Edge', 'Chrome', 'Firefox', 'Safari', 'Opera', 'Samsung Internet', 'A browser'];
+    const systems = ['Windows', 'Mac', 'iPhone', 'iPad', 'Android', 'Linux', 'ChromeOS', 'an unknown device'];
+    return browsers.flatMap(browser => systems.map(system => browser + ' on ' + system));
+})());
+function validateSessionList(record) {
+    const time = value => Number.isSafeInteger(value) && value >= 0;
+    if (!record || typeof record !== 'object' || Array.isArray(record) || record.v !== 1 || record.kind !== 'session_list' ||
+        Object.keys(record).sort().join(',') !== 'kind,sessions,v' || !Array.isArray(record.sessions) ||
+        record.sessions.length > MAX_LISTED_SESSIONS || !record.sessions.every(item => item && typeof item === 'object' && !Array.isArray(item) &&
+            Object.keys(item).sort().join(',') === 'device,digest,expiresAt,issuedAt' &&
+            typeof item.digest === 'string' && /^[A-Za-z0-9_-]{43}$/.test(item.digest) && time(item.issuedAt) && time(item.expiresAt) &&
+            item.expiresAt > item.issuedAt && SESSION_DEVICE_LABELS.includes(item.device))) {
+        throw new BrowserSessionStoreError('browser_auth_store_record_invalid');
+    }
+    return record;
+}
+
+// A malformed list is shown as empty and replaced on the next change.
+function repairedSessionList(record) {
+    try { return validateSessionList(record); } catch (_) { return { v: 1, kind: 'session_list', sessions: [] }; }
+}
+
 function clone(value) {
     return JSON.parse(JSON.stringify(value));
 }
@@ -557,6 +616,9 @@ module.exports = {
     BrowserSessionStoreError,
     MemoryBrowserSessionStore,
     createBrowserSessionStore,
+    MAX_LISTED_SESSIONS,
+    SESSION_DEVICE_LABELS,
     validateOpaqueId,
+    validateSessionList,
     validateSignOutEpoch
 };

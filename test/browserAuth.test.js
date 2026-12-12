@@ -1023,11 +1023,11 @@ test.each([
 });
 
 describe('#734 sign out of all other sessions', () => {
-    async function signIn(harness) {
+    async function signIn(harness, userAgent) {
         const started = await harness.service.beginLogin({ returnTo: '/dashboard' });
         const completed = await harness.service.completeLogin({
             body: { code: 'one-time-code-' + crypto.randomUUID(), state: harness.calls.urlRequest.state },
-            cookieHeader: requestCookie(started.cookie)
+            cookieHeader: requestCookie(started.cookie), ...(userAgent ? { userAgent } : {})
         });
         return requestCookie(completed.cookie);
     }
@@ -1037,8 +1037,10 @@ describe('#734 sign out of all other sessions', () => {
         const first = await signIn(harness);
         clock += 60000; const second = await signIn(harness);
         clock += 60000; const third = await signIn(harness);
+        const listed = (at, current) => ({ signedInAt: new Date(at).toISOString(), endsAt: new Date(at + 4 * 3600000).toISOString(), device: 'A browser on an unknown device', current });
         expect(await harness.service.securityStatus({ cookieHeader: third })).toEqual({
-            lastSignInAt: new Date(NOW + 120000).toISOString(), previousSignInAt: new Date(NOW + 60000).toISOString(), signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true, signInHistoryAvailable: true });
+            lastSignInAt: new Date(NOW + 120000).toISOString(), previousSignInAt: new Date(NOW + 60000).toISOString(), signedOutOthersAt: null, sessionHours: 4, signOutOthersAvailable: true, signInHistoryAvailable: true,
+            sessions: [listed(NOW + 120000, true), listed(NOW + 60000, false), listed(NOW, false)] });
         clock += 1000;
         expect(await harness.service.signOutOthers({ cookieHeader: second })).toEqual({ signedOutOthers: true, at: new Date(clock).toISOString() });
         // The calling session stays signed in; the others are refused and removed.
@@ -1056,6 +1058,61 @@ describe('#734 sign out of all other sessions', () => {
         // The store holds digests only: no subject or session identifier in clear.
         const stored = JSON.stringify([...harness.store.epochs.entries()]);
         expect(stored).not.toContain(SUBJECT_ID); expect(stored).not.toContain(cookieValue(fourth));
+    });
+    test('lists the sessions still signed in, with a coarse device label, and drops ended ones', async () => {
+        let clock = NOW;
+        const harness = serviceHarness({ now: () => clock });
+        const windowsUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+        const iphoneUa = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+        const laptop = await signIn(harness, windowsUa);
+        clock += 60000; const phone = await signIn(harness, iphoneUa);
+        clock += 60000; const tablet = await signIn(harness, 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) Version/18.1 Safari/604.1');
+        const status = await harness.service.securityStatus({ cookieHeader: phone });
+        expect(status.sessions.map(item => [item.device, item.current])).toEqual([['Safari on iPad', false], ['Safari on iPhone', true], ['Chrome on Windows', false]]);
+        // Signing out on one browser takes it off the list.
+        await harness.service.logout({ cookieHeader: tablet });
+        expect((await harness.service.securityStatus({ cookieHeader: phone })).sessions.map(item => item.device)).toEqual(['Safari on iPhone', 'Chrome on Windows']);
+        // Signing out the others leaves only this browser.
+        clock += 1000; await harness.service.signOutOthers({ cookieHeader: phone });
+        expect((await harness.service.securityStatus({ cookieHeader: phone })).sessions).toEqual([
+            { signedInAt: new Date(NOW + 60000).toISOString(), endsAt: new Date(NOW + 60000 + 4 * 3600000).toISOString(), device: 'Safari on iPhone', current: true }]);
+        await expect(harness.service.securityStatus({ cookieHeader: laptop })).rejects.toBeTruthy();
+        // The store keeps digests and fixed labels only: no session id, subject or user agent.
+        const stored = JSON.stringify([...harness.store.sessionLists.entries()]);
+        for (const secret of [SUBJECT_ID, cookieValue(phone), cookieValue(laptop), 'Mozilla', 'iPhone OS']) expect(stored).not.toContain(secret);
+    });
+    test('expired sessions leave the list, this browser is listed even without a list record, and a list failure never blocks sign-in', async () => {
+        let clock = NOW;
+        const harness = serviceHarness({ now: () => clock });
+        const old = await signIn(harness, 'Firefox/133.0 (X11; Linux x86_64)');
+        clock += 1000; const fresh = await signIn(harness);
+        expect((await harness.service.securityStatus({ cookieHeader: fresh })).sessions.map(item => item.device)).toEqual(['A browser on an unknown device', 'Firefox on Linux']);
+        clock = NOW + 4 * 3600000 + 500;
+        expect((await harness.service.securityStatus({ cookieHeader: fresh })).sessions.map(item => item.device)).toEqual(['A browser on an unknown device']);
+        clock = NOW + 2000;
+        harness.store.sessionLists.clear();
+        expect((await harness.service.securityStatus({ cookieHeader: fresh })).sessions).toEqual([expect.objectContaining({ device: null, current: true })]);
+        harness.store.updateSessionList = async () => { throw new Error('storage down'); };
+        harness.store.loadSessionList = async () => { throw new Error('storage down'); };
+        clock += 1000; const again = await signIn(harness);
+        await expect(harness.service.readSessionDetails(again)).resolves.toBeTruthy();
+        const status = await harness.service.securityStatus({ cookieHeader: again });
+        expect(status.sessions).toBeUndefined(); expect(status.signOutOthersAvailable).toBe(true);
+        void old;
+    });
+    test('a malformed list is treated as empty and replaced; the device label never echoes the header', async () => {
+        const harness = serviceHarness();
+        const first = await signIn(harness);
+        const [key] = [...harness.store.sessionLists.keys()];
+        harness.store.sessionLists.set(key, { v: 1, kind: 'session_list', sessions: [{ digest: 'x', device: '<script>' }] });
+        expect((await harness.service.securityStatus({ cookieHeader: first })).sessions).toEqual([expect.objectContaining({ device: null, current: true })]);
+        await signIn(harness, '<img src=x> Windows');
+        expect(harness.store.sessionLists.get(key).sessions.map(item => item.device)).toEqual(['A browser on Windows']);
+        const { deviceLabel } = require('../api/shared/browserAuth');
+        expect(deviceLabel('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15')).toBe('Safari on Mac');
+        expect(deviceLabel('Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36 Edg/131.0')).toBe('Edge on Windows');
+        expect(deviceLabel('Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile Safari/537.36')).toBe('Chrome on Android');
+        expect(deviceLabel(undefined)).toBe('A browser on an unknown device');
     });
     test('a session issued in the same millisecond as the epoch is ended; a malformed epoch signs out and the next sign-in repairs it', async () => {
         let clock = NOW;

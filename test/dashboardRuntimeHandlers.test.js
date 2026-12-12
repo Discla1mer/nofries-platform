@@ -320,6 +320,14 @@ describe('trusted dashboard host construction', () => {
         expect(h.clientApplication.getAuthCodeUrl).not.toHaveBeenCalled();
     });
 
+    test('#734: the host forwards the session list so a sign-in records it', async () => {
+        const h = harness(); const handler = h.build();
+        const input = await h.begin(); input.userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.1 Safari/605.1.15';
+        await handler.authServices.callback.completeLogin(input);
+        const devices = [...h.store.sessionLists.values()].flatMap(list => list.sessions.map(item => item.device));
+        expect(devices).toEqual(['Safari on Mac']);
+    });
+
     test('later configuration mutation cannot swap the retained authority or dependency methods', async () => {
         const h = harness(), handler = h.build(), replacement = jest.fn(() => { throw new Error('Replacement must remain unused'); });
         const connect = h.options.pool.connect;
