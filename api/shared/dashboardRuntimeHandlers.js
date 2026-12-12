@@ -58,7 +58,8 @@ const CONFIG = ['browserAuthOptions', 'identityPolicy', 'proofStore', 'clock', '
 const AUTH = ['env', 'store', 'clientApplication', 'cryptoProvider', 'randomBytes'];
 const STORE = ['createTransaction', 'consumeTransaction', 'deleteTransaction', 'createSession', 'loadSession', 'deleteSession'];
 const rendererAssets = require('./paidRendererAssets');
-const HEADER_NAMES = ['cookie', 'origin', 'sec-fetch-site', 'x-nofries-dashboard-generation', 'x-nofries-dashboard-purpose',
+const WITNESS = 'x-nofries-dashboard-witness';
+const HEADER_NAMES = ['cookie', 'origin', 'sec-fetch-site', 'x-nofries-dashboard-generation', 'x-nofries-dashboard-purpose', WITNESS,
     'x-nofries-dashboard-capabilities', 'x-nofries-support-receipt', 'content-type', 'content-encoding'];
 // Older dashboards send the shorter values and keep their exact session shape.
 // The current dashboard adds account-identity-v1, which returns the signed-in name
@@ -693,19 +694,19 @@ function createDashboardRuntimeHandlers(configuration) {
                 let id;
                 try { id = decodeURIComponent(parts[0]); } catch (_) { fail(404, 'dashboard_not_found'); }
                 if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(id) || encodeURIComponent(id) !== parts[0] ||
-                    parts.length > 2 || parts.length === 2 && !['save', 'submit', ...(liveAssessmentEnabled ? ['amend', 'confirm'] : []), ...(naReviewEnabled ? ['applicability'] : []), ...(assessmentReportEnabled ? ['report'] : [])].includes(parts[1])) fail(404, 'dashboard_not_found');
+                    parts.length > 2 || parts.length === 2 && !['save', 'submit', 'reviewed', ...(liveAssessmentEnabled ? ['amend', 'confirm'] : []), ...(naReviewEnabled ? ['applicability'] : []), ...(assessmentReportEnabled ? ['report'] : [])].includes(parts[1])) fail(404, 'dashboard_not_found');
                 ncscRoute = id + (parts.length === 2 ? '/' + parts[1] : '');
             }
         }
         const methods = { ...(firstPaint ? { overview: ['GET'] } : {}), session: ['GET', 'POST'], organisations: ['GET'], selection: ['POST'], logout: ['POST'], evidence: ['GET'],
-            ...(paidFrameworksEnabled ? { 'evidence/admin-reports': ['POST'], 'evidence/device-health': ['POST'], 'evidence/microsoft-365': ['POST'], 'evidence/google-workspace': ['POST'], obligations: ['GET', 'POST'], 'health/proof-packs': ['POST'], 'api-keys': ['GET', 'POST'], webhooks: ['GET', 'POST'] } : {}),
+            ...(paidFrameworksEnabled ? { 'evidence/access-reviews': ['POST'], 'evidence/admin-reports': ['POST'], 'evidence/device-health': ['POST'], 'evidence/microsoft-365': ['POST'], 'evidence/google-workspace': ['POST'], obligations: ['GET', 'POST'], 'health/proof-packs': ['POST'], 'api-keys': ['GET', 'POST'], webhooks: ['GET', 'POST'] } : {}),
             ...(evidenceContent ? { 'evidence/upload': ['POST'], 'evidence/content': ['GET'] } : {}) };
         if (!workQueue && !contact && !details && !profile && !toolModule && !shares && !consultants && !activity && !paid && !paidStatusRoute && ncscRoute === null && improvementRoute === null && !own(methods, route)) {
             try { resource = hostResourceForRoute(route); } catch (_) { fail(404, 'dashboard_not_found'); }
         }
         entry.category = toolModule ? 'tools' : profile ? 'organisation-profile' : shares ? 'share-links' : consultants ? 'consultants' : activity ? 'activity' : paid || paidStatusRoute ? 'frameworks' : improvementRoute !== null ? 'improvement' : ncscRoute === null ? route : 'ncsc';
         const allow = paid ? (paid.mutation ? ['POST'] : paid.assessmentId ? ['GET'] : ['GET', 'POST']) : details || profile || toolModule || shares || consultants ? ['GET', 'POST'] : workQueue || paidStatusRoute || activity ? ['GET'] : contact ? ['POST'] : improvementRoute !== null ? ['execute', 'risks'].includes(improvementRoute) ? ['POST'] : ['GET']
-            : ncscRoute !== null ? (ncscRoute === '' || ncscRoute.endsWith('/applicability') ? ['GET', 'POST'] : ncscRoute.endsWith('/report') ? ['GET'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
+            : ncscRoute !== null ? (ncscRoute === '' || ncscRoute.endsWith('/applicability') || ncscRoute.endsWith('/reviewed') ? ['GET', 'POST'] : ncscRoute.endsWith('/report') ? ['GET'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
         if (!allow.includes(snapshot.method)) fail(405, 'dashboard_method_not_allowed', { Allow: allow.join(', ') });
         const directory = { limit: 50, afterBindingId: null };
         let evidenceSelector = null, evidenceUpload = null, evidenceDownload = false;
@@ -906,6 +907,7 @@ function createDashboardRuntimeHandlers(configuration) {
             else if (route === 'logout') fields(input, []);
             else if (route === 'representative-details') return normaliseRepresentativeDetails(input);
             else if (route === 'organisation-profile') return normaliseOrganisationProfile(input);
+            else if (route === 'evidence/access-reviews') return require('./adminReports/accessReview').command(input);
             else if (route === 'evidence/admin-reports') return require('./adminReports/confirmedImport').command(input);
             else if (route === 'evidence/device-health') return require('./integrations/dattoDeviceHealthImport').command(input);
             else if (route === 'evidence/microsoft-365') return require('./integrations/microsoft365Connection').command(input);
@@ -995,7 +997,7 @@ function createDashboardRuntimeHandlers(configuration) {
             }
         }
         // An evidence file body is read only after sign-in is checked (#999).
-        const wireLimit = selected.route === 'evidence/admin-reports' ? 2048 : selected.route === 'evidence/device-health' ? 512 : selected.route === 'evidence/microsoft-365' || selected.route === 'evidence/google-workspace' ? 6144 : MAX_WIRE;
+        const wireLimit = selected.route === 'evidence/access-reviews' || selected.route === 'evidence/admin-reports' ? 2048 : selected.route === 'evidence/device-health' ? 512 : selected.route === 'evidence/microsoft-365' || selected.route === 'evidence/google-workspace' ? 6144 : MAX_WIRE;
         const input = selected.evidenceUpload ? undefined : await bounded(() => readWire(original, entry, snapshot, wireLimit), 'wire');
         const command = snapshot.method === 'POST' && !selected.evidenceUpload ? commandFor(selected, input) : undefined;
         if (expectedOperator && command?.action) bad();
@@ -1038,7 +1040,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 next: result.phase === 'prepared' ? 'customer_terms' : 'owner_finalisation' });
         }
         let expectedGeneration = null;
-        if (selected.route === 'overview' || selected.route === 'evidence/admin-reports' || selected.route === 'evidence/device-health' || selected.route === 'evidence/microsoft-365' || selected.route === 'evidence/google-workspace' || selected.route === 'obligations' || selected.route === 'health/proof-packs' || selected.route === 'api-keys' || selected.route === 'webhooks' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.toolModule || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
+        if (selected.route === 'overview' || selected.route === 'evidence/access-reviews' || selected.route === 'evidence/admin-reports' || selected.route === 'evidence/device-health' || selected.route === 'evidence/microsoft-365' || selected.route === 'evidence/google-workspace' || selected.route === 'obligations' || selected.route === 'health/proof-packs' || selected.route === 'api-keys' || selected.route === 'webhooks' || selected.paid || selected.paidStatus || selected.contact || selected.details || selected.profile || selected.toolModule || selected.shares || selected.consultants || selected.activity || selected.workQueueSelector || selected.improvementRoute !== null || selected.ncscRoute !== null || selected.evidenceSelector || selected.evidenceUpload || selected.resource && selected.resource.requiresGeneration) {
             const generations = snapshot.headers['x-nofries-dashboard-generation'];
             try { if (generations.length !== 1) throw new Error(); expectedGeneration = digest(generations[0]); }
             catch (_) { fail(403, 'dashboard_access_denied'); }
@@ -1111,7 +1113,7 @@ function createDashboardRuntimeHandlers(configuration) {
                     actions = { lists, more: index.nextAfterPlanId !== null };
                 }
             }
-            return response(200, { page, detail, actions });
+            return withWitness(response(200, { page, detail, actions }));
         }
         if (selected.workQueueSelector) {
             if (!isCustomer(privateRequest.headers.cookie)) fail(403, 'dashboard_access_denied');
@@ -1128,7 +1130,8 @@ function createDashboardRuntimeHandlers(configuration) {
             const value = await bounded(() => resources.readPaidFrameworkStatus(privateRequest, { expectedGeneration },
                 selected.paidStatus, check => { entry.disclosureCheck = check; }));
             if (typeof entry.disclosureCheck !== 'function') throw new PaidAssessmentError();
-            return response(200, value);
+            const page = response(200, value);
+            return selected.paidStatus.afterBindingId === null ? withWitness(page) : page;
         }
         if (selected.paid) {
             return response(200, await bounded(async () => {
@@ -1179,11 +1182,11 @@ function createDashboardRuntimeHandlers(configuration) {
             }
             return response(200, result);
         }
-        if (['evidence/admin-reports', 'evidence/device-health', 'evidence/microsoft-365', 'evidence/google-workspace'].includes(selected.route)) {
+        if (['evidence/access-reviews', 'evidence/admin-reports', 'evidence/device-health', 'evidence/microsoft-365', 'evidence/google-workspace'].includes(selected.route)) {
             const account = await approvedCustomerBinding(privateRequest);
             if (account.accountType !== 'company') fail(403, 'dashboard_access_denied');
             const { bound } = await evidenceBinding(privateRequest, expectedGeneration);
-            const method = { 'evidence/admin-reports': 'adminReport', 'evidence/device-health': 'deviceHealth', 'evidence/microsoft-365': 'microsoft365', 'evidence/google-workspace': 'googleWorkspace' }[selected.route];
+            const method = { 'evidence/access-reviews': 'accessReview', 'evidence/admin-reports': 'adminReport', 'evidence/device-health': 'deviceHealth', 'evidence/microsoft-365': 'microsoft365', 'evidence/google-workspace': 'googleWorkspace' }[selected.route];
             const result = await bounded(() => bound[method](account, command, check => { entry.disclosureCheck = check; }));
             if (typeof entry.disclosureCheck !== 'function') throw new EvidenceMetadataError();
             return response(200, result);
@@ -1262,6 +1265,13 @@ function createDashboardRuntimeHandlers(configuration) {
                     const denied = error instanceof DashboardPersistenceError && error.code === 'dashboard_access_denied' && error.statusCode === 403;
                     throw new ToolRecordsError(denied ? 'tool_records_access_denied' : 'tool_records_unavailable', denied ? 403 : 503);
                 }
+                if (selected.toolModule === 'people') {
+                    const account = await approvedCustomerBinding(privateRequest);
+                    if (account.accountType !== 'company') fail(403, 'dashboard_access_denied');
+                    const checks = await bound.toolRecords('people', command, check => { entry.disclosureCheck = check; }, account);
+                    if (typeof entry.disclosureCheck !== 'function') throw new ToolRecordsError();
+                    return checks;
+                }
                 if (PAID_WORKFLOW_MODULES.includes(selected.toolModule)) {
                     const review = await bound.toolRecords(selected.toolModule, command, check => { entry.disclosureCheck = check; });
                     if (typeof entry.disclosureCheck !== 'function') throw new ToolRecordsError();
@@ -1279,7 +1289,7 @@ function createDashboardRuntimeHandlers(configuration) {
         if (selected.shares) {
             // Customer sessions only: staff do not publish an organisation's results.
             if (!isCustomer(privateRequest.headers.cookie)) fail(403, 'dashboard_access_denied');
-            return response(200, await bounded(async () => {
+            const result = await bounded(async () => {
                 let bound;
                 try { bound = await resources.forRequest(privateRequest, { expectedGeneration }); }
                 catch (error) {
@@ -1287,7 +1297,14 @@ function createDashboardRuntimeHandlers(configuration) {
                     throw new ShareLinkError(denied ? 'share_links_access_denied' : 'share_links_unavailable', denied ? 403 : 503);
                 }
                 return bound.shareLinks(command);
-            }));
+            });
+            // Older dashboards check exact list fields. Keep every link revocable
+            // there even when a newer dashboard has created a review link.
+            const offered = snapshot.headers['x-nofries-dashboard-capabilities'];
+            if (command?.action === 'createReview' || (offered.length === 1 && offered[0] === 'review-links-v1')) {
+                return response(200, result);
+            }
+            return response(200, { ...result, links: result.links.map(({ review, ...link }) => link) });
         }
         if (selected.activity) {
             // Customer sessions only: a person's own changes in this organisation.
@@ -1380,6 +1397,8 @@ function createDashboardRuntimeHandlers(configuration) {
                 return handlers.handleRequest(privateRequest, selected.ncscRoute);
             }, 'ncsc');
             if (value.status >= 400) logFailure('ncsc', value.status, value.body.code);
+            if (selected.ncscRoute === '' && ['50', '100'].includes(selected.ncscQuery.limit) &&
+                !selected.ncscQuery.afterAssessmentId) return withWitness(value);
             return value;
         }
         if (selected.evidenceUpload) {
@@ -1449,7 +1468,24 @@ function createDashboardRuntimeHandlers(configuration) {
             }
             return value;
         }
-        if (selected.route === 'session' && snapshot.method === 'GET') {
+        // #1447. A first page can carry the closing session check. Run the
+        // same audited read on a separate request, after the scoped page read.
+        // The marker is display-only. No client-supplied value admits a read.
+        function wantsWitness() {
+            return snapshot.method === 'GET' && snapshot.headers[WITNESS].length === 1 && snapshot.headers[WITNESS][0] === '1' &&
+                snapshot.headers['x-nofries-dashboard-capabilities'].length === 1 &&
+                snapshot.headers['x-nofries-dashboard-capabilities'][0] === REPORT_CAPABILITIES;
+        }
+        async function withWitness(page) {
+            if (page.status !== 200 || !wantsWitness() || !isCustomer(privateRequest.headers.cookie)) return page;
+            const fresh = await sessionResponse(Object.freeze({ method: 'GET', headers: privateRequest.headers }));
+            const marker = fresh.headers[WITNESS];
+            if (!marker || fresh.body.generation !== expectedGeneration) {
+                fail(403, selected.paidStatus ? 'framework_access_denied' : selected.ncscRoute !== null ? 'ncsc_access_denied' : 'dashboard_access_denied');
+            }
+            return freeze({ ...page, headers: { ...page.headers, [WITNESS]: marker } });
+        }
+        async function sessionResponse(privateRequest) {
             const value = await bounded(() => runtime.readSession(privateRequest), 'runtime');
             if (value.state === 'initialization_required') return response(409, { code: 'dashboard_initialization_required' });
             const customerAccount = value.purpose === 'customer' ? await approvedCustomerBinding(privateRequest) : null;
@@ -1458,7 +1494,7 @@ function createDashboardRuntimeHandlers(configuration) {
             const offered = snapshot.headers['x-nofries-dashboard-capabilities'].length === 1 ? snapshot.headers['x-nofries-dashboard-capabilities'][0] : null;
             const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES, REPORT_CAPABILITIES].includes(offered);
             const capabilities = paidStatusOffered ? CURRENT_CAPABILITIES : offered;
-            return response(200, { schemaVersion: 1, authenticated: true, purpose: value.purpose, expiresAt: value.expiresAt,
+            const body = { schemaVersion: 1, authenticated: true, purpose: value.purpose, expiresAt: value.expiresAt,
                 generation: value.generation, selectedBindingId: value.selectedBindingId,
                 ...(customerAccount?.accountType ? { accountType: customerAccount.accountType } : {}),
                 ...([LABEL_CAPABILITY, CONTACT_CAPABILITIES, IDENTITY_CAPABILITY, DETAILS_CAPABILITIES, QUESTIONNAIRE_CAPABILITIES, CURRENT_CAPABILITIES].includes(capabilities) &&
@@ -1493,8 +1529,11 @@ function createDashboardRuntimeHandlers(configuration) {
                 // Display only (#1041): the report route re-checks membership and assessment.read.
                 ...(offered === REPORT_CAPABILITIES && assessmentReportEnabled && customerAccount ? { assessmentReportAvailable: true } : {}),
                 ...(paidStatusOffered && paidFrameworksEnabled && customerAccount?.accountType === 'consultant' ? { paidFrameworkStatusAvailable: true } : {}),
-                ...(customerAccount?.clientSetupAvailable ? { clientSetupAvailable: true } : {}), ...(activationAvailable ? { activationAvailable: true } : {}) });
+                ...(customerAccount?.clientSetupAvailable ? { clientSetupAvailable: true } : {}), ...(activationAvailable ? { activationAvailable: true } : {}) };
+            return response(200, body, customerAccount && value.selectedBindingId && wantsWitness()
+                ? { [WITNESS]: createHash('sha256').update(JSON.stringify(body)).digest('hex') } : {});
         }
+        if (selected.route === 'session' && snapshot.method === 'GET') return sessionResponse(privateRequest);
         if (selected.route === 'session') {
             if (isCustomer(privateRequest.headers.cookie)) {
                 const binding = await approvedCustomerBinding(privateRequest);

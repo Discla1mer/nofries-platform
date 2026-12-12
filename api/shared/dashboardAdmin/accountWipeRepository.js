@@ -18,7 +18,8 @@ const RESET_TABLES = Object.freeze([
     'dashboard_contact_requests',
     // Share links (0037) publish a copy of working results, so reset withdraws them too.
     'dashboard_share_links',
-    'dashboard_admin_report_imports',
+    'dashboard_auditor_reads', 'dashboard_auditor_assignments',
+    'dashboard_admin_report_imports', 'dashboard_access_review_receipts',
     'dashboard_device_health_reads', 'dashboard_mfa_registration_reads',
     // API keys (0056) are credentials to the working data, so reset revokes them by deletion.
     'dashboard_api_keys',
@@ -37,7 +38,7 @@ const RESET_TABLES = Object.freeze([
     'dashboard_answer_events', 'dashboard_assessment_successions',
     // Not applicable reviews (0044) name an assessment by id only (no foreign key).
     'dashboard_applicability_reviews',
-    'dashboard_health_documents',
+    'dashboard_policy_versions', 'dashboard_health_documents',
     'dashboard_obligation_reviews', 'dashboard_obligation_links', 'dashboard_obligation_profiles',
     'dashboard_own_requirements',
     // AI use check and IT review records (0047).

@@ -25,12 +25,16 @@ async function run() {
         const read = file => fs.readFileSync(path.join(root, file), 'utf8');
         const document = buildDashboardDocument({ template: read('app/dashboard.html'), loaderSource: read('js/dashboard-loader.js'),
             protectedStyleSource: read('app/dashboard.css'), protectedAppSource: app, customerLogin: true, customerTransport: 'auto' });
-        await page.route('**/*', route => {
+        await page.route('**/*', async route => {
             const url = new URL(route.request().url());
             assert.equal(url.origin, host.origin);
             if (url.pathname === '/dashboard') return route.fulfill({ contentType: 'text/html', body: document.html,
                 headers: { 'Content-Security-Policy': document.contentSecurityPolicy } });
             if (url.pathname === '/api/dashboard/app.js') return route.fulfill({ contentType: 'application/javascript', body: app });
+            if (url.pathname === '/api/dashboard/session') {
+                const response = await route.fetch();
+                return route.fulfill({ response, json: { ...await response.json(), accountLabel: 'owner@example.test' } });
+            }
             if (url.pathname === '/api/dashboard/bootstrap') return route.fulfill({ json: model });
             if (url.pathname.startsWith('/api/dashboard/tools/')) return route.fulfill({ json: { schemaVersion: 1,
                 module: url.pathname.split('/').pop().replaceAll('-', '_'), records: [], answers: null } });
@@ -40,6 +44,17 @@ async function run() {
         const open = page.getByRole('button', { name: 'All pages', exact: true });
         const sheet = page.getByRole('dialog', { name: 'All pages' });
         const keys = links => links.evaluateAll(nodes => nodes.map(link => link.dataset.module));
+        await page.goto(host.origin + '/dashboard#overview');
+        await open.waitFor();
+        await page.locator('#dashboardAccountToggle').tap();
+        const settings = page.getByRole('link', { name: 'Settings', exact: true });
+        assert.ok(await settings.evaluate(link => {
+            const { x, y, width, height } = link.getBoundingClientRect();
+            return [0.15, 0.5, 0.85].every(fraction =>
+                link.contains(document.elementFromPoint(x + width * fraction, y + height / 2)));
+        }), 'Dashboard tabs must leave the Settings link tappable across the account menu');
+        await settings.tap();
+        await page.waitForURL('**/dashboard#settings');
         for (const slug of ['nz-privacy', 'au-privacy', 'evidence', 'board-reports']) {
             await page.goto(host.origin + '/dashboard#overview');
             await open.waitFor();

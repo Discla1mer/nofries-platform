@@ -37,3 +37,19 @@ Before rollback stop the register writers. Run the [0050 inverse](../database/pr
 Install 0059 after 0058. Like 0050, it replaces the module and kind checks under a table lock, with a two-second lock wait and a 15-second statement cap. If it times out, retry in a quieter window. Verify the checksum, both validated checks, `nz_privacy_register_module_kind` and the trigger before deploying the paid service that writes these rows.
 
 To roll back, stop the register writers, then run the [0059 inverse](../database/proposals/0059-nz-privacy-register-records-rollback.sql) in one transaction, before any 0050 or 0048 inverse. Restoring the 0050 checks aborts the transaction if any register row exists, archived rows included. In that case keep the schema and use a forward fix.
+
+## Staff checks (#1624 G2)
+
+0066 follows the reserved 0063–0065 releases. Before installation, reconcile the exact migration catalogue and check that no intervening migration changed the 0059 module or kind lists. The branch alone does not prove that combined order. Validate both replacement checks, the two staff checks and the unique active-task index. The table scan and index build take an exclusive lock with a two-second lock wait and 15-second statement limit.
+
+The existing organisation and tenant policies, subject attribution, runtime grants and account wipe apply. Keep staff numbers separate from the directory that identifies them. Archive retains the row, including the role, dates and policy code. Account reset and deletion remove it. No email addresses, policy text or free-form personnel notes are required.
+
+Stop staff writers before the [0066 inverse](../database/proposals/0066-staff-checks-rollback.sql). Run in a reviewed transaction before the 0059 inverse. Any staff record, including an archived one, prevents rollback. Keep the schema and use a forward fix in that case.
+
+### Saving staff checks
+
+After 0066, the dashboard endpoint `tools/people` uses the selected customer company, current generation and existing organisation management and cyber assessment write permissions for reads and saves. It sends no webhook. The audit records the action, module and actor without staff details.
+
+Use `add` with kind `staff_check` for one task. Send a staff reference such as `Staff-007`, task, owner role, due date, version and completion date (`completed`). Use null for a pending completion and for the version on every task except policy acknowledgements. Completed acknowledgements require `confirmed: true` on the command. This records the administrator's confirmation of a specific version. It does not authenticate a staff signature or establish that G1 published the policy.
+
+An `update` needs the record ID and its last update timestamp. It can change the owner, complete a task or archive it. To correct a completed date or change the version, archive the old record and add a replacement. Archived records remain visible and count towards the 200-record limit. A conflict returns the current register for review. The separate checklist in #1641 still works in memory and does not send records to this endpoint.

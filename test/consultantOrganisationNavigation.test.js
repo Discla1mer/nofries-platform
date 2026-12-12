@@ -782,6 +782,7 @@ test('advertised paid status reads ten bindings and that page\'s status as text 
     const h = harness(); await flush();
     await h.reply(0, 200, state(null, GA, { paidFrameworkStatusAvailable: true }));
     expect(h.requests[1].url).toBe('/api/dashboard/organisations?limit=10');
+    expect(h.requests).toHaveLength(2);
     await h.reply(1, 200, listing([row(A, 'Client <b>A</b>'), row(B, 'Client B')], B));
     expect(h.requests[2].url).toBe('/api/dashboard/organisations/paid-framework-status');
     expect(h.requests[2].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
@@ -794,6 +795,7 @@ test('advertised paid status reads ten bindings and that page\'s status as text 
     expect(second.getAttribute('aria-label')).toBe('Client B · Open organisation');
     h.elements.dashboardMore.onclick(); await flush();
     expect(h.requests[3].url).toBe('/api/dashboard/organisations?limit=10&afterBindingId=' + B);
+    expect(h.requests).toHaveLength(4);
     await h.reply(3, 200, listing([row(C, 'Client C')]));
     expect(h.requests[4].url).toBe('/api/dashboard/organisations/paid-framework-status?afterBindingId=' + B);
     await h.reply(4, 200, { rows: [NIST_ROW(C, 'not_started')] });

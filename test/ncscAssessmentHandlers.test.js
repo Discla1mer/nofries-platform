@@ -542,3 +542,25 @@ describe('downloadable assessment report (#1041)', () => {
         expect(() => createNcscAssessmentHandlers({ service: h.service, guardMutation: h.guardMutation, reportEnabled: value })).toThrow();
     });
 });
+
+test('#632 review only accepts a deliberate draft, with the original assessment guard', async () => {
+    const h = harness(), path = 'assessment-1/reviewed';
+    h.service.reviewAnswer = jest.fn(async () => ({ saved: 'mfa', version: 1 }));
+    h.service.reviewed = jest.fn(async () => ({ answers: [] }));
+    const valid = { revisionSha256: 'a'.repeat(64), id: 'mfa', answer: 'We need to check.', reviewed: true, reuse: false, expectedVersion: 0 };
+    const send = body => h.handlers.handleRequest({ method: 'POST', body }, path);
+    const read = await h.handlers.handleRequest({ method: 'GET' }, path);
+    expect(read.body).toEqual({ answers: [] });
+    expect(read.headers['Cache-Control']).toContain('no-store');
+    expect(h.guardMutation).not.toHaveBeenCalled();
+    h.guardMutation.mockReturnValueOnce(false);
+    expectError(await send(valid), 403, 'ncsc_access_denied');
+    for (const invalid of [{ reviewed: false }, { answer: ' ' }, { answer: 'x'.repeat(1001) }, { reuse: 'yes' },
+        { revisionSha256: 'not-a-revision' }, { expectedVersion: -1 }, { reviewedAt: 'today' }, { organisationId: 'other' }]) {
+        expectError(await send({ ...valid, ...invalid }), 400, 'ncsc_input_invalid');
+    }
+    expect(h.service.reviewAnswer).not.toHaveBeenCalled();
+    expect((await send(valid)).body).toEqual({ saved: 'mfa', version: 1 });
+    expect(h.service.reviewAnswer).toHaveBeenCalledWith(expect.anything(), { ...valid, assessmentId: 'assessment-1' });
+    expect(h.service.execute).not.toHaveBeenCalled();
+});

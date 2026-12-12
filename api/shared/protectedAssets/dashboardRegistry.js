@@ -90,6 +90,17 @@
         const matched = pages.find(function (item) { return item.route === (key === 'plan' ? 'improvement-plan' : key); });
         return matched && Array.isArray(permitted) && permitted.includes(matched.key) ? matched : null;
     }
-    return Object.freeze({ schemaVersion: 1, modules: modules, pages, readinessChecks, services: services, paidFrameworks: paidFrameworks, sameFramework: sameFramework,
+    // Shared vocabulary for frozen NCSC review links. Keep existing codes and meanings stable.
+    const reviewRequests = Object.freeze({
+        topics: Object.freeze({
+            access: 'Record of the last access review',
+            mfa: 'Multi-factor authentication coverage',
+            patching: 'Recent patching report',
+            restore: 'Result of a backup restore test',
+            response: 'Incident response exercise record'
+        }),
+        statuses: Object.freeze({ requested: 'Requested', supplied: 'Supplied', followUp: 'Follow-up needed', closed: 'Closed' })
+    });
+    return Object.freeze({ schemaVersion: 1, modules: modules, pages, readinessChecks, reviewRequests, services: services, paidFrameworks: paidFrameworks, sameFramework: sameFramework,
         rendererIntegrity: rendererIntegrity, rendererAsset: rendererAsset, rendererSelection: rendererSelection, groups: Object.freeze(['Home', 'Assess', 'Plan', 'Proof', 'More']), resolveRoute: resolveRoute });
 }));

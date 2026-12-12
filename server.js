@@ -6,6 +6,7 @@ const { buildScopingDocument } = require('./lib/scopingDocument');
 const { buildSupportDocument } = require('./lib/supportDocument');
 const { buildPortalDocument } = require('./lib/portalDocument');
 const { buildDashboardDocument, withCustomerProvider } = require('./lib/dashboardDocument');
+const { errorDocument } = require('./lib/errorDocument');
 const { buildGatewayDocument } = require('./lib/gatewayDocument');
 const { renderHomeCampaign } = require('./js/home');
 const { withFrontendReleaseInformation } = require('./lib/frontendReleaseInfo');
@@ -1208,8 +1209,15 @@ if (configuration.tryDemo === true) {
 }
 mountPublicAssets(app);
 
+function sendErrorPage(req, res, file, status) {
+    const html = fs.readFileSync(path.join(__dirname, file), 'utf8');
+    const navigation = req.get('Sec-Fetch-Dest') === 'document' && req.method === 'GET';
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.status(status).type('html').send(errorDocument(html, dashboardDocument, navigation ? status : null));
+}
+
 app.use((req, res) => {
-    res.status(404).type('html').send(fs.readFileSync(path.join(__dirname, '404.html'), 'utf8'));
+    sendErrorPage(req, res, '404.html', 404);
 });
 
 app.use((error, req, res, next) => {
@@ -1222,7 +1230,7 @@ app.use((error, req, res, next) => {
         }
         return res.status(500).json({ error: 'No Fries could not complete that request' });
     }
-    return res.status(500).type('html').send(fs.readFileSync(path.join(__dirname, 'error.html'), 'utf8'));
+    return sendErrorPage(req, res, 'error.html', 500);
 });
 
 
@@ -1346,6 +1354,7 @@ function mountPublicAssets(application) {
     rootRoutes.push(['/help', 'help.html']);
     rootRoutes.forEach(([route, fileName]) => {
         application.get(route, (req, res) => {
+            if (fileName === '404.html' || fileName === 'error.html') return sendErrorPage(req, res, fileName, 200);
             if (fileName.endsWith('.html')) {
                 return res.type('html').send(withFrontendReleaseInformation(fs.readFileSync(path.join(__dirname, fileName), 'utf8')));
             }

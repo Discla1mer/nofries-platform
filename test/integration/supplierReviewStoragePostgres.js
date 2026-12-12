@@ -46,6 +46,23 @@ module.exports = function supplierReviewStorage({ connect, account, wipeTarget, 
             await expect(run(a, () => db.query(`UPDATE ${table} SET display_order=$1 WHERE record_id=$2`, [invalidOrder, row])))
                 .rejects.toMatchObject({ code: '23514' });
         }
+        const riskInverse = fs.readFileSync(require.resolve('../../database/proposals/0069-supplier-review-risk-rollback.sql'), 'utf8');
+        const risk = { tier: 'high', ownerRole: 'privacy_officer', dataShared: ['health', 'personal'],
+            cadence: 'six_monthly', nextReview: '2028-02-29' };
+        for (const entry of Object.entries(risk)) {
+            await run(a, () => update(row, { ...review(), risk: Object.fromEntries([entry]) }));
+        }
+        const scoped = { ...review(), risk };
+        await run(a, () => update(row, scoped));
+        for (const rejected of [null, {}, [], { note: 'fixture' }, { tier: null }, { tier: 'unknown' },
+            { ownerRole: 'fixture@example.invalid' }, { cadence: 3 }, { nextReview: null }, { nextReview: '2027-02-29' },
+            { nextReview: '2027-2-09' }, ...[null, [], 'health', ['none', 'public'], ['personal', 'personal'],
+                ['body'], [null], [['health']]].map(dataShared => ({ dataShared }))]) {
+            await expect(run(a, () => update(row, { ...scoped, risk: rejected }))).rejects.toMatchObject({ code: '23514' });
+        }
+        const saved = await run(a, () => db.query(`SELECT payload FROM ${table} WHERE record_id=$1`, [row]));
+        expect(saved.rows).toEqual([{ payload: scoped }]);
+        await expect(tx(db, () => db.query(riskInverse))).rejects.toThrow('supplier_risk_in_use');
         const invalid = [
             doc => { delete doc.decision; }, doc => { doc.decision = null; }, doc => { doc.plan = '\t'; },
             doc => { doc.product = 'x'.repeat(81); }, doc => { doc.instance = ' Training '; },
@@ -82,6 +99,7 @@ module.exports = function supplierReviewStorage({ connect, account, wipeTarget, 
         expect((await ledger()).rows).toEqual(installed);
         const wipe = repository();
         await run(a, () => db.query(`UPDATE ${table} SET archived=true WHERE record_id=$1`, [row]));
+        await expect(tx(db, () => db.query(riskInverse))).rejects.toThrow('supplier_risk_in_use');
         await run(a, () => insert(a));
         await wipe.reset(wipeTarget(a));
         expect((await run(a, read)).rowCount).toBe(0);
@@ -95,14 +113,19 @@ module.exports = function supplierReviewStorage({ connect, account, wipeTarget, 
             await db.query(`SELECT payload FROM ${table}`);
         })).rejects.toMatchObject({ code: '42501' });
 
-        // 0059 replaced the same checks after 0050, so its inverse runs first.
+        // Restore the 0050 trigger function before undoing the later table checks and 0050.
+        await tx(db, () => db.query(riskInverse));
+        await expect(run(a, () => insert(a, scoped))).rejects.toMatchObject({ code: '23514' });
+        await tx(db, () => db.query(fs.readFileSync(require.resolve('../../database/proposals/0066-staff-checks-rollback.sql'), 'utf8')));
         await tx(db, () => db.query(privacyInverse));
         await tx(db, () => db.query(inverse));
         expect((await ledger()).rowCount).toBe(0);
         expect(await permissions()).toEqual(installedPermissions);
         await expect(run(a, () => insert(a))).rejects.toMatchObject({ code: '23514' });
-        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0059_nz_privacy_register_records.sql']);
+        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0059_nz_privacy_register_records.sql', '0066_staff_checks.sql', '0069_supplier_review_risk.sql']);
         expect((await ledger()).rows).toEqual(installed);
         expect((await applyMigrations({ client: db })).applied).toEqual([]);
+        await run(a, () => insert(a, scoped));
+        await wipe.reset(wipeTarget(a));
     });
 };

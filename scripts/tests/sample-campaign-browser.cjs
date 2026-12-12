@@ -74,6 +74,7 @@ async function serve(route) {
     if (name === 'signup') return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': signupPage.contentSecurityPolicy }, body: signupPage.html });
     if (name === 'dashboard') return route.fulfill({ contentType: 'text/html', body: dashboard });
     if (name === 'api/external-customer-signup/state') return route.fulfill({ json: { state: { status: 'continue_to_dashboard' }, csrfToken: 'x'.repeat(43) } });
+    if (name === 'api/dashboard/session') return route.fulfill({ status: 401, json: { code: 'dashboard_session_required' } });
     if (name === 'api/enquiry') return route.fulfill({ json: { available: true } });
     if (name === 'favicon.ico') return route.fulfill({ status: 204 });
     assert.ok(roots.has(name), 'Unexpected fixture resource: ' + name);
