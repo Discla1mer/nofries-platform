@@ -14,7 +14,7 @@ function protectedDashboardApplication() {
         // #1008: the Not applicable review, used only while naReviewAvailable is true.
         'protectedAssets/naReviewPanel.js',
         'protectedAssets/organisationPicture.js', 'protectedAssets/improvementActionPlanView.js',
-        'protectedAssets/improvementActionPlanClient.js',
+        'protectedAssets/improvementActionPlanClient.js', 'protectedAssets/riskWorksheet.js',
         // #1084: the Evidence and Board Reports pages, used only while those modules are ready.
         'protectedAssets/evidenceRegister.js', 'protectedAssets/adminReportPreview.js', 'protectedAssets/accessReview.js', 'protectedAssets/deviceHealthCard.js', 'protectedAssets/microsoft365Card.js', 'protectedAssets/googleWorkspaceCard.js', 'protectedAssets/boardReports.js',
         // #1082, #1083: the free AI use check and IT review, used only while those modules are ready.

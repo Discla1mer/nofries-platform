@@ -2016,3 +2016,21 @@ body[data-page="operator-dashboard"][data-dashboard-state="ready"] .consultant-n
 @media (max-width: 48rem) {
     #dashboardAccountMenu:has(> a#dashboardAccountToggle) > .dashboard-account-identity { display: none !important; }
 }
+
+.risk-worksheet { width: min(45rem, calc(100% - 1.5rem)); max-height: 92dvh; box-sizing: border-box; padding: 1rem; border: 1px solid var(--dashboard-line); background: var(--dashboard-surface); color: var(--dashboard-ink); overflow-wrap: anywhere; }
+.risk-worksheet::backdrop { background: rgb(23 20 15 / 55%); }
+.risk-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.risk-heading h2, .risk-copy p, .risk-copy h4 { margin: .3rem 0; }
+.risk-copy { overflow-wrap: anywhere; }
+.risk-copy > section, .risk-entry { border-top: 1px solid var(--dashboard-line, #b9ae9b); padding: .6rem 0; }
+.risk-grid > span:not(:empty) { margin: -.25rem 0 1rem; font-size: .9375rem; }
+.risk-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 1rem; }
+.nofries-dashboard .risk-grid .dashboard-field, .risk-grid :is(select, input) { min-width: 0; max-width: 100%; }
+@media (min-width: 40rem) {
+    .risk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .risk-grid .risk-wide { grid-column: 1 / -1; }
+}
+@media print {
+    .risk-worksheet { display: none !important; }
+    .risk-entry { break-inside: avoid; }
+}

@@ -51,7 +51,7 @@ async function startFixture(root, persona, enabled, entitled) {
         'assessmentExplanation.js',
         'organisationPicture.js',
         'improvementActionPlanView.js',
-        'improvementActionPlanClient.js'
+        'improvementActionPlanClient.js', 'riskWorksheet.js'
     ]
         .map((name) => read('api/shared/protectedAssets/' + name))
         .join('\n');

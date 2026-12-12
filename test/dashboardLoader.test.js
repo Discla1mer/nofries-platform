@@ -417,6 +417,30 @@ describe('mounted retained Improvement Plan', () => {
         expect(stamp().dateTime).toBe(valid ? '2026-09-08T23:49:00.000Z' : before);
         h.window.dispatch('pagehide');
     });
+    test('the risk worksheet reads only due, applicable requirement links from the selected customer generation', async () => {
+        const h = harness({ improvement: true, hash: '#improvement-plan' }), session = state(A, GA, { purpose: 'customer' });
+        h.window.NoFriesRiskWorksheet = require('../api/shared/protectedAssets/riskWorksheet');
+        const model = JSON.parse(JSON.stringify(projection()));
+        model.modules.find(item => item.key === 'improvement_plan').state = 'ready';
+        model.modules.push({ key: 'own_requirements', state: 'ready' });
+        await flush(); await h.reply(0, 200, session); await h.reply(1, 200, listing());
+        await h.reply(2, 200, model); h.load(0); h.load(1); await flush();
+        await h.reply(3, 200, session); await h.reply(4, 200, empty(model));
+        const risk = h.improvementMounts[0].input.riskWorksheet;
+        expect(risk.current()).toBe(true);
+        const first = h.requests.length, links = risk.readLinks(); await flush();
+        const link = { requirementId: A, id: 'guide', version: '1', applicability: 'applies' };
+        await h.reply(first, 200, { schemaVersion: 1, editions: [{ id: 'guide', version: '1', title: 'Recovery' }],
+            queue: { items: [link, { ...link, version: '2' }, { ...link, applicability: 'unknown' }, { ...link, requirementId: C }], next: {} } });
+        await h.reply(first + 1, 200, { schemaVersion: 1, module: 'own_requirements', requirements: [{ requirementId: A, name: 'Supplier' }] });
+        expect(await links).toEqual({ items: ['Supplier · Recovery (1)'], more: true });
+        expect(h.requests.slice(first).map(r => [r.url, r.init.headers['X-NoFries-Dashboard-Generation'], r.init.body])).toEqual([
+            ['/api/dashboard/obligations', GA, undefined], ['/api/dashboard/tools/own-requirements', GA, undefined]]);
+        h.window.dispatch('pagehide');
+        expect(risk.current()).toBe(false);
+        await expect(risk.readLinks()).rejects.toThrow();
+        expect(h.requests).toHaveLength(first + 2);
+    });
     test('an unready module never installs the controller or requests retained plan data', async () => {
         const h = harness({ improvement: true, hash: '#improvement-plan' }); await flush(); await h.open();
         expect(h.mounts[0].config.mountImprovement).toBeUndefined();

@@ -1770,3 +1770,28 @@ describe('policy handoff from the current written reference', () => {
         }
     });
 });
+
+test('a risk worksheet uses only the current writable plan and named owners', async () => {
+    const riskWorksheet = { open: jest.fn(), current: jest.fn(() => true), organisation: 'Harbour Services' };
+    const options = { riskWorksheet };
+    const readOnly = harness({ options, canWrite: false }); await readOnly.controller.ready;
+    expect(button(readOnly, 'Prepare risk register')).toBeUndefined();
+    const first = append(seed(), 'assign', { ownerLabel: 'Ari', dueDate: '2026-10-02' });
+    const plan = append(first, 'assign', { ownerSubjectKey: ACTOR, dueDate: '2026-10-02' }, presentation(first).actions[1].actionId);
+    const h = harness({ options, plan }); await h.controller.ready;
+    const open = button(h, 'Prepare risk register');
+    riskWorksheet.current.mockReturnValue(false); open.click();
+    expect(riskWorksheet.open).not.toHaveBeenCalled();
+    riskWorksheet.current.mockReturnValue(true); open.click();
+    const [, sheet] = riskWorksheet.open.mock.calls[0];
+    expect(sheet.source).toMatch(/^Harbour Services .*Revision 2$/);
+    expect(sheet.actions.map(row => row.owner).filter(Boolean)).toEqual(['Ari']);
+    expect(JSON.stringify(sheet.actions)).not.toContain(ACTOR);
+    expect(h.request).toHaveBeenCalledTimes(3);
+    expect(sheet.current()).toBe(true);
+    await h.controller.refresh();
+    expect(sheet.current()).toBe(false);
+    h.controller.destroy();
+    open.click();
+    expect(riskWorksheet.open).toHaveBeenCalledTimes(1);
+});
