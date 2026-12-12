@@ -1053,12 +1053,11 @@
                 list.replaceChildren();
                 links.forEach(function (link) {
                     const item = element('li', '');
-                    // #921: the count includes link previews (chat apps, email
-                    // scanners), so it says "opens", and the last open is shown.
-                    const opens = link.viewCount === 0 ? 'Not opened yet.' : (link.viewCount === 1 ? 'Opened once' : 'Opened ' + link.viewCount + ' times') +
-                        (link.lastViewedAt ? ', last on ' + nzDate(link.lastViewedAt) : '') + ' (link previews count too).';
+                    const opens = link.viewCount === 0 ? 'Not opened yet.' : link.viewCount === 1 ? 'Opened once.' : 'Opened ' + link.viewCount + ' times.';
+                    const last = link.viewCount > 0 && typeof link.lastViewedAt === 'string' && nzDate(link.lastViewedAt);
                     const state = link.status === 'live' ? 'Expires ' + nzDate(link.expiresAt) : link.status === 'revoked' ? 'Revoked ' + nzDate(link.revokedAt) : 'Expired ' + nzDate(link.expiresAt);
-                    item.append(element('span', '', 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + opens));
+                    item.append(element('span', '', 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + opens +
+                        (last ? ' Last opened ' + last + '.' : '') + ' '));
                     if (link.status === 'live') item.append(revokeControl(link));
                     list.append(item);
                 });

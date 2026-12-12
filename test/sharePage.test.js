@@ -48,6 +48,30 @@ test('a live link renders the escaped summary with the self-assessment wording a
     expect(result.headers['Content-Security-Policy']).not.toMatch(/script-src|unsafe-inline/);
 });
 
+test.each([
+    'Slackbot-LinkExpanding 1.0', 'Mozilla/5.0 (compatible; Discordbot/2.0)', 'TelegramBot (like TwitterBot)',
+    'Twitterbot/1.0', 'LinkedInBot/1.0', 'facebookexternalhit/1.1', 'SkypeUriPreview/0.5',
+    'Mozilla/5.0 (compatible; MicrosoftPreview/2.0)', 'WhatsApp/2.24.1 A'
+])('a preview from %s gets the unavailable page without reading or counting the summary', async agent => {
+    const view = jest.fn(async () => row);
+    const request = { ...req('/api/share/' + TOKEN), headers: { 'user-agent': agent } };
+    const result = await handleShareRequest(request, { view, clientKey: 'preview' });
+    expect(result.status).toBe(404);
+    expect(result.body).toContain('This link is not available');
+    expect(result.headers['Cache-Control']).toBe('no-store');
+    expect(view).not.toHaveBeenCalled();
+});
+
+test('opening the shared link in a browser after a preview records one open', async () => {
+    const view = jest.fn(async () => row);
+    const get = agent => handleShareRequest({ ...req('/api/share/' + TOKEN), headers: { 'user-agent': agent } },
+        { view, clientKey: 'fixture' });
+    await get('Slackbot-LinkExpanding 1.0');
+    expect((await get('Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 WhatsApp/2.24.1')).status).toBe(200);
+    expect(view).toHaveBeenCalledTimes(1);
+    expect(view).toHaveBeenCalledWith(TOKEN);
+});
+
 test('unknown, revoked or expired links, HEAD requests and bad rows all get the same 404', async () => {
     const missing = await handleShareRequest(req(), { view: async () => null, clientKey: 'a', log: silent });
     const head = await handleShareRequest(req(undefined, 'HEAD'), { view: async () => row, clientKey: 'b', log: silent });
