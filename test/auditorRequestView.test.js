@@ -5,6 +5,7 @@ const { auditorRequestView } = require('../api/shared/auditor/requestView');
 const { auditorFixture, AUDITOR } = require('./fixtures/auditorViewFixture');
 const { SUBJECT, NOW, clone } = require('./fixtures/ncscAssessmentFixture');
 const { resolvePortalPermission, PERMISSIONS } = require('../api/shared/appLifecycle/portalPermissions');
+const { NCSC_V2_CONTEXT } = require('../api/shared/assessmentEngine/ncscProfileSet');
 
 const path = '/api/auditor/requests';
 function app(host) {
@@ -48,6 +49,31 @@ test('one named subject reads only the current list and has no dashboard permiss
     expect((await read(f)).text).toContain('no requests for you yet');
     expect(f.audits.map(a => a.revision)).toEqual([4, 5]);
     expect(f.audits[0].requestId).not.toBe(f.audits[1].requestId);
+});
+
+test('a superseded NCSC entitlement covers its replacement only with exact assignment and list pins', async () => {
+    const env = jest.replaceProperty(process, 'env', { ...process.env, NOFRIES_NCSC_PROFILE_V2: 'true' });
+    try {
+        const f = auditorFixture();
+        const { authority, assignment, list } = f.snapshot;
+        const { profileRef, profile } = NCSC_V2_CONTEXT;
+        const previous = '2026-11-18.1';
+        authority.entitlementState.grants.find(g => g.grantId === 'synthetic-product').frameworks[0].version = previous;
+        authority.flags.frameworks[0].version = previous;
+        assignment.profileRef = profileRef;
+        list.profileRef = profileRef;
+        list.requests = [{ controlId: profile.controls[0].id, status: 'requested' }];
+        expect((await read(f)).status).toBe(200);
+        list.profileRef = { ...profileRef, profileVersion: previous };
+        closed(await read(f));
+        list.profileRef = profileRef;
+        assignment.profileRef = { ...profileRef, profileVersion: previous };
+        closed(await read(f));
+        assignment.profileRef = profileRef;
+        process.env.NOFRIES_NCSC_PROFILE_V2 = 'false';
+        closed(await read(f));
+        expect(f.audits).toHaveLength(1);
+    } finally { env.restore(); }
 });
 
 test('no write, alternate resource, caller-selected scope or bearer link resolves review authority', async () => {

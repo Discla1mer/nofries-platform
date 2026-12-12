@@ -10,7 +10,7 @@ const { resolvePortalPermission } = require('../appLifecycle/portalPermissions')
 const { resolveEntitlements } = require('../appLifecycle/entitlementDomain');
 const { resolveOrganisation } = require('../appLifecycle/tenantDomain');
 const { copy, digest, equal, fields, freeze, instant, revision, subject, uuid } = require('../appLifecycle/dashboardRuntimeRecords');
-const { readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
+const { listsNcscProfile, readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
 const { apiSecurityHeaders } = require('../securityHeaders');
 
 const STATUS = Object.freeze({ requested: 'Requested', supplied: 'Supplied', followUp: 'Follow-up needed', closed: 'Closed' });
@@ -46,8 +46,7 @@ function project(context, snapshot, at) {
 
     const pinned = readableNcscProfileContext(grant.profileRef);
     const access = resolveEntitlements(entitlementState, tenantAggregate, scope, at, flags);
-    if (!pinned || !access.product || !access.frameworks.some(row => row.moduleId === 'cyber_security' &&
-        row.profileId === pinned.profileRef.profileId && row.version === pinned.profileRef.profileVersion)) deny();
+    if (!pinned || !access.product || !listsNcscProfile(access.frameworks, pinned.profileRef)) deny();
 
     // The list is independently bound to the assignment, including the
     // catalogue hashes. Only fixed titles and statuses reach the page.
