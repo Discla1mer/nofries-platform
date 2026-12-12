@@ -2016,3 +2016,16 @@ body[data-page="operator-dashboard"][data-dashboard-state="ready"] .consultant-n
 @media (max-width: 48rem) {
     #dashboardAccountMenu:has(> a#dashboardAccountToggle) > .dashboard-account-identity { display: none !important; }
 }
+
+.staff-checklist { margin-block: 1rem; }
+.staff-checklist :is(.staff-fields, .staff-task) { display: grid; gap: .85rem; align-items: end; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.staff-checklist .staff-task { border-top: 1px solid var(--dashboard-line); padding-block: 1rem; align-items: center; overflow-wrap: anywhere; }
+.staff-checklist .staff-task p { margin-bottom: 0; }
+.staff-checklist .staff-task span { color: var(--dashboard-muted); }
+.staff-checklist :is(.dashboard-field, input, select) { min-width: 0; }
+.staff-checklist .staff-task .dashboard-button { justify-self: start; }
+.staff-checklist section { margin-block-start: 1rem; }
+.staff-checklist [role="status"] { margin-top: .75rem; }
+.staff-checklist .na-review-actions { margin-top: 1rem; }
+.staff-checklist [hidden] { display: none !important; }
+@media print { .staff-checklist { display: none; } }
