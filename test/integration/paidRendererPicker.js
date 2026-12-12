@@ -265,6 +265,10 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity }) => {
                         for (const value of [control.title + ' — Unverified', ...control.guidance.startingActions, ...control.guidance.evidenceExamples]) expect(text).toContain(value);
                     }
                     expect(text).toContain(publication.statements.claim);
+                    for (const line of [...publication.statements.limitations, 'Keep patient details out of the report.']) {
+                        await page.locator('.health-readiness').getByText(line, { exact: true }).waitFor();
+                        expect(text).toContain(line);
+                    }
                     expect(text).toContain('Fictional clinic email and clinical portal');
                     expect(text).toContain('HML15 · HISO 10029.3:2023, PDF p. 76');
                     expect(text).toContain('HSUP unmapped');

@@ -19,7 +19,13 @@ test('email and portal MFA and offboarding do not establish separate evidence ch
         expect(blocks).toContainEqual(['p', control.guidance.startingActions[0]]);
         expect(blocks).toContainEqual(['p', 'Evidence to check: ' + control.guidance.evidenceExamples[0]]);
     }
-    expect(blocks).toContainEqual(['p', profile.statements.claim]);
+    const claim = blocks.findIndex(([tag, text]) => tag === 'p' && text === profile.statements.claim);
+    expect(claim).toBeGreaterThan(-1);
+    expect(profile.statements.limitations).toContainEqual(expect.stringContaining('risk tolerance and threat reviews unassessed'));
+    expect(blocks.slice(claim + 1, claim + 2 + profile.statements.limitations.length)).toEqual([
+        ...profile.statements.limitations.map(text => ['p', text]),
+        ['p', 'Keep patient details out of the report.']
+    ]);
     // #1582: the report gives the NZ date of the answers, not the internal ID, revision or UTC date.
     expect(blocks[1]).toEqual(['p', 'Answers as at 8 Dec 2026']);
     expect(JSON.stringify(blocks)).not.toMatch(/synthetic-clinic|Revision|UTC/);

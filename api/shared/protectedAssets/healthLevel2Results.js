@@ -95,6 +95,7 @@
         const a = record.assessment;
         return [['h2', 'Health Level 2 readiness report'], ['p', 'Answers as at ' + new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(a.submission.submittedAt))],
             ['p', 'Scope: ' + a.scopePopulation.description], ['p', publication.statements.claim],
+            ...publication.statements.limitations.map(text => ['p', text]),
             ['p', 'Keep patient details out of the report.'],
             ['h3', 'Improvement plan'], ['p', gaps.length ? 'Start with access and sign-in. Assign an owner and review date for each action. Keep evidence locally.' : 'All sampled practices were reported in place. Review the remaining official criteria.'],
             ...gaps.flatMap(row => [['h4', row.title + ' — ' + row.status], ['p', row.action], ['p', 'Evidence to check: ' + row.evidence]]),
