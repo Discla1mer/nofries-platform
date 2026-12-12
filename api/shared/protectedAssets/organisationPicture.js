@@ -961,6 +961,8 @@
                 empty.append(node('p', 'picture-first-use-intro', forClient
                     ? 'No saved assessments yet. Answer questions about this organisation to see where it stands and what to fix first.'
                     : 'No saved assessments yet. Answer questions about your business to see where you stand and what to fix first.'));
+                const reminder = !forClient && questionnaire.checkReminder(doc.defaultView);
+                if (reminder) empty.append(node('p', 'picture-first-use-intro', reminder));
                 // #708: a short checklist with progress. Setting up the
                 // organisation is already done when this card shows; the
                 // remaining steps follow the first assessment.
