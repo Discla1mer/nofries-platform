@@ -1224,7 +1224,7 @@
         const aiPage = toolReady('ai_governance') ? aiGovernancePageOptions(cycle, snapshot, toolWrite) : null;
         const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId, Boolean(aiPage)) : null;
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite,
-            model.context.displayName, Boolean(aiPage), Boolean(reviewPage)) : null;
+            model.context.displayName, Boolean(aiPage), Boolean(reviewPage), cyber?.inventoryControls) : null;
         const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot) : null;
         const privacyPage = toolReady('nz_privacy_register') && window.NoFriesNzPrivacyRegisters ? privacyRegistersPage(cycle, snapshot) : null;
         const readinessMounts = {};
@@ -2756,6 +2756,23 @@
                             } } : {}) });
             };
         }
+        // Keep the approved framework edition and control IDs together, as in obligations/catalogue.
+        // Only expose the primary readable check. Other profiles may use different control titles.
+        const { frameworkId, frameworkVersion } = value.metadata.profileRef;
+        mountCyber.inventoryControls = {
+            choices: value.metadata.controls.map(({ id, title }) => ({
+                title, ref: { frameworkId, frameworkVersion, controlId: id }
+            })),
+            async confirm() {
+                const result = await request(cycle, '/api/dashboard/modules/cyber_security', undefined, snapshot.generation);
+                if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                if (result.status === 401 || result.status === 403) {
+                    const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+                }
+                const fresh = requireSuccess(result);
+                if (fresh.context?.organisationId !== organisationId || cyberContract(fresh) !== contract) throw invalid();
+            }
+        };
         return mountCyber;
     }
     // Overview's Actions card. Reads only the existing plan index and list
@@ -3830,7 +3847,7 @@
         if (tools.answers) { inputs.support = tools.answers.payload.support || {}; inputs.actions = tools.answers.payload.actions || {}; }
         return inputs;
     }
-    function itOptimisationPageOptions(cycle, snapshot, canWrite, organisation, includeAi, includeReviews) {
+    function itOptimisationPageOptions(cycle, snapshot, canWrite, organisation, includeAi, includeReviews, inventoryControls) {
         const review = window.NoFriesItReview;
         if (!review || typeof review.mount !== 'function') return null;
         return function (root, presentation) {
@@ -3844,8 +3861,8 @@
                 if (includeAi) sources.push(['ai_governance', ['ai_tool']]);
                 if (includeReviews) sources.push(['supplier_review', ['supplier_review']]);
                 const inventory = window.NoFriesAssetInventory.mount(panel, holder, {
-                    organisation, includeAi, includeReviews,
-                    async read(selected) {
+                    organisation, includeAi, includeReviews, controls: inventoryControls?.choices,
+                    async read(selected, hasLinks) {
                         const live = () => panel.isConnected && selected() && readinessSelectionCurrent(cycle, snapshot);
                         const rows = [];
                         for (const [key, kinds] of sources) {
@@ -3860,6 +3877,10 @@
                                     Array.isArray(row.payload)) throw invalid();
                                 rows.push(row);
                             }
+                        }
+                        if (hasLinks) {
+                            await inventoryControls.confirm();
+                            if (!live()) throw invalid();
                         }
                         return rows;
                     }

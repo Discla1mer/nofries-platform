@@ -2705,6 +2705,58 @@ describe('ready Cyber composition', () => {
             expect(h.requests.some(r => r.url.includes('/tools/'))).toBe(false);
             h.window.dispatch('pagehide');
         });
+        const twins = tools('it_optimisation', ['first', 'second'].map(recordId =>
+            saved('device_group', { name: 'Studio laptops' }, { recordId })));
+        async function linkFirst() {
+            const h = await start();
+            await h.reply(6, 200, twins);
+            expect(h.elements.dashboardApp.textContent).toMatch(/do not prove.*Count unknown/);
+            control(h, 'Link controls').click();
+            const inputs = h.elements.dashboardApp.querySelectorAll('input').filter(input => input.type === 'checkbox');
+            inputs[2].checked = inputs[4].checked = true;
+            control(h, 'Done').click();
+            expect(h.elements.dashboardApp.textContent).toContain('Assets and their Importance · Patching');
+            control(h, 'Download CSV').click(); await flush();
+            return h;
+        }
+        test('links only the chosen row to versioned controls for review, without saving them', async () => {
+            const h = await linkFirst();
+            await h.reply(7, 200, twins);
+            expect(h.requests[8].url).toBe('/api/dashboard/modules/cyber_security');
+            expect(h.requests[8].init.method).toBe('GET');
+            expect(h.requests[8].init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
+            await h.reply(8, 200, h.cyberProjection);
+            const file = await h.window.URL.createObjectURL.mock.calls[0][0].text();
+            const [header, first, second] = file.split('\r\n');
+            expect(header).toContain('Control IDs for review only');
+            expect(file).not.toMatch(/first|second/);
+            const [frameworkId, frameworkVersion, ids] = first.slice(1, -1).split('","').slice(-3);
+            expect(ids).toBe('NF-NCSC-MCSS-AI-01 | NF-NCSC-MCSS-PA-01');
+            expect(h.cyberProjection.metadata.profileRef).toMatchObject({ frameworkId, frameworkVersion });
+            const controls = ids.split(' | ').map(controlId => ({ frameworkId, frameworkVersion, controlId }));
+            require('../api/shared/obligations/catalogue').createObligationCatalogue({ editions: [], controls, mappings: [] });
+            expect(second.endsWith(',"","",""')).toBe(true);
+            control(h, 'Back to IT review').click();
+            control(h, 'View asset inventory').click(); await flush();
+            await h.reply(9, 200, twins);
+            expect(control(h, 'Change controls')).toBeUndefined();
+            h.window.dispatch('pagehide');
+        });
+        test.each(['replaced', 'organisation', 'edition', 'revoked', 'left'])('blocks a stale control link (%s)', async reason => {
+            const h = await linkFirst();
+            const rows = structuredClone(twins);
+            if (reason === 'replaced') rows.records[0].recordId = 'replacement';
+            await h.reply(7, 200, rows);
+            const projection = structuredClone(h.cyberProjection);
+            if (reason === 'organisation') projection.context.organisationId = B;
+            if (reason === 'edition') projection.metadata.profileRef.frameworkVersion = 'other';
+            if (reason === 'left') control(h, 'Back to IT review').click();
+            await h.reply(8, reason === 'revoked' ? 403 : 200, projection);
+            expect(h.window.URL.createObjectURL).not.toHaveBeenCalled();
+            expect(control(h, 'Change controls')).toBeUndefined();
+            if (reason === 'replaced') expect(h.elements.dashboardApp.textContent).toContain('links were cleared');
+            h.window.dispatch('pagehide');
+        });
         test('only ready sources, active rows and allowed fields reach the screen and freshly checked CSV', async () => {
             const h = await start({ optional: true });
             for (const offset of [6, 9]) {
