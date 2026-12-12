@@ -48,6 +48,22 @@
             if (focus) h.focus();
         }
         let order = 'vendor', ascending = true, query = '';
+        function reviewDate(date) {
+            if (!date) return 'Not set';
+            return date + (date < asOf ? ' · Overdue' : date === asOf ? ' · Due today' : '');
+        }
+        function cellValue(record, key) {
+            if (key === 'nextReview') return reviewDate(record.risk?.nextReview);
+            if (key === 'ownerRole' || key === 'tier') return record.risk?.[key] ? label(record.risk[key]) : 'Not set';
+            return key === 'decision' ? label(record.decision) : record[key];
+        }
+        function compareRows(a, b) {
+            const x = a.payload, y = b.payload;
+            const result = order === 'tier' ?
+                domain.riskOptions.tier.indexOf(x.risk?.tier) - domain.riskOptions.tier.indexOf(y.risk?.tier) :
+                cellValue(x, order).localeCompare(cellValue(y, order), 'en-NZ');
+            return result * (ascending ? 1 : -1);
+        }
         function list(focus) {
             heading('Your reviews', focus);
             if (canWrite && save) content.append(button('Add review', () => edit()));
@@ -63,10 +79,11 @@
             }
             if (!rows.length) { content.append(node('p', 'No recorded reviews for this organisation.')); return; }
             const table = node('table');
-            table.className = 'picture-trend-table dashboard-register-table';
+            table.className = 'picture-trend-table dashboard-register-table evidence-table supplier-risk-table';
             table.createCaption().textContent = 'Reviews by vendor, product, plan and instance';
             const header = table.createTHead().insertRow();
-            const columns = { vendor: 'Vendor', product: 'Product', plan: 'Plan', instance: 'Instance', decision: 'Decision' };
+            const columns = { vendor: 'Vendor', product: 'Product', plan: 'Plan', instance: 'Instance', decision: 'Decision',
+                tier: 'Risk tier', ownerRole: 'Owner role', nextReview: 'Next review' };
             for (const [key, title] of Object.entries(columns)) {
                 const th = node('th');
                 th.scope = 'col';
@@ -76,15 +93,19 @@
                     order = key; list(false);
                     content.querySelector('[aria-sort] button').focus();
                 });
+                sort.className = 'evidence-sort';
                 th.append(sort); header.append(th);
             }
             const body = table.createTBody();
-            for (const row of rows.slice().sort((a, b) => a.payload[order].localeCompare(b.payload[order], 'en-NZ') * (ascending ? 1 : -1))) {
+            for (const row of rows.slice().sort(compareRows)) {
                 const tr = body.insertRow();
                 for (const key of Object.keys(columns)) {
                     const td = tr.insertCell();
-                    if (key === 'instance') td.append(button(row.payload.instance, () => show(row)));
-                    else td.textContent = key === 'decision' ? label(row.payload[key]) : row.payload[key];
+                    const caption = node('span', columns[key]);
+                    caption.className = 'evidence-cell-label';
+                    caption.setAttribute('aria-hidden', 'true');
+                    const value = key === 'instance' ? button(row.payload.instance, () => show(row)) : node('span', cellValue(row.payload, key));
+                    td.append(caption, value);
                 }
             }
             const scroll = node('div');
@@ -92,19 +113,21 @@
             scroll.tabIndex = 0;
             scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Review register');
             const filter = node('label', 'Filter reviews');
-            filter.className = 'dashboard-field dashboard-register-filter';
+            filter.className = 'dashboard-field supplier-risk-filter';
             const search = node('input');
             search.type = 'search';
             search.value = query;
             filter.append(search);
             const empty = node('p', 'No matching reviews.');
-            empty.className = 'dashboard-register-filter';
             empty.setAttribute('role', 'status');
             function filterRows() {
                 query = search.value;
                 const term = query.trim().toLocaleLowerCase('en-NZ');
-                for (const row of body.rows) row.classList.toggle('dashboard-register-excluded', !row.textContent.toLocaleLowerCase('en-NZ').includes(term));
-                empty.hidden = Array.from(body.rows).some(row => !row.classList.contains('dashboard-register-excluded'));
+                for (const row of body.rows) {
+                    const values = Array.from(row.cells, cell => cell.lastElementChild.textContent).join(' ');
+                    row.hidden = !values.toLocaleLowerCase('en-NZ').includes(term);
+                }
+                empty.hidden = Array.from(body.rows).some(row => !row.hidden);
             }
             search.addEventListener('input', filterRows);
             filterRows();
@@ -163,6 +186,13 @@
             content.append(node('p', [record.vendor, record.plan, record.intendedUse].join(' · ')),
                 node('p', 'Reviewer decision: ' + label(record.decision)), node('p', 'Evidence as at ' + asOf),
                 node('p', 'Each layer gets a score when current evidence covers at least 70% of its weight. The reviewer chooses the outcome for this use.'));
+            if (record.risk) {
+                const { dataShared, cadence } = record.risk;
+                content.append(node('h3', 'Supplier risk'),
+                    node('p', 'Risk tier · ' + cellValue(record, 'tier') + ' · Owner role · ' + cellValue(record, 'ownerRole')),
+                    node('p', 'Data shared · ' + (dataShared ? dataShared.map(label).join(', ') : 'Not recorded')),
+                    node('p', 'Next review · ' + reviewDate(record.risk.nextReview) + ' · ' + (cadence ? label(cadence) : 'No schedule')));
+            }
             for (const [key, name] of Object.entries(layerNames)) {
                 const details = node('details');
                 const { coverage, score, evidence } = scores[key];
@@ -196,6 +226,50 @@
             });
             content.append(confirm, cancel);
         }
+        function riskFields(form, risk = {}) {
+            const group = node('fieldset');
+            group.append(node('legend', 'Supplier risk (optional)'),
+                node('p', 'Choose the role responsible for this review. This gives no access. Set the next date separately from evidence expiry.'));
+            const inputs = {};
+            for (const [key, title] of Object.entries({ tier: 'Risk tier', ownerRole: 'Owner role', cadence: 'Review frequency' })) {
+                inputs[key] = field(group, title, select(['not_set', ...domain.riskOptions[key]], risk[key] || 'not_set'));
+            }
+            const date = field(group, 'Next review', node('input'));
+            date.type = 'date';
+            date.max = '9999-12-31';
+            date.value = risk.nextReview || '';
+            const data = node('fieldset');
+            data.className = 'supplier-risk-data';
+            data.append(node('legend', 'Data shared'), node('p', 'Choose all that apply. Leave blank if unknown.'));
+            const boxes = domain.riskOptions.dataShared.map(value => {
+                const input = node('input');
+                input.type = 'checkbox';
+                input.value = value;
+                input.checked = Boolean(risk.dataShared?.includes(value));
+                input.addEventListener('change', () => {
+                    if (!input.checked) return;
+                    for (const other of boxes) {
+                        if (other !== input && (value === 'none' || other.value === 'none')) other.checked = false;
+                    }
+                });
+                const wrap = node('label');
+                wrap.append(input, node('span', ' ' + label(value)));
+                data.append(wrap);
+                return input;
+            });
+            group.append(data);
+            form.append(group);
+            return () => {
+                const result = {};
+                for (const [key, input] of Object.entries(inputs)) {
+                    if (input.value !== 'not_set') result[key] = input.value;
+                }
+                if (date.value) result.nextReview = date.value;
+                const selected = boxes.filter(input => input.checked).map(input => input.value);
+                if (selected.length) result.dataShared = selected;
+                return result;
+            };
+        }
         function edit(row) {
             const original = row?.payload;
             heading(original ? 'Edit supplier review' : 'Add supplier review', true);
@@ -210,6 +284,7 @@
                 input.readOnly = Boolean(original);
                 inputs[key] = field(form, name, input);
             }
+            const readRisk = riskFields(form, original?.risk);
             const layers = {};
             for (const [key, name] of Object.entries(layerNames)) {
                 const group = node('details');
@@ -253,6 +328,8 @@
                 if (form.inert || !root.contains(form)) return;
                 const payload = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value]));
                 payload.decision = decision.value;
+                const risk = readRisk();
+                if (Object.keys(risk).length) payload.risk = risk;
                 payload.layers = Object.fromEntries(Object.entries(layers).map(([key, items]) =>
                     [key, Object.fromEntries(Object.entries(items).map(([category, read]) => [category, read()]))]));
                 try { domain.normaliseRecord(payload); } catch {

@@ -26,6 +26,10 @@ describe('Health proof pack host (#1273)', () => {
         expect(evidence).toEqual({ scope, pin, revision: expect.stringMatching(/^[0-9a-f]{64}$/), statuses: { mfa: 'reviewed', restore: 'unknown' } });
         expect(tx.query.mock.calls[0][1]).toEqual(['t', 'o', 's']);
         expect(tx.query.mock.calls[0][0]).toContain('FOR SHARE');
+        payload.risk = { tier: 'critical', dataShared: ['health'], ownerRole: 'clinical_lead' };
+        const changed = await loadSupplierEvidence(tx, scope, pin, ['mfa', 'restore']);
+        expect(changed.revision).not.toBe(evidence.revision);
+        expect(changed).toEqual({ ...evidence, revision: changed.revision });
         tx.query.mockResolvedValueOnce({ rows: [] });
         expect(await loadSupplierEvidence(tx, scope, pin, ['mfa'])).toBeNull();
     });

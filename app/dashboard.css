@@ -270,6 +270,10 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .dashboard-profile-form label { font-weight: 600; }
 .dashboard-profile-form input, .dashboard-profile-form select { box-sizing: border-box; width: 100%; min-height: 2.875rem; padding: .6rem; border: 1px solid var(--dashboard-control-border); border-radius: .5rem; color: var(--dashboard-ink); background: var(--dashboard-surface); font: inherit; }
 .dashboard-profile-form .dashboard-button { justify-self: start; }
+@media screen and (max-width: 72rem) { .supplier-risk-table caption { display: block; } }
+.supplier-risk-filter { display: grid; gap: .35rem; max-width: 28rem; margin-block: 1rem .5rem; }
+.supplier-risk-data label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
+.dashboard-profile-form .supplier-risk-data input { width: 1.25rem; height: 1.25rem; min-height: 0; padding: 0; }
 .picture-toolbar select { min-width: 0; max-width: 100%; flex: 1 1 18rem; min-height: 2.875rem; padding: .6rem; border: 1px solid var(--dashboard-line); border-radius: .5rem; color: var(--dashboard-ink); background: var(--dashboard-surface); font: inherit; }
 .picture-source { margin: 1.25rem 0 .6rem !important; font-size: var(--dashboard-font-small); color: var(--dashboard-muted); }
 .picture-scope { border-left: 3px solid var(--dashboard-yellow); padding: .25rem 1rem; margin: 1rem 0 1.5rem; }

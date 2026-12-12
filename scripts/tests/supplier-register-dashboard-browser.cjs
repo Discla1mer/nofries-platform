@@ -55,6 +55,21 @@ async function checkWidth(browser, fixture, width, revoke) {
         const scope = { Vendor: 'Harbour Example', Product: 'Canvas', Plan: 'Team', Instance: 'Lab ' + width,
             'Intended use': 'Fictional workshop equipment' };
         for (const [name, value] of Object.entries(scope)) await page.getByRole('textbox', { name, exact: true }).fill(value);
+        const risk = { tier: 'high', ownerRole: 'privacy_officer', cadence: 'quarterly',
+            dataShared: ['personal', 'health'], nextReview: '2026-09-02' };
+        await page.getByLabel('Risk tier').selectOption(risk.tier);
+        await page.getByLabel('Owner role').selectOption(risk.ownerRole);
+        await page.getByLabel('Review frequency').selectOption(risk.cadence);
+        await page.getByLabel('Next review').fill(risk.nextReview);
+        const data = page.getByRole('group', { name: 'Data shared', exact: true });
+        await data.getByLabel('None').check();
+        await data.getByLabel('Personal').check();
+        await data.getByLabel('Health').check();
+        assert.equal(await data.getByLabel('None').isChecked(), false);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS) {
+            await page.screenshot({ path: path.join(process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS, 'risk-form-' + width + '.png'), fullPage: true });
+        }
         await page.getByText('Vendor evidence', { exact: true }).click();
         const identity = page.locator('details').filter({ has: page.getByText('Vendor evidence', { exact: true }) }).getByRole('group', { name: 'Identity', exact: true });
         await identity.getByLabel('Evidence result').selectOption('pass');
@@ -64,7 +79,22 @@ async function checkWidth(browser, fixture, width, revoke) {
         await page.getByRole('button', { name: 'Save review' }).click();
         await page.getByText('Review saved.', { exact: true }).waitFor();
         await page.reload();
+        await page.getByRole('button', { name: 'Next review', exact: true }).click();
+        await page.getByLabel('Filter reviews').fill('Not a real role');
+        await page.getByText('No matching reviews.', { exact: true }).waitFor();
+        await page.getByLabel('Filter reviews').fill('Overdue');
+        const caption = page.getByText('Reviews by vendor, product, plan and instance', { exact: true });
+        assert.ok(await caption.evaluate(element => element.clientWidth > 180));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS) {
+            await page.screenshot({ path: path.join(process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS, 'risk-list-' + width + '.png'), fullPage: true });
+        }
         await page.getByRole('button', { name: 'Lab ' + width }).click();
+        assert.ok(await page.getByText('Next review · 2026-09-02 · Overdue · Quarterly').isVisible());
+        assert.ok(await page.getByText('Data shared · Personal, Health').isVisible());
+        if (process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS) {
+            await page.screenshot({ path: path.join(process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS, 'risk-review-' + width + '.png'), fullPage: true });
+        }
         assert.ok(await page.getByText('Reviewer decision: Needs review').isVisible());
         await page.getByText('Vendor evidence · 0% coverage · Score withheld', { exact: true }).click();
         assert.ok(await page.getByText(/Identity \(25%\) · Stale/).isVisible());
@@ -81,6 +111,9 @@ async function checkWidth(browser, fixture, width, revoke) {
         assert.ok(await topics.first().isChecked());
         const original = await draft.inputValue();
         assert.match(original, /multi-factor authentication/);
+        for (const detail of [risk.tier, risk.cadence, risk.ownerRole, 'privacy officer', risk.nextReview, 'health']) {
+            assert.ok(!original.toLowerCase().includes(detail));
+        }
         for (const value of [...Object.values(scope), 'Needs review', '2026-09-01']) assert.ok(!original.includes(value));
         const selectDraft = page.getByRole('button', { name: 'Select questions', exact: true });
         await selectDraft.click();
@@ -120,6 +153,7 @@ async function checkWidth(browser, fixture, width, revoke) {
         const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download register' }).click()]);
         const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
         assert.equal(exported.organisationId, fixture.binding.scope.organisationId);
+        assert.deepEqual(exported.records.find(item => item.review.instance === scope.Instance).review.risk, risk);
         assert.ok(exported.records.some(item => item.archived && item.review.instance === scope.Instance));
         if (width === 1440) {
             let unexpectedDownload = false;
