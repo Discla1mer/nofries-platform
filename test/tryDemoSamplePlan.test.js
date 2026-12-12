@@ -22,6 +22,8 @@ test('the read-only December plan, Evidence and Board Reports share the same fic
 
     const evidence = mounts.mountEvidence(dom.root);
     expect(dom.root.textContent).toMatch(/Test the recovery of a backup.*Office manager/);
+    expect(dom.root.textContent).toContain('File first recorded 47 days ago');
+    expect(dom.root.textContent).toMatch(/Reference first recorded 95 days ago.*Proof out of date · 4 days overdue/);
     evidence.destroy();
     mounts.mountBoardReports(dom.root);
     expect(dom.root.textContent).toContain('Test recovery from a backup · Owner: Office manager');

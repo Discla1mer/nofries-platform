@@ -19,8 +19,7 @@
     font: inherit;
     padding: .45rem;
 }
-[data-page="supplier-review"] summary { cursor: pointer; padding-block: .7rem; font-weight: 700; }
-[data-page="supplier-review"] dl { margin: 0; }
+[data-page="supplier-review"] dl { margin: 0; border-top: 1px solid var(--line); }
 [data-page="supplier-review"] dt { margin-top: .7rem; font-weight: 700; }
 [data-page="supplier-review"] dd { margin: .2rem 0 0; }
 [data-page="supplier-review"] .review-score { color: var(--green-dark); font-size: 1.25rem; font-weight: 700; }
