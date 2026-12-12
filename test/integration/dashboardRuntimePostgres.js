@@ -4998,6 +4998,37 @@ function registerRealPostgresTests() {
                 }
                 await loginClean();
             });
+            test.each(['admin', 'viewer'])('HTTP NCSC review link with the restricted %s membership', async role => {
+                const h = await ncscHttpSetup({ customerProvider: true, customerAccountType: 'company', role,
+                    appFactory: ({ dashboard }) => require('../../server').createNoFriesApp({ dashboard: { ...dashboard, shareLinksEnabled: true } }) });
+                const send = command => h.post('share-links', command).set(generationHeader, h.generation);
+                const command = { action: 'createReview', expiresInDays: 30, requests: [{ topic: 'restore', status: 'requested' }] };
+                if (role === 'viewer') {
+                    httpJson(await send(command), 403, 'share_links_access_denied');
+                } else {
+                    httpJson(await send(command), 409, 'share_link_no_results');
+                    httpJson(await h.ncscPost(createCommand()), 201);
+                    httpJson(await h.ncscPost(saveCommand()), 200);
+                    httpJson(await h.ncscPost(submitCommand()), 200);
+                    const created = await send(command); httpJson(created, 200);
+                    expect(created.body.created.review).toBe(true);
+                    const path = '/api/share/' + created.body.token;
+                    const seen = await http(h.app).get(path);
+                    expect(seen.status).toBe(200);
+                    expect(seen.text).toContain('Result of a backup restore test</dt><dd>Requested');
+                    expect(seen.text).not.toMatch(/Overall readiness|patching report|<script|<form/i);
+                    const older = await h.get('share-links', h.generation); httpJson(older, 200);
+                    expect(older.body.links[0]).not.toHaveProperty('review');
+                    expect(older.body.links[0].shareId).toBe(created.body.created.shareId);
+                    const listing = await h.get('share-links', h.generation).set('X-NoFries-Dashboard-Capabilities', 'review-links-v1');
+                    httpJson(listing, 200);
+                    expect(listing.body.links).toMatchObject([{ review: true, viewCount: 1 }]);
+                    expect(listing.text).not.toMatch(/requests|token|restore/);
+                    httpJson(await send({ action: 'revoke', shareId: created.body.created.shareId }), 200);
+                    expect((await http(h.app).get(path)).status).toBe(404);
+                }
+                await loginClean();
+            });
             test('HTTP NCSC synthetic HQ creates, saves, resumes and submits once on the restricted LOGIN', async () => {
                 const h = await ncscHttpSetup();
                 const empty = await h.get('ncsc/assessments?limit=10', h.generation); httpJson(empty, 200);

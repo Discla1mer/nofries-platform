@@ -13,6 +13,7 @@
 // hopeless.
 const { apiSecurityHeaders } = require('../securityHeaders');
 const { telemetryKey } = require('../funnelCounts');
+const { reviewRequests } = require('../protectedAssets/dashboardRegistry');
 
 const PATH = /^\/(?:api\/)?share\/([A-Za-z0-9_-]{43})$/;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -22,7 +23,7 @@ const MAX_BUCKETS = 2000;
 const MAX_IN_FLIGHT = 4;
 const VIEW_SQL = `UPDATE nofries.dashboard_share_links
     SET view_count = view_count + 1, last_viewed_at = date_trunc('milliseconds', clock_timestamp())
-    WHERE token_sha256 = $1 RETURNING summary, expires_at`;
+    WHERE token_sha256 = $1 RETURNING summary, expires_at, created_at`;
 
 function createLimiter(max) {
     const buckets = new Map();
@@ -52,7 +53,7 @@ const clientLimiter = createLimiter(CLIENT_MAX);
 let inFlight = 0;
 function resetShareRateLimitForTests() { failedLimiter.clear(); clientLimiter.clear(); inFlight = 0; }
 
-const { tokenDigest } = require('./shareLinksService');
+const { tokenDigest, normaliseRequests } = require('./shareLinksService');
 
 function createShareViewReader({ pool }) {
     if (!pool || typeof pool.connect !== 'function') throw new Error('share_pool_invalid');
@@ -120,8 +121,34 @@ function notFound() {
 
 // The stored summary was built server-side (shareLinksService); it is still
 // escaped and shape-checked here so a bad row can only produce a 404.
-function render(summary, expiresAt) {
+function render(summary, expiresAt, createdAt) {
     const text = value => { if (typeof value !== 'string' || !value) throw new Error(); return escape(value); };
+    if (summary?.schemaVersion === 2) {
+        if (summary.kind !== 'ncsc-review' || Object.keys(summary).sort().join(',') !== 'kind,organisationName,requests,schemaVersion,submittedAt' ||
+            typeof summary.submittedAt !== 'string' || new Date(summary.submittedAt).toISOString() !== summary.submittedAt ||
+            !createdAt || !expiresAt) throw new Error();
+        const requests = normaliseRequests(summary.requests);
+        const rows = requests.map(({ topic, status }) =>
+            `<dt>${text(reviewRequests.topics[topic])}</dt><dd>${text(reviewRequests.statuses[status])}</dd>`).join('\n');
+        return document('NCSC review requests', `<article class="board-paper">
+<header>
+<p>Read-only review for</p>
+<h1>${text(summary.organisationName)}</h1>
+<p>NCSC Cyber Security Framework · Self-assessment submitted ${escape(date(summary.submittedAt))}</p>
+</header>
+<h2>Evidence requests</h2>
+<p>The organisation reported these statuses on ${escape(date(createdAt))}. This list stays as it was on that date.</p>
+<dl>
+${rows}
+</dl>
+<footer>
+<p>Ask the organisation directly for evidence or an update. This link gives no access to files or the dashboard.</p>
+<p>No Fries has not verified these statuses or issued a certification.</p>
+<p>Anyone with this link can read the list until ${escape(date(expiresAt))} unless the organisation revokes it sooner.</p>
+<p><a href="/privacy.html#share-links">Privacy notice</a></p>
+</footer>
+</article>`);
+    }
     if (!summary || summary.schemaVersion !== 1 || !Array.isArray(summary.functions) || !Array.isArray(summary.controlsInPlace)) throw new Error();
     const functions = summary.functions.map(item => `<dt>${text(item.title)}</dt><dd>${item.status === 'scored'
         ? `${text(item.lower)} to ${text(item.upper)}` : 'Not scored'}</dd>`).join('\n');
@@ -177,7 +204,7 @@ async function handleShareRequest(req, { view, clientKey, log = console }) {
     } finally { inFlight -= 1; }
     if (!row) { failedLimiter.spend(key); return notFound(); }
     try {
-        return { status: 200, isRaw: true, headers: apiSecurityHeaders({ ...HEADERS }), body: render(row.summary, row.expires_at) };
+        return { status: 200, isRaw: true, headers: apiSecurityHeaders({ ...HEADERS }), body: render(row.summary, row.expires_at, row.created_at) };
     } catch (_) { return notFound(); }
 }
 
