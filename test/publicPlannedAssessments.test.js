@@ -22,9 +22,18 @@ test('public paid assessment copy states one NZ$9.90 monthly price for both chec
     expect(text).toContain('request the paid assessments');
 });
 
-test('the locked assessment price matches the monthly public bundle', () => {
+test('Help and All checks point to the public price and identify the free local checks', () => {
+    const help = read('help.html');
+    expect(text).toContain('Essential Eight ML1 (Maturity Level 1), NZ Privacy and AU Privacy self-checks');
+    expect(text).toContain('open All checks in your dashboard and choose Request access');
+    expect(help).toMatch(/Free self-checks[\s\S]*Essential Eight ML1[\s\S]*NZ Privacy[\s\S]*AU Privacy/);
+    expect(help).toContain('NIST CSF 2.0, ISO 27001 and Health Level 2 readiness checks');
+    expect(help).toContain('href="/pricing.html#pricing-checks"');
+    expect(help).not.toContain('NZ$9.90');
+    expect(help).toContain('Privacy registers for mapping personal information and tracking requests need the paid plan');
     const dashboard = read('api/shared/protectedAssets/dashboardShell.js');
-    expect(dashboard).toContain('NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.');
+    expect(dashboard).toContain('/pricing.html#pricing-checks');
+    expect(dashboard).not.toContain('NZ$9.90');
     expect(dashboard).not.toMatch(/NZ\$990|Invoice plan for|Choose a plan/);
 
 });

@@ -14,10 +14,18 @@ test('the homepage health link leads to the registered public guide', () => {
     expect(PUBLIC_ROOT_FILES).toContain('health-records-review.html');
 });
 
-test('manual profiles open independently of an assessment and cite their own editions', () => {
-    const profiles = [...page.matchAll(/<details [^>]*name="health-profile" id="([^"]+)">([\s\S]*?)<\/details>/g)];
+test('both profiles show their scope and evidence on the page and cite their own editions', () => {
+    const profiles = [...page.matchAll(/<section id="([^"]+)"[^>]*>([\s\S]*?)<\/section>/g)];
     expect(profiles.map(match => match[1])).toEqual(['micro-small', 'supplier']);
+    expect(page).not.toMatch(/<(?:details|summary)\b|\shidden\b/);
+    for (const [, id, section] of profiles) {
+        expect(page).toContain(`href="#${id}"`);
+        expect(section).toContain(`<h2 id="${id}-title">`);
+        expect(section).toContain('Evidence to review locally');
+    }
     expect(profiles[0][2]).toMatch(/at least two/);
+    expect(profiles[0][2]).toContain('25 staff or fewer');
+    expect(profiles[0][2]).toContain('below 10,000');
     expect(profiles[0][2]).toContain('HISO 10029.2:2023');
     expect(profiles[0][2]).toContain('HMS18');
     expect(profiles[1][2]).toContain('HISO 10029.4:2025');

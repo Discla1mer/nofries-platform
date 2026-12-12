@@ -18,6 +18,9 @@ const NOW = '2026-11-11T00:00:00.000Z', BINDING = '10000000-0000-4000-8000-00000
 const SESSION = '/api/dashboard/session', DIRECTORY = '/api/dashboard/organisations?limit=50', BOOTSTRAP = '/api/dashboard/bootstrap';
 const SCRIPT = '/api/dashboard/app.js?v=' + 'A'.repeat(43), STYLE = '/api/dashboard/dashboard.css?v=' + 'A'.repeat(43), MODULE = '/api/dashboard/modules/cyber_security';
 const LIST = '/api/dashboard/ncsc/assessments';
+const CURRENT = LIST + '?view=current', FIRST_PLANS = '/api/dashboard/improvement/plans?limit=20';
+const TEN = '/api/dashboard/organisations?limit=10', STATUS = '/api/dashboard/organisations/paid-framework-status';
+const WITNESS = 'X-NoFries-Dashboard-Witness', TAG = 'c'.repeat(64);
 const READ = LIST + '/assessment-latest';
 const PLANS = '/api/dashboard/improvement/plans?limit=5';
 const PLAN_LIST = planId => '/api/dashboard/improvement/list?planId=' + planId;
@@ -26,7 +29,7 @@ const ids = ['dashboardEntry', 'dashboardStatusPanel', 'dashboardHeading', 'dash
     'dashboardSignIn', 'dashboardSignOut', 'dashboardChooser', 'dashboardChoices', 'dashboardMore', 'dashboardApp',
     'dashboardApplicationIntegrity', 'dashboardStyleIntegrity'];
 
-function harness(route, failure, warm = false, store = null, cyberState = 'ready', saved = null, plans = null, combined = false, binding = BINDING) {
+function harness(route, failure, warm = false, store = null, cyberState = 'ready', saved = null, plans = null, combined = false, binding = BINDING, customer) {
     const { document, window } = createDom(), started = Date.now(), trace = [], mounts = [];
     const elements = Object.fromEntries(ids.map(id => [id, document.createElement('div')]));
     document.body = document.createElement('body'); document.head = document.createElement('head');
@@ -53,6 +56,23 @@ function harness(route, failure, warm = false, store = null, cyberState = 'ready
         [LIST]: { schemaVersion: 1, assessments: saved ? [saved.summary] : [], nextAfterAssessmentId: null },
         [READ]: saved ? { schemaVersion: 1, assessment: saved.detail } : { code: 'dashboard_not_found' } };
     const timing = { ...delays };
+    if (customer) {
+        Object.assign(session, { purpose: 'customer', accountType: 'company', liveAssessmentAvailable: true });
+        if (customer.consultant) {
+            Object.assign(session, { accountType: 'consultant', paidFrameworkStatusAvailable: true });
+            payloads[TEN] = payloads[DIRECTORY]; timing[TEN] = timing[DIRECTORY];
+            payloads[STATUS] = { rows: [] }; timing[STATUS] = 170;
+        }
+        if (route === 'cyber-security') {
+            window.NoFriesDashboardRegistry = require('../api/shared/protectedAssets/dashboardRegistry');
+            payloads[MODULE].paidFrameworks = [];
+        }
+        if (route === 'evidence') {
+            for (const key of ['improvement_plan', 'evidence']) model.modules.find(item => item.key === key).state = 'ready';
+            payloads[CURRENT] = { schemaVersion: 1, current: null, draft: null, answeredAt: null }; timing[CURRENT] = 80;
+            payloads[FIRST_PLANS] = { schemaVersion: 1, plans: [], nextAfterPlanId: null }; timing[FIRST_PLANS] = 150;
+        }
+    }
     if (plans) {
         payloads[PLANS] = { schemaVersion: 1, plans: plans.index, nextAfterPlanId: null }; timing[PLANS] = 100;
         for (const [planId, list] of Object.entries(plans.lists)) { payloads[PLAN_LIST(planId)] = list; timing[PLAN_LIST(planId)] = 80; }
@@ -65,7 +85,7 @@ function harness(route, failure, warm = false, store = null, cyberState = 'ready
             actions: plans && combined !== 'no_actions' ? { lists: Object.values(plans.lists), more: false } : null };
     }
     function schedule(url, options, deliver) {
-        const key = url.startsWith(LIST + '?') ? LIST : url;
+        const key = url.startsWith(LIST + '?') && url !== CURRENT ? LIST : url;
         if (!Object.hasOwn(timing, key)) throw new Error('Unexpected request: ' + url);
         const event = { url: key, start: Date.now() - started, options }; trace.push(event);
         setTimeout(() => { event.end = Date.now() - started; deliver(key); }, warm && [SCRIPT, STYLE].includes(key) ? 0 : timing[key]);
@@ -79,7 +99,8 @@ function harness(route, failure, warm = false, store = null, cyberState = 'ready
             ['ncsc_denied', 'ncsc_denied_separately'].includes(combined) && key === LIST;
         const value = unavailable ? { code: 'dashboard_unavailable' } : refused ? { code: 'ncsc_access_denied' } : denied ? { code: 'dashboard_access_denied' } : payloads[key];
         resolve({ status: unavailable ? 503 : refused || denied ? 403 : missing ? 404 : 200, ok: !unavailable && !refused && !denied && !missing, redirected: false, type: 'basic',
-            headers: { get: name => name.toLowerCase() === 'content-type' ? 'application/json; charset=utf-8' : null },
+            headers: { get: name => name.toLowerCase() === 'content-type' ? 'application/json; charset=utf-8' :
+                name === WITNESS && options.headers[WITNESS] === '1' && customer?.marker !== undefined ? key === SESSION ? TAG : customer.marker : null },
             json: async () => value, text: async () => JSON.stringify(value) });
     }));
     document.head.append = node => {
@@ -93,6 +114,10 @@ function harness(route, failure, warm = false, store = null, cyberState = 'ready
                     metadata: JSON.parse(JSON.stringify(input.metadata)), fetch: input.fetch }) };
                 window.NoFriesNcscQuestionnaire = questionnaire; window.NoFriesOrganisationPicture = picture;
                 if (plans) window.NoFriesImprovementActionPlanClient = { mount: () => ({ destroy() {} }) };
+                if (route === 'evidence') {
+                    window.NoFriesImprovementActionPlanClient = { mount() {}, readApplicableActions() {} };
+                    window.NoFriesEvidenceRegister = { mount(root) { root.textContent = 'Evidence loaded'; return { destroy() {} }; } };
+                }
             }
             if (node.onload) node.onload();
         });
@@ -104,6 +129,85 @@ function harness(route, failure, warm = false, store = null, cyberState = 'ready
 
 beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(new Date(NOW)); });
 afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); });
+
+const customer = (route, marker, failure, consultant = false) =>
+    harness(route, failure, false, null, 'ready', null, null, true, BINDING, { marker, consultant });
+test('#1447 a server without witness support retains the two-session Evidence sequence', async () => {
+    const h = customer('evidence', undefined, null, true);
+    await jest.advanceTimersByTimeAsync(649);
+    expect(h.trace.filter(row => row.url === SESSION).map(row => row.start)).toEqual([0, 470]);
+    expect(h.elements.dashboardApp.textContent).not.toContain('Evidence loaded');
+    await jest.advanceTimersByTimeAsync(1);
+    expect(h.elements.dashboardApp.textContent).toContain('Evidence loaded');
+    h.window.dispatch('pagehide');
+});
+test.each([null, STATUS])('#1447 consultant Evidence starts four reads together and keeps optional status failure local (%s)', async failure => {
+    const h = customer('evidence', TAG, failure, true);
+    await jest.advanceTimersByTimeAsync(549);
+    expect(h.mounts).toEqual([]);
+    expect(h.trace.slice(6).map(({ url, start }) => [url, start])).toEqual(
+        [LIST, CURRENT, FIRST_PLANS, STATUS].map(url => [url, 380]));
+    expect(h.trace.at(-1).options.headers).toMatchObject({ [WITNESS]: '1', 'X-NoFries-Dashboard-Generation': GENERATION });
+    await jest.advanceTimersByTimeAsync(failure ? 71 : 1);
+    expect(h.mounts).toEqual([failure ? 620 : 550]);
+    expect(h.trace.filter(row => row.url === SESSION)).toHaveLength(failure ? 2 : 1);
+    expect(h.trace.filter(row => row.url !== SESSION)).toHaveLength(9);
+    expect(h.elements.dashboardApp.textContent).toContain('Evidence loaded');
+    h.window.dispatch('pagehide');
+});
+test('#1447 leaving during the first page cancels all outstanding reads before display', async () => {
+    const h = customer('evidence', TAG, null, true);
+    await jest.advanceTimersByTimeAsync(400);
+    h.window.dispatch('pagehide');
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(h.trace.slice(6).map(row => row.options.signal.aborted)).toEqual([true, true, true, true]);
+    expect(h.mounts).toEqual([]);
+});
+test.each(['evidence', 'cyber-security', 'overview'])('#1447 %s reuses the opening session only after the first page confirms it', async route => {
+    const h = customer(route, TAG);
+    const first = route === 'overview' ? '/api/dashboard/modules/overview?view=first-paint' : LIST;
+    const end = route === 'overview' ? 480 : 490;
+    await jest.advanceTimersByTimeAsync(end - 1);
+    expect(h.mounts).toEqual([]);
+    const early = h.trace.slice(6);
+    expect(early.map(row => row.url)).toEqual(route === 'evidence' ? [LIST, CURRENT, FIRST_PLANS] : [first]);
+    for (const row of early) {
+        expect(row.start).toBe(380);
+        expect(row.options).toMatchObject({ method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+            headers: { 'X-NoFries-Dashboard-Generation': GENERATION } });
+    }
+    expect(early[0].options.headers[WITNESS]).toBe('1');
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(h.mounts).toEqual([end]);
+    expect(h.trace.filter(row => row.url === SESSION)).toHaveLength(1);
+    expect(h.trace.slice(6)).toEqual(early);
+    expect(h.elements.dashboardApp.textContent).toContain(route === 'evidence' ? 'Evidence loaded' :
+        route === 'overview' ? 'No checks started yet.' : 'Not started');
+    h.window.dispatch('pagehide');
+});
+test.each([null, 'd'.repeat(64)])('#1447 missing or different witness %s still requires a successful closing session', async tag => {
+    const h = customer('evidence', tag, SESSION);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(h.trace.filter(row => row.url === SESSION)).toHaveLength(2);
+    expect(h.mounts).toEqual([]);
+    expect(h.elements.dashboardApp.hidden).toBe(true);
+    h.window.dispatch('pagehide');
+});
+test.each([LIST, CURRENT])('#1447 a refused %s is consumed once and clears the selected page', async path => {
+    const h = customer('evidence', TAG, path, true);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(h.trace.filter(row => row.url === path)).toHaveLength(1);
+    expect(h.document.body.dataset.dashboardState).toBe('denied');
+    expect(h.elements.dashboardApp.hidden).toBe(true);
+    h.window.dispatch('pagehide');
+});
+test('#1447 an unavailable first paint falls back to the separate list after a fresh session', async () => {
+    const h = harness('overview', null, false, null, 'ready', null, null, 'unavailable', BINDING, { marker: TAG });
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(h.trace.slice(6).map(row => row.url)).toEqual(['/api/dashboard/modules/overview?view=first-paint', SESSION, LIST]);
+    expect(h.elements.dashboardApp.textContent).toContain('No checks started yet.');
+    h.window.dispatch('pagehide');
+});
 
 // Five waves: session -> directory + projection -> assets + Cyber Security module -> closing session witness -> saved list.
 // #343 starts the module read as soon as the projection lists it ready, beside the protected assets, so mount is at

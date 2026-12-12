@@ -290,4 +290,6 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             httpJson(await h.report(accepted), 200);
         });
     });
+
+    require('./accessReviewReceiptStoragePostgres')({ setup, review, confirm, getOwnerPool, nextId, subject });
 };

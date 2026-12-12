@@ -105,9 +105,12 @@
         }
         const horizon = today && new Date(Date.parse(today + 'T00:00:00.000Z') + DUE_SOON_DAYS * 86400000).toISOString().slice(0, 10);
         const byDue = (a, b) => a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : a.actionId < b.actionId ? -1 : a.actionId > b.actionId ? 1 : 0;
-        const item = action => ({ title: (name => name ? name + ': ' + action.rationale.suggestedAction.charAt(0).toLowerCase() +
-                action.rationale.suggestedAction.slice(1) : action.rationale.suggestedAction)(profiles.length === 1
-                ? controlName(metadata, action.itemId) : sharedControlName(profiles, action.itemId)),
+        function actionTitle(action) {
+            const name = profiles.length === 1 ? controlName(metadata, action.itemId) : sharedControlName(profiles, action.itemId);
+            const work = action.rationale.suggestedAction.replace(/^Ask your (?:email or )?IT provider to ([a-z])/, (_, initial) => initial.toUpperCase());
+            return name ? name + ': ' + work.charAt(0).toLowerCase() + work.slice(1) : work;
+        }
+        const item = action => ({ title: actionTitle(action),
             dueDate: action.dueDate, status: action.status,
             actionId: action.actionId, planId: action.planId, planRevision: action.planRevision, ...(action.source ? { source: action.source } : {}),
             // #690, #889: a membership assignment ("Assign to me") has no label. Name it
@@ -961,6 +964,8 @@
                 empty.append(node('p', 'picture-first-use-intro', forClient
                     ? 'No saved assessments yet. Answer questions about this organisation to see where it stands and what to fix first.'
                     : 'No saved assessments yet. Answer questions about your business to see where you stand and what to fix first.'));
+                const reminder = !forClient && questionnaire.checkReminder(doc.defaultView);
+                if (reminder) empty.append(node('p', 'picture-first-use-intro', reminder));
                 // #708: a short checklist with progress. Setting up the
                 // organisation is already done when this card shows; the
                 // remaining steps follow the first assessment.

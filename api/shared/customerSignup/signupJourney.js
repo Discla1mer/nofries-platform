@@ -29,6 +29,21 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         if (text !== undefined) node.textContent = text;
         return node;
     };
+    // Display only. The signup page and dashboard run in separate documents.
+    function appendCheckReminder() {
+        const key = 'nofries-check-reminder';
+        try {
+            const store = doc.defaultView.sessionStorage;
+            const raw = store.getItem(key);
+            if (!raw) return;
+            const match = /^(board|scam):(\d{13})$/.exec(raw);
+            const age = match ? Date.now() - Number(match[2]) : -1;
+            if (age < 0 || age >= 3600000) { store.removeItem(key); return; }
+            root.append(element('p', match[1] === 'board'
+                ? 'Finish the check to get a one-page summary for your board.'
+                : 'If bank details change, call your supplier on a number you already know before paying.'));
+        } catch (_) { /* Blocked storage leaves the usual card. */ }
+    }
     // 10 Dec 2026: show the accepted text with its own structure (headings,
     // lists, paragraphs). Only presentation changes: every line is shown
     // verbatim as text, and texts without blank lines keep the old layout.
@@ -139,6 +154,7 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
                 root.append(reset, element('span', ' · '), help);
                 if (supportReference) root.append(element('p', 'If this keeps happening, email hello@nofries.nz and quote reference ' + supportReference + '.'));
             } else if (creating) {
+                appendCheckReminder();
                 // #1551: the page opens Microsoft's create-account page by
                 // itself. This card only shows while that page loads, with
                 // one fallback action and no second Create account button.
@@ -170,6 +186,7 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
                 (creating ? '' : 'New here? ') + 'Microsoft emails you a code, then you choose a password.'));
         } else if (state.status === 'setup_details' && customerTransport && typeof client.completeSetup === 'function') {
             heading.textContent = 'Set up your organisation';
+            appendCheckReminder();
             root.append(element('p', 'Signed in as ' + state.email));
             const form = element('form');
             const controls = {}, validateText = [], counters = [];
@@ -293,6 +310,7 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
             setupSignOut();
         } else if (state.status === 'terms' && validTerms(state)) {
             heading.textContent = 'Review your terms';
+            appendCheckReminder();
             root.append(element('p', 'Your email is verified. Check your schedule and agreement, then tick the box below to accept.'));
             const scheduled = Object.hasOwn(state, 'scheduleId');
             // #735: the summary and the full texts come first, then the accept

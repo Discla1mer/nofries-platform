@@ -6,7 +6,7 @@ const { createDashboardRequestDatabase } = require('./database/dashboardRequestD
 const { createTenantRequestContext, requireTenantRequestContext } = require('./appLifecycle/tenantRequestContext');
 const { createPostgresDashboardRepository, DashboardPersistenceError } = require('./appLifecycle/postgresDashboardRepository');
 const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage, normaliseNcscSelector,
-    normaliseNcscApplicabilityDecision } = require('./ncscAssessmentService');
+    normaliseReviewedAnswer, normaliseNcscApplicabilityDecision } = require('./ncscAssessmentService');
 const { copy, fields, freeze, equal, scope, subject, digest } = require('./appLifecycle/dashboardRuntimeRecords');
 const { hostResourceForRoute } = require('./appLifecycle/dashboardRuntimeEvents');
 const { createPostgresEvidenceMetadataRepository } = require('./appLifecycle/postgresEvidenceMetadataRepository');
@@ -102,7 +102,7 @@ function createDashboardResourceRuntime(options) {
 
             async function invoke(operation, method, args) {
                 let pair;
-                const ncsc = ['ncsc.list', 'ncsc.read', 'ncsc.execute'].includes(operation);
+                const ncsc = ['ncsc.list', 'ncsc.read', 'ncsc.execute', 'ncsc.review'].includes(operation);
                 const evidence = operation === 'evidence.read' || operation === 'evidence.upload';
                 try {
                     pair = binding.createOperation(operation);
@@ -224,15 +224,19 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ConsultantAssignmentError ? error : new ConsultantAssignmentError(); }
                 finally { if (pair) pair.finish(); }
             }
-            async function tools(moduleKey, input, onDisclosure) {
+            async function tools(moduleKey, input, onDisclosure, account) {
                 let pair;
                 try {
                     if (!toolModules.includes(moduleKey)) throw new ToolRecordsError();
-                    pair = binding.createOperation(`tool.${moduleKey}.${input === undefined ? 'read' : 'write'}`, context);
+                    pair = binding.createOperation(`tool.${moduleKey}.${input === undefined ? 'read' : 'write'}`, context, moduleKey === 'people' ? { account } : undefined);
                     const result = moduleKey === 'own_requirements'
                         ? await ownRequirements({ database: pair.database, audit: pair.audit, context }, input)
                         : await toolRecords({ database: pair.database, clock: pair.clock, audit: pair.audit, context }, moduleKey, input);
                     pair.clock();
+                    if (moduleKey === 'people') {
+                        pair.assertPeopleDisclosure();
+                        onDisclosure(pair.assertPeopleDisclosure);
+                    }
                     if (PAID_WORKFLOW_MODULES.includes(moduleKey)) {
                         pair.assertReviewDisclosure();
                         const canWrite = input === undefined && pair.reviewWritable();
@@ -462,6 +466,12 @@ function createDashboardResourceRuntime(options) {
                         return invoke('ncsc.execute', 'confirmNcscAnswers', [selected, input]);
                     },
                     // #1008: Not applicable answers and their reviews, as one read operation.
+                    async readReviewedAnswers(contextInput, selector) {
+                        return invoke('ncsc.read', 'readReviewedAnswers', [matchingContext(contextInput), normaliseNcscSelector(selector)]);
+                    },
+                    async saveReviewedAnswer(contextInput, command) {
+                        return invoke('ncsc.review', 'saveReviewedAnswer', [matchingContext(contextInput), normaliseReviewedAnswer(command)]);
+                    },
                     async readNcscApplicability(contextInput, selector) {
                         const selected = matchingContext(contextInput), input = normaliseNcscSelector(selector);
                         return invoke('ncsc.read', 'readNcscApplicability', [selected, input]);

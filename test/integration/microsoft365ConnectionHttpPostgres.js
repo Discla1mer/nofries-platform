@@ -6,7 +6,8 @@ const { tuples } = require('../../api/shared/appLifecycle/paidFrameworkDecisions
 module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, generationHeader }) {
     const path = 'evidence/microsoft-365';
     const CLIENT = '11111111-2222-4333-8444-555555555555', DIRECTORY = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-    const ENV = { NOFRIES_M365_CLIENT_ID: CLIENT, NOFRIES_M365_CLIENT_SECRET: 'synthetic-client-secret-value', NOFRIES_PUBLIC_URL: 'https://nofries.example' };
+    const ENV = { NOFRIES_M365_CLIENT_ID: CLIENT, NOFRIES_M365_CLIENT_SECRET: 'synthetic-client-secret-value',
+        NOFRIES_PUBLIC_URL: 'https://nofries.example', NOFRIES_M365_CHECKS_ENABLED: 'false' };
     const jwt = claims => ['e30', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'sig'].join('.');
     const stored = async () => (await getOwnerPool().query('SELECT revision, status, directory_id FROM nofries.dashboard_m365_connections ORDER BY revision')).rows;
     const audits = async () => (await getOwnerPool().query("SELECT payload FROM nofries.dashboard_runtime_audit WHERE payload->>'action'='evidence.link'")).rows;
@@ -105,6 +106,34 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             expect(await stored()).toEqual([{ revision: 1, status: 'connected', directory_id: DIRECTORY }, { revision: 2, status: 'disconnected', directory_id: null }]);
         });
 
+        test('extra checks use only the bound organisation and never create evidence or change the connection', async () => {
+            const h = await setup();
+            httpJson(await h.m365({ action: 'connect', state: await signIn(h), code: 'c'.repeat(40) }), 200);
+            fetchSpy.mockClear();
+            expect((await h.m365({ action: 'checks' })).body).toEqual({ state: 'not_available' });
+            expect(fetchSpy).not.toHaveBeenCalled();
+            process.env.NOFRIES_M365_CHECKS_ENABLED = 'true';
+            expect((await h.m365({ action: 'status' })).body).toEqual({ state: 'connected', latest: null, checksAvailable: true });
+            expect(fetchSpy).not.toHaveBeenCalled();
+            fetchSpy.mockImplementation(async url => {
+                if (url === 'https://login.microsoftonline.com/' + DIRECTORY + '/oauth2/v2.0/token') return Response.json({ access_token: 'fixture' });
+                if (new URL(url).pathname === '/v1.0/users') return Response.json({ value: [{ id: 'guest', userType: 'Guest', accountEnabled: true }] });
+                return Response.json({}, { status: 403 });
+            });
+            const operationId = nextId();
+            const result = await h.m365({ action: 'checks', operationId }); httpJson(result, 200);
+            expect(result.body).toEqual({ state: 'checks', operationId, reading: { observedAt: h.state.now,
+                expiresAt: new Date(Date.parse(h.state.now) + 7 * 86400000).toISOString(), defaults: null, adminMfa: null,
+                adminCapable: null, legacy: null, guests: { matched: 1, total: 1 }, inactive: null, encryption: null, compliance: null } });
+            expect(await reads()).toEqual([]);
+            expect(await audits()).toHaveLength(1);
+            expect(await stored()).toHaveLength(1);
+            httpJson(await h.m365({ action: 'disconnect' }), 200);
+            fetchSpy.mockClear();
+            expect((await h.m365({ action: 'checks' })).body).toEqual({ state: 'not_connected' });
+            expect(fetchSpy).not.toHaveBeenCalled();
+        });
+
         test('a sign-in from another directory or a tampered state saves nothing', async () => {
             const h = await setup();
             const state = await signIn(h);
@@ -118,7 +147,9 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
 
         test('a viewer cannot start or connect', async () => {
             const h = await setup({ role: 'viewer' });
-            for (const action of ['status', 'start', 'review']) expect((await h.m365({ action })).status).toBe(403);
+            process.env.NOFRIES_M365_CHECKS_ENABLED = 'true';
+            for (const action of ['status', 'start', 'review', 'checks']) expect((await h.m365({ action })).status).toBe(403);
+            expect(fetchSpy).not.toHaveBeenCalled();
             expect(await stored()).toEqual([]);
         });
     });

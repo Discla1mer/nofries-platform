@@ -155,3 +155,90 @@ test('printing shows only a copy of the report, then restores the page', () => {
     expect(page.classList.contains('picture-print-hide')).toBe(false);
     expect(root.classList.contains('picture-print-hide')).toBe(false);
 });
+
+describe('custom framework from chosen requirements', () => {
+    const requirements = [
+        row(1, { name: 'Access', owner: 'Kay', source: 'Customer v1', status: 'met' }),
+        row(2, { name: 'Leavers', source: 'Customer v1', status: 'in_progress' }),
+        row(3, { name: 'Access', source: 'Customer v10', owner: 'Lee' }),
+        row(4, { name: 'Unrelated', source: 'Another agreement' })
+    ];
+    const choose = root => button(root, 'Build a custom framework').click();
+    const review = root => button(root, 'Review selection').click();
+    function toggle(el, checked = true) {
+        el.checked = checked;
+        for (const change of el.events.change) change({ currentTarget: el });
+    }
+    const boxes = root => all(root, 'input').filter(el => el.type === 'checkbox');
+    function name(root) {
+        const [title, edition] = all(root, 'input');
+        title.value = 'Service <b>review</b>';
+        edition.value = '2026.4';
+    }
+    test('needs an explicit name, edition and selection and never preselects a status', () => {
+        expect(button(mounted({}), 'Build a custom framework')).toBeUndefined();
+        const root = mounted({ requirements });
+        choose(root);
+        expect(boxes(root).every(box => !box.checked)).toBe(true);
+        review(root);
+        expect(root.textContent).toContain('Enter a framework name.');
+        all(root, 'input')[0].value = 'Policy';
+        review(root);
+        expect(root.textContent).toContain('Enter an edition or date.');
+        name(root);
+        review(root);
+        expect(root.textContent).toContain('Choose at least one requirement.');
+        expect(all(root, 'article')).toHaveLength(0);
+    });
+    test('selects by exact source and row, keeps statuses and prints only the confirmed set', () => {
+        const update = jest.fn(), importRequirements = jest.fn();
+        const { root, printed } = printable({ requirements, update, importRequirements, canWrite: true });
+        choose(root);
+        name(root);
+        const [group, access, leavers, other] = boxes(root);
+        toggle(group);
+        expect(access.checked && leavers.checked).toBe(true);
+        expect(other.checked).toBe(false);
+        toggle(leavers, false);
+        expect(group.indeterminate).toBe(true);
+        toggle(other);
+        review(root);
+        const paper = all(root, 'article')[0];
+        expect(paper.textContent).toContain('Service <b>review</b>');
+        expect(all(paper, 'b')).toHaveLength(0);
+        expect(paper.textContent).toContain('Edition · 2026.4');
+        expect(paper.textContent).toContain('Inkstone');
+        expect(paper.textContent).toContain('Not started 1 · In progress 0 · Met 1');
+        expect(paper.textContent).toContain('Met (self-reported)');
+        expect(all(paper, 'li').map(el => el.textContent)).toEqual([
+            'Access Customer v10 · Lee · Not started', 'Access Customer v1 · Kay · Met']);
+        button(root, 'Print framework').click();
+        expect(printed[0].sheet.textContent).toEqual(paper.textContent);
+        expect(printed[0].sheet.textContent).not.toMatch(/Unrelated|Leavers/);
+        button(root, 'Change selection').click();
+        expect(all(root, 'input')[0].value).toBe('Service <b>review</b>');
+        expect(boxes(root).map(el => el.checked)).toEqual([false, true, false, true, false]);
+        toggle(boxes(root)[0], false);
+        review(root);
+        expect(all(root, 'li')).toHaveLength(1);
+        button(root, 'Back to the list').click();
+        expect(all(root, 'h3')).toHaveLength(4);
+        expect(importRequirements).not.toHaveBeenCalled();
+        expect(update).not.toHaveBeenCalled();
+        choose(root);
+        expect(boxes(root).every(box => !box.checked)).toBe(true);
+    });
+    test('missing status remains unknown and the selection is never shared between mounts', () => {
+        const root = mounted({ requirements: [row(1, { status: undefined })] });
+        choose(root); name(root); toggle(boxes(root)[0]); review(root);
+        expect(root.textContent).toContain('Unknown 1');
+        expect(root.textContent).toContain('Needs attention (1)');
+        expect(button(root, 'Print framework')).toBeUndefined();
+        expect(button(root, 'Edit')).toBeUndefined();
+        register.mount(root, { requirements: [row(5)] });
+        choose(root);
+        expect(root.textContent).not.toContain('Requirement 1');
+        expect(boxes(root)[0].checked).toBe(false);
+        expect(all(root, 'input')[0].value).toBe('');
+    });
+});
