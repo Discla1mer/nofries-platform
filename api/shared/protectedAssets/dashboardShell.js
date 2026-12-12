@@ -900,6 +900,7 @@
                 const sharing = panel('Share a read-only summary', 'For an insurer, client or board member. They see your score, the five NCSC functions and the controls fully in place, not your answers or notes.');
                 sharing.id = 'share-links'; main.append(sharing);
                 renderShareLinks(sharing, options.shareLinks);
+                renderTrustPage(options.shareLinks);
             }
             // #1409: read-only API keys. The panel removes itself unless the server allows this admin.
             if (options.apiKeys && typeof options.apiKeys.mount === 'function') {
@@ -993,6 +994,112 @@
         // #778: links to a frozen summary of the latest submitted assessment.
         // Admins create and revoke; the link is shown once. Anyone with the link
         // can open it until it expires or is revoked.
+        // Private, in-memory composition only. The share-link form and existing links
+        // always describe their own NCSC snapshot, never the choices made here.
+        function renderTrustPage(port) {
+            const checks = [];
+            for (const item of available) {
+                if (stateFor(item.key) !== 'ready') continue;
+                if (item.key === 'cyber_security' && options.mountCyber?.readCheckStatus) {
+                    checks.push({ label: 'NCSC cyber security check', read: live => options.mountCyber.readCheckStatus(live), cyber: true });
+                } else if (registry.readinessChecks.includes(item) && options.readinessMounts?.[item.key] && options.readToolCheckStatus) {
+                    checks.push({ label: item.label, read: live => options.readToolCheckStatus(item.key, live) });
+                }
+            }
+            if (!checks.length || typeof port.isCurrent !== 'function') return;
+            const section = panel('Trust page draft', 'Choose completed checks to preview a customer summary. This private draft disappears when you leave Settings. Existing links stay unchanged.');
+            section.id = 'trust-page-draft';
+            const choices = element('fieldset', 'trust-checks');
+            choices.append(element('legend', '', 'Checks to include'));
+            const status = element('p', 'dashboard-muted');
+            status.setAttribute('role', 'status');
+            const output = element('div');
+            const preview = button('Preview trust page', review);
+            const clear = button('Clear draft', reset, 'dashboard-text-button');
+            const actions = element('div', 'trust-actions');
+            actions.append(preview, clear);
+            let revision = 0;
+            const selected = () => checks.filter(check => check.input.checked);
+            function invalidate() {
+                revision++;
+                output.replaceChildren();
+                status.textContent = '';
+                preview.disabled = clear.disabled = !selected().length;
+            }
+            function reset() {
+                for (const check of checks) check.input.checked = false;
+                invalidate();
+                checks[0].input.focus();
+            }
+            for (const check of checks) {
+                const label = element('label');
+                const input = element('input');
+                input.type = 'checkbox';
+                input.autocomplete = 'off';
+                input.addEventListener('change', invalidate);
+                check.input = input;
+                label.append(input, element('span', '', check.label));
+                choices.append(label);
+            }
+            invalidate();
+            section.append(choices, actions, status, output);
+            main.append(section);
+
+            async function review() {
+                if (preview.disabled || disposed || !main.contains(section)) return;
+                invalidate();
+                const attempt = revision;
+                const here = () => !disposed && main.contains(section) && revision === attempt;
+                const live = () => here() && port.isCurrent();
+                const picked = selected();
+                if (!picked.length) return;
+                preview.disabled = true;
+                status.textContent = 'Checking your saved results…';
+                try {
+                    if (!live()) throw new Error();
+                    const { defaultExpiryDays, expiryDays } = await port.read();
+                    if (!live() || !Number.isSafeInteger(defaultExpiryDays) || defaultExpiryDays <= 0 ||
+                        !Array.isArray(expiryDays) || !expiryDays.includes(defaultExpiryDays)) throw new Error();
+                    const results = await Promise.all(picked.map(check => check.read(live)));
+                    if (!live()) throw new Error();
+                    const page = element('article', 'trust-preview');
+                    const title = element('h3', '', model.context.displayName);
+                    title.tabIndex = -1;
+                    page.append(title, element('p', '', 'These self-checks show what the organisation reports. They do not confirm certification.'));
+                    const date = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' });
+                    const missing = [];
+                    picked.forEach((check, index) => {
+                        const row = results[index];
+                        const headline = row?.result?.headline;
+                        const counts = typeof headline === 'string' && /^(0|[1-9]\d{0,2}) of ([1-9]\d{0,2}) practices in place$/.exec(headline);
+                        const valid = check.cyber ? typeof headline === 'string' && /^(?:100|[1-9]?\d)% in place$/.test(headline)
+                            : counts && Number(counts[1]) <= Number(counts[2]);
+                        if (row?.state !== 'done' || !canonicalInstant(row.date) ||
+                            !valid) {
+                            missing.push(check.label);
+                            return;
+                        }
+                        const line = element('div');
+                        line.append(element('strong', '', check.label), element('span', '', headline),
+                            element('span', 'dashboard-muted', 'Saved ' + date.format(new Date(row.date))));
+                        page.append(line);
+                    });
+                    if (missing.length) {
+                        status.textContent = 'No completed score for ' + missing.join(', ') + '. Finish the check or untick it and try again.';
+                        return;
+                    }
+                    output.append(element('p', '', 'Private preview · No page published or link created'), page,
+                        element('p', 'dashboard-muted', 'Answers, notes, policies and files stay private. Separate NCSC share links default to ' +
+                            defaultExpiryDays + ' days. An organisation admin can revoke them at any time.'));
+                    status.textContent = '';
+                    title.focus();
+                } catch (_) {
+                    if (here()) status.textContent = 'Could not confirm access to all selected results. Try again or refresh the page.';
+                } finally {
+                    if (here()) preview.disabled = false;
+                }
+            }
+        }
         function renderShareLinks(section, port) {
             const status = element('p', 'dashboard-muted', 'Loading your share links…');
             status.setAttribute('role', 'status'); status.id = 'share-links-status'; status.tabIndex = -1;
