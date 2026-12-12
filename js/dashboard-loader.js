@@ -3168,15 +3168,15 @@
         };
         return function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
-            let alive = true, handle = null, preview = null, devices = null, microsoft365 = null, google = null;
+            let alive = true, handle = null, preview = null, accessReview = null, devices = null, microsoft365 = null, google = null;
             const isCurrent = () => alive && current(cycle) && !cycle.authorityPending &&
                 cycle.session?.selectedBindingId === snapshot.selectedBindingId && cycle.session.generation === snapshot.generation &&
                 Date.parse(cycle.session.expiresAt) > Date.now();
             const loading = document.createElement('p');
             loading.textContent = 'Loading your evidence…';
             const clear = function () {
-                for (const part of [devices, microsoft365, google, preview, handle]) if (part && typeof part.destroy === 'function') part.destroy();
-                devices = microsoft365 = google = preview = handle = null;
+                for (const part of [devices, microsoft365, google, accessReview, preview, handle]) if (part && typeof part.destroy === 'function') part.destroy();
+                devices = microsoft365 = google = accessReview = preview = handle = null;
             };
             const load = async function () {
                 if (!alive || !current(cycle)) return;
@@ -3213,6 +3213,11 @@
                         google = window.NoFriesGoogleWorkspaceCard.mount(root, isCurrent, { newId: secureId, returned,
                             send: evidencePost('/api/dashboard/evidence/google-workspace'),
                             navigate: function (url) { if (isCurrent()) window.location.assign(url); } });
+                    }
+                    if (adminReportPreview && isCurrent() && window.NoFriesAccessReview) {
+                        accessReview = window.NoFriesAccessReview.mount(root, isCurrent, {
+                            organisation: cycle.selectedOrganisationName, newId: secureId, send: evidencePost('/api/dashboard/evidence/access-reviews')
+                        });
                     }
                     if (adminReportPreview && isCurrent()) preview = window.NoFriesAdminReportPreview.mount(root, isCurrent, {
                         organisation: cycle.selectedOrganisationName, newId: secureId, send: evidencePost('/api/dashboard/evidence/admin-reports')

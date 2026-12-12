@@ -1957,3 +1957,9 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .nofries-dashboard .ai-answer-list.ncsc-result-metrics::before { content: ""; position: absolute; top: -.6rem; left: 1.4rem; width: 5.5rem; height: 1.45rem; transform: rotate(-4deg);
         background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; pointer-events: none; }
 }
+
+.nofries-dashboard .access-review { margin-block: 1rem; overflow-wrap: anywhere; }
+.nofries-dashboard .access-review .dashboard-field { grid-template-columns: minmax(0, 1fr); }
+.nofries-dashboard .access-review .dashboard-field > :is(select, input) { min-width: 0; }
+.nofries-dashboard .access-review .dashboard-button { margin: .25rem .5rem .25rem 0; }
+.nofries-dashboard .access-review [role=status]:empty { margin: 0; }
