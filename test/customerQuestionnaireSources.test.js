@@ -83,3 +83,45 @@ test('the published v2 mapping keeps method, applicability and uncertain answers
     }
     expect(questionnaire.submittedAnswerPack(assessment, metadata)).toBeNull();
 });
+
+const prior = { id: 'restore', version: 3, question: restore.question, answer: 'Earlier private wording\tfor review',
+    sourceQuestionId: action.itemId, sourceAssessmentId: 'previous', sourceRevisionSha256: 'a'.repeat(64),
+    submittedAt: '2026-08-01T00:00:00.000Z', reviewedAt: '2026-08-02T00:00:00.000Z',
+    status: 'not_confirmed', originalAnswer: 'Not yet confirmed.', followUp: 'Confirm the date.',
+    wordingVersion: 1, wordingSubmittedAt: '2026-07-01T00:00:00.000Z', wordingReviewedAt: '2026-07-02T00:00:00.000Z' };
+function withLibrary(row = prior, changes = {}) {
+    return fromCheck(detail, metadata, id, [action], at, { schemaVersion: 1, assessmentId: detail.assessmentId,
+        revisionSha256: detail.revisionSha256, answers: [row], ...changes });
+}
+
+test('earlier wording is opt-in and exact only, with current and earlier qualifications after editing', () => {
+    const before = JSON.stringify(detail);
+    const combined = withLibrary();
+    expect(suggest(restore.question, combined)[0].draft).not.toContain(prior.answer);
+    expect(suggest(restore.question + ' ', combined, true)).toEqual([]);
+    const [saved] = suggest(restore.question, combined, true);
+    expect(saved.draft).toBe(prior.answer);
+    expect(stillCurrent(saved, restore.question, combined)).toBe(true);
+    for (const change of [{ version: 4 }, { answer: 'Different' }, { followUp: 'Check again.' }]) {
+        expect(stillCurrent(saved, restore.question, withLibrary({ ...prior, ...change }))).toBe(false);
+    }
+    const csv = reviewedCsv([{ source: 'Row 2', question: prior.question, answer: 'Edited', selected: saved, reviewed: true }]);
+    for (const value of ['Edited', '2 Aug 2026', '1 Aug 2026', '1 Jul 2026', '2 Jul 2026', prior.originalAnswer,
+        prior.followUp, restore.answer, restore.followUp, 'Unverified evidence']) expect(csv).toContain(value);
+    expect(csv).not.toMatch(/Earlier private wording|private-ticket|private-action|previous/);
+    expect(JSON.stringify(detail)).toBe(before);
+});
+
+test('library rows must match the live envelope and pack, including original details for the current check', () => {
+    const current = { ...prior, sourceAssessmentId: detail.assessmentId, sourceRevisionSha256: detail.revisionSha256,
+        originalAnswer: restore.answer, submittedAt: detail.submission.submittedAt, reviewedAt: at, followUp: restore.followUp,
+        wordingVersion: null, wordingSubmittedAt: null, wordingReviewedAt: null };
+    expect(suggest(restore.question, withLibrary(current), true)).toHaveLength(1);
+    for (const changes of [{ assessmentId: 'other' }, { revisionSha256: 'other' }, { answers: [prior, prior] }]) {
+        expect(suggest(restore.question, withLibrary(prior, changes), true)).toEqual([]);
+    }
+    for (const change of [{ sourceQuestionId: 'other' }, { originalAnswer: 'Yes' }, { question: 'Other?' },
+        { wordingVersion: 1 }, { answer: ' ' }, { answer: ' untrimmed' }, { status: 'in_place' }, { reviewedAt: 'invalid' }]) {
+        expect(suggest(restore.question, withLibrary({ ...current, ...change }), true)).toEqual([]);
+    }
+});

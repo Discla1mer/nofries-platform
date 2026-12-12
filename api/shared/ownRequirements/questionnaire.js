@@ -190,8 +190,9 @@
                     if (!item.exact) block.append(node('p', 'Related question only · ' + item.question));
                     block.append(node('p', 'Original draft · ' + item.answer));
                 }
+                if (item.saved) for (const line of item.history) block.append(node('p', line, 'ncsc-preserve-text'));
                 if (item.followUp) block.append(node('p', item.followUp));
-                if (original) for (const note of item.notes) block.append(node('p', note));
+                if (original || item.saved) for (const note of item.notes) block.append(node('p', note));
                 block.append(node('h4', item.label), node('p', item.prompt), node('p', 'Scope · ' + item.scope, 'ncsc-preserve-text'));
                 return block;
             }
@@ -210,40 +211,58 @@
                 if (!port.sources || row.answer) return;
                 const label = node('p');
                 label.setAttribute('role', 'status');
-                const find = button('Find a draft from my check', async () => {
-                    find.disabled = true;
-                    label.textContent = 'Checking your submitted answers…';
+                const choices = node('div', '', 'dashboard-contact-actions');
+                const find = button('Find a draft from my check', () => load(false));
+                const previous = button('Find a saved draft', () => load(true));
+                choices.append(find);
+                if (port.savedSources) choices.append(previous);
+                async function load(saved) {
+                    find.disabled = previous.disabled = true;
+                    label.textContent = saved ? 'Looking for saved wording…' : 'Checking your submitted answers…';
                     try {
-                        const candidates = await port.sources();
+                        const candidates = saved ? await port.savedSources() : await port.sources();
                         if (!live(find) || answer.value) return;
-                        const matches = sources.suggest(row.question, candidates);
+                        const matches = sources.suggest(row.question, candidates, saved);
                         if (!matches.length) {
-                            label.textContent = 'No matching draft. Write your own answer below.';
+                            label.textContent = saved ? 'No saved wording for this exact question. Try your check or write an answer.' :
+                                'No matching draft. Write your own answer below.';
                             return;
                         }
                         function present(i) {
                             const item = matches[i];
-                            const title = node('h4', item.exact ? 'Matching question' : 'Related question ' + (i + 1) + ' of ' + matches.length);
+                            const title = node('h4', item.saved ? 'Previous wording' : item.exact ? 'Matching question' : 'Related question ' + (i + 1) + ' of ' + matches.length);
                             title.tabIndex = -1;
                             const controls = node('div', '', 'dashboard-contact-actions');
-                            controls.append(button('Use this draft', () => {
-                                if (answer.value) return;
+                            const confirm = node('input');
+                            confirm.type = 'checkbox';
+                            const use = button(item.saved ? 'Use saved wording' : 'Use this draft', () => {
+                                if (answer.value || item.saved && !confirm.checked) return;
                                 Object.assign(row, { selected: item, answer: item.draft, reviewed: false });
                                 edit(index);
                                 panel.querySelector('textarea').focus();
-                            }));
+                            });
+                            controls.append(use);
                             if (matches.length > 1) controls.append(button('Next suggestion', () => present((i + 1) % matches.length)));
                             controls.append(button('Write my own', () => { box.replaceChildren(); credit.textContent = ''; answer.focus(); }));
                             credit.textContent = item.attribution;
-                            box.replaceChildren(title, node('p', item.draft, 'ncsc-preserve-text'), sourceBlock(item, false), controls);
+                            box.replaceChildren(title, node('p', item.draft, 'ncsc-preserve-text'), sourceBlock(item, false));
+                            if (item.saved) {
+                                const review = node('label');
+                                review.append(confirm, node('span', ' I checked this wording against our current settings.'));
+                                use.disabled = true;
+                                confirm.addEventListener('change', () => { use.disabled = !confirm.checked; });
+                                box.append(review);
+                            }
+                            box.append(controls);
                             title.focus();
                         }
                         present(0);
                     } catch {
-                        if (live(find)) label.textContent = 'Your check could not load. Try again or write your own answer.';
-                    } finally { find.disabled = false; }
-                });
-                box.append(find, label);
+                        if (live(find)) label.textContent = saved ? 'Saved drafts are unavailable. Try your check or write an answer.' :
+                            'Your check could not load. Try again or write your own answer.';
+                    } finally { find.disabled = previous.disabled = false; }
+                }
+                box.append(choices, label);
             }
             function edit(index) {
                 const row = rows[index];
@@ -305,7 +324,8 @@
                             download.disabled = true;
                             try {
                                 const used = rows.filter(row => row.selected);
-                                const candidates = used.length ? await port.sources() : [];
+                                const candidates = used.some(row => row.selected.saved) ? await port.savedSources() :
+                                    used.length ? await port.sources() : [];
                                 if (!live(download)) return;
                                 const fresh = await port.check();
                                 if (!live(download)) return;
@@ -319,7 +339,9 @@
                                 if (changed.length) {
                                     changed.forEach(row => { row.stale = true; row.reviewed = false; });
                                     summary();
-                                    error.textContent = 'Your check or evidence has changed. Start the affected answers again.';
+                                    error.textContent = changed.some(row => row.selected.saved) ?
+                                        'A saved draft or its source has changed. Start the affected answers again.' :
+                                        'Your check or evidence has changed. Start the affected answers again.';
                                     return;
                                 }
                                 const link = node('a');
@@ -340,7 +362,7 @@
                     if (!rows.some(row => row.answer) || win.confirm('Clear the answers from this page?')) leave();
                 }));
                 const cited = rows.find(row => row.selected);
-                if (cited) panel.append(node('p', 'The CSV includes the original drafts, check questions and evidence dates. Scope and private notes stay here.'));
+                if (cited) panel.append(node('p', 'The CSV includes your final answers, check questions, qualifications and dates. Scope and private notes stay here.'));
                 const list = node('ol', '', 'dashboard-attention-list');
                 rows.forEach((row, index) => {
                     const item = node('li', '', 'dashboard-attention-item');

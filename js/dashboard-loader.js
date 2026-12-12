@@ -1289,7 +1289,8 @@
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId, Boolean(aiPage)) : null;
         const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot,
-            gateOwnExports, evidencePage?.readQuestionnaireSources || cyber?.readQuestionnaireSources) : null;
+            gateOwnExports, evidencePage?.readQuestionnaireSources || cyber?.readQuestionnaireSources,
+            prepared[1]?.presentationMode === 'editable') : null;
         const privacyPage = toolReady('nz_privacy_register') && window.NoFriesNzPrivacyRegisters ? privacyRegistersPage(cycle, snapshot) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
@@ -2342,26 +2343,27 @@
             const reportDetails = window.NoFriesDashboard.reportDetails(document, detailsPort(cycle, snapshot));
             return { liveAssessmentAvailable, reportDetails, boardExportGate: reportDetails.gate, questionnaireExportGate: reportDetails.gate };
         }
+        async function reviewedAnswers(source, command) {
+            const selected = () => !cycle.revalidating && !cycle.quietRefreshFailed && !unresolved && readinessSelectionCurrent(cycle, snapshot);
+            if (!selected() || value.presentationMode !== 'editable') throw invalid();
+            const path = '/api/dashboard/ncsc/assessments/' + encodeURIComponent(source.assessmentId) + '/reviewed';
+            const result = await request(cycle, path, command, snapshot.generation);
+            if (!selected()) throw invalid();
+            if ([401, 403].includes(result.status)) {
+                const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+            }
+            const data = result.value;
+            if (result.status === 409 || data?.revisionSha256 && data.revisionSha256 !== source.revisionSha256) throw new Error('draft_changed');
+            if (result.status !== 200 || data?.schemaVersion !== 1 || data.assessmentId !== source.assessmentId ||
+                data.revisionSha256 !== source.revisionSha256 || (command ? data.saved !== command.id ||
+                    data.version !== command.expectedVersion + 1 : !Array.isArray(data.answers))) throw invalid();
+            return data;
+        }
         const mountCyber = function (root, presentation) {
             if (!current(cycle)) throw invalid();
             return questionnaire.mount(root, { window: window, metadata: value.metadata, ...profileMetadata, client: client,
                 ...reportOptions(),
-                async reviewedAnswers(source, command) {
-                    const selected = () => !cycle.revalidating && !cycle.quietRefreshFailed && !unresolved && readinessSelectionCurrent(cycle, snapshot);
-                    if (!selected() || value.presentationMode !== 'editable') throw invalid();
-                    const path = '/api/dashboard/ncsc/assessments/' + encodeURIComponent(source.assessmentId) + '/reviewed';
-                    const result = await request(cycle, path, command, snapshot.generation);
-                    if (!selected()) throw invalid();
-                    if ([401, 403].includes(result.status)) {
-                        const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
-                    }
-                    const data = result.value;
-                    if (result.status === 409 || data?.revisionSha256 && data.revisionSha256 !== source.revisionSha256) throw new Error('draft_changed');
-                    if (result.status !== 200 || data?.schemaVersion !== 1 || data.assessmentId !== source.assessmentId ||
-                        data.revisionSha256 !== source.revisionSha256 || (command ? data.saved !== command.id ||
-                            data.version !== command.expectedVersion + 1 : !Array.isArray(data.answers))) throw invalid();
-                    return data;
-                },
+                reviewedAnswers,
                 presentationMode: value.presentationMode, organisationId: organisationId,
                 displayName: presentation && presentation.displayName,
                 initialAssessmentId: presentation && presentation.initialAssessmentId,
@@ -2696,7 +2698,7 @@
         };
         // The questionnaire stays in its own page. Read an authorised source
         // without passing any of the customer's questions to the transport.
-        mountCyber.readQuestionnaireSources = async function (read) {
+        mountCyber.readQuestionnaireSources = async function (includeSaved, read) {
             const context = await submittedForTools();
             const latest = context.submitted[0];
             if (!latest) return [];
@@ -2707,7 +2709,10 @@
                 !keys.every(key => detail.profileRef[key] === latest.profileRef[key])) throw invalid();
             const actions = read && await mountCyber.readToolActions(read, context);
             if (!current(cycle) || cycle.authorityPending || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
-            return window.NoFriesQuestionnaireSources.fromCheck(detail, metadataFor(detail.profileRef), organisationId, actions || []);
+            // Read B3 only on a request for saved wording or to recheck it for download.
+            // The ordinary check and manual paths never depend on migration 0068.
+            const library = includeSaved ? await reviewedAnswers(detail) : null;
+            return window.NoFriesQuestionnaireSources.fromCheck(detail, metadataFor(detail.profileRef), organisationId, actions || [], new Date(), library);
         };
         mountCyber.readBoardChecks = async function () {
             const context = await submittedForTools();
@@ -3342,7 +3347,7 @@
             load();
             return { destroy: function () { alive = false; clear(); } };
         };
-        mount.readQuestionnaireSources = () => cyber.readQuestionnaireSources(read);
+        mount.readQuestionnaireSources = includeSaved => cyber.readQuestionnaireSources(includeSaved, read);
         return mount;
     }
     function readinessQuestions(key) {
@@ -3778,7 +3783,7 @@
             setRecords: function (rows) { records = rows; if (alive && show && live()) show(rows); } };
     }
     // #1056: "Your requirements" reads and writes the 0046 rows through tools/own-requirements.
-    function ownRequirementsPage(cycle, snapshot, gateOwnExports, readSources) {
+    function ownRequirementsPage(cycle, snapshot, gateOwnExports, readSources, canReadSaved) {
         const PATH = '/api/dashboard/tools/own-requirements';
         const valid = function (value) {
             return !!value && value.schemaVersion === 1 && value.module === 'own_requirements' && Array.isArray(value.requirements) &&
@@ -3819,12 +3824,14 @@
             };
             // Separate reads keep the register's last displayed count intact for the next import.
             const selected = () => panel.isConnected && live();
+            const loadSources = async includeSaved => {
+                if (!selected() || !(await send(undefined, false)).canWrite || !selected()) throw invalid();
+                return readSources(includeSaved);
+            };
             const questionnairePort = canWrite ? {
                 isCurrent: selected,
-                sources: readSources && (async () => {
-                    if (!selected() || !(await send(undefined, false)).canWrite || !selected()) throw invalid();
-                    return readSources();
-                }),
+                sources: readSources && (() => loadSources(false)),
+                savedSources: readSources && canReadSaved ? () => loadSources(true) : null,
                 gate: content => gateOwnExports ? window.NoFriesDashboard.detailsGate(document,
                     { ...detailsPort(cycle, snapshot), isCurrent: selected }, content, 'questionnaire') : content(),
                 async check() {
