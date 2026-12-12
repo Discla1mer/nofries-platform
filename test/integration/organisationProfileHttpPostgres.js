@@ -89,6 +89,13 @@ module.exports = function registerOrganisationProfileHttpPostgres({ ncscHttpSetu
             expect((await h.get('bootstrap', h.generation)).body.context.displayName).toBe('Kauri Builders Limited');
             httpJson(await save(h, { expectedRevision: 2, website: '', industry: 'retail', region: '', sizeBand: '', displayName: '', boardName: '', boardRole: '' }), 200);
             expect((await h.get('bootstrap', h.generation)).body.context.displayName).toBe(signUpName);
+            // Every change is kept with its previous value and who made it.
+            const history = (await getOwnerPool().query(`SELECT revision, field, previous_value, new_value, changed_by
+                FROM nofries.dashboard_organisation_name_changes WHERE tenant_id = $1 ORDER BY revision, field`, [h.binding.scope.tenantId])).rows;
+            expect(history.map(row => [row.revision, row.field, row.previous_value, row.new_value])).toEqual([
+                [1, 'board_name', null, 'Aroha Ngata'], [1, 'board_role', null, 'Director'], [1, 'display_name', null, 'Kauri Builders Limited'],
+                [3, 'board_name', 'Aroha Ngata', null], [3, 'board_role', 'Director', null], [3, 'display_name', 'Kauri Builders Limited', null]]);
+            expect(new Set(history.map(row => row.changed_by))).toEqual(new Set([subject(h.principal)]));
             // A board name without a role is refused.
             httpJson(await save(h, { expectedRevision: 3, website: '', industry: '', region: '', sizeBand: '', displayName: '', boardName: 'Aroha', boardRole: '' }), 400, 'dashboard_input_invalid');
             await loginClean();

@@ -53,8 +53,8 @@ const DELETE_TENANT_TABLES = Object.freeze([...RESET_TABLES,
     // The staff Datto site link (0054) and the Microsoft 365 connection (0055) are the
     // organisation's service set-up, kept on reset.
     'dashboard_provider_site_bindings', 'dashboard_m365_connections',
-    // The organisation's own profile (0035) is kept on reset, like its name.
-    'dashboard_organisation_profiles',
+    // The organisation's own profile (0035) and its name history (0062) are kept on reset, like its name.
+    'dashboard_organisation_name_changes', 'dashboard_organisation_profiles',
     // A consultant assignment (0038) and a colleague invitation (0057) are the
     // organisation's access, so reset keeps them.
     'dashboard_consultant_assignments', 'dashboard_colleague_invitations',

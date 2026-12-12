@@ -44,6 +44,11 @@ const UPDATE_SQL = `UPDATE nofries.dashboard_organisation_profiles
 // correction is cleared (#922). The tenant record is read only, never written.
 const SIGN_UP_NAME_SQL = `SELECT payload->>'displayName' AS name FROM nofries.dashboard_organisations
     WHERE tenant_id=$1 AND organisation_id=$2`;
+// Each changed name is kept with its previous value (0062), in the same transaction.
+const CHANGE_SQL = `INSERT INTO nofries.dashboard_organisation_name_changes
+    (tenant_id, organisation_id, revision, field, previous_value, new_value, changed_at, changed_by)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`;
+const NAME_COLUMNS = Object.freeze({ displayName: 'display_name', boardName: 'board_name', boardRole: 'board_role' });
 // Display reads for the dashboard context and the board summary (#922).
 const NAMES_SQL = `SELECT display_name, board_name, board_role
     FROM nofries.dashboard_organisation_profiles WHERE tenant_id=$1 AND organisation_id=$2`;
@@ -152,10 +157,15 @@ async function organisationProfile({ database, context: contextInput, clock, aud
         if (result.rowCount !== 1) return Object.freeze({ conflict: await readProfile(tx, scope) });
         const saved = await readProfile(tx, scope);
         if (saved.revision !== current.revision + 1 || !sameValues(saved, next)) fail();
+        for (const key of NAME_FIELDS) {
+            if (current[key] === saved[key]) continue;
+            await tx.query(CHANGE_SQL, [scope.tenantId, scope.organisationId, saved.revision, NAME_COLUMNS[key],
+                current[key], saved[key], at, context.identity.subjectKey]);
+        }
         await audit.writeEvent(audit.createEvent(context, { action: 'organisation.manage', module: 'overview', result: 'succeeded' }));
         return saved;
     });
 }
 
 module.exports = { OrganisationProfileError, normaliseOrganisationProfile, organisationProfile, profileFromRow, readProfileNames,
-    READ_SQL, INSERT_SQL, UPDATE_SQL, NAMES_SQL, SIGN_UP_NAME_SQL };
+    READ_SQL, INSERT_SQL, UPDATE_SQL, NAMES_SQL, SIGN_UP_NAME_SQL, CHANGE_SQL };

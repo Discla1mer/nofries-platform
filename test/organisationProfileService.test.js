@@ -3,7 +3,7 @@
 // Organisation profile service (#608 step 2) against a scripted transaction.
 // Native SQL, the row-level policy and the permission checks are covered in
 // test/integration/organisationProfileHttpPostgres.js.
-const { OrganisationProfileError, normaliseOrganisationProfile, organisationProfile, readProfileNames, READ_SQL, INSERT_SQL, UPDATE_SQL, NAMES_SQL, SIGN_UP_NAME_SQL } =
+const { OrganisationProfileError, normaliseOrganisationProfile, organisationProfile, readProfileNames, READ_SQL, INSERT_SQL, UPDATE_SQL, NAMES_SQL, SIGN_UP_NAME_SQL, CHANGE_SQL } =
     require('../api/shared/organisationProfile/organisationProfileService');
 
 const SUBJECT = '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222';
@@ -14,12 +14,13 @@ jest.mock('../api/shared/appLifecycle/tenantRequestContext', () => ({ requireTen
 function harness(initial = null) {
     const NAMES = { display_name: null, board_name: null, board_role: null };
     let row = initial ? { ...NAMES, ...initial } : null;
-    const calls = [], events = [];
+    const calls = [], events = [], changes = [];
     const tx = {
         async query(sql, params) {
             calls.push(sql);
             if (sql === READ_SQL) return { rows: row ? [{ ...row }] : [] };
             if (sql === SIGN_UP_NAME_SQL) return { rows: [{ name: 'Harbour Workshop' }] };
+            if (sql === CHANGE_SQL) { changes.push(params.slice(2, 6)); return { rowCount: 1 }; }
             if (sql === INSERT_SQL) {
                 if (row) return { rowCount: 0 };
                 row = { revision: 1, website: params[2], industry: params[3], region: params[4], size_band: params[5],
@@ -38,7 +39,7 @@ function harness(initial = null) {
     const database = { withTenantTransaction: jest.fn(async (tenantId, work) => { expect(tenantId).toBe('tenant-a'); return work(tx); }) };
     const audit = { createEvent: jest.fn((ctx, action) => ({ action })), writeEvent: jest.fn(async event => { events.push(event); }) };
     const run = input => organisationProfile({ database, context: context(), clock: () => '2026-11-27T08:00:01.000Z', audit }, input);
-    return { run, calls, events, row: () => row };
+    return { run, calls, events, changes, row: () => row };
 }
 const body = values => ({ expectedRevision: 0, website: '', industry: '', region: '', sizeBand: '', ...values });
 
@@ -123,6 +124,10 @@ test('names are trimmed, saved with the profile and returned', async () => {
     // Empty strings clear them again.
     const cleared = await h.run(named({ expectedRevision: 1 }));
     expect(cleared).toMatchObject({ revision: 2, displayName: null, boardName: null, boardRole: null });
+    // Each changed name is kept with its previous value.
+    expect(h.changes).toEqual([[1, 'display_name', null, 'Kauri Builders Limited'], [1, 'board_name', null, 'Aroha Ngata'],
+        [1, 'board_role', null, 'Director'], [2, 'display_name', 'Kauri Builders Limited', null], [2, 'board_name', 'Aroha Ngata', null],
+        [2, 'board_role', 'Director', null]]);
 });
 
 test('a form without the name fields keeps the saved names', async () => {
@@ -130,6 +135,7 @@ test('a form without the name fields keeps the saved names', async () => {
         board_name: 'Aroha', board_role: 'Director', updated_at: new Date() });
     const saved = await h.run(body({ expectedRevision: 1, industry: 'retail' }));
     expect(saved).toMatchObject({ revision: 2, industry: 'retail', displayName: 'Kauri Ltd', boardName: 'Aroha', boardRole: 'Director' });
+    expect(h.changes).toEqual([]);
     // Same names again with no other change is a no-op.
     expect(await h.run(named({ expectedRevision: 2, industry: 'retail', displayName: 'Kauri Ltd', boardName: 'Aroha', boardRole: 'Director' })))
         .toMatchObject({ revision: 2 });
