@@ -1,6 +1,6 @@
 'use strict';
 
-// Native checks of migration 0035 (#608 step 1), registered by the disposable
+// Native checks of migrations 0035 (#608 step 1) and 0062 (#922), registered by the disposable
 // PostgreSQL suite. Each run creates and drops its own synthetic database and
 // restricted role; no application database is selected.
 const crypto = require('node:crypto');
@@ -95,7 +95,8 @@ module.exports = function registerOrganisationProfileTests() {
         const columns = (await runtimePool.query(`SELECT column_name, has_column_privilege(current_user,'nofries.dashboard_organisation_profiles',column_name,'UPDATE') AS upd
             FROM information_schema.columns WHERE table_schema='nofries' AND table_name='dashboard_organisation_profiles' ORDER BY ordinal_position`)).rows;
         expect(columns).toEqual([['tenant_id', false], ['organisation_id', false], ['revision', true], ['website', true], ['industry', true],
-            ['region', true], ['size_band', true], ['updated_at', true], ['updated_by', true]].map(([column_name, upd]) => ({ column_name, upd })));
+            ['region', true], ['size_band', true], ['updated_at', true], ['updated_by', true],
+            ['display_name', true], ['board_name', true], ['board_role', true]].map(([column_name, upd]) => ({ column_name, upd })));
     });
 
     test('a profile is written, updated and read only inside its own tenant and organisation', async () => {
@@ -132,6 +133,38 @@ module.exports = function registerOrganisationProfileTests() {
         expect((await asTenant(tenantB, tx => tx.query(INSERT, [tenantB, orgB, 1, null, null, null, null, '2026-11-26T01:00:00.000Z', SUBJECT]))).error)
             .toBeUndefined();
         expect((await asTenant(tenantB, tx => tx.query(INSERT, row(tenantB, orgB)))).error).toMatchObject({ code: '23505' });
+    });
+
+    test('0062: names are trimmed plain text within limits, and the board name and role go together', async () => {
+        const set = (sql, params) => asTenant(tenantA, tx => tx.query(`UPDATE nofries.dashboard_organisation_profiles SET ${sql}`, params));
+        expect((await set('display_name=$1, board_name=$2, board_role=$3', ['Kauri Builders Limited', 'Aroha Ngata', 'Director'])).error).toBeUndefined();
+        for (const value of ['', ' Kauri', 'Kauri ', 'Ka\nuri', 'Kauri <b>', 'x'.repeat(201)]) {
+            expect((await set('display_name=$1', [value])).error).toMatchObject({ code: '23514' });
+        }
+        expect((await set('board_name=$1', ['x'.repeat(161)])).error).toMatchObject({ code: '23514' });
+        expect((await set('board_role=$1', ['x'.repeat(121)])).error).toMatchObject({ code: '23514' });
+        expect((await set('board_role=NULL', [])).error).toMatchObject({ code: '23514' });
+        expect((await set('board_name=NULL, board_role=NULL, display_name=NULL', [])).error).toBeUndefined();
+    });
+
+    test('0062: name changes are kept insert-only, scoped and stamped with the subject', async () => {
+        const CHANGE = `INSERT INTO nofries.dashboard_organisation_name_changes
+            (tenant_id, organisation_id, revision, field, previous_value, new_value, changed_at, changed_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`;
+        const change = (tenantId, organisationId, overrides = {}) => [tenantId, organisationId, overrides.revision ?? 3,
+            overrides.field ?? 'display_name', 'previous' in overrides ? overrides.previous : null, 'next' in overrides ? overrides.next : 'Kauri Ltd',
+            '2026-12-12T04:00:00.000Z', overrides.subject ?? SUBJECT];
+        expect((await asTenant(tenantA, tx => tx.query(CHANGE, change(tenantA, orgA)))).error).toBeUndefined();
+        expect((await asTenant(tenantA, tx => tx.query(CHANGE, change(tenantB, orgB)))).error).toMatchObject({ code: '42501' });
+        expect((await asTenant(tenantA, tx => tx.query(CHANGE, change(tenantA, orgA, { revision: 4, subject: OTHER })))).error).toMatchObject({ code: '42501' });
+        for (const overrides of [{ field: 'website' }, { previous: 'Same', next: 'Same' }, { next: 'x'.repeat(201) }]) {
+            expect((await asTenant(tenantA, tx => tx.query(CHANGE, change(tenantA, orgA, { revision: 5, ...overrides })))).error).toMatchObject({ code: '23514' });
+        }
+        expect((await asTenant(tenantB, tx => tx.query('SELECT 1 FROM nofries.dashboard_organisation_name_changes'))).value.rowCount).toBe(0);
+        for (const statement of ["UPDATE nofries.dashboard_organisation_name_changes SET new_value='x'", 'DELETE FROM nofries.dashboard_organisation_name_changes']) {
+            expect((await asTenant(tenantA, tx => tx.query(statement))).error).toMatchObject({ code: '42501' });
+        }
+        // Clean up so the wipe test below counts profiles only.
+        await ownerPool.query('DELETE FROM nofries.dashboard_organisation_name_changes');
     });
 
     test('runtime cannot remove a profile', async () => {
