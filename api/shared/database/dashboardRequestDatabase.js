@@ -64,7 +64,10 @@ const OPERATIONS = ['admission.read', 'ncsc.list', 'ncsc.read', 'ncsc.execute', 
 const EVIDENCE_UPLOAD = 'evidence.upload';
 const PAID_OPERATIONS = ['framework.read', 'framework.write'];
 const NCSC_OPERATIONS = ['ncsc.list', 'ncsc.read', 'ncsc.execute', 'ncsc.review'];
-const IMPROVEMENT_OPERATIONS = ['improvement.list', 'improvement.execute'];
+const RISK_LINKS = ['risk.link.read', 'risk.link.write'];
+const RISKS = ['risk.read', 'risk.write', ...RISK_LINKS];
+const improvementWrite = name => ['improvement.execute', 'risk.write', 'risk.link.write'].includes(name);
+const IMPROVEMENT_OPERATIONS = ['improvement.list', 'improvement.execute', ...RISKS];
 const CONTACT_OPERATION = 'contact.request';
 const DETAILS_OPERATIONS = ['representative.read', 'representative.record'];
 // Organisation profile (#608): any member reads; saving needs organisation.manage.
@@ -76,7 +79,7 @@ const CONSULTANT_OPERATIONS = ['consultant.read', 'consultant.remove'];
 // Own activity (#734 B): any member reads their own changes; nothing writes.
 const ACTIVITY_OPERATIONS = ['activity.read'];
 // Monthly obligation review (#1290): reads and self-reported reviews on the paid plan.
-const OBLIGATION_OPERATIONS = ['obligation.read', 'obligation.write'];
+const OBLIGATION_OPERATIONS = ['obligation.read', 'obligation.write', ...RISK_LINKS];
 const { checkAccess: obligationAccess, ReviewQueueError } = require('../obligations/reviewAccess');
 // Health proof packs (#1273): read, preview and confirm on the paid plan with the health_proof_pack switch.
 // Supplier proof requests (#1279) are editor-only and use the health_supplier_request switch.
@@ -156,7 +159,7 @@ function mapped(error, operation = 'admission.read', denial = null) {
         if (error instanceof ImprovementPlanServiceError) return error;
         return new ImprovementActionListError();
     }
-    if (operation === 'improvement.execute') {
+    if (operation === 'improvement.execute' || RISKS.includes(operation)) {
         if (isDenied) return new ImprovementPlanServiceError('improvement_access_denied', 403);
         if (error instanceof ImprovementPlanServiceError) return error;
         return new ImprovementPlanServiceError();
@@ -483,8 +486,9 @@ function currentMember(inv, authority, binding, at) {
 }
 function currentImprovement(inv, operation, authority, at) {
     if (!IMPROVEMENT_OPERATIONS.includes(operation.name)) return;
+    if (RISKS.includes(operation.name) && inv.capture.kind !== 'customer') inv.deny();
     try { resolveImprovementAccess(authority, operation.context,
-        operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read', at); }
+        improvementWrite(operation.name) ? 'improvement.write' : 'improvement.read', at); }
     catch (_) { inv.deny(); }
 }
 function currentPaidAccess(inv, operation, authority, at) {
@@ -850,7 +854,7 @@ async function writeAudit(inv, operation, event) {
     // #948 extras: an NCSC Still true confirmation has no receipt, so it audits here as a write.
     // An exact health confirmation retry discloses the original receipt and audits as a read.
     const action = toolWrite || ['framework.write', 'ncsc.execute', 'ncsc.review', 'obligation.write'].includes(operation.name) ||
-        HEALTH_WRITES.includes(operation.name) && value.action !== 'assessment.read' ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
+        HEALTH_WRITES.includes(operation.name) && value.action !== 'assessment.read' ? 'assessment.write' : improvement ? improvementWrite(operation.name) ? 'improvement.write' : 'improvement.read'
         : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : evidenceUpload ? 'evidence.link' : 'assessment.read';
     if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'ncsc.review', 'evidence.read', EVIDENCE_UPLOAD, ...Object.keys(REPORTS), ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS, ...OBLIGATION_OPERATIONS, ...HEALTH_OPERATIONS, 'api.key.write', 'webhook.write'].includes(operation.name) && !toolWrite ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||
@@ -1052,7 +1056,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                     inv.now(); return value;
                 });
                 inv.now();
-                if (people || paid || report || supplierReview || obligation || health || apiKey) disclosureEvidence = active.finalAuthority;
+                if (people || paid || report || supplierReview || obligation || health || apiKey || RISKS.includes(name)) disclosureEvidence = active.finalAuthority;
                 if (routing.portfolio) routing.readContext = context;
                 return result;
             } catch (error) {
@@ -1138,7 +1142,8 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
     return Object.freeze({ database: guardedDatabase, audit, clock, resolveSubmissionQuota, finish,
         ...(people ? { assertPeopleDisclosure: assertDisclosure } : {}),
         ...(supplierReview ? { assertReviewDisclosure: assertDisclosure } : {}),
-        ...(obligation ? { assertObligationDisclosure: assertDisclosure } : {}),
+        ...(RISKS.includes(name) ? { assertRiskDisclosure: assertDisclosure } : {}),
+        ...(obligation && !RISKS.includes(name) ? { assertObligationDisclosure: assertDisclosure } : {}),
         ...(health ? { assertHealthDisclosure: assertDisclosure } : {}),
         ...(apiKey ? WEBHOOK_OPERATIONS.includes(name) ? { assertWebhookDisclosure: assertDisclosure } : { assertApiKeyDisclosure: assertDisclosure } : {}),
         ...(supplierReview && name.endsWith('.read') ? { reviewWritable: () => operation.supplierReviewCanWrite === true } : {}),

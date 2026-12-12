@@ -683,7 +683,7 @@ function createDashboardRuntimeHandlers(configuration) {
         const activity = activityLogEnabled && route === 'activity';
         const toolModule = moduleForRoute(route, { aiGovernanceEnabled, itOptimisationEnabled });
         let resource = null, ncscRoute = null, improvementRoute = null;
-        if (improvementEnabled && ['improvement/plans', 'improvement/list', 'improvement/view', 'improvement/editor', 'improvement/execute'].includes(route)) {
+        if (improvementEnabled && ['improvement/plans', 'improvement/list', 'improvement/view', 'improvement/editor', 'improvement/execute', 'improvement/risks'].includes(route)) {
             improvementRoute = route.slice('improvement/'.length);
         }
         if (ncscQuota && (route === 'ncsc/assessments' || route.startsWith('ncsc/assessments/'))) {
@@ -705,7 +705,7 @@ function createDashboardRuntimeHandlers(configuration) {
             try { resource = hostResourceForRoute(route); } catch (_) { fail(404, 'dashboard_not_found'); }
         }
         entry.category = toolModule ? 'tools' : profile ? 'organisation-profile' : shares ? 'share-links' : consultants ? 'consultants' : activity ? 'activity' : paid || paidStatusRoute ? 'frameworks' : improvementRoute !== null ? 'improvement' : ncscRoute === null ? route : 'ncsc';
-        const allow = paid ? (paid.mutation ? ['POST'] : paid.assessmentId ? ['GET'] : ['GET', 'POST']) : details || profile || toolModule || shares || consultants ? ['GET', 'POST'] : workQueue || paidStatusRoute || activity ? ['GET'] : contact ? ['POST'] : improvementRoute !== null ? improvementRoute === 'execute' ? ['POST'] : ['GET']
+        const allow = paid ? (paid.mutation ? ['POST'] : paid.assessmentId ? ['GET'] : ['GET', 'POST']) : details || profile || toolModule || shares || consultants ? ['GET', 'POST'] : workQueue || paidStatusRoute || activity ? ['GET'] : contact ? ['POST'] : improvementRoute !== null ? ['execute', 'risks'].includes(improvementRoute) ? ['POST'] : ['GET']
             : ncscRoute !== null ? (ncscRoute === '' || ncscRoute.endsWith('/applicability') || ncscRoute.endsWith('/reviewed') ? ['GET', 'POST'] : ncscRoute.endsWith('/report') ? ['GET'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
         if (!allow.includes(snapshot.method)) fail(405, 'dashboard_method_not_allowed', { Allow: allow.join(', ') });
         const directory = { limit: 50, afterBindingId: null };
@@ -770,7 +770,7 @@ function createDashboardRuntimeHandlers(configuration) {
             if (own(values, 'limit') && !/^(?:[1-9]|[1-4][0-9]|50)$/.test(values.limit)) bad();
             improvementSelector = normaliseImprovementPlanPage({ limit: own(values, 'limit') ? Number(values.limit) : 20,
                 afterPlanId: values.afterPlanId ?? null });
-        } else if (improvementRoute !== null && improvementRoute !== 'execute') {
+        } else if (improvementRoute !== null && !['execute', 'risks'].includes(improvementRoute)) {
             // One canonical encoding per value; no form aliases, repeated keys
             // or tenant/identity inputs. Defaults match the retained list codec.
             if (!query || query.length > 2048) bad();
@@ -912,6 +912,7 @@ function createDashboardRuntimeHandlers(configuration) {
             else if (route === 'evidence/device-health') return require('./integrations/dattoDeviceHealthImport').command(input);
             else if (route === 'evidence/microsoft-365') return require('./integrations/microsoft365Connection').command(input);
             else if (route === 'evidence/google-workspace') return require('./integrations/googleWorkspaceConnection').command(input);
+            else if (route === 'improvement/risks') return require('./improvementPlan/riskReviews').command(input);
             else if (route === 'obligations') return normaliseObligationCommand(input);
             else if (route === 'health/proof-packs') return normaliseHealthCommand(input);
             else if (route === 'api-keys') return normaliseApiKeyCommand(input);
@@ -1343,6 +1344,22 @@ function createDashboardRuntimeHandlers(configuration) {
                 }
                 return bound.contact.request(command, contactRequestEmail);
             }));
+        }
+        if (selected.improvementRoute === 'risks') {
+            if (!isCustomer(privateRequest.headers.cookie) || (command.links || command.obligation) && !paidFrameworksEnabled) {
+                fail(403, 'improvement_access_denied');
+            }
+            const result = await bounded(async () => {
+                let bound;
+                try { bound = await resources.forRequest(privateRequest, { expectedGeneration }); }
+                catch (error) {
+                    if (error instanceof DashboardPersistenceError && error.statusCode === 403) fail(403, 'improvement_access_denied');
+                    throw new ImprovementPlanServiceError();
+                }
+                return bound.improvement.risks(command, check => { entry.disclosureCheck = check; });
+            }, 'improvement');
+            if (typeof entry.disclosureCheck !== 'function') throw new ImprovementPlanServiceError();
+            return response(200, result);
         }
         if (selected.improvementRoute !== null) {
             return response(200, await bounded(async () => {

@@ -3241,6 +3241,26 @@
                 ...(cyber?.completedAnswer ? { completedAnswer: cyber.completedAnswer } : {}),
                 ...(cyber && typeof cyber.planWording === 'function' ? { planWording: cyber.planWording } : {}),
                 ...(cyber && typeof cyber.latestSubmitted === 'function' ? { latestSource: cyber.latestSubmitted } : {}),
+                savedRisks: cycle.session?.purpose === 'customer' ? {
+                    organisation: cycle.selectedOrganisationName,
+                    async links() {
+                        if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                        const result = await request(cycle, '/api/dashboard/obligations', undefined, snapshot.generation);
+                        if (!readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+                        if (result.status === 401) { const error = invalid(); error.status = 401; failure(cycle, error); throw error; }
+                        if (result.status !== 200 || result.value?.schemaVersion !== 1) throw invalid();
+                        const { queue, editions } = result.value;
+                        const guides = [];
+                        for (const { requirementId, id, version, applicability } of queue.items) {
+                            const edition = editions.find(row => row.id === id && row.version === version);
+                            if (applicability === 'applies' && UUID.test(requirementId) && typeof edition?.title === 'string') {
+                                guides.push({ title: edition.title + ' · ' + version + ' · ' + requirementId.slice(0, 8),
+                                    ref: { requirementId, id, version } });
+                            }
+                        }
+                        return { guides, more: !!queue.next };
+                    }
+                } : null,
                 // #1103: evidence uploads come with paid NIST or ISO access; the server re-checks.
                 ...(cyber && Array.isArray(cyber.paidFrameworks) && cyber.paidFrameworks.length > 0 ? evidenceOptions(cycle, snapshot) : {}),
                 newId: secureId,

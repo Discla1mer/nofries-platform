@@ -1770,3 +1770,26 @@ describe('policy handoff from the current written reference', () => {
         }
     });
 });
+
+test.each([true, false])('G6 opens scoped history from the saved plan, canWrite=%s', async canWrite => {
+    const h = harness({ canWrite, options: { savedRisks: { organisation: 'Harbour' } } });
+    await h.controller.ready;
+    const create = h.document.createElement.bind(h.document);
+    h.document.createElement = tag => {
+        const el = create(tag);
+        if (tag === 'dialog') el.showModal = () => { el.open = el.isConnected = true; };
+        return el;
+    };
+    const record = { riskId: 'risk', description: 'Restore fails', owner: 'Lee', reviewer: 'Ari',
+        nextReview: '2027-03-02', reviewedOn: '2026-08-01', treatment: 'Practise', reason: 'Confirm time',
+        likelihood: null, impact: null, revision: 1, planId: 'plan-a', planRevision: 0 };
+    h.request.mockResolvedValue({ status: 200, value: { items: [record], next: null } });
+    button(h, 'Saved risks').click(); await settle();
+    expect(h.request).toHaveBeenLastCalledWith('/api/dashboard/improvement/risks', { action: 'list', after: null, links: false });
+    expect(Boolean(button(h, 'Add risk'))).toBe(canWrite);
+    expect(Boolean(button(h, 'Add review'))).toBe(canWrite);
+    expect(h.root.textContent).toContain('Likelihood: Not assessed');
+    button(h, 'Review history').click(); await settle();
+    expect(h.request).toHaveBeenLastCalledWith('/api/dashboard/improvement/risks', { action: 'history', riskId: 'risk', before: null });
+    expect(h.root.textContent).toContain('Review history · Restore fails');
+});
