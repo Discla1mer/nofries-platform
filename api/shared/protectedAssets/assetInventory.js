@@ -26,7 +26,7 @@
             return { ...row, type: 'Subscription', scope: text(p.job) };
         case 'ai_tool':
             return { ...row, type: 'AI tool', source: 'AI tool register', scope: text(p.usedFor),
-                status: p.approved === 'yes' ? 'Approved' : p.approved === 'no' ? 'Not approved' : 'Approval unknown',
+                status: p.approved === true ? 'Approved' : p.approved === false ? 'Not approved' : 'Approval unknown',
                 owner: text(p.owner), data: text(p.data) };
         case 'supplier_review':
             return { ...row, name: text(p.product), type: 'App review', source: 'App and supplier reviews',

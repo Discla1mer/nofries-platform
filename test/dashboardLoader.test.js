@@ -2671,7 +2671,9 @@ describe('ready Cyber composition', () => {
             saved('subscription', { name: 'Old app' }, { archived: true })
         ]);
         const ai = tools('ai_governance', [saved('ai_tool', { name: '=Office, "Lab"', owner: '@team', data: 'Project notes',
-            approved: 'no', usedFor: 'Meeting notes', account: 'private-account' })]);
+            approved: false, usedFor: 'Meeting notes', account: 'private-account' }),
+            saved('ai_tool', { name: 'Draft assistant', approved: true }, { recordId: 'private-draft' }),
+            saved('ai_tool', { name: 'Research assistant' }, { recordId: 'private-research' })]);
         const reviews = tools('supplier_review', [saved('supplier_review', { product: 'Office', vendor: 'Studio',
             instance: 'Lab', plan: 'Team', intendedUse: 'Filing', decision: 'needs_review', layers: 'private-layers' })]);
         async function start({ optional = false, enabled = true, purpose = 'customer' } = {}) {
@@ -2713,14 +2715,17 @@ describe('ready Cyber composition', () => {
                     expect(request.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
                     await h.reply(offset + i, 200, data);
                 }
-                expect(h.elements.dashboardApp.textContent).toMatch(/0 devices.*Warranty expired.*Not approved.*Needs review/);
+                expect(h.elements.dashboardApp.textContent).toMatch(/0 devices.*Warranty expired.*Not approved.*Draft assistant.*Approved.*Research assistant.*Approval unknown.*Needs review/);
                 expect(h.elements.dashboardApp.textContent).not.toMatch(/private-|Old app/);
                 if (offset === 6) { control(h, 'Download CSV').click(); await flush(); }
             }
             const url = h.window.URL;
             expect(url.createObjectURL).toHaveBeenCalledTimes(1);
             const file = await url.createObjectURL.mock.calls[0][0].text();
-            expect(file.split('\r\n')).toHaveLength(5);
+            expect(file.split('\r\n')).toHaveLength(7);
+            expect(file).toContain('"Meeting notes","Not approved"');
+            expect(file).toContain('"Draft assistant","AI tool","AI tool register","Not recorded","Approved"');
+            expect(file).toContain('"Research assistant","AI tool","AI tool register","Not recorded","Approval unknown"');
             expect(file).toContain('"Current organisation","Studio laptops","Device group","IT review"');
             expect(file).toContain('"\'=Office, ""Lab"""');
             expect(file).toContain('"\'@team","Project notes","' + NOW + '"');
