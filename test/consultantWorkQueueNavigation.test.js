@@ -264,6 +264,19 @@ test('status and attention filters preserve distinct UTC date boundaries without
     expect(h.requests).toHaveLength(4); expect(h.requests.every(item => item.init.method === 'GET')).toBe(true);
 });
 
+test('the work queue searches and announces the same direct instruction it displays', async () => {
+    const stored = 'Ask your IT provider to send high-risk alerts to a named person.';
+    const step = 'Send high-risk alerts to a named person.';
+    const h = harness();
+    await ready(h, page([action('Alert check', { suggestedAction: stored, blockedReason: 'Do not edit this note', status: 'blocked' })]));
+    expect(titles(h)).toEqual([step]);
+    expect(button(h, 'Open action').getAttribute('aria-label')).toBe('Open action: ' + step + ' · Kauri client');
+    expect(h.queue.textContent).toContain('Do not edit this note');
+    change(h, 'workQueueSearch', 'IT provider', 'input'); expect(titles(h)).toEqual([]);
+    change(h, 'workQueueSearch', 'high-risk alerts', 'input'); expect(titles(h)).toEqual([step]);
+    expect(h.requests).toHaveLength(4);
+});
+
 test('combined search and organisation filters are local and Clear filters restores unfinished actions and focus', async () => {
     const h = harness(); await ready(h, page([action('Review backups'), action('Review access', { bindingId: B,
         organisationLabel: 'Māori client' })], { organisations: [organisation(), organisation(B, 'Māori client')],
