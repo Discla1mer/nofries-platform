@@ -118,8 +118,8 @@ test.each([503, 200])('original failed response%s carries one complete bounded p
     const client = clientFor(response), f = mount(client);
     try {
         await f.view.ready;
-        expect(f.root.textContent).toContain('Recorded step: Preparing your organisation.');
-        expect(f.root.textContent).toContain('Reason: Setup information was unavailable for this step.');
+        // #1609: the card shows the support reference only; step and reason stay server-side.
+        expect(f.root.textContent).not.toMatch(/Recorded step:|Reason:|server diagnostic/);
         expect(f.root.textContent).toContain('Support reference: ' + REFERENCE);
         // A-001: a failed opening read (503) is the sign-in check view with a
         // manual retry; an explicit unavailable state (200) is the signup view.
@@ -138,13 +138,14 @@ test.each([
     ['workspace_details', 'setup_information_unavailable', 'Saving or reading your organisation details.', 'Setup information was unavailable for this step.'],
     ['signup_status', 'step_unconfirmed', 'Checking signup status.', 'No Fries could not confirm completion of this step.'],
     ['terms_review', 'terms_unavailable', 'Preparing your terms.', 'The terms could not be prepared for review.']
-])('each public stage has fixed display text: %s/%s', async (stage, reason, stageText, reasonText) => {
+])('each public stage stays off the card: %s/%s', async (stage, reason, stageText, reasonText) => {
     const client = clientFor(new Response('{}', { status: 503, headers: headerValues({ [STAGE]: stage, [REASON]: reason }) }));
     const f = mount(client);
     try {
         await f.view.ready;
-        expect(f.root.textContent).toContain('Recorded step: ' + stageText);
-        expect(f.root.textContent).toContain('Reason: ' + reasonText);
+        expect(f.root.textContent).not.toContain(stageText);
+        expect(f.root.textContent).not.toContain(reasonText);
+        expect(f.root.textContent).toContain('Support reference: ' + REFERENCE);
         expect(f.root.textContent).not.toContain(stage);
         expect(f.root.textContent).not.toContain(reason);
     } finally { f.view.dispose(); client.dispose(); }
@@ -162,8 +163,8 @@ test.each(badValues.map(value => [value]))('unknown/malformed metadata is omitte
         const f = mount({ load: async () => { throw error; }, diagnostic: client.diagnostic });
         try {
             await f.view.ready;
-            expect(f.root.textContent).toContain('No further server diagnostic is available for this attempt.');
-            expect(f.root.textContent).not.toMatch(/Recorded step:|Reason:|SYNTHETIC_PRIVATE|__proto__|constructor|unknown_public_value/);
+            expect(f.root.textContent).toContain('Support reference: ' + REFERENCE);
+            expect(f.root.textContent).not.toMatch(/Recorded step:|Reason:|server diagnostic|SYNTHETIC_PRIVATE|__proto__|constructor|unknown_public_value/);
         } finally { f.view.dispose(); client.dispose(); }
     }
 });
@@ -211,8 +212,7 @@ test('no response diagnostic and a timeout before response headers show honest f
     const f = mount(client);
     try {
         await jest.advanceTimersByTimeAsync(15000); await f.view.ready;
-        expect(f.root.textContent).toContain('No server diagnostic was received for this attempt.');
-        expect(f.root.textContent).not.toMatch(/Recorded step:|Reason:|Support reference:|timed out|database|permission/);
+        expect(f.root.textContent).not.toMatch(/Recorded step:|Reason:|Support reference:|server diagnostic|timed out|database|permission/);
         finish({ status: 503, headers: { get } }); await jest.advanceTimersByTimeAsync(0);
         expect(get).not.toHaveBeenCalled(); expect(f.root.textContent).not.toContain('synthetic-private-late-value');
         expect(f.root.querySelectorAll('button').map(node => node.textContent)).toEqual(['Try again']);
@@ -226,8 +226,8 @@ test('provider metadata and response-body fields cannot impersonate observed fai
     const state = await client.load(); expect(client.diagnostic(state)).toBeUndefined();
     const f = mount({ load: async () => { throw Object.assign(new Error(PRIVATE), forged); }, diagnostic: client.diagnostic });
     try {
-        await f.view.ready; expect(f.root.textContent).toContain('No server diagnostic was received for this attempt.');
-        expect(f.root.textContent).not.toMatch(/Recorded step:|Support reference:|SYNTHETIC_PRIVATE/);
+        await f.view.ready;
+        expect(f.root.textContent).not.toMatch(/Recorded step:|Support reference:|server diagnostic|SYNTHETIC_PRIVATE/);
     } finally { f.view.dispose(); client.dispose(); }
 });
 

@@ -472,28 +472,17 @@ function mountSignupJourney(root, client, { customerTransport, signInRecovery, s
         heading.focus();
     }
     function showDiagnostic(value) {
-        let reference, stage, reason;
+        // Grok D-050 (#1609): owners see only the support reference. The step and
+        // reason stay in the server log under that reference, not on the card.
+        let reference;
         try {
             const metadata = typeof client.diagnostic === 'function' ? client.diagnostic(value) : null;
-            reference = metadata?.supportReference; stage = metadata?.signupStage; reason = metadata?.signupReason;
+            reference = metadata?.supportReference;
         }
         catch (_) { /* Optional diagnostics never change the signup outcome. */ }
-        const validReference = typeof reference === 'string' && reference.length === 19 && /^NF-[A-F0-9]{16}$/.test(reference);
-        const stages = { workspace_preparation: 'Preparing your organisation.', workspace_details: 'Saving or reading your organisation details.',
-            signup_status: 'Checking signup status.', terms_review: 'Preparing your terms.' };
-        const reasons = { step_unconfirmed: 'No Fries could not confirm completion of this step.',
-            setup_information_unavailable: 'Setup information was unavailable for this step.',
-            terms_unavailable: 'The terms could not be prepared for review.' };
-        if (validReference && typeof stage === 'string' && Object.hasOwn(stages, stage) &&
-            typeof reason === 'string' && Object.hasOwn(reasons, reason) &&
-            (stage === 'terms_review' ? ['step_unconfirmed', 'terms_unavailable'].includes(reason)
-                : ['step_unconfirmed', 'setup_information_unavailable'].includes(reason))) {
-            root.append(element('p', 'Recorded step: ' + stages[stage]), element('p', 'Reason: ' + reasons[reason]));
-        } else {
-            root.append(element('p', validReference ? 'No further server diagnostic is available for this attempt.'
-                : 'No server diagnostic was received for this attempt.'));
+        if (typeof reference === 'string' && reference.length === 19 && /^NF-[A-F0-9]{16}$/.test(reference)) {
+            root.append(element('p', 'Support reference: ' + reference));
         }
-        if (validReference) root.append(element('p', 'Support reference: ' + reference));
     }
     function reportLink(value) {
         const params = new URLSearchParams({ kind: 'error', screen: 'signup', code: 'signup_unavailable' });

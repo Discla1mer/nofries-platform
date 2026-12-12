@@ -218,14 +218,8 @@ async function run() {
                     const hasMetadata = !scenario.network && !scenario.noMetadata;
                     if (hasMetadata) assert.ok(await card.getByText('Support reference: ' + reference, { exact: true }).isVisible());
                     else assert.equal(await card.getByText('Support reference: ' + reference, { exact: true }).count(), 0);
-                    if (scenario.diagnostic === publicDiagnostic) {
-                        assert.ok(await card.getByText('Recorded step: Preparing your organisation.', { exact: true }).isVisible());
-                        assert.ok(await card.getByText('Reason: Setup information was unavailable for this step.', { exact: true }).isVisible());
-                    } else {
-                        assert.doesNotMatch(await card.innerText(), /Recorded step:|Reason:/);
-                        assert.ok(await card.getByText(hasMetadata ? 'No further server diagnostic is available for this attempt.'
-                            : 'No server diagnostic was received for this attempt.', { exact: true }).isVisible());
-                    }
+                    // #1609: the card shows only the support reference; step and reason stay in server logs.
+                    assert.doesNotMatch(await card.innerText(), /Recorded step:|Reason:|server diagnostic/);
                     assert.equal(await card.getByRole('link', { name: 'Sign in again', exact: true }).getAttribute('href'), '/api/external-customer-auth/login');
                     assert.equal(await card.getByRole('link', { name: 'Sign in with another account', exact: true }).getAttribute('href'), '/api/external-customer-auth/login?account=choose');
                     const report = card.getByRole('link', { name: 'Report this problem (opens in a new tab)', exact: true });
