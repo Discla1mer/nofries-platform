@@ -4840,3 +4840,19 @@ describe('changing answers on the live record', () => {
             } finally { ui.controller.destroy(); }
         });
 });
+
+test.each([['board', 'one-page summary for your board'], ['scam', 'call your supplier']])
+('the first check shows the %s reminder only on Q1 and keeps the results tag', async (campaign, text) => {
+    const h = await backend(), dom = interactiveDom();
+    const store = new Map([['nofries-check-reminder', campaign + ':' + Date.now()], ['nofries-enquiry-campaign', 'meta/paid/' + campaign]]);
+    dom.window.sessionStorage = { getItem: key => store.get(key), removeItem: key => store.delete(key) };
+    const ui = mountUi(h, { dom, startNew: true });
+    try {
+        await until(() => byId(ui, 'ncsc-question-text'));
+        expect(ui.root.textContent).toContain(text);
+        expect(store.has('nofries-check-reminder')).toBe(false);
+        expect(store.get('nofries-enquiry-campaign')).toBe('meta/paid/' + campaign);
+        control(ui, 'Next question').click();
+        expect(ui.root.textContent).not.toContain(text);
+    } finally { ui.controller.destroy(); }
+});

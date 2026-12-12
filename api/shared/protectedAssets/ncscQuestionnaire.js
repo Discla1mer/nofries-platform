@@ -651,6 +651,24 @@
         if (!clipboard || typeof clipboard.writeText !== 'function') { fallback(); return; }
         Promise.resolve(clipboard.writeText(input.value)).then(function () { status.textContent = 'Summary copied.'; }, fallback);
     }
+    // The first check consumes only the display hint. Results still use the
+    // separate enquiry tag, which can also carry other campaigns.
+    function checkReminder(win, consume = false) {
+        const key = 'nofries-check-reminder';
+        try {
+            const store = win.sessionStorage;
+            const raw = store.getItem(key);
+            if (!raw) return '';
+            const match = /^(board|scam):(\d{13})$/.exec(raw);
+            const age = match ? Date.now() - Number(match[2]) : -1;
+            if (age < 0 || age >= 3600000) { store.removeItem(key); return ''; }
+            if (consume) store.removeItem(key);
+            return match[1] === 'board'
+                ? 'Finish the check to get a one-page summary for your board.'
+                : 'If bank details change, call your supplier on a number you already know before paying.';
+        } catch (_) { /* Blocked storage leaves the usual check. */ }
+        return '';
+    }
     // Read only the existing canonical source/medium/campaign tag in this tab.
     // Do not capture URL tags, normalise new values, persist or forward attribution.
     function resultsCampaign(win) {
@@ -1413,6 +1431,7 @@
         let controlsReview = null;
         let navigationMoreToggle = null;
         let activeQuestion = 0;
+        let firstQuestionReminder = '';
         let summaries = [];
         let listSearch = '';
         let listStatus = 'all';
@@ -1927,6 +1946,7 @@
             content.append(button('Back to assessments', function () { requestLeave(returnToList); }, 'dashboard-text-button'));
         }
         function renderList() {
+            firstQuestionReminder = '';
             if (typeof options.onLocation === 'function') options.onLocation(null);
             const introduction = node('div', 'ncsc-assessment-intro');
             introduction.append(node('p', '', 'Pick up where you left off, or view the results of a submitted assessment. Only saved progress appears here.'));
@@ -3317,6 +3337,8 @@
             if (draftColumn) draftColumn.append(answers);
             layout.append(draftColumn || answers); questionRegion.append(layout);
             answers.append(node('p', 'dashboard-eyebrow', [domain && domain.title, control && plainControlTitle(control.title)].filter(Boolean).join(' · ')));
+            if (activeQuestion !== 0 || !draftColumn) firstQuestionReminder = '';
+            if (firstQuestionReminder) answers.append(node('p', 'dashboard-muted', firstQuestionReminder));
             // The worked examples describe the accepted profile's questions and answers only.
             const inputGuidance = isV2(metadata) ? undefined : QUESTION_INPUT_GUIDANCE[question.id];
             const sealed = acknowledged.status === 'submitted';
@@ -3853,6 +3875,7 @@
                 const detail = cleanDetail(result.assessment, command.assessmentId);
                 if (command.action === 'create') {
                     selected = command.assessmentId; acknowledged = detail; resetDrafts(); declaration = ''; scopeChoices = null; scopeGenerated = ''; view = 'assessment'; activeQuestion = 0;
+                    firstQuestionReminder = !summaries.length && !consultantViewer(doc) ? checkReminder(win, true) : '';
                     applyCorrection(command.assessmentId);
                 } else if (!acknowledged || detail.revision >= acknowledged.revision) {
                     const old = acknowledged; acknowledged = detail;
@@ -4071,6 +4094,6 @@
         return controller;
     }
     return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapFixLink, gapWhy, splitQuestionTitles, topGaps, leadGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, submittedAnswerPack, submittedCount, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut,
-        notApplicableRule: notApplicableRule, notApplicableWeight: notApplicableWeight, notApplicableWeightNote: notApplicableWeightNote,
+        checkReminder, notApplicableRule: notApplicableRule, notApplicableWeight: notApplicableWeight, notApplicableWeightNote: notApplicableWeightNote,
         notApplicableNotConfirmedItemIds: V2_NA_NOT_CONFIRMED });
 }));

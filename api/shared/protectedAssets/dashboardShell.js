@@ -1466,7 +1466,10 @@
                     }, 'dashboard-button picture-first-use-action');
                     const steps = element('ol');
                     for (const step of ['Set up your organisation (done)', 'Answer the questions', 'See your results', 'Fix the gaps']) steps.append(element('li', '', step));
-                    card.append(element('h3', '', 'No checks started yet.'), start, steps); missing.append(card);
+                    card.append(element('h3', '', 'No checks started yet.'), start);
+                    const reminder = win.NoFriesNcscQuestionnaire?.checkReminder?.(win);
+                    if (reminder) card.append(element('p', '', reminder));
+                    card.append(steps); missing.append(card);
                     return;
                 }
                 const line = element('p', '', empty ? 'No checks started yet. ' : '');
