@@ -27,10 +27,21 @@ test('published entries state the approved paid terms, the ISO limit and the sig
         'The ISO 27001 readiness self-assessment is not certification. For accredited certification, use an accredited certification body.');
     expect(data.published.find(e => e.id === 'adviser-paid-status').text).toBe('Advisers can see paid assessment status for the client organisations they are authorised to manage. They see status only, not answers or results.');
     expect(data.published.find(e => e.id === 'simpler-sign-up').text).toContain('We ask for your name, role and business address after your first result');
-    expect(data.published.find(e => e.id === 'service-responsibilities').text).toBe('The pricing page now explains that, for each improvement, the agreed scope says whether No Fries, you or your IT provider makes the change, and that hands-on changes by No Fries must be agreed separately. The clarification preserves the agreed service scope and existing terms.');
+    expect(data.published.find(e => e.id === 'service-responsibilities').text).toBe('The pricing page now explains that, for each improvement, the agreed scope says whether No Fries or you make the change, and that hands-on changes by No Fries must be agreed separately. The clarification preserves the agreed service scope and existing terms.');
     expect(html).not.toMatch(/readiness self-assessments are planned|Prices will be published|not available yet/i);
     expect(html).not.toMatch(/\b(?:certified|compliant|audit)\b|\b\d{4}-\d{2}-\d{2}\b/i);
     expect(html).not.toMatch(/\$\s*\d/);
+});
+
+test('each published entry shows the NZ date it went live, and no entry names a customer IT provider', () => {
+    for (const entry of data.published) {
+        expect(entry.date).toMatch(/^\d{1,2} (?:Nov|Dec) 2026$/);
+        expect(html).toContain(`<article data-changelog-entry="${entry.id}"><h3>`);
+    }
+    expect(html.match(/<p class="changelog-date">/g)).toHaveLength(data.published.length);
+    expect(html).not.toMatch(/your IT provider|uses one submission/i);
+    const planned = renderChangelog({ ...data, planned: [{ id: 'example', title: 'Example', text: 'Example planned work.', date: '1 Dec 2026', prs: [1] }] });
+    expect(planned.match(/<section aria-labelledby="changelog-planned">([\s\S]*?)<\/section>/)[1]).not.toContain('changelog-date');
 });
 
 test('engineering evidence never appears in customer HTML', () => {

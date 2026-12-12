@@ -22,6 +22,8 @@ function renderChangelog(data = readChangelog()) {
         lines.push('<div class="public-roadmap-grid">');
         for (const entry of data[key]) {
             lines.push(`<article data-changelog-entry="${escape(entry.id)}"><h3>${escape(entry.title)}</h3>`,
+                // Published entries carry the NZ date they went live; planned work stays undated.
+                ...(key === 'published' && entry.date ? [`<p class="changelog-date">${escape(entry.date)}</p>`] : []),
                 `<p class="roadmap-status">${key === 'published' ? 'Published' : 'Planned'}</p><p>${escape(entry.text)}</p>`);
             if (entry.link) lines.push(`<p><a href="${escape(entry.link.href)}">${escape(entry.link.label)}</a></p>`);
             // Render only customer copy. PRs, commits and receipts stay in review evidence.
