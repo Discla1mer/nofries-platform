@@ -14,7 +14,7 @@ const { MODULE_ID: NCSC_MODULE } = require('../assessmentEngine/ncscAssessmentEv
 const { ACCEPTED_NCSC_CONTEXT, NCSC_V2_CONTEXT, listsNcscProfile, ncscProfileV2Enabled, readableNcscProfileContext } = require('../assessmentEngine/ncscProfileSet');
 const { currentFrameworkVersion } = require('../assessmentEngine/frameworkVersionAliases');
 const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage, normaliseNcscSelector,
-    normaliseNcscApplicabilityDecision, requireNcscContext } = require('../ncscAssessmentService');
+    normaliseReviewedAnswer, normaliseNcscApplicabilityDecision, requireNcscContext } = require('../ncscAssessmentService');
 const review = require('../assessmentLifecycle/applicabilityReview');
 const { sealedApprovals } = require('../assessmentLifecycle/ncscAssessmentSubmission');
 // #948: changes to answers an organisation can seal in any 24 hours, all modules together.
@@ -730,6 +730,73 @@ function createPostgresDashboardRepository(options) {
             });
         } catch (error) { throw ncscError(error); }
     }
+    // Pack reviews use assessment authority but never confirm or amend the check.
+    async function reviewedAnswers(contextInput, input, save) {
+        try {
+            const context = ncscReady(contextInput);
+            const command = save ? normaliseReviewedAnswer(input) : normaliseNcscSelector(input);
+            const action = save ? 'assessment.write' : 'assessment.read';
+            return await database.withTenantTransaction(context.scope.tenantId, async tx => {
+                const snapshot = await ncscLoad(tx, context.scope, save ? 'UPDATE' : 'SHARE');
+                const decision = ncscAccess(snapshot, context, action, now());
+                await bindSuccessionScope(tx, context);
+                const scope = { ...context.scope, assessmentId: command.assessmentId };
+                if (await liveHead(tx, scope, true) !== command.assessmentId) ncscFail('ncsc_state_conflict', 409);
+                const head = await ncscStore.readHead(tx, scope);
+                const version = (await ncscStore.readHistory(tx, scope, head, [], snapshot.tenantAggregate)).get(head.revision);
+                if (!listsNcscProfile(decision.frameworks, storedProfileRef(version.envelope.state.profileRef))) ncscFail('ncsc_access_denied', 403);
+                const detail = ncscStore.projectNcscDetail(version);
+                const pack = require('../reporting/questionnaireAnswerPack').buildQuestionnaireAnswerPack(detail);
+                if (!pack.supported) ncscFail('ncsc_state_conflict', 409);
+                const keys = [scope.tenantId, scope.organisationId];
+                const drafts = await tx.query(`WITH latest AS (
+                    SELECT DISTINCT ON (item_id) tenant_id, organisation_id, item_id, version, wording_version, assessment_id,
+                    revision_sha256, submitted_at, source_question_id, question, original_answer, source_status,
+                    follow_up, answer, reviewed_at FROM nofries.dashboard_reviewed_answers
+                    WHERE tenant_id=$1 AND organisation_id=$2 AND item_id=ANY($3::text[])
+                    ORDER BY item_id, version DESC)
+                    SELECT latest.*, origin.reviewed_at AS wording_reviewed_at, origin.submitted_at AS wording_submitted_at
+                    FROM latest LEFT JOIN nofries.dashboard_reviewed_answers origin
+                        ON origin.tenant_id=latest.tenant_id AND origin.organisation_id=latest.organisation_id
+                        AND origin.item_id=latest.item_id AND origin.version=latest.wording_version`, [...keys, pack.items.map(item => item.id)]);
+                const answers = drafts.rows.map(row => ({
+                    id: row.item_id, version: row.version, question: row.question, answer: row.answer,
+                    sourceQuestionId: row.source_question_id, sourceAssessmentId: row.assessment_id,
+                    sourceRevisionSha256: row.revision_sha256, submittedAt: new Date(row.submitted_at).toISOString(),
+                    reviewedAt: new Date(row.reviewed_at).toISOString(), status: row.source_status,
+                    originalAnswer: row.original_answer, followUp: row.follow_up,
+                    wordingVersion: row.wording_version,
+                    wordingReviewedAt: row.wording_reviewed_at && new Date(row.wording_reviewed_at).toISOString(),
+                    wordingSubmittedAt: row.wording_submitted_at && new Date(row.wording_submitted_at).toISOString()
+                }));
+                if (save) {
+                    const item = pack.items.find(row => row.id === command.id);
+                    if (!item) ncscFail('ncsc_input_invalid', 400);
+                    const previous = answers.find(row => row.id === command.id);
+                    if (command.revisionSha256 !== detail.revisionSha256 || command.expectedVersion !== (previous?.version || 0))
+                        ncscFail('ncsc_revision_conflict', 409);
+                    if (command.reuse && (!previous || previous.question !== item.question || previous.sourceQuestionId !== item.sourceQuestionId))
+                        ncscFail('ncsc_state_conflict', 409);
+                    const recent = await tx.query(`SELECT count(*)::integer AS count FROM nofries.dashboard_reviewed_answers
+                        WHERE tenant_id=$1 AND organisation_id=$2 AND reviewed_at > clock_timestamp() - interval '1 day'`, keys);
+                    if (integer(recent.rows[0].count) >= REVIEWS_PER_DAY) ncscFail('ncsc_quota_exceeded', 409);
+                    const inserted = await tx.query(`INSERT INTO nofries.dashboard_reviewed_answers
+                        (tenant_id, organisation_id, item_id, version, assessment_id, revision, revision_sha256, submitted_at,
+                         source_question_id, question, original_answer, source_status, follow_up, answer, reviewed_by, wording_version)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+                    [...keys, item.id, command.expectedVersion + 1, detail.assessmentId, detail.revision, detail.revisionSha256,
+                        detail.submission.submittedAt, item.sourceQuestionId, item.question, item.answer, item.status, item.followUp,
+                        command.answer, context.identity.subjectKey, command.reuse ? previous.wordingVersion || previous.version : null]);
+                    if (inserted.rowCount !== 1) ncscFail();
+                }
+                ncscAccess(snapshot, context, action, now());
+                await ncsc.audit.writeEvent(ncsc.audit.createEvent(context, { action, module: NCSC_MODULE, result: 'succeeded' }));
+                ncscAccess(snapshot, context, action, now());
+                return freeze({ schemaVersion: 1, assessmentId: detail.assessmentId, revisionSha256: detail.revisionSha256,
+                    ...(save ? { saved: command.id, version: command.expectedVersion + 1 } : { answers }) });
+            });
+        } catch (error) { throw ncscError(error); }
+    }
     // #1008: the Not applicable answers of one submitted assessment, each with its
     // reason and the latest review that names that same reason (0044).
     async function readNcscApplicability(contextInput, input) {
@@ -923,6 +990,8 @@ function createPostgresDashboardRepository(options) {
         amendNcscAssessment,
         readNcscLive,
         confirmNcscAnswers,
+        readReviewedAnswers(context, input) { return reviewedAnswers(context, input, false); },
+        saveReviewedAnswer(context, input) { return reviewedAnswers(context, input, true); },
         readNcscApplicability,
         decideNcscApplicability
     });

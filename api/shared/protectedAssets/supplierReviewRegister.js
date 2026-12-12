@@ -110,6 +110,53 @@
             filterRows();
             scroll.append(table); content.append(filter, scroll, empty);
         }
+        function questionnaire(record, scores) {
+            const prompts = {
+                identity: 'Who can administer the service and how do you enforce multi-factor authentication?',
+                data: 'Where do you store our data and when do you delete it?',
+                sharing: 'Which other providers can access our data and from which countries?',
+                visibility: 'What activity can we review and how will you tell us about a breach?',
+                recovery: 'When did you last test a restore and what was the result?'
+            };
+            const panel = node('details');
+            panel.append(node('summary', 'Prepare supplier questions'),
+                node('p', 'Choose what to ask about this plan. We’ve selected gaps in the vendor evidence. Nothing is sent or saved.'));
+            const fields = node('fieldset');
+            fields.append(node('legend', 'Topics'));
+            const draft = node('textarea');
+            draft.readOnly = true;
+            draft.rows = 10;
+            const choices = Object.entries(prompts).map(([topic, prompt]) => {
+                const input = node('input');
+                input.type = 'checkbox';
+                const status = scores.vendor.evidence[topic];
+                input.checked = status !== 'pass';
+                const item = record.layers.vendor[topic];
+                const title = label(topic) + ' · ' + label(status) +
+                    (item.basis ? ' · ' + label(item.basis) + ' · Due ' + item.reviewDue : '');
+                const wrap = node('label');
+                wrap.append(input, node('span', ' ' + title));
+                const line = node('p');
+                line.append(wrap);
+                fields.append(line);
+                input.addEventListener('change', update);
+                return { input, prompt };
+            });
+            const selectAll = button('Select questions', () => { draft.focus(); draft.select(); });
+            function update() {
+                const selected = choices.filter(choice => choice.input.checked);
+                selectAll.disabled = !selected.length;
+                draft.value = selected.length ? [
+                    'Please confirm the product and plan these answers cover. Include the date and a public reference or redacted evidence for each answer. Leave out personal data, credentials and customer records.',
+                    ...selected.map(({ prompt }, index) => (index + 1) + '. ' + prompt)
+                ].join('\n\n') : '';
+            }
+            panel.append(fields, node('p', 'The draft leaves out your review details. Check the wording and identify the product and plan separately.'));
+            field(panel, 'Questions for the supplier', draft);
+            panel.append(selectAll, node('p', 'After checking a reply, edit this review and record the supplier statement and review dates under Vendor evidence.'));
+            update();
+            return panel;
+        }
         function show(row) {
             const { record, scores } = domain.summariseRecord(row.payload, asOf);
             heading(record.product + ' · ' + record.instance, true);
@@ -127,7 +174,7 @@
                 }
                 content.append(details);
             }
-            if (canWrite && save) content.append(button('Edit review', () => edit(row)),
+            if (canWrite && save) content.append(questionnaire(record, scores), button('Edit review', () => edit(row)),
                 button('Archive review', () => archive(row)));
             content.append(button('Back to reviews', () => list(true)));
         }

@@ -81,11 +81,12 @@ function buildTryDemoDocument() {
         '<div><p class="try-demo-example-source">Brightwater Joinery · Fictional July check</p>' +
         '<h2 id="try-demo-example-heading">Restore a job drawing from backup</h2>' +
         '<p>Brightwater sometimes tests its backups but keeps no record. If a drawing goes missing, the workshop needs it back before cutting can start.</p>' +
+        '<p>The plan and proof are read-only examples from December.</p>' +
         // Usability review 12 Dec: the worked story is the way in. Each step opens the page that does it.
-        '<ol class="try-demo-path" aria-label="Follow this example"><li><a href="#cyber-security">Find the gap</a></li>' +
-        '<li><a href="#improvement-plan">Assign the fix</a></li><li><a href="#evidence">Record the proof</a></li></ol></div>' +
+        '<ol class="try-demo-path" aria-label="Follow this example"><li><a id="try-demo-find" href="#cyber-security">Find the gap</a></li>' +
+        '<li><a href="#improvement-plan">See the completed action</a></li><li><a href="#evidence">See the proof</a></li></ol></div>' +
         '<div class="try-demo-example-record"><dl><dt>Example owner</dt><dd>Office manager</dd>' +
-        '<dt>Example proof</dt><dd>Test note, 16 July: “Restored the cabinet drawing in eight minutes. The workshop lead opened it and checked the dimensions.”</dd></dl>' +
+        '<dt>Example proof</dt><dd>Test note, 20 October: “Restored the cabinet drawing in eight minutes. The workshop lead opened it and checked the dimensions.”</dd></dl>' +
         '<a href="#board-reports">See a later snapshot in December’s sample board report</a></div></section>' +
         '<div id="try-demo-dashboard"></div><script>' + script + '</script></body></html>';
     return Object.freeze({ html, contentSecurityPolicy });

@@ -171,7 +171,7 @@ async function layout(page, name, width) {
             await page.locator('.ncsc-sealed').waitFor();
             await page.getByRole('heading', { name: 'Assessment results', exact: true }).waitFor();
             const metrics = page.locator('.ncsc-results .ncsc-result-metric');
-            assert.deepEqual(await metrics.locator('h3').allTextContents(), ['Reported implementation', 'Questions submitted']);
+            assert.deepEqual(await metrics.locator('h3').allTextContents(), ['What you have in place', 'Answer totals']);
             assert.match(await metrics.first().innerText(), /%/);
             assert.doesNotMatch(await page.locator('.ncsc-results').textContent(), /Results are unavailable/);
             assert.deepEqual(await writes(page), ['save', 'submit'], 'Repeated activation sends one save and one submit');

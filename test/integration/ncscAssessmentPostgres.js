@@ -474,6 +474,57 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 [scope.tenantId])).rows;
         }
 
+        test('#632 reviewed drafts are insert-only and bound to the source revision, organisation and reviewer', async () => {
+            const example = await seed(), { tenantId, organisationId } = example.scope;
+            const { assessment } = await submitted(example);
+            const table = 'nofries.dashboard_reviewed_answers';
+            const rollback = fs.readFileSync(path.resolve(__dirname, '../../database/proposals/0068-reviewed-answers-rollback.sql'), 'utf8');
+            await rawTransaction(example.scope, async client => {
+                await client.query(`TRUNCATE ${table}`); // Model an empty installation inside this rollback-only transaction.
+                await client.query(rollback);
+                expect((await client.query('SELECT to_regclass($1) AS name', [table])).rows[0].name).toBeNull();
+            }, ownerPool);
+            const insert = `INSERT INTO ${table}
+                (tenant_id, organisation_id, item_id, version, assessment_id, revision, revision_sha256,
+                 submitted_at, source_question_id, question, original_answer, source_status, answer, reviewed_by)
+                VALUES ($1,$2,'mfa',1,'assessment-a',$3,$4,$5,'test-q','Extra step?','Not sure.','not_confirmed',$6,$7)`;
+            const values = [tenantId, organisationId, assessment.revision, assessment.revisionSha256,
+                assessment.submission.submittedAt, 'We still need to check.', SUBJECT];
+            const scoped = work => rawTransaction(example.scope, async client => {
+                await client.query("SELECT set_config('nofries.organisation_id',$1,true), set_config('nofries.subject_key',$2,true)", [organisationId, SUBJECT]);
+                return work(client);
+            });
+            const count = `SELECT count(*)::integer AS n FROM ${table} WHERE tenant_id=$1`;
+            await scoped(async client => {
+                await client.query(insert, values);
+                expect((await client.query(count, [tenantId])).rows[0].n).toBe(1);
+                await client.query("SELECT set_config('nofries.organisation_id','other-org',true)");
+                expect((await client.query(count, [tenantId])).rows[0].n).toBe(0);
+                await client.query("SELECT set_config('nofries.organisation_id',$1,true), set_config('nofries.tenant_id','other-tenant',true)", [organisationId]);
+                expect((await client.query(count, [tenantId])).rows[0].n).toBe(0);
+            });
+            for (const [index, value, code] of [[3, '0'.repeat(64), '23503'], [5, ' ', '23514'], [5, 'x'.repeat(1001), '23514'],
+                [6, SUBJECT.replace(/^./, SUBJECT[0] === '0' ? '1' : '0'), '42501']]) {
+                const args = values.slice(); args[index] = value;
+                await expect(scoped(client => client.query(insert, args))).rejects.toMatchObject({ code });
+            }
+            await expect(rawTransaction(example.scope, c => c.query(insert, values))).rejects.toMatchObject({ code: '42501' });
+            for (const sql of [`UPDATE ${table} SET answer='changed'`, `DELETE FROM ${table}`]) {
+                await expect(scoped(client => client.query(sql))).rejects.toMatchObject({ code: '42501' });
+            }
+            await expect(rawTransaction(example.scope, async client => {
+                await client.query(insert, values);
+                await client.query(rollback);
+            }, ownerPool)).rejects.toThrow('reviewed_answers_in_use');
+            await rawTransaction(example.scope, async client => {
+                await client.query(insert, values);
+                for (const name of ['assessments', 'assessment_receipts', 'assessment_revisions']) {
+                    await client.query('DELETE FROM nofries.dashboard_ncsc_' + name + ' WHERE tenant_id=$1', [tenantId]);
+                }
+                expect((await client.query(count, [tenantId])).rows[0].n).toBe(0);
+            }, ownerPool);
+        });
+
         test('#948 amend seals a successor with the earlier scope and answers plus the change, uses no run and links it', async () => {
             const example = await seed({ capacity: 5 }); await submitted(example);
             const change = [{ itemId: FIRST, optionId: 'no', rationale: null }];
@@ -500,6 +551,38 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             const stale = await capture(repository.amendNcscAssessment(example.context, amendCommand('assessment-a', 'assessment-fork', 2, 'amend-fork', change)));
             expect(stale.error.code).toBe('ncsc_state_conflict');
             expect((await successions(example.scope)).map(row => row.assessment_id)).toEqual(['assessment-a2', 'assessment-a3']);
+        });
+
+        test('#632 a new submission retains the old wording only as a dated draft in the same organisation', async () => {
+            if (!(await ownerPool.query("SELECT to_regclass('nofries.dashboard_reviewed_answers') AS id")).rows[0].id) {
+                const example = await seed(); await submitted(example);
+                await expect(repository.readReviewedAnswers(example.context, { assessmentId: 'assessment-a' }))
+                    .rejects.toMatchObject({ code: 'ncsc_unavailable' });
+                return;
+            }
+            const a = await seed({ capacity: 5 }), b = await seed();
+            const { assessment } = await submitted(a); await submitted(b);
+            const command = { assessmentId: assessment.assessmentId, revisionSha256: assessment.revisionSha256,
+                id: 'mfa', answer: 'Check our sign-in settings.', expectedVersion: 0, reviewed: true, reuse: false };
+            const save = data => repository.saveReviewedAnswer(a.context, { ...command, ...data });
+            await expect(save({ reuse: true })).rejects.toMatchObject({ code: 'ncsc_state_conflict' });
+            await expect(save({ id: 'missing' })).rejects.toMatchObject({ code: 'ncsc_input_invalid' });
+            await expect(save({ revisionSha256: '0'.repeat(64) })).rejects.toMatchObject({ code: 'ncsc_revision_conflict' });
+            await expect(save({})).resolves.toMatchObject({ saved: 'mfa', version: 1 });
+            await expect(save({})).rejects.toMatchObject({ code: 'ncsc_revision_conflict' });
+            expect((await repository.readReviewedAnswers(b.context, { assessmentId: 'assessment-a' })).answers).toEqual([]);
+            const next = await repository.amendNcscAssessment(a.context, amendCommand('assessment-a', 'assessment-b', 2, 'amend-b',
+                [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            await expect(save({ expectedVersion: 1 })).rejects.toMatchObject({ code: 'ncsc_state_conflict' });
+            const read = await repository.readReviewedAnswers(a.context, { assessmentId: 'assessment-b' });
+            expect(read.revisionSha256).toBe(next.assessment.revisionSha256);
+            expect(read.answers).toEqual([expect.objectContaining({ id: 'mfa', answer: command.answer,
+                sourceAssessmentId: 'assessment-a', sourceRevisionSha256: command.revisionSha256,
+                submittedAt: assessment.submission.submittedAt, reviewedAt: expect.any(String) })]);
+            await save({ assessmentId: 'assessment-b', revisionSha256: next.assessment.revisionSha256, expectedVersion: 1, reuse: true });
+            const reused = await repository.readReviewedAnswers(a.context, { assessmentId: 'assessment-b' });
+            expect(reused.answers[0]).toMatchObject({ version: 2, wordingVersion: 1, wordingReviewedAt: read.answers[0].reviewedAt,
+                wordingSubmittedAt: read.answers[0].submittedAt, sourceAssessmentId: 'assessment-b' });
         });
 
         test('#948 an amend retry with the same key replays without another charge, receipt or link; concurrent amends cannot fork', async () => {
