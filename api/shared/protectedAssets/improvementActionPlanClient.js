@@ -374,7 +374,7 @@
         let currentOwner = null, gapRanking = null;
         const actionName = action => typeof view.actionTitle === 'function' ? view.actionTitle(action, controlTitles) : action.controlId + ' · ' + action.labels.kind;
         const showingGap = () => gapTarget !== null && target === gapTarget && selected === gapTarget.planId;
-        const viewOptions = () => ({ selectedGapId: showingGap() ? gapTarget.actionId : null, updateButton(id, name, isMounted) {
+        const viewOptions = () => ({ policyHandoff, selectedGapId: showingGap() ? gapTarget.actionId : null, updateButton(id, name, isMounted) {
             const item = button('Update', () => {
                 if (!isMounted() || busy || pending || draft || !editor?.canWrite ||
                     !editor.actions.some(action => action.actionId === id && action.commands.length)) return;
@@ -386,6 +386,81 @@
             ...(itemFollowUps ? { itemFollowUps } : {}), ...(currentOwner ? { currentOwner } : {}),
             ...(evidenceUploads ? { evidenceStatus } : {}), ...(reviewsOffered() ? { reviews: true } : {}) });
         const reviewsOffered = () => !!editor && editor.actions.some(row => row.commands.includes('review'));
+        // #1620: the plan stores a reference, not the policy or its approvals.
+        // Only offer this for policy work or a written reference that names a policy.
+        function policyHandoff(action, heading, isMounted) {
+            const reference = action.evidence.completionReference;
+            if (/^ev-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(reference)) return null;
+            if (!['GV.PO-01', 'GV.PO-02', 'C5.2', 'A.5.1'].includes(action.controlId) &&
+                !/\bpolic(?:y|ies)\b/i.test(reference + ' ' + heading)) return null;
+            const box = node('details'), form = node('div'), notice = node('p');
+            form.className = 'dashboard-profile-form';
+            notice.setAttribute('role', 'status');
+            box.append(node('summary', 'Policy handoff'),
+                node('p', 'Check the owner and review date from the plan. Add the current version and where staff can find it. These changes are for this printout only.'),
+                node('p', 'Only add approval or staff acknowledgement if you have a record for this version. Leave anything you cannot confirm blank.'), form);
+            const entries = [];
+            function field(title, limit, initial = '', type = 'text') {
+                const label = node('label', title), input = node('input');
+                label.className = 'dashboard-field';
+                input.type = type;
+                input.autocomplete = 'off';
+                input.maxLength = limit;
+                input.value = initial;
+                input.placeholder = 'Unknown';
+                label.append(input);
+                form.append(label);
+                entries.push({ title, input });
+                return input;
+            }
+            field('Policy owner', 80, action.ownerLabel || '');
+            const version = field('Current version', 60);
+            field('Where staff find it', 180);
+            field('Next review date', 10, action.completion.nextReviewDate || '', 'date');
+            const approval = field('Approval record', 120);
+            const acknowledgement = field('Staff acknowledgement record', 120);
+            version.addEventListener('input', () => {
+                if (!approval.value && !acknowledgement.value) return;
+                approval.value = acknowledgement.value = '';
+                notice.textContent = 'Version changed. Check the approval and staff acknowledgement records again.';
+            });
+            form.append(button('Print policy handoff', () => {
+                if (!isMounted()) return;
+                notice.textContent = '';
+                const sheet = doc.defaultView.open('about:blank', '_blank');
+                if (!sheet) { notice.textContent = 'Allow the print window to open, then try again.'; return; }
+                sheet.opener = null;
+                const page = sheet.document;
+                page.title = 'Policy handoff';
+                page.documentElement.lang = 'en-NZ';
+                const slip = page.createElement('main');
+                slip.style.overflowWrap = 'anywhere';
+                slip.style.maxWidth = '40rem';
+                slip.style.margin = 'auto';
+                function line(tag, text) {
+                    const item = page.createElement(tag);
+                    item.textContent = text;
+                    slip.append(item);
+                    return item;
+                }
+                line('h1', page.title);
+                line('p', 'Plan reference (unverified)').style.marginBottom = '0';
+                line('strong', reference);
+                for (const { title, input } of entries) {
+                    const value = input.value.trim();
+                    const label = line('p', title);
+                    label.style.borderTop = '1px solid';
+                    label.style.paddingTop = '0.5rem';
+                    label.style.marginBottom = '0.25rem';
+                    line('strong', !value ? 'Unknown' : input.type === 'date' ? day(value) : value);
+                }
+                line('p', 'Check these details against the policy records. Completing a plan action does not confirm approval or staff acknowledgement.');
+                page.body.replaceChildren(slip);
+                sheet.addEventListener('afterprint', () => sheet.close(), { once: true });
+                sheet.print();
+            }), notice);
+            return box;
+        }
         // Status of an uploaded file named by a completion reference. A failed or
         // denied read leaves the reference shown as plain text, as before.
         function evidenceStatus(reference, isMounted) {

@@ -521,6 +521,11 @@
                 }
                 fact(evidenceFacts, 'Verification', action.evidence.completionVerification === 'not_verified' ? 'Not verified' : 'No verification recorded');
                 evidence.append(evidenceFacts, node('p', 'dashboard-muted', 'Completing an action does not verify a control or change scores.'));
+                if (action.status === 'completed' && action.completion && action.evidence.completionReference &&
+                    typeof options?.policyHandoff === 'function') {
+                    const slip = options.policyHandoff(action, heading, () => mounted.get(root) === controller);
+                    if (slip) evidence.append(slip);
+                }
                 evidence.append(node('h5', '', 'Assessment source'));
                 const assessmentFacts = node('dl');
                 [['Assessment submitted', nzDateTime(model.source.scoreAsOf)]]
