@@ -1,10 +1,10 @@
 'use strict';
 
-const { loadScopeProfile, FEATURE, ReviewQueueError, withinReview, unavailable } = require('./reviewAccess');
+const { loadScopeProfile, requireReviewBinding, FEATURE, ReviewQueueError, withinReview, unavailable } = require('./reviewAccess');
 const PAGE_SIZE = 50;
 // The calendar anniversary clamps to the last day of a shorter month. Calculate
 // calendar dates in UTC, independently of PostgreSQL's session time zone.
-const DUE = `SELECT l.requirement_id::text AS "requirementId", l.obligation_id AS id, l.edition AS version,
+const LATEST = `SELECT l.requirement_id::text AS "requirementId", l.obligation_id AS id, l.edition AS version,
     r.review_id::text AS "reviewId", r.proof_kind AS "proofKind", r.reviewed_by = $3 AS "reviewedByMe",
     to_char(r.observed_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS "observedOn",
     to_char(r.reviewed_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS "reviewedOn",
@@ -17,7 +17,8 @@ const DUE = `SELECT l.requirement_id::text AS "requirementId", l.obligation_id A
         AND obligation_id = l.obligation_id AND edition = l.edition
         ORDER BY reviewed_at DESC, review_id DESC LIMIT 1
     ) r ON true
-    WHERE l.tenant_id = $1 AND l.organisation_id = $2
+    WHERE l.tenant_id = $1 AND l.organisation_id = $2`;
+const DUE = LATEST + `
     AND (r.reviewed_at IS NULL OR (r.reviewed_at AT TIME ZONE 'UTC')::date + interval '1 month' <= $4::date)
     AND ($5::uuid IS NULL OR (l.requirement_id,l.obligation_id,l.edition) > ($5::uuid,$6::text,$7::text))
     ORDER BY l.requirement_id,l.obligation_id,l.edition LIMIT 51`;
@@ -62,4 +63,27 @@ async function readMonthlyQueue(dependencies, context, cursor = null) {
         return { result: project(rows, profile, asOf, dependencies.decide), auditRequired: true };
     });
 }
-module.exports = { readMonthlyQueue, FEATURE };
+// A single confirmed link can support a comparison between monthly due dates.
+// Keep the same scoped join and pinned decision. Do not disclose reviewer IDs.
+async function readLinkedReview(deps, context, ref) {
+    const key = cursorParts(ref);
+    if (ref.version === 'latest' || !deps.catalogue.controlsFor({ id: ref.id, version: ref.version }).length) {
+        throw new ReviewQueueError('obligation_edition_missing', 404);
+    }
+    return withinReview(deps, context, 'assessment.read', async (tx, at) => {
+        await requireReviewBinding(tx, context);
+        const { tenantId, organisationId } = context.scope, asOf = at.slice(0, 10);
+        const profile = await loadScopeProfile(tx, context.scope);
+        const decision = deps.decide({ id: ref.id, version: ref.version }, profile, asOf);
+        const { rows } = await tx.query(LATEST + `
+            AND l.requirement_id = $5 AND l.obligation_id = $6 AND l.edition = $7`,
+        [tenantId, organisationId, context.identity.subjectKey, asOf, ...key]);
+        const row = rows[0];
+        const proof = row?.proofKind && decision?.status === 'applies' ? {
+            kind: row.proofKind, observedOn: row.observedOn, dueOn: row.dueOn
+        } : null;
+        return { result: { ...ref, asOf, linked: Boolean(row), proof,
+            applicability: decision?.status || 'edition_unavailable' }, auditRequired: true };
+    });
+}
+module.exports = { readMonthlyQueue, readLinkedReview, FEATURE };

@@ -18,13 +18,16 @@
         ['auPresence', 'Do you operate in Australia?', false, { yes: 'Yes', no: 'No' }],
         ['turnover', 'Annual turnover', false, { 'aud-up-to-3m': 'A$3 million or less', 'aud-over-3m': 'More than A$3 million' }]
     ]);
+    const ANSWERS = Object.freeze({ yes: 'Yes', partly: 'Partly', no: 'No', unknown: 'Not sure' });
+    const PROOF = Object.freeze({ self_reported: 'self-reported', document_reviewed: 'document reviewed', system_observed: 'system observed' });
+    const proofLabel = proof => Object.hasOwn(PROOF, proof.kind) ? PROOF[proof.kind] : 'proof level unknown';
     const APPLIES = Object.freeze({ applies: 'Applies', unknown: 'Answer the questions below to confirm', edition_unavailable: 'Guide no longer published' });
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const day = value => { const [y, m, d] = value.split('-'); return Number(d) + ' ' + MONTHS[Number(m) - 1] + ' ' + y; };
 
     // read() resolves to { scope, queue, editions } or throws. send(body) resolves to
     // { status: 'saved' | 'conflict' | 'refused', value }. newId() returns a UUID.
-    function mount(root, { data, requirements = [], canWrite = false, read, send, newId }) {
+    function mount(root, { data, requirements = [], canWrite = false, read, send, newId, readChecks }) {
         const doc = root.ownerDocument;
         let state = data, more = [], cursor = data.queue.next;
         // A refresh starts a new list; a page that arrives for an older list is dropped.
@@ -80,7 +83,7 @@
                 (item.dueOn ? 'Due since ' + day(item.dueOn) : 'Not checked yet'), 'obligation-review-status'));
             if (item.proof) {
                 li.append(node('p', 'Last checked on ' + day(item.proof.observedOn) + ' by ' + (item.proof.reviewedBy === 'you' ? 'you' : 'a colleague') +
-                    ' (' + item.proof.ageDays + ' days ago, self-reported).', 'dashboard-muted'));
+                    ' (' + item.proof.ageDays + ' days ago, ' + proofLabel(item.proof) + ').', 'dashboard-muted'));
             }
             if (canWrite && item.applicability === 'applies') {
                 const date = node('input');
@@ -92,6 +95,111 @@
                 'Recorded. It is due again in a month.'), false));
             }
             return li;
+        }
+
+        function comparisonPanel(mapping, guide) {
+            const panel = node('details', '', 'dashboard-panel common-controls');
+            panel.append(node('summary', 'Common controls · ' + guide.title),
+                node('p', 'Compare one checklist with your saved NZ and AU privacy answers. Nothing changes in either check.'));
+            const select = node('select');
+            const label = node('label', 'Your requirement', 'dashboard-field');
+            label.append(select);
+            for (const row of requirements) {
+                const option = node('option', row.name + ' · ' + row.source);
+                option.value = row.requirementId;
+                select.append(option);
+            }
+            select.value = requirements[0].requirementId;
+            const result = node('div');
+            const status = node('p', '', 'dashboard-muted');
+            status.setAttribute('role', 'status');
+            let turn = 0;
+            function clear() {
+                turn++;
+                compare.disabled = false;
+                result.replaceChildren();
+                status.textContent = '';
+            }
+            function show(review, checks, row) {
+                const scope = review.applicability;
+                const proof = scope === 'applies' && review.linked ? review.proof : null;
+                const title = node('h3', row.name);
+                title.tabIndex = -1;
+                const summary = node('div', '', 'picture-scope');
+                summary.append(title, node('p', row.source + ' · ' +
+                    ({ met: 'Met', in_progress: 'In progress', not_started: 'Not started' }[row.status] || 'Status unknown') + ' (self-reported)'));
+                const link = node('a', 'NZ review guide v' + guide.version + ' · ' + day(guide.effectiveOn));
+                link.href = guide.citation.url; link.rel = 'noopener noreferrer'; link.target = '_blank';
+                summary.append(link, node('p', guide.requiredProof.join(' ')));
+                if (scope !== 'applies') {
+                    summary.append(node('p', scope === 'excluded' ? 'Outside this review’s scope.' :
+                        'Review scope unknown. Check the answers under About your organisation.'));
+                } else if (proof) {
+                    summary.append(node('p', 'One shared review · ' + proofLabel(proof) + ' · observed ' + day(proof.observedOn) +
+                        ' · ' + (proof.dueOn <= review.asOf ? 'due since ' : 'next due ') + day(proof.dueOn)));
+                } else if (review.linked) {
+                    summary.append(node('p', 'Linked. Record one check in Due now below.'));
+                } else if (canWrite) {
+                    const linkReview = button('Link for monthly review', async () => {
+                        if (linkReview.disabled || !root.contains(linkReview)) return;
+                        linkReview.disabled = true;
+                        await act({ action: 'link', id: guide.id, version: guide.version, requirementId: row.requirementId },
+                            'Linked. Record your check under Due now.');
+                        linkReview.disabled = false;
+                    }, false);
+                    summary.append(node('p', 'Link this requirement to the NZ guide for one monthly review. This does not mark any point as met.'), linkReview);
+                } else summary.append(node('p', 'No linked review.'));
+                const items = node('ul', '', 'dashboard-attention-list');
+                for (const ref of mapping.related) {
+                    const { frameworkId, frameworkVersion, controlId } = ref.control;
+                    const saved = checks[frameworkId];
+                    const value = saved?.payload.answers[controlId];
+                    const answer = Object.hasOwn(ANSWERS, value) ? ANSWERS[value] : 'Unknown';
+                    const source = node('a', ref.label);
+                    source.href = ref.url; source.target = '_blank'; source.rel = 'noopener noreferrer';
+                    const item = node('li', '', 'dashboard-attention-item');
+                    const detail = node('div');
+                    detail.append(source, node('p', 'No Fries guide v' + frameworkVersion + ' · ' + ref.check, 'dashboard-muted'));
+                    item.append(detail, node('strong', answer + (saved && Object.hasOwn(ANSWERS, value) ?
+                        ' · ' + day(saved.updatedAt.slice(0, 10)) : '')));
+                    items.append(item);
+                }
+                const au = checks.au_privacy?.payload.answers.scope;
+                result.append(summary, node('h3', 'Saved answers · self-reported'),
+                    node('p', (au === 'covered' ? 'You reported that the AU Privacy Act applies.' : 'AU scope unconfirmed.') +
+                    ' Check each request separately. Dates show when each check was saved. This comparison is not certification.', 'dashboard-muted'), items);
+                title.focus();
+            }
+            const compare = button('Compare saved answers', async () => {
+                if (compare.disabled) return;
+                clear();
+                const mine = turn;
+                const row = requirements.find(r => r.requirementId === select.value);
+                if (!row) return;
+                compare.disabled = true;
+                status.textContent = 'Reading your review and checks…';
+                const current = () => root.isConnected && root.contains(panel) && mine === turn;
+                try {
+                    const [response, checks] = await Promise.all([
+                        send({ action: 'compare', id: guide.id, version: guide.version, requirementId: row.requirementId }), readChecks()
+                    ]);
+                    if (!current()) return;
+                    const review = response?.value?.comparison;
+                    if (response?.status !== 'saved' || review?.id !== guide.id || review.version !== guide.version ||
+                        review.requirementId !== row.requirementId) throw new Error();
+                    status.textContent = '';
+                    show(review, checks, row);
+                } catch {
+                    if (current()) {
+                        result.replaceChildren();
+                        status.textContent = 'Could not compare these checks. Refresh and try again.';
+                    }
+                } finally { if (current()) compare.disabled = false; }
+            });
+            select.addEventListener('change', clear);
+            panel.addEventListener('toggle', () => { if (!panel.open) clear(); });
+            panel.append(requirements.length > 1 ? label : node('p', requirements[0].name + ' · ' + requirements[0].source), compare, status, result);
+            return panel;
         }
 
         function linkForm() {
@@ -204,7 +312,14 @@
             intro.append(node('h2', 'Monthly review'), node('p',
                 'Link a requirement to a No Fries review guide and record when you last checked it. Each check is due again a month later. ' +
                 'Your readiness records. Not legal advice.', 'dashboard-intro'), queueBox);
-            content.replaceChildren(intro);
+            content.replaceChildren();
+            if (requirements.length && readChecks) {
+                for (const mapping of state.commonGuides || []) {
+                    const guide = guideOf(mapping);
+                    if (guide && mapping.related.length) content.append(comparisonPanel(mapping, guide));
+                }
+            }
+            content.append(intro);
             renderQueue();
             if (canWrite) content.append(linkForm(), scopeForm());
         }

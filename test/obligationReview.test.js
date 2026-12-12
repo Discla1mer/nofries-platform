@@ -170,3 +170,76 @@ test('loading another page keeps unsaved answers and check dates', async () => {
     expect(sector.value).toBe('health');
     expect(button(root, 'Show more')).toBeUndefined();
 });
+
+describe('common controls for a request-handling checklist', () => {
+    const { guides, catalogue, normaliseObligationCommand, isWrite } = require('../api/shared/obligations/reviewHost');
+    const ref = { id: edition.id, version: '1', requirementId: REQ };
+    const preview = { action: 'compare', ...ref };
+    const checks = {
+        nz_privacy: { payload: { answers: { ipp6: 'yes', ipp7: 'no' } }, updatedAt: '2026-12-09T00:00:00.000Z' },
+        au_privacy: { payload: { answers: { app12: 'partly', app13: 'unknown' } }, updatedAt: '2026-12-10T00:00:00.000Z' }
+    };
+    function setup(patch = {}, options = {}) {
+        const comparison = { ...ref, applicability: 'applies', linked: true, asOf: '2026-12-10',
+            proof: { kind: 'document_reviewed', observedOn: '2026-12-03', dueOn: '2027-01-03' }, ...patch };
+        const send = jest.fn(async () => ({ status: 'saved', value: { comparison } }));
+        const readChecks = jest.fn(async () => checks);
+        const root = mounted({ send, readChecks, data: { ...data(), commonGuides: guides }, ...options });
+        return { root, send, readChecks, run: async () => { button(root, 'Compare saved answers').click(); await flush(); } };
+    }
+    test('matches both directions by exact edition only and accepts no submitted scope or results', () => {
+        expect(isWrite(normaliseObligationCommand(preview))).toBe(false);
+        for (const extra of [{ tenantId: 'peer' }, { answers: {} }, { proof: 'system_observed' }]) {
+            expect(() => normaliseObligationCommand({ ...preview, ...extra })).toThrow();
+        }
+        const controls = catalogue.controlsFor(ref);
+        expect(controls.map(c => c.controlId)).toEqual(['ipp6', 'ipp7', 'app12', 'app13']);
+        for (const c of controls) {
+            expect(catalogue.obligationsFor(c)).toEqual([{ id: ref.id, version: ref.version }]);
+            expect(catalogue.obligationsFor({ ...c, frameworkVersion: '0' })).toEqual([]);
+        }
+        expect(catalogue.controlsFor({ ...ref, version: '2' })).toEqual([]);
+    });
+    test('one review is compared on demand without writing or overriding a different result', async () => {
+        const { root, send, readChecks, run } = setup();
+        expect(readChecks).not.toHaveBeenCalled();
+        await run();
+        expect(send.mock.calls).toEqual([[preview]]);
+        expect(readChecks).toHaveBeenCalledTimes(1);
+        expect(root.textContent).toContain('One shared review · document reviewed');
+        expect(root.textContent).toContain('Not started (self-reported)');
+        expect(all(root, 'strong').map(n => n.textContent)).toEqual([
+            'Yes · 9 Dec 2026', 'No · 9 Dec 2026', 'Partly · 10 Dec 2026', 'Not sure · 10 Dec 2026']);
+        expect(root.textContent).toContain('AU scope unconfirmed');
+        expect(all(root, 'a').slice(1).map(el => new URL(el.href).hostname)).toEqual(
+            ['www.privacy.org.nz', 'www.privacy.org.nz', 'www.oaic.gov.au', 'www.oaic.gov.au']);
+        expect(button(root, 'Link for monthly review')).toBeUndefined();
+    });
+    test.each(['unknown', 'excluded', 'future', 'draft'])('no linked proof or write for %s scope', async applicability => {
+        const { root, run } = setup({ applicability }, { canWrite: true, readChecks: async () => ({ nz_privacy: null, au_privacy: null }) });
+        await run();
+        expect(root.textContent).not.toContain('document reviewed');
+        expect(all(root, 'strong').map(el => el.textContent)).toEqual(Array(4).fill('Unknown'));
+        expect(button(root, 'Link for monthly review')).toBeUndefined();
+    });
+    test('requires a separate editor action to link and sends the chosen pin once', async () => {
+        const { root, send, run } = setup({ linked: false, proof: null }, { canWrite: true, read: async () => data([item()]) });
+        await run();
+        expect(send.mock.calls).toEqual([[preview]]);
+        button(root, 'Link for monthly review').click();
+        await flush();
+        expect(send.mock.calls).toEqual([[preview], [{ action: 'link', ...ref }]]);
+        expect(root.textContent).toContain('Due now');
+    });
+    test('a selection change or a denied read cannot expose a late result', async () => {
+        const { root, run } = setup({}, { requirements: [...requirements, { ...requirements[0], requirementId: 'r2' }] });
+        const pending = run();
+        for (const change of all(root, 'select')[0].events.change) change();
+        await pending;
+        expect(root.textContent).not.toContain('document reviewed');
+        const refused = setup({}, { readChecks: async () => { throw new Error(); } });
+        await refused.run();
+        expect(refused.root.textContent).toContain('Could not compare');
+        expect(refused.root.textContent).not.toContain('document reviewed');
+    });
+});

@@ -1288,7 +1288,7 @@
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId, Boolean(aiPage)) : null;
         const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot,
-            gateOwnExports, evidencePage?.readQuestionnaireSources || cyber?.readQuestionnaireSources) : null;
+            gateOwnExports, evidencePage?.readQuestionnaireSources || cyber?.readQuestionnaireSources, toolReady) : null;
         const privacyPage = toolReady('nz_privacy_register') && window.NoFriesNzPrivacyRegisters ? privacyRegistersPage(cycle, snapshot) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
@@ -3753,7 +3753,7 @@
             setRecords: function (rows) { records = rows; if (alive && show && live()) show(rows); } };
     }
     // #1056: "Your requirements" reads and writes the 0046 rows through tools/own-requirements.
-    function ownRequirementsPage(cycle, snapshot, gateOwnExports, readSources) {
+    function ownRequirementsPage(cycle, snapshot, gateOwnExports, readSources, toolReady) {
         const PATH = '/api/dashboard/tools/own-requirements';
         const valid = function (value) {
             return !!value && value.schemaVersion === 1 && value.module === 'own_requirements' && Array.isArray(value.requirements) &&
@@ -3786,7 +3786,17 @@
             const canWrite = tools.canWrite === true;
             const reviewRoot = document.createElement('div');
             host.append(reviewRoot);
-            const review = obligationReviewSection(cycle, snapshot, reviewRoot, tools.requirements, canWrite);
+            // Read through the existing generation-bound ports only on an explicit comparison.
+            const readChecks = toolReady('nz_privacy') && toolReady('au_privacy') ? async function () {
+                if (!live()) throw invalid();
+                const [nz, au] = await Promise.all([
+                    toolPort(cycle, snapshot, 'nz-privacy', 'nz_privacy').read(),
+                    toolPort(cycle, snapshot, 'au-privacy', 'au_privacy').read()
+                ]);
+                if (!live()) throw invalid();
+                return { nz_privacy: nz.answers, au_privacy: au.answers };
+            } : null;
+            const review = obligationReviewSection(cycle, snapshot, reviewRoot, tools.requirements, canWrite, readChecks);
             // Saved requirement changes reach the monthly review so new rows can be linked without a reload.
             const saved = function (result) {
                 if (review && result && (result.status === 'saved' || result.status === 'conflict')) review.setRequirements(result.requirements);
@@ -3821,7 +3831,7 @@
     }
     // #1401: the monthly obligation review below Your requirements. Hidden when the
     // organisation's plan or switch does not include it, or the route is not served.
-    function obligationReviewSection(cycle, snapshot, root, requirements, canWrite) {
+    function obligationReviewSection(cycle, snapshot, root, requirements, canWrite, readChecks) {
         const review = window.NoFriesObligationReview;
         if (!review || typeof review.mount !== 'function') return null;
         const PATH = '/api/dashboard/obligations';
@@ -3857,7 +3867,7 @@
             read().then(function (data) {
                 if (!alive || !live() || mine !== turn) return;
                 if (handle) handle.destroy();
-                handle = review.mount(root, { data: data, requirements: shown, canWrite: canWrite, read: read, send: send, newId: secureId });
+                handle = review.mount(root, { data: data, requirements: shown, canWrite: canWrite, read: read, send: send, newId: secureId, readChecks: readChecks });
             }).catch(function () { if (alive && mine === turn) root.replaceChildren(); });
         }
         show();

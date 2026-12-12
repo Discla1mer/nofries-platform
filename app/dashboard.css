@@ -267,6 +267,14 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .obligation-review .obligation-review-status { font-weight: var(--dashboard-weight-emphasis); }
 .obligation-review a { text-decoration: underline; }
 .obligation-review select { max-width: 100%; }
+.common-controls summary { font-weight: var(--dashboard-weight-emphasis); cursor: pointer; padding-block: .65rem; }
+.common-controls { overflow-wrap: anywhere; }
+.common-controls .dashboard-field, .common-controls select { min-width: 0; }
+.common-controls .dashboard-attention-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.common-controls .dashboard-attention-item p { margin-block: .2rem 0; }
+@media (max-width: 45rem) {
+    .common-controls .dashboard-attention-item { grid-template-columns: minmax(0, 1fr); }
+}
 .dashboard-profile-form label { font-weight: 600; }
 .dashboard-profile-form input, .dashboard-profile-form select { box-sizing: border-box; width: 100%; min-height: 2.875rem; padding: .6rem; border: 1px solid var(--dashboard-control-border); border-radius: .5rem; color: var(--dashboard-ink); background: var(--dashboard-surface); font: inherit; }
 .dashboard-profile-form .dashboard-button { justify-self: start; }
