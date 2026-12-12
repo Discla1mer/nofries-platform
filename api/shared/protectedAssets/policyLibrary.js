@@ -14,7 +14,7 @@
         status.setAttribute('role', 'status');
         panel.append(el('summary', 'Saved policies'), status, view);
         host.append(panel);
-        let busy = false, dirty = false, closed = false;
+        let pending = null, dirty = false, closed = false;
         const current = () => !closed && active() && host.contains(panel);
         function beforeUnload(event) {
             if (dirty) { event.preventDefault(); event.returnValue = true; }
@@ -35,13 +35,13 @@
             const item = el('button', label, primary ? 'dashboard-button' : 'dashboard-button dashboard-button-secondary');
             item.type = 'button';
             item.addEventListener('click', () => {
-                if (!busy && current() && panel.contains(item)) click();
+                if (!pending && current() && panel.contains(item)) click();
             });
             return item;
         }
         async function request(command, done) {
-            if (!current() || busy) return;
-            busy = true;
+            if (!current() || pending) return;
+            pending = command;
             status.textContent = 'Please wait…';
             const fields = view.querySelector('fieldset');
             if (fields) fields.disabled = true;
@@ -56,13 +56,14 @@
                     if (!view.childElementCount) view.append(back());
                     return;
                 }
-                busy = false;
+                pending = null;
                 status.textContent = '';
                 done(result.value);
             } catch {
                 if (current()) status.textContent = 'Could not confirm the result. Reopen Saved policies to check.';
             } finally {
-                busy = false;
+                // Publication can start a new read before this request finishes.
+                if (pending === command) pending = null;
                 if (fields) fields.disabled = false;
             }
         }
