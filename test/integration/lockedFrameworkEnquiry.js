@@ -112,6 +112,14 @@ module.exports = ({ withLoopbackBrowser, resourceSetup, NCSC_SUBJECT, nextId, id
                     await open(second);
                 }
                 await page.goto(origin + '/contact.html');
+                // The public page reads the active account, never the unsent dialog draft.
+                await page.waitForFunction(email => document.getElementById('contact-email').value === email, user.authority.email);
+                expect(await page.locator('#contact-organisation').inputValue()).toBe(accountType === 'consultant' ? second : first);
+                expect(await page.locator('#contact-message').inputValue()).toBe('');
+                await page.route(origin + '/api/dashboard/session', route => route.fulfill({ status: 401, json: {} }));
+                await page.reload({ waitUntil: 'networkidle' });
+                await page.unroute(origin + '/api/dashboard/session');
+                expect(await page.locator('#contact-email').inputValue()).toBe('');
                 expect(await page.locator('#contact-message').inputValue()).toBe('');
                 expect(await page.locator('#contact-organisation').inputValue()).toBe('');
                 await page.goBack(); await link().waitFor(); expect(await dialog.count()).toBe(0);

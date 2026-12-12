@@ -78,6 +78,65 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
         }, 60000);
     });
 
+    describe('Microsoft 365 access review', () => {
+        const post = (h, input) => h.post('evidence/access-reviews', input).set(generationHeader, h.generation);
+        const start = () => ({ action: 'start', operationId: nextId() });
+        const sign = ({ body }) => ({ action: 'sign', confirmed: true, operationId: body.operationId,
+            reviewDigest: body.reviewDigest, recordSha256: 'e'.repeat(64) });
+
+        test('links the local record once and returns the original receipt on retry', async () => {
+            const h = await setup(), first = await post(h, start());
+            httpJson(first, 200);
+            expect(await audits()).toEqual([]);
+            expect(first.body.reviewerCode).toMatch(/^[a-f0-9]{16}$/);
+            const input = sign(first);
+            for (const change of [{ confirmed: false }, { accounts: [] }, { reviewer: 'user' }, { recordSha256: 'invalid' }]) {
+                httpJson(await post(h, { ...input, ...change }), 400, 'dashboard_input_invalid');
+            }
+            httpJson(await post(h, { ...input, operationId: nextId() }), 409, 'evidence_import_conflict');
+            const receipt = await post(h, input);
+            httpJson(receipt, 200);
+            expect((await post(h, input)).body).toEqual(receipt.body);
+            expect(await audits()).toEqual([{ payload: expect.objectContaining({ ...h.binding.scope,
+                actorSubjectKey: subject(h.principal), eventId: receipt.body.eventId, occurredAt: receipt.body.signedAt }) }]);
+            expect(JSON.stringify(await audits())).not.toContain(input.recordSha256);
+            expect(await stored()).toEqual([]);
+        });
+
+        test('a fresh session requires a new review and a stale generation cannot sign', async () => {
+            const h = await setup(), input = start(), first = await post(h, input);
+            httpJson(first, 200);
+            await h.login();
+            await h.initialize();
+            httpJson(await post(h, sign(first)), 403, 'evidence_access_denied');
+            h.generation = (await h.get('session')).body.generation;
+            httpJson(await post(h, sign(first)), 409, 'evidence_import_conflict');
+            expect(await audits()).toEqual([]);
+        });
+
+        test('the same organisation ID in another tenant cannot use the first review', async () => {
+            const h = await setup(), input = start(), first = await post(h, input);
+            httpJson(first, 200);
+            h.binding = await h.addBinding({ tenantId: nextId(), organisationId: h.binding.scope.organisationId });
+            httpJson(await post(h, sign(first)), 403, 'evidence_access_denied');
+            h.generation = await h.select(h.binding, h.generation);
+            httpJson(await post(h, sign(first)), 409, 'evidence_import_conflict');
+            const second = await post(h, input);
+            httpJson(second, 200);
+            expect(second.body.organisationCode).not.toBe(first.body.organisationCode);
+            expect(second.body.reviewerCode).not.toBe(first.body.reviewerCode);
+            expect(await audits()).toEqual([]);
+        });
+
+        test.each([{ role: 'viewer' }, { account: 'consultant' }, { customer: false }, { pins: [freePin] }])(
+            'refuses start and sign for %j', async options => {
+                const h = await setup(options), input = start();
+                expect((await post(h, input)).status).toBe(403);
+                expect((await post(h, sign({ body: { ...input, reviewDigest: 'a'.repeat(64) } }))).status).toBe(403);
+                expect(await audits()).toEqual([]);
+            });
+    });
+
     describe('HTTP confirmed aggregate CSV', () => {
         test('review is transient and explicit confirmation atomically returns one scoped receipt for concurrent retries', async () => {
             const h = await setup(), input = review();
@@ -268,4 +327,6 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             httpJson(await h.report(accepted), 200);
         });
     });
+
+    require('./accessReviewReceiptStoragePostgres')({ setup, review, confirm, getOwnerPool, nextId, subject });
 };

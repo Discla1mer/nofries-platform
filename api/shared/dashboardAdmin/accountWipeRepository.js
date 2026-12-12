@@ -18,7 +18,8 @@ const RESET_TABLES = Object.freeze([
     'dashboard_contact_requests',
     // Share links (0037) publish a copy of working results, so reset withdraws them too.
     'dashboard_share_links',
-    'dashboard_admin_report_imports',
+    'dashboard_auditor_reads', 'dashboard_auditor_assignments',
+    'dashboard_admin_report_imports', 'dashboard_access_review_receipts',
     'dashboard_device_health_reads', 'dashboard_mfa_registration_reads',
     // API keys (0056) are credentials to the working data, so reset revokes them by deletion.
     'dashboard_api_keys',
@@ -26,6 +27,8 @@ const RESET_TABLES = Object.freeze([
     // with their queued events (events first: they reference the endpoint).
     'dashboard_webhook_events', 'dashboard_webhook_endpoints',
     'dashboard_representative_details',
+    // Risk reviews pin action revisions and optional obligation links.
+    'dashboard_risk_reviews',
     'dashboard_improvement_heads', 'dashboard_improvement_revisions',
     'dashboard_iso_report_decisions', 'dashboard_iso_report_artifacts',
     'dashboard_evidence_heads', 'dashboard_evidence_receipts', 'dashboard_evidence_revisions',

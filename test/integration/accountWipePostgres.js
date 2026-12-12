@@ -222,6 +222,11 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             await obligations.seed(db, first.scope, added.rows[0].requirement_id);
         }));
         await tx(db, () => asRuntime(db, c.actor, first.scope, () => addTool(db, first.scope, c.actor)));
+        // Seed as the isolated fixture owner. Runtime insertion is covered with a real audit event separately.
+        await db.query(`INSERT INTO nofries.dashboard_access_review_receipts
+            (tenant_id, organisation_id, operation_id, event_id, reviewer_code, signed_at, observed_on, next_review_on)
+            VALUES ($1,$2,$3,$4,'abcdef1234567890','2026-12-11T12:00:00Z','2026-12-12','2027-01-12')`,
+        [first.scope.tenantId, first.scope.organisationId, crypto.randomUUID(), crypto.randomUUID()]);
         await tx(db, () => asRuntime(db, c.actor, first.scope, () => db.query(
             `INSERT INTO nofries.dashboard_admin_report_imports
                 (tenant_id, organisation_id, operation_id, report_sha256, devices_managed, devices_total, devices_observed_at)
@@ -451,6 +456,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             expect(before[table]).toBe(1); expect(sentinelBefore[table]).toBe(1);
         }
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
+        expect(before.dashboard_access_review_receipts).toBe(1); expect(sentinelBefore.dashboard_access_review_receipts).toBe(1);
         expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_device_health_reads).toBe(1); expect(sentinelBefore.dashboard_device_health_reads).toBe(1);
         expect(before.dashboard_provider_site_bindings).toBe(1); expect(sentinelBefore.dashboard_provider_site_bindings).toBe(1);
@@ -483,6 +489,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             expect(before[table]).toBe(1); expect(sentinelBefore[table]).toBe(1);
         }
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
+        expect(before.dashboard_access_review_receipts).toBe(1); expect(sentinelBefore.dashboard_access_review_receipts).toBe(1);
         expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_device_health_reads).toBe(1); expect(sentinelBefore.dashboard_device_health_reads).toBe(1);
         expect(before.dashboard_provider_site_bindings).toBe(1); expect(sentinelBefore.dashboard_provider_site_bindings).toBe(1);
@@ -573,6 +580,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         await expect(tx(db, () => db.query(rollback))).rejects.toThrow('obligation_storage_in_use');
         await db.query('BEGIN');
         try {
+            await db.query(fs.readFileSync(require.resolve('../../database/proposals/0065-risk-reviews-rollback.sql'), 'utf8'));
             // Remove the empty dependent 0052 storage before rehearsing the inverse of 0049.
             await db.query(fs.readFileSync(require.resolve('../../database/proposals/0052-health-workflow-documents-rollback.sql'), 'utf8'));
             for (const table of obligations.tables) await db.query('DELETE FROM nofries.' + table);
@@ -659,6 +667,9 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(installed).toHaveLength(1);
         // Restore the exact 0048 schema before exercising its inverse.
         const privacyInverse = fs.readFileSync(path.join(__dirname, '../../database/proposals/0059-nz-privacy-register-records-rollback.sql'), 'utf8');
+        const riskInverse = fs.readFileSync(require.resolve('../../database/proposals/0069-supplier-review-risk-rollback.sql'), 'utf8');
+        await tx(db, () => db.query(riskInverse));
+        await tx(db, () => db.query(fs.readFileSync(require.resolve('../../database/proposals/0066-staff-checks-rollback.sql'), 'utf8')));
         await tx(db, () => db.query(privacyInverse));
         const supplierInverse = fs.readFileSync(path.join(__dirname, '../../database/proposals/0050-supplier-review-records-rollback.sql'), 'utf8');
         await tx(db, () => db.query(supplierInverse));
@@ -687,7 +698,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         }
         expect(await runtime(first, () => rows(db, `SELECT record_kind FROM ${toolsTable} ORDER BY record_kind`)))
             .toEqual([{ record_kind: 'ai_tool' }, { record_kind: 'licence' }]);
-        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0050_supplier_review_records.sql', '0059_nz_privacy_register_records.sql']);
+        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0050_supplier_review_records.sql', '0059_nz_privacy_register_records.sql', '0066_staff_checks.sql', '0069_supplier_review_risk.sql']);
         expect(await ledger()).toEqual(installed);
     });
 
@@ -830,6 +841,9 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
     require('./supplierReviewStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
+    require('./staffCheckStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
     require('./nzPrivacyRegisterStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
@@ -837,6 +851,14 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         repository: () => createAccountWipeRepository(pool) });
 
     require('./healthWorkflowDocumentsPostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
+    require('./auditorAssignmentsPostgres')({ connect, consultant, organisation, tx, asRuntime });
+
+    require('./riskReviewStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
+    require('./auditorStoragePostgres')({ connect, account, wipeTarget, footprint, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
     require('./isoReportArtifactsPostgres')({ connect, account, wipeTarget, footprint, tx, asRuntime,

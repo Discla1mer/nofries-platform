@@ -16,12 +16,12 @@ function protectedDashboardApplication() {
         'protectedAssets/organisationPicture.js', 'protectedAssets/improvementActionPlanView.js',
         'protectedAssets/improvementActionPlanClient.js',
         // #1084: the Evidence and Board Reports pages, used only while those modules are ready.
-        'protectedAssets/evidenceRegister.js', 'protectedAssets/adminReportPreview.js', 'protectedAssets/deviceHealthCard.js', 'protectedAssets/microsoft365Card.js', 'protectedAssets/googleWorkspaceCard.js', 'protectedAssets/boardReports.js', 'protectedAssets/policyLibrary.js',
+        'protectedAssets/evidenceRegister.js', 'protectedAssets/adminReportPreview.js', 'protectedAssets/accessReview.js', 'protectedAssets/deviceHealthCard.js', 'protectedAssets/microsoft365Card.js', 'protectedAssets/googleWorkspaceCard.js', 'protectedAssets/boardReports.js', 'protectedAssets/policyLibrary.js',
         // #1082, #1083: the free AI use check and IT review, used only while those modules are ready.
         'tools/aiUseCheckContent.js', 'protectedAssets/aiUseCheck.js', 'protectedAssets/aiToolRegister.js',
         'supplierReview/record.js', 'protectedAssets/supplierReviewRegister.js',
         // #1056: Your requirements, used only while that paid module is ready.
-        'ownRequirements/parseRequirements.js', 'ownRequirements/requirementsReviewReport.js', 'protectedAssets/ownRequirementsRegister.js', 'protectedAssets/obligationReview.js', 'healthPack/proofPack.js', 'protectedAssets/healthProofPackPanel.js', 'protectedAssets/healthSupplierRequestPanel.js', 'protectedAssets/apiKeysPanel.js', 'protectedAssets/webhooksPanel.js',
+        'ownRequirements/parseRequirements.js', 'ownRequirements/requirementsReviewReport.js', 'ownRequirements/questionnaireWorkbook.js', 'ownRequirements/questionnaireSources.js', 'ownRequirements/questionnaire.js', 'protectedAssets/ownRequirementsRegister.js', 'protectedAssets/obligationReview.js', 'healthPack/proofPack.js', 'protectedAssets/healthProofPackPanel.js', 'protectedAssets/healthSupplierRequestPanel.js', 'protectedAssets/apiKeysPanel.js', 'protectedAssets/webhooksPanel.js',
         'tools/itReviewContent.js', 'protectedAssets/itReview.js',
         'tools/essentialEightMl1Content.js', 'protectedAssets/essentialEightCheck.js',
         'tools/nzPrivacyContent.js', 'protectedAssets/nzPrivacy.js', 'protectedAssets/nzPrivacyRegisters.js',

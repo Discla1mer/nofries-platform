@@ -2,6 +2,7 @@
     'use strict';
     const api = factory();
     if (typeof module === 'object' && module.exports) module.exports = api;
+    else if (root.document && root.document.body.dataset.page === 'public-error') root.newReportReference = () => api.reference(root.crypto);
     else if (root.document && root.document.body.dataset.page === 'customer-report') api.mount(root);
 }(typeof window === 'object' ? window : globalThis, function () {
     'use strict';
@@ -12,7 +13,7 @@
     const STEPS = Object.freeze(['signin', 'callback', 'setup', 'status', 'terms', 'save', 'load']);
     const CODES = Object.freeze(['signup_unavailable', 'signup_signin_required', 'signup_setup_recovery_required',
         'browser_auth_unavailable', 'browser_auth_transaction_expired', 'browser_auth_account_change_pending',
-        'dashboard_unavailable', 'dashboard_timeout', 'portal_startup_failed', 'website_request_unavailable']);
+        'dashboard_unavailable', 'dashboard_timeout', 'portal_startup_failed', 'page_not_found', 'website_request_unavailable']);
     const REFERENCE = /^NF-[A-F0-9]{16}$/;
     const validReference = value => typeof value === 'string' && value.length === 19 && REFERENCE.test(value);
     const MAX_MAILTO_LENGTH = 1900;
@@ -91,7 +92,11 @@
         const document = browser.document;
         const node = name => document.getElementById('report-' + name);
         const context = readContext(browser.location.hash);
-        const reportReference = reference(browser.crypto);
+        // Carry the website error page's report number
+        // into this draft without treating it as a logged support reference.
+        const ids = new URLSearchParams(browser.location.hash.slice(1)).getAll('reportReference');
+        const reportReference = context.screen === 'website' && ids.length === 1 && validReference(ids[0])
+            ? ids[0] : reference(browser.crypto);
         let current = null, copying = false;
         const handedOff = new Set();
         node('kind').value = context.kind;

@@ -38,15 +38,60 @@ module.exports = function register({ withLoopbackBrowser, resourceSetup, NCSC_SU
                     const split = cookie.indexOf('=');
                     await context.addCookies([{ name: cookie.slice(0, split), value: cookie.slice(split + 1), url: origin, httpOnly: true, secure: true }]);
                     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-                    const page = await context.newPage(), commands = [];
+                    const page = await context.newPage(), commands = [], reads = [];
                     await page.clock.setFixedTime(new Date(f.state.now));
                     page.on('request', req => {
+                        if (req.method() === 'GET') reads.push(new URL(req.url()).pathname);
                         if (new URL(req.url()).pathname === '/api/dashboard/evidence/admin-reports') commands.push(req.postDataJSON());
                     });
                     await page.goto(origin + '/dashboard#evidence');
                     await page.getByRole('button', { name: 'Open Improvement Plan' }).waitFor();
+                    for (const path of ['session', 'ncsc/assessments', 'improvement/plans']) {
+                        expect(reads.filter(value => value === '/api/dashboard/' + path)).toHaveLength(1);
+                    }
+                    expect(reads.filter(value => value === '/api/dashboard/organisations/paid-framework-status'))
+                        .toHaveLength(type === 'consultant' ? 1 : 0);
                     const panel = page.getByRole('region', { name: 'Admin report preview' });
                     expect(await panel.count()).toBe(allowed ? 1 : 0);
+                    const access = page.getByRole('region', { name: 'Microsoft 365 access review' });
+                    expect(await access.count()).toBe(allowed ? 1 : 0);
+                    if (allowed && width !== 1440) {
+                        const requests = [];
+                        page.on('request', req => {
+                            if (req.url().endsWith('/evidence/access-reviews')) requests.push(req.postDataJSON());
+                        });
+                        await access.getByText('Start access review').click();
+                        const download = async label => {
+                            const pending = page.waitForEvent('download');
+                            await access.getByText(label).click();
+                            return require('node:fs').readFileSync(await (await pending).path(), 'utf8');
+                        };
+                        const template = await download('Download CSV template');
+                        const code = template.split('\n')[1].split(',')[0];
+                        const upload = org => access.getByLabel(/Choose the completed CSV/).setInputFiles({
+                            name: 'local.csv', mimeType: 'text/csv', buffer: Buffer.from(template.split('\n')[0] +
+                                '\n' + org + ',A12,admin\n' + code + ',B24,user') });
+                        await upload('org-other');
+                        await access.getByText(/Check the organisation code/).waitFor();
+                        await upload(code);
+                        await access.getByLabel('Account list date').fill('2026-11-18');
+                        await access.getByLabel('A12 · Admin').selectOption('Follow up');
+                        await access.getByLabel('Next review date').fill('2027-02-18');
+                        await access.getByText('Sign off and download').click();
+                        expect(requests).toHaveLength(1);
+                        await access.getByLabel('B24 · User').selectOption('Keep access');
+                        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+                        const dir = process.env.NOFRIES_ACCESS_SCREENSHOTS;
+                        if (dir) await access.screenshot({ path: join(dir, 'review-' + width + '.png') });
+                        const result = JSON.parse(await download('Sign off and download'));
+                        expect(result.record.decisions.map(d => d.decision)).toEqual(['Follow up', 'Keep access']);
+                        expect(result.recordSha256).toBe(require('node:crypto').createHash('sha256')
+                            .update(JSON.stringify(result.record)).digest('hex'));
+                        expect(requests).toHaveLength(2);
+                        expect(JSON.stringify(requests)).not.toMatch(/A12|B24|local\.csv|Follow up|Keep access/);
+                        if (dir) await access.screenshot({ path: join(dir, 'signed-' + width + '.png') });
+                        await access.getByText('Clear review').click();
+                    }
                     if (!allowed) return;
                     const input = panel.getByLabel(/Choose an aggregate CSV/);
                     const choose = source => input.setInputFiles({ name: 'private-synthetic-name.csv', mimeType: 'text/csv',

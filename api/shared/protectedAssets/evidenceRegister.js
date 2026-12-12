@@ -9,9 +9,10 @@
     // dashboardRuntimeHandlers assigns ev-<randomUUID> to uploads. Other references
     // are free text. The plan contains neither an original filename nor a scan state.
     const upload = /^ev-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-    const nz = 'Pacific/Auckland';
-    const dayKey = new Intl.DateTimeFormat('sv-SE', { timeZone: nz, year: 'numeric', month: '2-digit', day: '2-digit' });
-    const dateLabel = new Intl.DateTimeFormat('en-NZ', { timeZone: nz, dateStyle: 'medium' });
+    // v1 uses the action's own next review date, never an assumed shelf life for a file.
+    const reviewPolicy = Object.freeze({ version: 1, timeZone: 'Pacific/Auckland', reminderDays: 30 });
+    const dayKey = new Intl.DateTimeFormat('sv-SE', { timeZone: reviewPolicy.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const dateLabel = new Intl.DateTimeFormat('en-NZ', { timeZone: reviewPolicy.timeZone, dateStyle: 'medium' });
     const calendarLabel = new Intl.DateTimeFormat('en-NZ', { timeZone: 'UTC', dateStyle: 'medium' });
     // Dashboard declutter (Joel, 10 Dec 2026): the empty page shows how proof arrives as three steps, not a paragraph.
     const empty = 'No evidence yet.';
@@ -22,9 +23,35 @@
     function reviewWindow(now) {
         const today = Date.parse(dayKey.format(new Date(now)) + 'T00:00:00Z');
         return function (date) {
+            if (!date) return { days: null, due: false, overdue: false };
             const days = (Date.parse(date + 'T00:00:00Z') - today) / 86400000;
-            return { due: days >= 0 && days <= 30, overdue: days < 0 };
+            return { days, due: days >= 0 && days <= reviewPolicy.reminderDays, overdue: days < 0 };
         };
+    }
+
+    const duration = days => days + (days === 1 ? ' day' : ' days');
+
+    // A review can replace a reference or repeat it. Only count from the first
+    // revision that recorded this exact reference on this action. The document's
+    // creation date and the age of what it describes are not in the plan.
+    function recordedAge(action, file, review) {
+        const reference = action.evidence.completionReference;
+        const first = action.history?.find(event => event.type === 'complete' && event.details.evidenceReference === reference);
+        const at = first?.at || (!action.completion.lastReviewedAt && action.completion.at);
+        if (!at) return 'Record date unknown';
+        const days = -review(dayKey.format(new Date(at))).days;
+        if (days < 0) return 'Record date in the future';
+        const source = file ? 'File' : 'Reference';
+        return source + ' first recorded ' + (days === 0 ? 'today' : duration(days) + ' ago');
+    }
+
+    function reviewReminder(row) {
+        if (row.overdue) {
+            const overdue = duration(-row.days) + ' overdue';
+            return row.reference ? 'Proof out of date · ' + overdue : 'Review ' + overdue;
+        }
+        if (row.due) return row.days === 0 ? 'Due today' : 'Due in ' + duration(row.days);
+        return '';
     }
 
     function mount(root, { plan, now = new Date(), downloadEvidence, openPlan, readOnly = false }) {
@@ -43,6 +70,7 @@
         }
         const section = node('section', undefined, 'work-queue-blocked-reason');
         section.setAttribute('aria-label', 'Evidence');
+        section.setAttribute('data-review-policy', String(reviewPolicy.version));
         const handle = { destroy() {
             section.remove();
             if (mounts.get(root) === handle) mounts.delete(root);
@@ -63,21 +91,14 @@
             return { action, reference, file: upload.test(reference), ...review(action.completion.nextReviewDate) };
         });
         const filters = new Map([
-            ['All', rows.filter(row => row.reference !== null)],
+            ['All', rows],
             ['Review due', rows.filter(row => row.due)],
             ['Overdue', rows.filter(row => row.overdue)],
-            ['No file yet', rows.filter(row => !row.file)]
+            ['Missing proof', rows.filter(row => !row.reference)],
+            ['Written reference', rows.filter(row => row.reference && !row.file)],
+            ['File attached', rows.filter(row => row.file)]
         ]);
-        const files = new Set(rows.filter(row => row.file).map(row => row.reference));
-        const counts = node('ul', undefined, 'ncsc-review-counts');
-        // Usability review 12 Dec: proof written down (a ticket number, a note) counts too, apart from files.
-        const written = rows.filter(row => row.reference !== null && !row.file).length;
-        for (const [label, value] of [['Proof written down', written], ['Files attached', files.size], ['Reviews due in the next 30 days', filters.get('Review due').length],
-            ['Reviews overdue', filters.get('Overdue').length]]) {
-            const metric = node('li');
-            metric.append(node('strong', String(value), 'improvement-progress-headline'), node('div', label));
-            counts.append(metric);
-        }
+        const files = new Set(filters.get('File attached').map(row => row.reference));
 
         const owner = action => action.ownerLabel || (action.ownerSubjectKey ? 'Assigned to someone in your organisation' : 'Unassigned');
         const columns = [
@@ -110,6 +131,9 @@
                 return cell;
             });
             const proofCell = cells[2];
+            if (reference) proofCell.append(node('p', recordedAge(action, file, review), 'work-queue-checked'));
+            const reminder = reviewReminder(row);
+            if (reminder) cells[5].append(node('p', reminder, row.overdue ? 'na-review-state' : 'work-queue-checked'));
             if (file) {
                 const message = node('p', undefined, 'work-queue-checked');
                 message.setAttribute('role', 'status');
@@ -166,29 +190,37 @@
             orderRows();
             return table;
         }
-        const group = node('div', undefined, 'na-review-actions');
+        const group = node('div', undefined, 'evidence-filters');
         group.setAttribute('role', 'group');
         group.setAttribute('aria-label', 'Filter evidence');
         const results = node('div');
         const controls = new Map();
+        const visible = node('p', '', 'work-queue-checked');
+        const total = rows.length + (rows.length === 1 ? ' completed action' : ' completed actions');
+        const unique = files.size === 1 ? '1 file' : files.size + ' files';
+        visible.setAttribute('role', 'status');
+        visible.setAttribute('aria-atomic', 'true');
         function select(label) {
             for (const [name, control] of controls) {
                 control.setAttribute('aria-pressed', String(name === label));
                 control.className = name === label ? 'dashboard-button' : 'dashboard-button dashboard-button-secondary';
             }
             const selected = filters.get(label);
+            visible.textContent = label + ' · Showing ' + selected.length + ' of ' + total +
+                (label === 'File attached' ? ' · ' + unique : '') + '.';
             sortStatus.textContent = '';
-            if (selected.length) results.replaceChildren(register(selected));
-            else if (label === 'All') {
-                results.replaceChildren(...emptyState(), button('Open Improvement Plan', typeof openPlan === 'function' && (() => openPlan())));
-            } else {
-                const message = node('p', 'No completed actions match this filter.');
-                message.setAttribute('role', 'status');
-                results.replaceChildren(message);
-            }
+            if (selected.length) {
+                results.replaceChildren(register(selected));
+                if (typeof openPlan === 'function' && selected.some(row => !row.reference || row.overdue || row.days === 0)) {
+                    results.append(button('Open Improvement Plan', () => openPlan()));
+                }
+            } else results.replaceChildren(node('p', 'No completed actions match this filter.'));
         }
-        for (const label of filters.keys()) {
+        for (const [label, matching] of filters) {
             const control = button(label, () => select(label));
+            const count = String(matching.length);
+            control.append(node('strong', count));
+            control.setAttribute('aria-label', label + ' ' + count);
             controls.set(label, control);
             group.append(control);
         }
@@ -202,7 +234,8 @@
             root.append(section);
             return handle;
         }
-        section.append(counts, group, results, sortStatus);
+        const windowNote = 'Review due includes today and the next ' + duration(reviewPolicy.reminderDays) + '.';
+        section.append(group, node('p', windowNote, 'work-queue-checked'), visible, results, sortStatus);
         root.append(section);
         select('All');
         return handle;
