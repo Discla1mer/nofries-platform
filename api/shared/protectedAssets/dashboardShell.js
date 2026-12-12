@@ -237,6 +237,10 @@
             ? detailsGate(doc, options.representativeDetails, content) : content();
         // The host offers portfolio navigation only for a witnessed consultant workspace.
         const clientName = typeof options.onOpenOrganisations === 'function' ? model.context.displayName : null;
+        // #922: the organisation name shown now. Settings can correct it without a reload.
+        let organisationName = model.context.displayName;
+        const organisationNameNodes = [];
+        const nameNode = () => { const node = element('strong', '', organisationName); organisationNameNodes.push(node); return node; };
         const first = available.find(function (item) { return item.key === 'overview'; }) || available[0];
         let current = first;
         let disposed = false;
@@ -541,8 +545,7 @@
             const brand = element('div', 'dashboard-brand');
             brand.append(brandSign(), element('strong', '', 'No Fries'));
             const context = element('div', 'dashboard-context');
-            context.append(element('span', 'dashboard-eyebrow', 'Organisation'),
-                element('strong', '', model.context.displayName));
+            context.append(element('span', 'dashboard-eyebrow', 'Organisation'), nameNode());
             if (model.currentUser.jobTitle !== null) context.append(element('span', 'dashboard-muted', model.currentUser.jobTitle));
             const nav = element('nav'); nav.setAttribute('aria-label', 'Workspace');
             appendMenu(nav, false);
@@ -586,7 +589,7 @@
             rail.append(brand, context, toggle, nav, subscription);
             const workspace = element('div', 'dashboard-workspace');
             const top = element('header', 'dashboard-topbar');
-            top.append(element('strong', '', model.context.displayName));
+            top.append(nameNode());
             if (model.currentUser.jobTitle !== null) top.append(element('span', 'dashboard-muted', model.currentUser.jobTitle));
             status = element('p', 'dashboard-route-status'); status.setAttribute('role', 'status'); status.hidden = true;
             main = element('main', 'dashboard-main'); main.id = 'dashboard-content'; main.tabIndex = -1;
@@ -855,18 +858,19 @@
                 const ask = element('a', '', 'Ask No Fries to add a colleague'); ask.href = '/contact.html';
                 colleagues.append(ask); account.append(colleagues);
             }
-            // #922: show the name and role saved under "Add your details", which the
-            // board summary uses. Saved details are locked, so changes go to No Fries.
+            // #922: show the name and role on the board summary. They are changed in
+            // Organisation profile below.
+            let savedDetails = Promise.resolve(null), boardLine = null;
             if (options.representativeDetails && typeof options.representativeDetails.read === 'function') {
                 const saved = element('div', 'dashboard-saved-details'); saved.id = 'settings-saved-details'; saved.hidden = true;
                 account.append(saved);
-                Promise.resolve().then(function () { return options.representativeDetails.read(); }).then(function (value) {
-                    if (disposed || !main.contains(account) || !value || value.status !== 'ready' || !value.details) return;
-                    const change = element('a', '', 'Ask No Fries to change these'); change.href = '/contact.html';
-                    saved.append(element('p', '', 'On your board summary: ' + value.details.name + ', ' + value.details.role + '.'),
-                        element('p', 'dashboard-muted', 'Your saved name, role and organisation name are locked so past reports stay accurate.'), change);
+                savedDetails = Promise.resolve().then(function () { return options.representativeDetails.read(); }).then(function (value) {
+                    if (disposed || !main.contains(account) || !value || value.status !== 'ready' || !value.details) return null;
+                    boardLine = element('p', '', 'On your board summary: ' + value.details.name + ', ' + value.details.role + '.');
+                    saved.append(boardLine);
                     saved.hidden = false;
-                }, function () {});
+                    return value.details;
+                }, function () { return null; });
             }
             const notifications = panel('Notifications');
             const preferences = element('a', '', 'Manage lifecycle email preferences');
@@ -883,9 +887,15 @@
             // Dashboard declutter (Joel, 10 Dec 2026): one line instead of two.
             security.append(element('p', '', 'You stay signed in for up to 4 hours. Sign out from the Account menu on a shared computer.'));
             if (options.accountSecurity && typeof options.accountSecurity.read === 'function') renderAccountSecurity(security, options.accountSecurity);
-            const organisation = panel('Organisation profile', model.context.displayName);
+            const profilePort = options.organisationProfile && typeof options.organisationProfile.read === 'function';
+            // #922: with the profile, the name is an editable field instead.
+            const organisation = panel('Organisation profile', profilePort ? '' : organisationName);
             main.append(account, security, notifications, privacy, organisation);
-            if (options.organisationProfile && typeof options.organisationProfile.read === 'function') renderOrganisationProfile(organisation, options.organisationProfile);
+            if (profilePort) {
+                renderOrganisationProfile(organisation, options.organisationProfile, savedDetails, function (name, role) {
+                    if (boardLine && name && role) boardLine.textContent = 'On your board summary: ' + name + ', ' + role + '.';
+                });
+            }
             if (options.shareLinks && typeof options.shareLinks.read === 'function') {
                 const sharing = panel('Share a read-only summary', 'For an insurer, client or board member. They see your score, the five NCSC functions and the controls fully in place, not your answers or notes.');
                 sharing.id = 'share-links'; main.append(sharing);
@@ -1184,14 +1194,18 @@
         // server decides who may save (organisation admins); a stale form gets
         // the current details back instead of overwriting them. Nothing about
         // the website is fetched.
-        function renderOrganisationProfile(section, port) {
+        function renderOrganisationProfile(section, port, savedDetails, onBoardNames) {
             const status = element('p', 'dashboard-muted', 'Loading your organisation details…');
             status.setAttribute('role', 'status'); status.id = 'organisation-profile-status';
             section.append(status);
-            let revision = 0;
+            let revision = 0, signUpName = null, details = null;
             const fieldsByKey = {};
             function show(profile) {
                 revision = profile.revision;
+                // #922: names the customer corrected, else the sign-up name and saved details.
+                fieldsByKey.displayName.value = profile.displayName || signUpName || '';
+                fieldsByKey.boardName.value = profile.boardName || (details ? details.name : '');
+                fieldsByKey.boardRole.value = profile.boardRole || (details ? details.role : '');
                 fieldsByKey.website.value = profile.website ? profile.website.replace(/^https:\/\//, '').replace(/\/$/, '') : '';
                 fieldsByKey.industry.value = profile.industry || '';
                 fieldsByKey.region.value = profile.region || '';
@@ -1205,9 +1219,30 @@
                 list.forEach(function (item) { const option = element('option', '', item.label); option.value = item.code; input.append(option); });
                 fieldsByKey[key] = input; wrap.append(caption, input); return wrap;
             }
-            port.read().then(function (profile) {
+            function text(key, label, maxLength, autocomplete) {
+                const wrap = element('p', 'dashboard-field');
+                const caption = element('label', '', label); caption.htmlFor = 'organisation-profile-' + key;
+                const input = element('input'); input.id = caption.htmlFor; input.name = key; input.type = 'text';
+                input.maxLength = maxLength; input.setAttribute('autocomplete', autocomplete);
+                fieldsByKey[key] = input; wrap.append(caption, input); return wrap;
+            }
+            // Unchanged sign-up values are sent as empty, so they are not stored twice.
+            function namesToSave() {
+                const value = key => fieldsByKey[key].value.trim();
+                const displayName = value('displayName'), boardName = value('boardName'), boardRole = value('boardRole');
+                const sameDetails = details && boardName === details.name && boardRole === details.role;
+                return { displayName: signUpName !== null && displayName === signUpName ? '' : displayName,
+                    boardName: sameDetails ? '' : boardName, boardRole: sameDetails ? '' : boardRole };
+            }
+            Promise.all([port.read(), savedDetails]).then(function (loaded) {
                 if (disposed || !main.contains(section)) return;
+                const profile = loaded[0];
+                if (profile.displayName === null) signUpName = organisationName;
+                // Saved details already show a corrected name; only the originals count as the baseline.
+                if (loaded[1] && profile.boardName === null) details = loaded[1];
                 const form = element('form', 'dashboard-profile-form'); form.noValidate = true;
+                form.append(text('displayName', 'Organisation name', 200, 'organization'),
+                    text('boardName', 'Name on board summary', 160, 'name'), text('boardRole', 'Role on board summary', 120, 'organization-title'));
                 const site = element('p', 'dashboard-field');
                 const siteLabel = element('label', '', 'Website'); siteLabel.htmlFor = 'organisation-profile-website';
                 const siteInput = element('input'); siteInput.id = siteLabel.htmlFor; siteInput.name = 'website';
@@ -1222,14 +1257,26 @@
                 form.addEventListener('submit', function (event) {
                     event.preventDefault();
                     if (save.disabled) return;
+                    const names = namesToSave();
+                    if (!fieldsByKey.boardName.value.trim() !== !fieldsByKey.boardRole.value.trim()) {
+                        status.textContent = 'Add both a name and a role, or leave both empty.'; return;
+                    }
                     save.disabled = true; status.textContent = 'Saving…';
                     port.save({ expectedRevision: revision, website: fieldsByKey.website.value.trim(), industry: fieldsByKey.industry.value,
-                        region: fieldsByKey.region.value, sizeBand: fieldsByKey.sizeBand.value }).then(function (result) {
+                        region: fieldsByKey.region.value, sizeBand: fieldsByKey.sizeBand.value, displayName: names.displayName,
+                        boardName: names.boardName, boardRole: names.boardRole }).then(function (result) {
                         if (disposed) return;
-                        if (result.status === 'saved') { show(result.profile); status.textContent = 'Organisation details saved.'; }
+                        if (result.status === 'saved') {
+                            // Cleared: the sign-up name returns. It is known here unless the page opened with a correction.
+                            organisationName = result.profile.displayName || signUpName || organisationName;
+                            organisationNameNodes.forEach(function (node) { node.textContent = organisationName; });
+                            show(result.profile);
+                            onBoardNames(fieldsByKey.boardName.value, fieldsByKey.boardRole.value);
+                            status.textContent = 'Organisation details saved.';
+                        }
                         else if (result.status === 'conflict') { show(result.profile); status.textContent = 'Someone else changed these details. The latest are shown; check them and save again.'; }
                         else if (result.status === 'denied') status.textContent = 'Only an organisation admin can change these details.';
-                        else status.textContent = 'Check the website: use a public address such as example.co.nz.';
+                        else status.textContent = 'Check the website (such as example.co.nz) and leave < and > out of names.';
                     }, function () {
                         if (!disposed) status.textContent = 'Your details weren\'t saved. Try again.';
                     }).finally(function () { save.disabled = false; });
@@ -1452,7 +1499,7 @@
             let pictureChild = null;
             try {
                 const result = options.mountPicture(childRoot, { generation: generation, summary, detailsId,
-                    displayName: model.context.displayName,
+                    displayName: organisationName,
                     detailsGate: options.representativeDetails ? gated : undefined,
                     contactControl: contactSend ? function (reportGate, subject, gapLabel) { return (reportGate || gated)(() => contactControl(doc, 'results', contactSend, subject, gapLabel)); } : undefined,
                     openCyber: cyber ? function (assessmentId, intent) {
@@ -1698,7 +1745,7 @@
                 if (board && stateFor(board.key) === 'ready' && typeof options.mountBoardReports === 'function') {
                     childRoot.dataset.boardReportsRoute = board.route;
                 }
-                const presentation = { generation: generation, displayName: model.context.displayName, detailsGate: options.representativeDetails ? gated : undefined };
+                const presentation = { generation: generation, displayName: organisationName, detailsGate: options.representativeDetails ? gated : undefined };
                 if (showFrameworkComparison) presentation.appendFrameworkComparison = appendFrameworkComparison;
                 if (initialAssessmentId === undefined && validCyberLocation(cyberLocation)) {
                     presentation.initialAssessmentId = cyberLocation.assessmentId;

@@ -3,7 +3,7 @@
 // Organisation profile service (#608 step 2) against a scripted transaction.
 // Native SQL, the row-level policy and the permission checks are covered in
 // test/integration/organisationProfileHttpPostgres.js.
-const { OrganisationProfileError, normaliseOrganisationProfile, organisationProfile, READ_SQL, INSERT_SQL, UPDATE_SQL } =
+const { OrganisationProfileError, normaliseOrganisationProfile, organisationProfile, readProfileNames, READ_SQL, INSERT_SQL, UPDATE_SQL, NAMES_SQL } =
     require('../api/shared/organisationProfile/organisationProfileService');
 
 const SUBJECT = '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222';
@@ -12,7 +12,8 @@ const context = () => ({ requestId: '33333333-3333-4333-8333-333333333333', reso
 jest.mock('../api/shared/appLifecycle/tenantRequestContext', () => ({ requireTenantRequestContext: value => value }));
 
 function harness(initial = null) {
-    let row = initial ? { ...initial } : null;
+    const NAMES = { display_name: null, board_name: null, board_role: null };
+    let row = initial ? { ...NAMES, ...initial } : null;
     const calls = [], events = [];
     const tx = {
         async query(sql, params) {
@@ -20,12 +21,14 @@ function harness(initial = null) {
             if (sql === READ_SQL) return { rows: row ? [{ ...row }] : [] };
             if (sql === INSERT_SQL) {
                 if (row) return { rowCount: 0 };
-                row = { revision: 1, website: params[2], industry: params[3], region: params[4], size_band: params[5], updated_at: new Date(params[6]) };
+                row = { revision: 1, website: params[2], industry: params[3], region: params[4], size_band: params[5],
+                    display_name: params[6], board_name: params[7], board_role: params[8], updated_at: new Date(params[9]) };
                 return { rowCount: 1 };
             }
             if (sql === UPDATE_SQL) {
                 if (!row || row.revision !== params[2]) return { rowCount: 0 };
-                row = { revision: row.revision + 1, website: params[3], industry: params[4], region: params[5], size_band: params[6], updated_at: new Date(params[7]) };
+                row = { revision: row.revision + 1, website: params[3], industry: params[4], region: params[5], size_band: params[6],
+                    display_name: params[7], board_name: params[8], board_role: params[9], updated_at: new Date(params[10]) };
                 return { rowCount: 1 };
             }
             throw new Error('unexpected SQL');
@@ -52,7 +55,7 @@ test('the first save inserts revision 1 with a normalised website and writes one
     const h = harness();
     const saved = await h.run(body({ website: ' Example.CO.nz/about ', industry: 'retail', region: 'auckland', sizeBand: '6-20' }));
     expect(saved).toEqual({ schemaVersion: 1, revision: 1, website: 'https://example.co.nz/', industry: 'retail', region: 'auckland',
-        sizeBand: '6-20', updatedAt: '2026-11-27T08:00:01.000Z' });
+        sizeBand: '6-20', displayName: null, boardName: null, boardRole: null, updatedAt: '2026-11-27T08:00:01.000Z' });
     expect(h.calls.filter(sql => sql === INSERT_SQL)).toHaveLength(1);
     expect(h.events).toEqual([{ action: { action: 'organisation.manage', module: 'overview', result: 'succeeded' } }]);
 });
@@ -86,6 +89,12 @@ test.each([
     ['an unknown size', body({ sizeBand: '1000' })],
     ['a private website', body({ website: 'http://localhost/' })],
     ['an IP website', body({ website: 'https://10.0.0.1/' })],
+    ['only some name fields', { ...body(), displayName: 'Kauri Ltd' }],
+    ['a name with angle brackets', body({ displayName: '<b>Kauri</b>', boardName: '', boardRole: '' })],
+    ['an organisation name over 200 characters', body({ displayName: 'x'.repeat(201), boardName: '', boardRole: '' })],
+    ['a board name without a role', body({ displayName: '', boardName: 'Aroha Ngata', boardRole: '' })],
+    ['a board role over 120 characters', body({ displayName: '', boardName: 'Aroha', boardRole: 'x'.repeat(121) })],
+    ['a non-string name', body({ displayName: 7, boardName: '', boardRole: '' })],
     ['an array', []],
     ['null', null]
 ])('refuses %s before any database work', async (_label, input) => {
@@ -98,4 +107,39 @@ test.each([
 test('a stored row that breaks the closed lists is unavailable, not shown', async () => {
     const h = harness({ revision: 1, website: null, industry: 'mining', region: null, size_band: null, updated_at: new Date() });
     await expect(h.run()).rejects.toMatchObject({ code: 'organisation_profile_unavailable', statusCode: 503 });
+});
+
+// #922: the organisation name and the board summary's name and role.
+const named = values => body({ displayName: '', boardName: '', boardRole: '', ...values });
+
+test('names are trimmed, saved with the profile and returned', async () => {
+    const h = harness();
+    const saved = await h.run(named({ displayName: '  Kauri Builders Limited ', boardName: ' Aroha Ngata', boardRole: 'Director ' }));
+    expect(saved).toMatchObject({ revision: 1, displayName: 'Kauri Builders Limited', boardName: 'Aroha Ngata', boardRole: 'Director' });
+    expect(h.events).toHaveLength(1);
+    // Empty strings clear them again.
+    const cleared = await h.run(named({ expectedRevision: 1 }));
+    expect(cleared).toMatchObject({ revision: 2, displayName: null, boardName: null, boardRole: null });
+});
+
+test('a form without the name fields keeps the saved names', async () => {
+    const h = harness({ revision: 1, website: null, industry: null, region: null, size_band: null, display_name: 'Kauri Ltd',
+        board_name: 'Aroha', board_role: 'Director', updated_at: new Date() });
+    const saved = await h.run(body({ expectedRevision: 1, industry: 'retail' }));
+    expect(saved).toMatchObject({ revision: 2, industry: 'retail', displayName: 'Kauri Ltd', boardName: 'Aroha', boardRole: 'Director' });
+    // Same names again with no other change is a no-op.
+    expect(await h.run(named({ expectedRevision: 2, industry: 'retail', displayName: 'Kauri Ltd', boardName: 'Aroha', boardRole: 'Director' })))
+        .toMatchObject({ revision: 2 });
+    expect(h.events).toHaveLength(1);
+});
+
+test('readProfileNames returns nulls without a row, the names with one, and refuses a malformed row', async () => {
+    const scope = { tenantId: 'tenant-a', organisationId: 'org-a' };
+    const tx = rows => ({ query: jest.fn(async (sql, params) => { expect(sql).toBe(NAMES_SQL); expect(params).toEqual(['tenant-a', 'org-a']); return { rows }; }) });
+    expect(await readProfileNames(tx([]), scope)).toEqual({ displayName: null, boardName: null, boardRole: null });
+    expect(await readProfileNames(tx([{ display_name: 'Kauri Ltd', board_name: null, board_role: null }]), scope))
+        .toEqual({ displayName: 'Kauri Ltd', boardName: null, boardRole: null });
+    for (const bad of [{ display_name: ' Kauri', board_name: null, board_role: null }, { display_name: null, board_name: 'Aroha', board_role: null }]) {
+        await expect(readProfileNames(tx([bad]), scope)).rejects.toBeInstanceOf(OrganisationProfileError);
+    }
 });

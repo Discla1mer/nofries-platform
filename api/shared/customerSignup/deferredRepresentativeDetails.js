@@ -5,6 +5,7 @@ const { requireTenantRequestContext } = require('../appLifecycle/tenantRequestCo
 const { retainedStarterPreparation, retainedStarterActivation } = require('./starterProvisioning');
 const { starterRepresentativeDetails } = require('./starterSetupDetails');
 const { DETAILS_POLICY } = require('./customerStarterPlan');
+const { readProfileNames } = require('../organisationProfile/organisationProfileService');
 class RepresentativeDetailsError extends Error {
     constructor(code = 'representative_details_unavailable', statusCode = 503) {
         super(code); this.code = code; this.statusCode = statusCode;
@@ -87,51 +88,61 @@ async function memberReady(tx, scope, resolvedAt) {
 // #655, #922: the saved name and role, shown back to the organisation on its board
 // summary and in Settings. The business address stays out of every read.
 function attribution(details) { return freeze({ name: details.name, role: details.role }); }
+// #922: a name and role corrected in Settings (organisation profile, 0062) are
+// shown instead. The saved evidence row itself is never changed.
+async function corrected(tx, scope, result) {
+    if (result.status !== 'ready') return result;
+    const names = await readProfileNames(tx, scope);
+    if (names.boardName === null) return result;
+    return { ...result, details: freeze({ name: names.boardName, role: names.boardRole }) };
+}
 async function representativeDetails({ database, context: input, clock, audit, enrolledScope }, detailsInput) {
     const context = requireTenantRequestContext(input);
     const details = detailsInput === undefined ? null : normaliseRepresentativeDetails(detailsInput);
-    return database.withTenantTransaction(context.scope.tenantId, async tx => {
-        const link = await agreement(tx, context);
-        if (link?.memberScope) {
-            if (details) fail('representative_details_access_denied', 403);
-            const saved = await memberReady(tx, link.memberScope, context.resolvedAt);
-            return saved ? { schemaVersion: 1, status: 'ready', details: saved } : { schemaVersion: 1, status: 'details_required' };
-        }
-        if (!link) {
-            if (details) fail('representative_details_not_required', 409);
-            // If the lookup marker is unavailable, a subject-private scope can also
-            // be invisible here. Neither overrides the retained enrollment.
-            if (enrolledScope?.tenantId === context.scope.tenantId &&
-                enrolledScope.organisationId === context.scope.organisationId) fail('representative_details_access_denied', 403);
-            return { schemaVersion: 1, status: 'ready' };
-        }
-        const before = await readEvidence(tx, link);
-        if (before) {
-            if (details && !equal(before.details, details)) fail('representative_details_locked', 409);
-            return { schemaVersion: 1, status: 'ready', details: attribution(before.details) };
-        }
-        // Any submitted result in this selected organisation is enough; no scores
-        // or questionnaire metadata are modified, and a draft never qualifies.
-        const result = (await tx.query(`SELECT EXISTS (SELECT 1 FROM nofries.dashboard_ncsc_assessment_revisions
-            WHERE tenant_id=$1 AND organisation_id=$2 AND payload->'submission' <> 'null'::jsonb) AS found`,
-        [link.tenantId, link.organisationId])).rows[0];
-        if (result?.found !== true) {
-            if (details) fail('representative_details_result_required', 409);
-            return { schemaVersion: 1, status: 'result_required' };
-        }
-        if (!details) return { schemaVersion: 1, status: 'details_required' };
-        if (link.subjectKey !== context.identity.subjectKey) fail('representative_details_access_denied', 403);
-        const record = { link, details, recordedAt: instant(clock()) };
-        const inserted = await tx.query(`INSERT INTO nofries.dashboard_representative_details
-            (tenant_id, organisation_id, subject_key, receipt_id, payload, payload_sha256)
-            VALUES ($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT DO NOTHING`,
-        [link.tenantId, link.organisationId, link.subjectKey, link.receiptId, JSON.stringify(record), hash(record)]);
-        const saved = await readEvidence(tx, link);
-        if (!saved || !equal(saved.details, details)) fail('representative_details_locked', 409);
-        if (inserted.rowCount === 1) await audit.writeEvent(audit.createEvent(context,
-            { action: 'representative.record', module: 'overview', result: 'succeeded' }));
-        return { schemaVersion: 1, status: 'ready', details: attribution(saved.details) };
-    });
+    return database.withTenantTransaction(context.scope.tenantId, async tx =>
+        corrected(tx, context.scope, await evidenceStep(tx, context, details, clock, audit, enrolledScope)));
+}
+async function evidenceStep(tx, context, details, clock, audit, enrolledScope) {
+    const link = await agreement(tx, context);
+    if (link?.memberScope) {
+        if (details) fail('representative_details_access_denied', 403);
+        const saved = await memberReady(tx, link.memberScope, context.resolvedAt);
+        return saved ? { schemaVersion: 1, status: 'ready', details: saved } : { schemaVersion: 1, status: 'details_required' };
+    }
+    if (!link) {
+        if (details) fail('representative_details_not_required', 409);
+        // If the lookup marker is unavailable, a subject-private scope can also
+        // be invisible here. Neither overrides the retained enrollment.
+        if (enrolledScope?.tenantId === context.scope.tenantId &&
+            enrolledScope.organisationId === context.scope.organisationId) fail('representative_details_access_denied', 403);
+        return { schemaVersion: 1, status: 'ready' };
+    }
+    const before = await readEvidence(tx, link);
+    if (before) {
+        if (details && !equal(before.details, details)) fail('representative_details_locked', 409);
+        return { schemaVersion: 1, status: 'ready', details: attribution(before.details) };
+    }
+    // Any submitted result in this selected organisation is enough; no scores
+    // or questionnaire metadata are modified, and a draft never qualifies.
+    const result = (await tx.query(`SELECT EXISTS (SELECT 1 FROM nofries.dashboard_ncsc_assessment_revisions
+        WHERE tenant_id=$1 AND organisation_id=$2 AND payload->'submission' <> 'null'::jsonb) AS found`,
+    [link.tenantId, link.organisationId])).rows[0];
+    if (result?.found !== true) {
+        if (details) fail('representative_details_result_required', 409);
+        return { schemaVersion: 1, status: 'result_required' };
+    }
+    if (!details) return { schemaVersion: 1, status: 'details_required' };
+    if (link.subjectKey !== context.identity.subjectKey) fail('representative_details_access_denied', 403);
+    const record = { link, details, recordedAt: instant(clock()) };
+    const inserted = await tx.query(`INSERT INTO nofries.dashboard_representative_details
+        (tenant_id, organisation_id, subject_key, receipt_id, payload, payload_sha256)
+        VALUES ($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT DO NOTHING`,
+    [link.tenantId, link.organisationId, link.subjectKey, link.receiptId, JSON.stringify(record), hash(record)]);
+    const saved = await readEvidence(tx, link);
+    if (!saved || !equal(saved.details, details)) fail('representative_details_locked', 409);
+    if (inserted.rowCount === 1) await audit.writeEvent(audit.createEvent(context,
+        { action: 'representative.record', module: 'overview', result: 'succeeded' }));
+    return { schemaVersion: 1, status: 'ready', details: attribution(saved.details) };
 }
 // The service-request writer calls this in its own transaction, before storing
 // or notifying. No browser assertion can satisfy the gate.

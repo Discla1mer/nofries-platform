@@ -6,13 +6,14 @@ const { hash } = require('../api/shared/appLifecycle/dashboardRuntimeRecords');
 
 async function fixture(enabled = true) {
     const f = await deferredFixture({ enabled });
-    let row = null, submitted = false, lose = false, corrupt = false;
+    let row = null, submitted = false, lose = false, corrupt = false, names = [];
     const audit = { createEvent: jest.fn((c, action) => action), writeEvent: jest.fn(async () => {}) };
     const tx = { async query(sql, args) {
         if (sql.includes('FROM nofries.dashboard_starter_scopes')) return { rows: [{ preparation: f.preparation, activation: f.activation }] };
         if (sql.includes('FROM nofries.signup_acceptance_receipts')) return { rows: [{ payload: { receipt: corrupt ? { ...f.receipt, scheduleDigest: '0'.repeat(64) } : f.receipt } }] };
         if (sql.includes('SELECT payload, payload_sha256')) return { rows: row ? [row] : [] };
         if (sql.includes('SELECT EXISTS')) return { rows: [{ found: submitted }] };
+        if (sql.includes('FROM nofries.dashboard_organisation_profiles')) return { rows: names };
         if (sql.includes('INSERT INTO nofries.dashboard_representative_details')) {
             if (row) return { rowCount: 0 };
             row = { payload: JSON.parse(args[4]), payload_sha256: args[5] }; return { rowCount: 1 };
@@ -23,7 +24,8 @@ async function fixture(enabled = true) {
         expect(tenant).toBe(f.context.scope.tenantId); const value = await work(tx);
         if (lose) { lose = false; throw new Error('Synthetic lost COMMIT response'); } return value;
     } } };
-    return { ...f, deps, tx, row: () => row, submit: () => { submitted = true; }, lose: () => { lose = true; }, corrupt: () => { corrupt = true; } };
+    return { ...f, deps, tx, row: () => row, submit: () => { submitted = true; }, lose: () => { lose = true; }, corrupt: () => { corrupt = true; },
+        correct: value => { names = value ? [value] : []; } };
 }
 test('flag off retains full offer bytes and requires the historical input', async () => {
     const f = await fixture(false), original = JSON.stringify(f.saved);
@@ -92,6 +94,7 @@ test('hidden starter scope: verified completion unlocks only readiness, never a 
         if (sql.includes('dashboard_starter_scopes')) return { rows: [] };
         if (sql.includes('dashboard_deferred_agreements')) return { rows: [f.context.scope] };
         if (sql.includes('JOIN nofries.signup_acceptance_receipts')) return { rows: [{ ...f.row(), receipt: f.receipt, authority_id: f.preparation.representativeAuthorityEvidenceId }] };
+        if (sql.includes('dashboard_organisation_profiles')) return { rows: [] };
         throw new Error('Unexpected query');
     } };
     const deps = { ...f.deps, database: { withTenantTransaction: (_, cb) => cb(tx) } };
@@ -113,4 +116,30 @@ test('hidden starter scope: verified completion unlocks only readiness, never a 
 });
 test.each([{ ...DATA, tenantId: 'foreign' }, { ...DATA, address: '' }, { ...DATA, name: '<script>' }, { ...DATA, role: 'a'.repeat(121) }])('rejects scope injection and invalid details', data => {
     expect(() => normaliseRepresentativeDetails(data)).toThrow();
+});
+
+// #922: a name and role corrected in Settings are shown instead of the saved
+// evidence, which stays exactly as it was recorded.
+test('a Settings correction replaces the shown name and role, never the evidence', async () => {
+    const f = await fixture(); f.submit(); await representativeDetails(f.deps, DATA);
+    const evidence = JSON.stringify(f.row());
+    f.correct({ display_name: null, board_name: 'Aroha Ngata', board_role: 'Chair' });
+    await expect(representativeDetails(f.deps)).resolves.toEqual({ schemaVersion: 1, status: 'ready', details: { name: 'Aroha Ngata', role: 'Chair' } });
+    expect(JSON.stringify(f.row())).toBe(evidence);
+    // The original details still pass the gate and cannot be re-saved differently.
+    await expect(requireRepresentativeDetails(f.tx, f.context)).resolves.toBeUndefined();
+    await expect(representativeDetails(f.deps, { ...DATA, name: 'Someone Else' })).rejects.toMatchObject({ code: 'representative_details_locked' });
+    // Clearing the correction shows the saved details again.
+    f.correct({ display_name: null, board_name: null, board_role: null });
+    await expect(representativeDetails(f.deps)).resolves.toEqual({ schemaVersion: 1, status: 'ready', details: { name: DATA.name, role: DATA.role } });
+    // A malformed correction is refused, not shown.
+    f.correct({ display_name: null, board_name: 'Aroha', board_role: null });
+    await expect(representativeDetails(f.deps)).rejects.toThrow();
+});
+
+test('a correction does not skip "Add your details" while it is still required', async () => {
+    const f = await fixture(); f.submit();
+    f.correct({ display_name: null, board_name: 'Aroha Ngata', board_role: 'Chair' });
+    await expect(representativeDetails(f.deps)).resolves.toEqual({ schemaVersion: 1, status: 'details_required' });
+    await expect(requireRepresentativeDetails(f.tx, f.context)).rejects.toMatchObject({ code: 'representative_details_required' });
 });

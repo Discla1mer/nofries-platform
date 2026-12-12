@@ -106,8 +106,10 @@ const LIST_SQL = `SELECT share_id, created_by, created_at, expires_at, revoked_a
 // Live links (at most MAX_LIVE_LINKS) sort first, so none drops out of the bounded list.
 const LIVE_SQL = `SELECT count(*)::int AS live FROM nofries.dashboard_share_links
     WHERE tenant_id=$1 AND organisation_id=$2 AND revoked_at IS NULL AND expires_at > clock_timestamp()`;
-const ORGANISATION_SQL = `SELECT payload->>'displayName' AS name FROM nofries.dashboard_organisations
-    WHERE tenant_id=$1 AND organisation_id=$2`;
+// #922: the name as corrected in Settings (0062), else the sign-up name.
+const ORGANISATION_SQL = `SELECT COALESCE(p.display_name, o.payload->>'displayName') AS name FROM nofries.dashboard_organisations o
+    LEFT JOIN nofries.dashboard_organisation_profiles p ON p.tenant_id=o.tenant_id AND p.organisation_id=o.organisation_id
+    WHERE o.tenant_id=$1 AND o.organisation_id=$2`;
 // The latest submitted (or reviewed) NCSC assessment: archived ones are left out.
 const LATEST_SQL = `SELECT r.payload FROM nofries.dashboard_ncsc_assessments h
     JOIN nofries.dashboard_ncsc_assessment_revisions r ON r.tenant_id=h.tenant_id AND r.organisation_id=h.organisation_id

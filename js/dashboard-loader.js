@@ -3053,9 +3053,14 @@
     function profilePort(cycle, snapshot) {
         const PATH = '/api/dashboard/organisation-profile';
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
-        const profile = value => fields(value, ['schemaVersion', 'revision', 'website', 'industry', 'region', 'sizeBand', 'updatedAt',
+        // #922: the corrected names (null when not set) come with the profile.
+        const name = (item, maximum) => item === null || typeof item === 'string' && item.length > 0 && item.length <= maximum &&
+            item === item.trim() && !/[\u0000-\u001f\u007f-\u009f<>]/u.test(item);
+        const profile = value => fields(value, ['schemaVersion', 'revision', 'website', 'industry', 'region', 'sizeBand',
+            'displayName', 'boardName', 'boardRole', 'updatedAt',
             ...(Object.prototype.hasOwnProperty.call(value || {}, 'choices') ? ['choices'] : [])]) && value.schemaVersion === 1 &&
-            Number.isSafeInteger(value.revision) && value.revision >= 0 ? value : null;
+            Number.isSafeInteger(value.revision) && value.revision >= 0 && name(value.displayName, 200) &&
+            name(value.boardName, 160) && name(value.boardRole, 120) && (value.boardName === null) === (value.boardRole === null) ? value : null;
         return {
             isCurrent,
             async read() {
