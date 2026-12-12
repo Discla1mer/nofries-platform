@@ -1,12 +1,13 @@
 'use strict';
 
 const { tuples, sameTuple, withHealth } = require('../appLifecycle/paidFrameworkDecisions');
+const accessReview = require('../adminReports/accessReview');
 const adminReports = require('../adminReports/confirmedImport');
 const deviceHealth = require('../integrations/dattoDeviceHealthImport');
 const microsoft365 = require('../integrations/microsoft365Connection');
 const googleWorkspace = require('../integrations/googleWorkspaceConnection');
 // Confirmed evidence imports share one review-then-confirm authority path.
-const REPORTS = Object.freeze({ [adminReports.operation]: adminReports, [deviceHealth.operation]: deviceHealth,
+const REPORTS = Object.freeze({ [accessReview.operation]: accessReview, [adminReports.operation]: adminReports, [deviceHealth.operation]: deviceHealth,
     [microsoft365.operation]: microsoft365, [googleWorkspace.operation]: googleWorkspace });
 const isReport = name => Object.hasOwn(REPORTS, name);
 const serverTiming = require('../serverTiming');
@@ -103,6 +104,7 @@ function webhookChange(name, action) {
     if (name === 'improvement.execute') return ['actions.updated', 'improvement_plan'];
     // A new Health proof pack or supplier confirmation; an exact retry audits as a read and queues nothing.
     if (HEALTH_WRITES.includes(name)) return ['health.updated', 'health'];
+    if (name === accessReview.operation) return null; // Only the reviewer keeps the file.
     if (name === EVIDENCE_UPLOAD || isReport(name)) return ['evidence.updated', 'evidence'];
     return null;
 }

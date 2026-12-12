@@ -1977,3 +1977,9 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .trust-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .8rem; }
 .trust-preview { overflow-wrap: anywhere; border-block: 2px solid currentColor; padding-block: 1rem; }
 .trust-preview > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .3rem .75rem; padding-block: .85rem; border-top: 1px solid var(--dashboard-line); }
+
+.nofries-dashboard .access-review { margin-block: 1rem; overflow-wrap: anywhere; }
+.nofries-dashboard .access-review .dashboard-field { grid-template-columns: minmax(0, 1fr); }
+.nofries-dashboard .access-review .dashboard-field > :is(select, input) { min-width: 0; }
+.nofries-dashboard .access-review .dashboard-button { margin: .25rem .5rem .25rem 0; }
+.nofries-dashboard .access-review [role=status]:empty { margin: 0; }

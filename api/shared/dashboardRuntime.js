@@ -243,6 +243,16 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ToolRecordsError ? error : new ToolRecordsError(); }
                 finally { if (pair) pair.finish(); }
             }
+            async function accessReview(account, command, onDisclosure) {
+                const reports = require('./adminReports/accessReview');
+                const pair = binding.createOperation(reports.operation, context, { account, operationId: reports.auditKey(context, command) });
+                try {
+                    const result = await reports.review(pair, context, command);
+                    pair.assertReportDisclosure();
+                    onDisclosure(pair.assertReportDisclosure);
+                    return result;
+                } finally { pair.finish(); }
+            }
             async function adminReport(account, command, onDisclosure) {
                 const reports = require('./adminReports/confirmedImport');
                 const pair = binding.createOperation(reports.operation, context, { account, operationId: command.operationId });
@@ -368,7 +378,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, googleWorkspace, obligations, healthPacks, apiKeys, webhooks } : {}),
+                ...(paidFrameworksEnabled ? { accessReview, adminReport, deviceHealth, microsoft365, googleWorkspace, obligations, healthPacks, apiKeys, webhooks } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {
