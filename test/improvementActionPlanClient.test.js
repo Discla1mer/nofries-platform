@@ -95,6 +95,32 @@ function harness(settings = {}) {
     return { ...dom, state, request, options, controller: mount(dom.root, options) };
 }
 
+test.each(['Results', 'fallback'])('#1527: unassigned Jobs follow the cards in %s order', async order => {
+    const model = clone(presentation(seed()));
+    const { questionIds } = require('../api/shared/assessmentEngine/ncscProfileSet').NCSC_V2_CONTEXT;
+    // Use the plan fixture's mix of gaps, checks and proof with v2 question IDs.
+    model.actions.forEach((action, index) => { action.itemId = questionIds[index]; });
+    expect(model.counts.all.unassigned).toBe(model.actions.length);
+    const titles = Object.fromEntries(model.actions.map((a, i) => [a.itemId, 'Question ' + (i + 1)]));
+    const ranked = view.gapOrder(model.actions).filter(a => ['implementation', 'assessment'].includes(a.rationale.kind));
+    const gapRanking = { outputSha256: model.source.evaluationOutputSha256, itemIds: ranked.map(a => a.itemId).reverse() };
+    const h = harness({
+        options: { planWording: async () => ({ controlTitles: titles, gapRanking: order === 'Results' ? gapRanking : null }) },
+        respond: async path => ({ status: 200, value: path.includes('/plans?') ? page() : model })
+    });
+    expect(await h.controller.ready).toBe(true);
+    const jobs = h.root.querySelector('.improvement-jobs');
+    jobs.open = true;
+    const cards = h.root.querySelectorAll('article').map(card => card.querySelector('h3').textContent.match(/Question \d+/)[0]);
+    expect(cards[0]).toBe(titles[order === 'Results' ? gapRanking.itemIds[0] : ranked[0].itemId]);
+    const lines = jobs.querySelectorAll('li').map(item => item.textContent);
+    expect(lines.map(line => line.split(' · ')[0])).toEqual(cards);
+    const clipboard = { writeText: jest.fn().mockResolvedValue() };
+    h.document.defaultView.navigator = { clipboard };
+    button(h, 'Copy jobs').click(); await settle();
+    expect(clipboard.writeText).toHaveBeenCalledWith(['All owners', ...lines].join('\n'));
+});
+
 test('#689: named owner and due-week filters drive both copy and print without another read', async () => {
     let st = seed(); const ids = presentation(st).actions.slice(0,3).map(a => a.actionId);
     st = append(st, 'assign', { ownerLabel:'Casey', dueDate:'2026-10-02' }, ids[0]);

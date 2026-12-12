@@ -803,7 +803,7 @@
                 if (!memberLabels.has(a.ownerSubjectKey)) memberLabels.set(a.ownerSubjectKey, 'Team member ' + (memberLabels.size + 1));
                 return memberLabels.get(a.ownerSubjectKey);
             }
-            const actions = snap.actions.filter(a => a.status !== 'completed');
+            const actions = rendered.actionsInCardOrder().filter(a => a.status !== 'completed');
             actions.forEach(a => owners.set(identity(a), name(a)));
             const keys = Array.from(owners.keys()), first = node('option', 'All owners'); first.value = ''; owner.append(first);
             keys.forEach((k, i) => { const opt = node('option', owners.get(k)); opt.value = String(i); owner.append(opt); });
