@@ -2938,6 +2938,21 @@
             const followUps = fold('Follow-ups');
             const unconfirmed = results ? confirmNext(results, metadata) : [];
             if (unconfirmed.length) followUps.append(confirmNextSection(node, unconfirmed, lead, 'ncsc-results-top-gaps'));
+            // Point to the actual list. Critical Not applicable answers can affect
+            // the range without appearing in the list of "I don't know" answers.
+            if (results && (toCheck || toFix)) {
+                const label = unconfirmed.length ? 'Review ' + plural(unconfirmed.length, 'unknown answer', 'unknown answers')
+                    : toCheck ? 'Review follow-ups' : 'See what to fix first';
+                const action = button(label, () => {
+                    const target = unconfirmed.length ? followUps.querySelector('h4') : toCheck ? followUps.querySelector('summary')
+                        : panel.querySelector('[id="ncsc-results-top-gaps"]');
+                    if (toCheck) followUps.open = true;
+                    if (unconfirmed.length) target.tabIndex = -1;
+                    focusTarget(target);
+                    target.scrollIntoView?.({ block: 'center' });
+                }, 'dashboard-button ncsc-result-action');
+                section.querySelector('.ncsc-result-metric-main').append(action);
+            }
             renderNextSteps(followUps, lead, toCheck, handoff);
             if (results && options.appendFrameworkComparison) options.appendFrameworkComparison(fold('Compare checks'));
             // The board summary is on Results for every visit, not only when a campaign tag survived sign-up (#441 G04).
@@ -3018,14 +3033,13 @@
             const card = node('section', 'ncsc-scorecard'); card.setAttribute('aria-label', 'Your score at a glance');
             card.classList.add('check-headline'); card.tabIndex = -1;
             const metrics = node('div', 'ncsc-result-metrics'); card.append(metrics);
-            function metric(title, value, explanation) {
-                const item = node('section', 'ncsc-result-metric'); item.append(node('h3', '', title), node('p', 'ncsc-result-value', value));
-                if (explanation) item.append(node('p', '', explanation));
+            function metric(title, value, valueClass) {
+                const item = node('section', 'ncsc-result-metric'); item.append(node('h3', '', title), node('p', valueClass, value));
                 metrics.append(item);
                 return item;
             }
             const headline = headlines.ncsc(results);
-            const main = metric('Reported implementation', headline?.headline || 'Result unavailable');
+            const main = metric('What you have in place', headline?.headline || 'Result unavailable', 'ncsc-result-value');
             main.classList.add('ncsc-result-metric-main');
             if (headline?.band) main.append(headlines.bandBadge(doc, headline.band));
             if (headline && enoughAnswersToEstimate(results)) {
@@ -3041,8 +3055,9 @@
             // #1127 (persona run, 6 Dec 2026): a check answered all "I don't know" read
             // "0 of 16 answered", as if nothing had been sent. Lead with what was submitted.
             // v2 leaves a non-critical Not applicable answer out of total, so add it back to count what was submitted.
-            const submittedMetric = metric('Questions submitted', submittedCount(results) + ' submitted' + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''),
-                results.completed + ' of ' + results.total + ' answered Yes, Partial or No (' + results.completion + ').');
+            const submittedMetric = metric('Questions submitted', submittedCount(results) + ' submitted' + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''), 'ncsc-submitted-count');
+            submittedMetric.append(node('p', '', results.completed + ' of ' + results.total + ' answered Yes, Partial or No (' + results.completion + ').'));
+            submittedMetric.classList.add('ncsc-answer-totals');
             submittedMetric.append(answerMix());
             return card;
         }

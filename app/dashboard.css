@@ -1336,7 +1336,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 /* Results at a glance: paper scorecard, crayon bars and taped gap cards. Bars are decorative; the figures are text. */
 .ncsc-scorecard { position: relative; margin: 1rem 0 1.5rem; padding: 1.25rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-radius: var(--result-card-radius, 1rem); background: #fffdf8; box-shadow: 0 1px 2px rgb(23 20 15 / 6%), 0 10px 24px rgb(23 20 15 / 7%); }
 .ncsc-scorecard::before, .ncsc-results .picture-ranked-gaps .picture-top-gap::before { content: ""; position: absolute; top: -.6rem; left: 50%; width: 5.5rem; height: 1.2rem; transform: translateX(-50%) rotate(-2deg); background: rgb(229 181 59 / 45%); border-radius: .15rem; }
-.ncsc-scorecard .ncsc-result-metrics { margin: 0; }
+.ncsc-scorecard .ncsc-result-metrics { margin: 0; grid-template-columns: minmax(0, 1fr); }
 .ncsc-scorecard .ncsc-result-metric { box-shadow: none; background: transparent; border: 0; padding: 0; }
 .ncsc-scorecard .ncsc-result-value { font-family: var(--font-display, Georgia, serif); font-size: clamp(2.2rem, 5vw, 3.2rem); font-weight: 700; line-height: 1.05; margin: .25rem 0 .5rem; }
 .ncsc-scorecard .ncsc-result-metric p:not(.ncsc-result-value) { margin: .35rem 0; color: var(--dashboard-muted); }
@@ -1356,8 +1356,13 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .ncsc-function-bars li { grid-template-columns: 1fr auto; gap: .25rem .75rem; }
     .ncsc-function-bars .ncsc-meter { grid-column: 1 / -1; grid-row: 2; }
 }
-@media (min-width: 900px) {
-    .ncsc-scorecard .ncsc-result-metrics { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.ncsc-scorecard .ncsc-result-action { margin-block-start: .6rem; }
+.ncsc-scorecard .ncsc-answer-totals { border-top: 1px solid var(--dashboard-line); padding-top: .75rem; }
+.ncsc-scorecard .ncsc-answer-totals :is(h3, .ncsc-submitted-count) { display: inline; font: inherit; }
+.ncsc-scorecard .ncsc-answer-totals h3 { margin-inline-end: .6rem; font-weight: 600; }
+@media print {
+    .ncsc-scorecard .ncsc-result-action { display: none; }
+    .ncsc-results .ncsc-scorecard { break-inside: avoid; }
 }
 .ncsc-results .picture-ranked-gaps .ncsc-review-list { list-style: none; padding: 0; max-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 1.25rem 1rem; }
 .ncsc-results .picture-ranked-gaps .picture-top-gap { position: relative; margin: .5rem 0 0; padding: 1.1rem 1.1rem 1rem; border: 1px solid var(--dashboard-line, #d3c9b7); border-radius: 1rem; background: #fffdf8; box-shadow: 0 1px 2px rgb(23 20 15 / 5%), 0 6px 16px rgb(23 20 15 / 6%); }
