@@ -277,6 +277,18 @@ test('the paper and its copy carry the assessment reference', async () => {
     expect(copied.mock.calls[0][0]).toContain('Assessment reference: abcdef12');
 });
 
+// #1529: Board Reports names who prepared the summary, like the Results paper, only when details are saved.
+test('the paper and its copy say who prepared it when details are saved', async () => {
+    const latest = { ...sample.latest, assessmentId: 'abcdef12-3456-7890' };
+    const { root, copied, button } = setup({ latest, preparedBy: { name: ' Avery Example (synthetic) ', role: 'Operations lead' } });
+    expect(root.querySelector('.board-paper').textContent).toContain('Prepared by: Avery Example (synthetic), Operations lead');
+    button('Copy board summary').click();
+    await Promise.resolve();
+    expect(copied.mock.calls[0][0]).toContain('Prepared by: Avery Example (synthetic), Operations lead');
+    for (const preparedBy of [undefined, null, { name: 'Avery' }, { name: ' ', role: 'Lead' }])
+        expect(setup({ latest, preparedBy }).root.textContent).not.toContain('Prepared by');
+});
+
 describe('#1582: live assessment shows one current record per framework', () => {
     // A correction 47 minutes after the first save seals a new version of the same live record.
     const first = { ...sample.latest, assessmentId: 'live-v1', submittedAt: '2026-12-10T21:00:00Z', score: range(40.2, 55) };
