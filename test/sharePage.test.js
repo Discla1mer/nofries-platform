@@ -112,3 +112,25 @@ test('render shows "Not scored" for a function without a score', () => {
     const copy = { ...summary, functions: [{ id: 'x', title: 'Respond and Recover', status: 'not_scored' }] };
     expect(render(copy, new Date('2027-01-01T00:00:00.000Z'))).toContain('<dt>Respond and Recover</dt><dd>Not scored</dd>');
 });
+
+test('a read-only request list publishes only the chosen topics and statuses, with separate NZ dates', async () => {
+    const review = { schemaVersion: 2, kind: 'ncsc-review', organisationName: 'Kauri & Co', submittedAt: summary.submittedAt,
+        requests: [{ topic: 'patching', status: 'followUp' }, { topic: 'response', status: 'closed' }] };
+    const open = value => handleShareRequest(req(), { clientKey: 'review', view: async () =>
+        ({ ...row, created_at: new Date('2026-12-01T17:00:00.000Z'), summary: value }) });
+    const shown = await open(review);
+    expect(shown.status).toBe(200);
+    expect(shown.headers['Cache-Control']).toBe('no-store');
+    expect(shown.headers['X-Robots-Tag']).toMatch(/noindex/);
+    expect(shown.body).toContain('Kauri &#38; Co');
+    expect(shown.body).toContain('submitted 30 November 2026');
+    expect(shown.body).toContain('reported these statuses on 2 December 2026');
+    expect(shown.body).toContain('Recent patching report</dt><dd>Follow-up needed');
+    expect(shown.body).toContain('Incident response exercise record</dt><dd>Closed');
+    expect(shown.body).not.toMatch(/<script|<form|<button|restore|Overall readiness|Controls fully in place|api\/dashboard/);
+    for (const change of [{ kind: 'other' }, { requests: [] }, { requests: [{ topic: 'other', status: 'closed' }] },
+        { requests: [{ topic: 'response', status: 'private' }] }, { notes: 'private' }, { overall: summary.overall }]) {
+        const bad = await open({ ...review, ...change });
+        expect(bad.status).toBe(404); expect(bad.body).not.toContain('Kauri');
+    }
+});

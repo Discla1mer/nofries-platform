@@ -1,12 +1,13 @@
 'use strict';
 
 const { tuples, sameTuple, withHealth } = require('../appLifecycle/paidFrameworkDecisions');
+const accessReview = require('../adminReports/accessReview');
 const adminReports = require('../adminReports/confirmedImport');
 const deviceHealth = require('../integrations/dattoDeviceHealthImport');
 const microsoft365 = require('../integrations/microsoft365Connection');
 const googleWorkspace = require('../integrations/googleWorkspaceConnection');
 // Confirmed evidence imports share one review-then-confirm authority path.
-const REPORTS = Object.freeze({ [adminReports.operation]: adminReports, [deviceHealth.operation]: deviceHealth,
+const REPORTS = Object.freeze({ [accessReview.operation]: accessReview, [adminReports.operation]: adminReports, [deviceHealth.operation]: deviceHealth,
     [microsoft365.operation]: microsoft365, [googleWorkspace.operation]: googleWorkspace });
 const isReport = name => Object.hasOwn(REPORTS, name);
 const serverTiming = require('../serverTiming');
@@ -58,11 +59,11 @@ const QUOTA_SELECTION = ['tenantId', 'organisationId', 'assessmentId', 'actorSub
     'productGrantId', 'agreementRef', 'expectedRevision', 'submissionRevision', 'at'];
 const QUOTA_POLICY = ['schemaVersion', 'tenantId', 'organisationId', 'productGrantId', 'agreementRef', 'moduleId',
     'profileRef', 'policyId', 'policyRevision', 'validFrom', 'validUntil', 'limit', 'amount'];
-const OPERATIONS = ['admission.read', 'ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read'];
+const OPERATIONS = ['admission.read', 'ncsc.list', 'ncsc.read', 'ncsc.execute', 'ncsc.review', 'evidence.read'];
 // Evidence file upload (#999): only with the exact-true evidenceUploadsEnabled setting.
 const EVIDENCE_UPLOAD = 'evidence.upload';
 const PAID_OPERATIONS = ['framework.read', 'framework.write'];
-const NCSC_OPERATIONS = ['ncsc.list', 'ncsc.read', 'ncsc.execute'];
+const NCSC_OPERATIONS = ['ncsc.list', 'ncsc.read', 'ncsc.execute', 'ncsc.review'];
 const IMPROVEMENT_OPERATIONS = ['improvement.list', 'improvement.execute'];
 const CONTACT_OPERATION = 'contact.request';
 const DETAILS_OPERATIONS = ['representative.read', 'representative.record'];
@@ -103,6 +104,7 @@ function webhookChange(name, action) {
     if (name === 'improvement.execute') return ['actions.updated', 'improvement_plan'];
     // A new Health proof pack or supplier confirmation; an exact retry audits as a read and queues nothing.
     if (HEALTH_WRITES.includes(name)) return ['health.updated', 'health'];
+    if (name === accessReview.operation) return null; // Only the reviewer keeps the file.
     if (name === EVIDENCE_UPLOAD || isReport(name)) return ['evidence.updated', 'evidence'];
     return null;
 }
@@ -633,7 +635,7 @@ async function businessContext(inv, tx, routing) {
 // Own requirement imports take the exclusive tenant lock so overlapping imports see each other's rows (#1394).
 async function loadAuthority(inv, operation, context, shared = false) {
     try {
-        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', 'obligation.write', 'api.key.write', 'webhook.write', ...HEALTH_WRITES, ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
+        const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'ncsc.review', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', 'obligation.write', 'api.key.write', 'webhook.write', ...HEALTH_WRITES, ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
             Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope,
             operation.name === 'host.resource' && operation.resource.requiresGeneration);
         if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name) || HEALTH_OPERATIONS.includes(operation.name) || INTEGRATION_OPERATIONS.includes(operation.name) ||
@@ -704,7 +706,7 @@ function currentAuthorityAt(inv, operation, evidence, at) {
         let decision;
         try { decision = resolveNcscAccess(authority, { scope: target,
             identity: { authenticated: true, subjectKey: subjectOf(inv.capture.identityPayload) }, resolvedAt },
-        operation.name === 'ncsc.execute' ? 'assessment.write' : 'assessment.read', at); }
+        ['ncsc.execute', 'ncsc.review'].includes(operation.name) ? 'assessment.write' : 'assessment.read', at); }
         catch (_) { inv.deny(); }
         if (quota) {
             const { selection, policy } = quota;
@@ -835,10 +837,10 @@ async function writeAudit(inv, operation, event) {
     const toolWrite = TOOL_OPERATIONS.includes(operation.name) && operation.name.endsWith('.write');
     // #948 extras: an NCSC Still true confirmation has no receipt, so it audits here as a write.
     // An exact health confirmation retry discloses the original receipt and audits as a read.
-    const action = toolWrite || ['framework.write', 'ncsc.execute', 'obligation.write'].includes(operation.name) ||
+    const action = toolWrite || ['framework.write', 'ncsc.execute', 'ncsc.review', 'obligation.write'].includes(operation.name) ||
         HEALTH_WRITES.includes(operation.name) && value.action !== 'assessment.read' ? 'assessment.write' : improvement ? operation.name === 'improvement.execute' ? 'improvement.write' : 'improvement.read'
         : profile ? 'organisation.manage' : details ? 'representative.record' : contact ? CONTACT_AUDIT.action : evidenceRead ? 'evidence.read' : evidenceUpload ? 'evidence.link' : 'assessment.read';
-    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, ...Object.keys(REPORTS), ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS, ...OBLIGATION_OPERATIONS, ...HEALTH_OPERATIONS, 'api.key.write', 'webhook.write'].includes(operation.name) && !toolWrite ||
+    if (!['ncsc.list', 'ncsc.read', 'ncsc.execute', 'ncsc.review', 'evidence.read', EVIDENCE_UPLOAD, ...Object.keys(REPORTS), ...PAID_OPERATIONS, 'representative.record', ...WRITE_MANAGE_OPERATIONS, CONTACT_OPERATION, ...IMPROVEMENT_OPERATIONS, ...OBLIGATION_OPERATIONS, ...HEALTH_OPERATIONS, 'api.key.write', 'webhook.write'].includes(operation.name) && !toolWrite ||
         value.schemaVersion !== 1 || value.eventType !== 'dashboard.operation' || value.action !== action ||
         value.module !== (toolWrite ? toolModuleOf(operation.name) : improvement ? 'improvement_plan' : details || profile ? 'overview' : contact ? CONTACT_AUDIT.module : evidenceRead || evidenceUpload ? 'evidence' : 'cyber_security') ||
         value.result !== 'succeeded') inv.unavailable();
