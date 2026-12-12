@@ -2149,6 +2149,25 @@ describe('ready Cyber composition', () => {
     }
     const registry = require('../api/shared/protectedAssets/dashboardRegistry');
     const tuple = ({ moduleId, profileId, version }) => ({ moduleId, profileId, version });
+    test.each([
+        ['company', 'editable', true], ['company', 'read-only', false], ['consultant', 'editable', false]
+    ])('Evidence staff checklist for %s %s stays in the current organisation', async (accountType, mode, shown) => {
+        const h = harness({ hash: '#evidence', cyber: true });
+        h.window.NoFriesImprovementActionPlanClient = require('../api/shared/protectedAssets/improvementActionPlanClient');
+        h.window.NoFriesEvidenceRegister = require('../api/shared/protectedAssets/evidenceRegister');
+        h.window.NoFriesStaffChecklist = require('../api/shared/protectedAssets/staffChecklist');
+        await ready(h, mode, {}, state(A, GA, { purpose: 'customer', accountType }), model => {
+            for (const key of ['improvement_plan', 'evidence']) model.modules.find(item => item.key === key).state = 'ready';
+        });
+        const index = h.requests.findIndex(row => row.url.includes('/ncsc/assessments?'));
+        await ncscReply(h, index, 200, { schemaVersion: 1, assessments: [], nextAfterAssessmentId: null });
+        expect(h.elements.dashboardApp.textContent).toContain('No evidence yet.');
+        const panel = h.elements.dashboardApp.querySelector('.staff-checklist');
+        expect(Boolean(panel)).toBe(shown);
+        expect(h.requests.every(row => row.init.method === 'GET')).toBe(true);
+        h.window.dispatch('pagehide');
+        if (shown) expect(panel.children).toHaveLength(0);
+    });
     async function pick(grants, allowCollection = true, hash = '#cyber-security', mode = 'editable', paidPage) {
         const h = harness({ cyber: true, hash });
         h.paidScripts = [];

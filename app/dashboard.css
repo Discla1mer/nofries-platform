@@ -1957,3 +1957,16 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .nofries-dashboard .ai-answer-list.ncsc-result-metrics::before { content: ""; position: absolute; top: -.6rem; left: 1.4rem; width: 5.5rem; height: 1.45rem; transform: rotate(-4deg);
         background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; pointer-events: none; }
 }
+
+.staff-checklist { margin-block: 1rem; }
+.staff-checklist :is(.staff-fields, .staff-task) { display: grid; gap: .85rem; align-items: end; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.staff-checklist .staff-task { border-top: 1px solid var(--dashboard-line); padding-block: 1rem; align-items: center; overflow-wrap: anywhere; }
+.staff-checklist .staff-task p { margin-bottom: 0; }
+.staff-checklist .staff-task span { color: var(--dashboard-muted); }
+.staff-checklist :is(.dashboard-field, input, select) { min-width: 0; }
+.staff-checklist .staff-task .dashboard-button { justify-self: start; }
+.staff-checklist section { margin-block-start: 1rem; }
+.staff-checklist [role="status"] { margin-top: .75rem; }
+.staff-checklist .na-review-actions { margin-top: 1rem; }
+.staff-checklist [hidden] { display: none !important; }
+@media print { .staff-checklist { display: none; } }

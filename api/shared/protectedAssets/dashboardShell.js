@@ -1825,7 +1825,7 @@
                 childRoot.append(element('p', '', 'The Improvement Plan could not load. Reopen it through your authenticated dashboard.'));
             }
         }
-        // #1084: Evidence and Board Reports are read-only pages, so leaving them never needs a prompt.
+        // Evidence may contain a checklist that has not been downloaded.
         function renderTool(mountTool, name) {
             const childRoot = element('div', 'dashboard-tool-workspace'); main.append(childRoot);
             try {
@@ -1838,7 +1838,7 @@
                     }
                 });
                 if (!result || typeof result.destroy !== 'function') throw new Error('invalid_child');
-                child = { destroy: result.destroy, requestLeave: function (accept) { return accept(); } };
+                child = { destroy: result.destroy, requestLeave: result.requestLeave || (accept => accept()) };
             } catch (_) {
                 childRoot.replaceChildren();
                 childRoot.append(element('p', '', name + ' could not load. Refresh the page to try again.'));
