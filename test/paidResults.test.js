@@ -287,3 +287,20 @@ test('ISO clause groups show working and evidenced readiness separately, on scre
     expect(projectIsoOutput(data.record, data.publication, boardKind)).toBe(board);
     expect(render(fixture(false)).root.textContent).not.toContain('Evidenced');
 });
+
+// #1200: the form asks for a reason only when a control is excluded, so the screen shows one only then.
+test('the on-screen statement shows a reason only for controls marked not applicable', () => {
+    const data = fixture(true);
+    const statement = projectIsoOutput(data.record, data.publication, statementKind);
+    const details = render(data).root.querySelectorAll('article').map(item => item.children[1].textContent);
+    const applicable = details.filter(text => text.startsWith('Applicable')), excluded = details.filter(text => text.startsWith('Marked not applicable'));
+    expect(applicable.length).toBeGreaterThan(0);
+    expect(excluded.length).toBeGreaterThan(0);
+    expect(applicable.length + excluded.length).toBe(details.length);
+    for (const text of applicable) expect(text).not.toMatch(/Reason|No reason/);
+    for (const text of excluded) expect(text).toMatch(/\nReason: \S/);
+    expect(details.join('\n')).not.toContain('No reason recorded');
+    // Issued Copy and Print output (format 1) is unchanged.
+    expect(statement).toContain('No reason recorded');
+    expect(digest(statement)).toBe('1948b6ad07f634b278625ba0f579196bdf1f97d75c69a4d5367eb6c4038ae6b5');
+});
