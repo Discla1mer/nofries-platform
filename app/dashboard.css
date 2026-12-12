@@ -2009,6 +2009,14 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .nofries-dashboard .access-review .dashboard-button { margin: .25rem .5rem .25rem 0; }
 .nofries-dashboard .access-review [role=status]:empty { margin: 0; }
 
+/* Error pages link straight back to the selected dashboard. */
+body[data-page="operator-dashboard"][data-dashboard-state="ready"] .dashboard-account-menu > a#dashboardAccountToggle::after { content: none; }
+body[data-page="operator-dashboard"][data-dashboard-state="ready"] .consultant-navigation a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .75rem; }
+.dashboard-error-reference { white-space: nowrap; }
+@media (max-width: 48rem) {
+    #dashboardAccountMenu:has(> a#dashboardAccountToggle) > .dashboard-account-identity { display: none !important; }
+}
+
 .staff-checklist { margin-block: 1rem; }
 .staff-checklist :is(.staff-fields, .staff-task) { display: grid; gap: .85rem; align-items: end; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
 .staff-checklist .staff-task { border-top: 1px solid var(--dashboard-line); padding-block: 1rem; align-items: center; overflow-wrap: anywhere; }
