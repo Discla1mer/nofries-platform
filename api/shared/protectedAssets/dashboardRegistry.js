@@ -69,7 +69,7 @@
     function rendererAsset(ref, name) {
         if (!ref || !Object.hasOwn(rendererIntegrity, name) || !paidFrameworks.some(row => sameFramework(row, ref))) return null;
         if (ref.profileId === 'nf-health-level-2-readiness' && name === 'results') {
-            return { integrity: 'sha256-d39fk0KbLb0CvrXPZ4t9psmE8hzb79Osp084D3IXnOE=', healthResults: true };
+            return { integrity: 'sha256-Qe6XjkeidY4SxjU26OK6ndGnKFh9MSZDlb9DN3vhXdg=', healthResults: true };
         }
         const withIsoTerms = name === 'questionnaire' && ref.profileId === isoProfileId;
         const integrity = withIsoTerms ? 'sha256-TYso1I3Jx75NMi1r6w0dEx5NkylFT/HeiexXImO9AG8=' : rendererIntegrity[name];

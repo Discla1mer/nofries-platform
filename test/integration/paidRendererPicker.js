@@ -227,7 +227,7 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity }) => {
                         }
                     };
                     await page.goto(origin + '/dashboard#cyber-security');
-                    await button('Open ' + health.label).click();
+                    await button('Start — ' + health.label).click();
                     await page.getByRole('textbox', { name: 'What part of your organisation will you assess?' }).fill('Fictional clinic email and clinical portal');
                     await button('Start assessment').click();
                     const { createHealthLevel2Profile } = require('../../api/shared/assessmentEngine/healthLevel2Profile');
@@ -242,20 +242,33 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity }) => {
                     // #1582: the answers save themselves after a short pause.
                     await page.getByText('Progress saved.', { exact: true }).waitFor();
                     await button('Submit assessment').click();
+                    await button('Submit').click();
                     const plan = page.getByRole('heading', { name: 'Improvement plan', exact: true });
                     await plan.waitFor();
                     await capture('plan', plan);
+                    const map = page.getByRole('heading', { name: 'Health NZ HISF mapping' });
+                    await capture('map', map);
+                    const rows = page.locator('.paid-results article');
+                    expect(await rows.count()).toBe(publication.questions.length);
+                    const thirdParty = rows.filter({ hasText: 'Third-party service sign-in — Unverified' });
+                    await capture('controls', thirdParty);
+                    const cloud = thirdParty.getByRole('link', { name: /HML15 .*10029.3:2023/ });
+                    expect(await cloud.getAttribute('href')).toMatch(/#page=76$/);
+                    expect(await thirdParty.innerText()).toContain('HSUP unmapped');
                     const download = page.waitForEvent('download');
                     await button('Download readiness report').click();
                     const file = await download;
                     expect(file.suggestedFilename()).toBe('health-level-2-readiness.txt');
                     const text = readFileSync(await file.path(), 'utf8');
                     for (const control of publication.controls.filter(row => unknown.has(row.id))) {
-                        await page.getByRole('heading', { name: control.title + ' — Unverified' }).waitFor();
+                        expect(await page.getByRole('heading', { name: control.title + ' — Unverified', exact: true }).count()).toBe(2);
                         for (const value of [control.title + ' — Unverified', ...control.guidance.startingActions, ...control.guidance.evidenceExamples]) expect(text).toContain(value);
                     }
                     expect(text).toContain(publication.statements.claim);
                     expect(text).toContain('Fictional clinic email and clinical portal');
+                    expect(text).toContain('HML15 · HISO 10029.3:2023, PDF p. 76');
+                    expect(text).toContain('HSUP unmapped');
+                    expect(text).toContain('Unmapped at Level 2');
                 } finally { await context.close(); }
             });
         }, 120000);
