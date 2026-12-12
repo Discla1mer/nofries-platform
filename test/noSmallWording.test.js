@@ -16,3 +16,11 @@ test.each(files)('%s has no small-business wording', name => {
     const text = fs.readFileSync(path.join(root, name), 'utf8').replace(allowed, '');
     expect([name, text.match(banned)?.[0] || null]).toEqual([name, null]);
 });
+
+test.each(['about.html', 'managed-it.html', 'supplier-questionnaire.html'])(
+    '%s describes the work without sizing the customer or assuming an IT provider', name => {
+        const html = fs.readFileSync(path.join(root, name), 'utf8');
+        expect(html).not.toMatch(/\b(?:big|large|small) (?:customers?|businesses|organisations?)\b|organisations? of any size/i);
+        expect(html).not.toMatch(/\bIT providers?\b|\b(?:existing|current) IT team\b/i);
+    }
+);
