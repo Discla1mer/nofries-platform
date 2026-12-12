@@ -43,6 +43,50 @@ test('stays hidden without app settings, access or a working route', async () =>
     }
 });
 
+test('additional checks are opt-in, transient and cleared on failure or access loss', async () => {
+    const button = 'Run Microsoft 365 checks';
+    expect((await setup(service())).button(button)).toBeUndefined();
+    const reading = { observedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 100000).toISOString(),
+        adminMfa: null, adminCapable: null, legacy: null, inactive: null, guests: null,
+        defaults: false, encryption: { matched: 2, total: 3 }, compliance: null };
+    let status = 200;
+    const send = service({ status: async () => ({ status, value: { state: 'connected', latest: null, checksAvailable: true } }),
+        checks: async ({ operationId }) => ({ status, value: { state: 'checks', operationId, reading } }) });
+    const h = await setup(send);
+    expect(send).toHaveBeenCalledTimes(1);
+    h.button(button).click(); await flush();
+    expect(h.panel.textContent).toContain('2 of 3 managed devices report encryption.');
+    expect(h.panel.textContent).toMatch(/Intune compliance\s+Unavailable/);
+    expect(h.panel.textContent).not.toContain('0 of');
+    expect(h.button('Save as evidence').hidden).toBe(true);
+    status = 503;
+    h.button(button).click(); await flush();
+    expect(h.panel.textContent).not.toContain('2 of 3');
+    status = 403;
+    h.button(button).click(); await flush();
+    expect(h.button(button)).toBeUndefined();
+    expect(send.mock.calls.map(([body]) => body.action)).toEqual(['status', 'checks', 'checks', 'checks']);
+});
+
+test('the earliest source expiry removes counts without another request', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+    try {
+        const reading = { observedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 1000).toISOString(),
+            defaults: true, adminMfa: { matched: 1, total: 2 }, adminCapable: null, legacy: null, inactive: null,
+            guests: null, encryption: null, compliance: null };
+        const send = service({ status: async () => ({ status: 200, value: { state: 'connected', latest: null, checksAvailable: true } }),
+            checks: async ({ operationId }) => ({ status: 200, value: { state: 'checks', operationId, reading } }) });
+        const h = await setup(send);
+        h.button('Run Microsoft 365 checks').click(); await flush();
+        expect(h.panel.textContent).toContain('1 of 2 reported admins');
+        jest.advanceTimersByTime(1000);
+        expect(h.panel.textContent).not.toContain('1 of 2 reported admins');
+        expect(h.panel.textContent).toContain('Reading out of date');
+        expect(send).toHaveBeenCalledTimes(2);
+        h.handle.destroy();
+    } finally { jest.useRealTimers(); }
+});
+
 test('connect opens only a Microsoft sign-in address', async () => {
     for (const [url, opened] of [['https://login.microsoftonline.com/organizations/v2.0/adminconsent?state=x', true],
         ['https://login.microsoftonline.com.evil.example/x', false], ['https://evil.example/', false]]) {
