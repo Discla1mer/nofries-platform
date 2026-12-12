@@ -14,7 +14,7 @@ const { EvidenceMetadataError } = require('../evidenceMetadataService');
 
 const operation = 'microsoft_365.import';
 const table = 'nofries.dashboard_m365_connections';
-const ACTIONS = ['status', 'start', 'verify', 'connect', 'disconnect', 'review', 'confirm'];
+const ACTIONS = ['status', 'start', 'verify', 'connect', 'disconnect', 'review', 'confirm', 'checks'];
 const READS = 'nofries.dashboard_mfa_registration_reads';
 const READ_COLUMNS = 'operation_id, accepted_at, observed_at, users_total, mfa_registered, mfa_capable';
 const STATE_MS = 15 * 60 * 1000;
@@ -121,13 +121,37 @@ async function connection(pair, context, input, { createClient, secret }) {
 
     const first = await pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) => {
         const current = await latest(tx, scope);
-        return { scopeDigest, current, saved: await latestReading(tx, scope, current) };
+        return { scopeDigest, current, saved: input.action === 'checks' ? null : await latestReading(tx, scope, current) };
     });
     const current = first.current;
-    const view = state => ({ state });
+    const checksAvailable = configured && typeof client.readChecks === 'function';
+    const view = state => state === 'connected' && checksAvailable ? { state, checksAvailable } : { state };
     if (input.action === 'status') {
         if (!configured) return view('not_available');
-        return current.status === 'connected' ? { state: 'connected', latest: first.saved } : view('not_connected');
+        return current.status === 'connected' ? { ...view('connected'), latest: first.saved } : view('not_connected');
+    }
+    if (input.action === 'checks') {
+        if (!checksAvailable) return view('not_available');
+        if (current.status !== 'connected') return view('not_connected');
+        // Revalidate between pages and before disclosure without holding a transaction over Graph I/O.
+        const recheck = () => pair.database.withTenantTransaction(scope.tenantId, async (tx, scopeDigest) => {
+            const after = await latest(tx, scope);
+            if (scopeDigest !== first.scopeDigest || after.status !== 'connected' || after.revision !== current.revision ||
+                after.directoryId !== current.directoryId) throw conflict();
+        });
+        const started = now();
+        let read;
+        try { read = await client.readChecks(current.directoryId, recheck); }
+        catch (error) {
+            if (error instanceof EvidenceMetadataError) throw error;
+            if (error?.code === 'graph_not_consented') return view('consent_removed');
+            throw unavailable();
+        }
+        await recheck();
+        try {
+            const reading = require('./microsoftGraphChecks').project(read, current.directoryId, started, now());
+            return { state: 'checks', operationId: input.operationId, reading };
+        } catch { throw unavailable(); }
     }
     if (!configured) throw new EvidenceMetadataError('evidence_unavailable', 503);
 

@@ -175,6 +175,13 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .dashboard-group-links .dashboard-module-link { border: 1px solid var(--dashboard-line); }
 .dashboard-facts { display: grid; grid-template-columns: minmax(5rem, .35fr) minmax(0, 1fr); gap: .6rem 1rem; }
 .dashboard-facts dt { font-weight: var(--dashboard-weight-regular); } .dashboard-facts dd { margin: 0; }
+.m365-checks { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--dashboard-line); }
+.m365-checks [role="status"]:not(:empty) { margin-top: 1rem; }
+.m365-checks .dashboard-facts { grid-template-columns: 12rem minmax(0, 1fr); }
+@media (max-width: 45rem) {
+    .m365-checks .dashboard-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .m365-checks dd { margin-bottom: .75rem; }
+}
 .dashboard-provenance { padding-top: 1.5rem; margin-top: 1.5rem; color: var(--dashboard-muted); font-size: var(--dashboard-font-small); }
 .dashboard-provenance p { margin-top: .5rem; }
 .dashboard-warning { border-left: 4px solid var(--dashboard-yellow); margin-top: 1rem; }

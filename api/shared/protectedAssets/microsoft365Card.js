@@ -106,21 +106,25 @@
             summary.textContent = message;
         }
         async function call(body) {
+            clearChecks();
             const result = await service.send({ operationId: service.newId(), ...body });
             if (!active()) return null;
+            if (result.status === 200 && result.value?.state === 'connected' && result.value.checksAvailable === true) {
+                if (!panel.contains(more)) panel.append(more);
+            } else if ([401, 403].includes(result.status) || ['consent_removed', 'not_connected', 'not_available'].includes(result.value?.state)) more.remove();
             if (result.status === 401 || result.status === 403) { stop('Access changed. Refresh Evidence to try again.'); return null; }
             return result;
         }
         async function step(work, failure) {
             if (busy || !active()) return;
-            busy = true; controls();
+            busy = true; controls(); runChecks.disabled = true;
             try {
                 await work();
             } catch {
                 if (active()) summary.textContent = failure;
             } finally {
                 busy = false;
-                if (!stopped) controls();
+                if (!stopped) { controls(); runChecks.disabled = false; }
             }
         }
         function told(value) {
@@ -136,6 +140,71 @@
             if (value?.state === 'not_connected') { show('not_connected'); summary.textContent = 'Microsoft 365 is not connected.'; return true; }
             return false;
         }
+
+        // Additional readings are transient. They never join the MFA save flow.
+        const more = make('section'), runChecks = button('Run Microsoft 365 checks'), results = make('dl'), notice = make('p');
+        more.className = 'm365-checks';
+        results.className = 'dashboard-facts';
+        notice.setAttribute('role', 'status');
+        notice.tabIndex = -1;
+        runChecks.hidden = false;
+        more.append(make('h3', 'Accounts and devices'), make('p', 'Review account access and Intune settings. Results stay on this page.'),
+            runChecks, notice, results);
+        let expiry;
+        function clearChecks() {
+            clearTimeout(expiry);
+            results.replaceChildren();
+            notice.textContent = '';
+        }
+        function displayChecks(reading) {
+            const time = Date.parse(reading?.observedAt), now = Date.now(), until = Date.parse(reading?.expiresAt);
+            if (!ISO.test(reading?.observedAt) || !Number.isFinite(time) || new Date(time).toISOString() !== reading.observedAt ||
+                !ISO.test(reading.expiresAt) || !Number.isFinite(until) || new Date(until).toISOString() !== reading.expiresAt ||
+                time > now + 60000 || until > time + 7 * 86400000 || until <= now) throw new Error();
+            const line = (label, group, detail, note = '') => {
+                const term = make('dt');
+                let value = 'Unavailable.';
+                if (group !== null) {
+                    const { matched, total } = group;
+                    if (Object.keys(group).length !== 2 || ![matched, total].every(n => Number.isSafeInteger(n) && n >= 0) ||
+                        total < 1 || total > 10000 || matched > total) throw new Error();
+                    value = matched + ' of ' + total + ' ' + detail + '.';
+                }
+                term.append(make('strong', label));
+                return [term, make('dd', value + note)];
+            };
+            const defaults = reading.defaults === true ? 'on' : reading.defaults === false ? 'off' : 'unavailable';
+            results.replaceChildren(...[
+                line('Admin registration', reading.adminMfa, 'reported admins have registered for MFA'),
+                line('Admin MFA capability', reading.adminCapable, 'reported admins can use an allowed MFA method', ' Check where MFA is required.'),
+                line('Legacy authentication', reading.legacy, 'policies configured and enabled to block both legacy client types',
+                    ' Security defaults are ' + defaults + '. Check assignments and exclusions.'),
+                line('Inactive accounts', reading.inactive, 'enabled members had their last reported successful sign-in at least 90 days ago'),
+                line('Guest accounts', reading.guests, 'enabled accounts are guests'),
+                line('Intune encryption', reading.encryption, 'managed devices report encryption'),
+                line('Intune compliance', reading.compliance, 'managed devices report compliance')
+            ].flat());
+            notice.textContent = 'Microsoft Graph checked ' + when(reading.observedAt) + '. Missing access, licence limits or incomplete data can make a check unavailable.';
+            notice.focus();
+            expiry = setTimeout(() => { clearChecks(); notice.textContent = 'Reading out of date. Run the checks again.'; }, until - now);
+        }
+        runChecks.addEventListener('click', () => step(async () => {
+            const operationId = service.newId();
+            const response = call({ action: 'checks', operationId });
+            notice.textContent = 'Reading Microsoft 365…';
+            try {
+                const result = await response;
+                if (!result) return;
+                const { status, value } = result;
+                if (status === 409) { more.remove(); stop('Connection changed. Refresh Evidence to try again.'); return; }
+                if (status === 200 && told(value)) { pending = null; save.hidden = true; fresh.replaceChildren(); return; }
+                if (value?.state === 'not_available') { summary.textContent = 'Additional checks are unavailable.'; return; }
+                if (status !== 200 || value?.state !== 'checks' || value.operationId !== operationId) throw new Error();
+                displayChecks(value.reading);
+            } catch {
+                if (active()) notice.textContent = 'Checks unavailable. Try again shortly.';
+            }
+        }, 'Checks unavailable. Try again shortly.'));
 
         connect.addEventListener('click', () => step(async () => {
             summary.textContent = 'Opening Microsoft…';
@@ -217,7 +286,7 @@
                 }, 'Microsoft 365 could not be connected. Start again with Connect Microsoft 365.');
             } catch { /* Not shown. */ }
         })();
-        return { destroy() { stopped = true; panel.remove(); }, get state() { return state; } };
+        return { destroy() { stopped = true; clearChecks(); panel.remove(); }, get state() { return state; } };
     }
     return { mount, validReading, returnStep };
 }));
