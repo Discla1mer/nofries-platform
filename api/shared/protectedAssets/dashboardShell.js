@@ -1135,7 +1135,7 @@
                     const confirm = button('Create a share link', () => check({ summary, days, end }));
                     confirm.setAttribute('aria-describedby', audience.id);
                     const actions = element('div', 'picture-toolbar'); actions.append(cancel, confirm);
-                    review.replaceChildren(title, element('p', 'dashboard-muted', 'No link yet. The link will use the organisation name and latest submitted result at the time you create it. These may change after this preview.'),
+                    review.replaceChildren(title, element('p', 'dashboard-muted', 'No link yet. If the summary or expiry date changes, you’ll need to check it again.'),
                         recipientPage(summary, end), element('h4', '', 'What stays private'),
                         element('p', '', 'Your individual answers, notes, evidence files and improvement plan stay private.'), audience, actions);
                     form.hidden = true; review.hidden = false; title.focus();
@@ -1158,11 +1158,12 @@
                             return;
                         }
                         creating = true; status.textContent = 'Creating a link…';
-                        const result = await port.create(days);
+                        const result = await port.create(days, previous.summary, previous.end);
                         if (!active()) return;
                         reset();
                         if (result.status === 'created') { showLinks(result.links); showCreated(result.url, result.shareId); status.textContent = 'Link created. Anyone with it can view the summary until it expires or you revoke it.'; }
                         else if (result.status === 'denied') status.textContent = 'Only an organisation admin can create share links.';
+                        else if (result.status === 'changed') status.textContent = 'The summary or expiry date changed. No link was created. Preview the summary again.';
                         else if (result.status === 'no_results') status.textContent = 'Submit an assessment first. The summary is built from your latest submitted result.';
                         else status.textContent = 'You have 20 live links. Revoke one before creating another.';
                         if (result.status !== 'created') status.focus();

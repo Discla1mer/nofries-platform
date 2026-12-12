@@ -3075,8 +3075,11 @@
                     value.schemaVersion !== 1 || typeof value.resultsAvailable !== 'boolean' || !Array.isArray(value.expiryDays) || !listed(value)) throw invalid();
                 return value;
             },
-            async create(expiresInDays) {
-                const result = await call({ action: 'create', expiresInDays: expiresInDays });
+            async create(expiresInDays, summary, expiryDate) {
+                const bytes = new TextEncoder().encode(JSON.stringify(summary));
+                const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+                const previewSha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+                const result = await call({ action: 'create', expiresInDays, expiryDate, previewSha256 });
                 const value = result.value;
                 if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
                     const shareId = value.created?.shareId;
@@ -3086,6 +3089,7 @@
                 const code = value && value.code;
                 if (result.status === 403) return { status: 'denied' };
                 if (result.status === 409 && code === 'share_link_no_results') return { status: 'no_results' };
+                if (result.status === 409 && code === 'share_link_changed') return { status: 'changed' };
                 if (result.status === 409 && code === 'share_link_limit') return { status: 'limit' };
                 throw invalid();
             },

@@ -77,6 +77,7 @@ test('an admin creates a link with the chosen expiry, sees it once and can revok
 
 test.each([
     [{ status: 'denied' }, 'Only an organisation admin can create share links.'],
+    [{ status: 'changed' }, 'The summary or expiry date changed. No link was created. Preview the summary again.'],
     [{ status: 'limit' }, 'You have 20 live links. Revoke one before creating another.'],
     [{ status: 'no_results' }, 'Submit an assessment first. The summary is built from your latest submitted result.']
 ])('create result %j shows a plain message', async (result, message) => {
