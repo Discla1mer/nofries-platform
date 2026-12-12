@@ -1,8 +1,8 @@
 (function (root, factory) {
     'use strict';
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./parseRequirements'), require('./questionnaireWorkbook'));
-    else root.NoFriesCustomerQuestionnaire = factory(root.NoFriesRequirementsParser, root.NoFriesQuestionnaireWorkbook);
-}(globalThis, function (requirements, spreadsheets) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./parseRequirements'), require('./questionnaireWorkbook'), require('./questionnaireSources'));
+    else root.NoFriesCustomerQuestionnaire = factory(root.NoFriesRequirementsParser, root.NoFriesQuestionnaireWorkbook, root.NoFriesQuestionnaireSources);
+}(globalThis, function (requirements, spreadsheets, sources) {
     'use strict';
 
     // Keep spreadsheet row numbers, repeated questions and line breaks. A question
@@ -56,14 +56,21 @@
     }
 
     function reviewedCsv(rows) {
-        if (!rows.length || rows.some(row => row.reviewed !== true || !row.answer.trim())) throw new Error('review_required');
+        if (!rows.length || rows.some(row => row.reviewed !== true || row.stale || !row.answer.trim())) throw new Error('review_required');
         function cell(text) {
             // A spreadsheet must display user text literally, even after whitespace.
             const prefix = /^[\s\u200b]*[=+@\-＝＋＠－]|^[\t\r\n]/u.test(text) ? "'" : '';
             return '"' + prefix + text.replaceAll('"', '""') + '"';
         }
-        return [['Source', 'Question', 'Answer', 'Status'], ...rows.map(row => [row.source, row.question, row.answer, 'Reviewed'])]
-            .map(line => line.map(cell).join(',')).join('\r\n');
+        const sourced = rows.some(row => row.selected);
+        const header = ['Source', 'Question', 'Answer', 'Status'];
+        if (sourced) header.push('Draft source and qualifications');
+        const data = rows.map(row => {
+            const values = [row.source, row.question, row.answer, 'Reviewed'];
+            if (sourced) values.push(row.selected ? sources.basis(row.selected) : '');
+            return values;
+        });
+        return [header, ...data].map(line => line.map(cell).join(',')).join('\r\n');
     }
 
     // One mounted register owns the entire draft. The host receives no file,
@@ -124,11 +131,11 @@
                         cause instanceof RangeError ? cause.message : 'Save the file as UTF-8 CSV and try again.';
                 }
             });
-            const sources = node('div', '', 'dashboard-contact-actions');
-            if (saved.length) panel.append(node('h3', 'Or use saved requirements'), sources);
+            const choices = node('div', '', 'dashboard-contact-actions');
+            if (saved.length) panel.append(node('h3', 'Or use saved requirements'), choices);
             for (const source of new Set(saved.map(row => row.source))) {
                 const group = saved.filter(row => row.source === source);
-                sources.append(button(source + ' (' + group.length + ')', () =>
+                choices.append(button(source + ' (' + group.length + ')', () =>
                     start(group.map(row => ({ source, question: row.name, requirementId: row.requirementId })))));
             }
             const actions = node('div', '', 'dashboard-contact-actions');
@@ -177,6 +184,67 @@
 
         function start(items) {
             const rows = items.map(row => ({ ...row, answer: '', reviewed: false }));
+            function sourceBlock(item, original) {
+                const block = node('div');
+                if (original) {
+                    if (!item.exact) block.append(node('p', 'Related question only · ' + item.question));
+                    block.append(node('p', 'Original draft · ' + item.answer));
+                }
+                if (item.followUp) block.append(node('p', item.followUp));
+                if (original) for (const note of item.notes) block.append(node('p', note));
+                block.append(node('h4', item.label), node('p', item.prompt), node('p', 'Scope · ' + item.scope, 'ncsc-preserve-text'));
+                return block;
+            }
+            function suggestion(row, index, answer, box, credit) {
+                if (row.selected) {
+                    if (row.stale) box.append(node('p', 'This source has changed. Start this answer again.', 'dashboard-error'));
+                    credit.textContent = row.selected.attribution;
+                    box.append(sourceBlock(row.selected, true), button('Start this answer again', () => {
+                        if (win.confirm('Clear this answer and its source?')) {
+                            Object.assign(row, { answer: '', selected: null, reviewed: false, stale: false });
+                            edit(index);
+                        }
+                    }));
+                    return;
+                }
+                if (!port.sources || row.answer) return;
+                const label = node('p');
+                label.setAttribute('role', 'status');
+                const find = button('Find a draft from my check', async () => {
+                    find.disabled = true;
+                    label.textContent = 'Checking your submitted answers…';
+                    try {
+                        const candidates = await port.sources();
+                        if (!live(find) || answer.value) return;
+                        const matches = sources.suggest(row.question, candidates);
+                        if (!matches.length) {
+                            label.textContent = 'No matching draft. Write your own answer below.';
+                            return;
+                        }
+                        function present(i) {
+                            const item = matches[i];
+                            const title = node('h4', item.exact ? 'Matching question' : 'Related question ' + (i + 1) + ' of ' + matches.length);
+                            title.tabIndex = -1;
+                            const controls = node('div', '', 'dashboard-contact-actions');
+                            controls.append(button('Use this draft', () => {
+                                if (answer.value) return;
+                                Object.assign(row, { selected: item, answer: item.draft, reviewed: false });
+                                edit(index);
+                                panel.querySelector('textarea').focus();
+                            }));
+                            if (matches.length > 1) controls.append(button('Next suggestion', () => present((i + 1) % matches.length)));
+                            controls.append(button('Write my own', () => { box.replaceChildren(); credit.textContent = ''; answer.focus(); }));
+                            credit.textContent = item.attribution;
+                            box.replaceChildren(title, node('p', item.draft, 'ncsc-preserve-text'), sourceBlock(item, false), controls);
+                            title.focus();
+                        }
+                        present(0);
+                    } catch {
+                        if (live(find)) label.textContent = 'Your check could not load. Try again or write your own answer.';
+                    } finally { find.disabled = false; }
+                });
+                box.append(find, label);
+            }
             function edit(index) {
                 const row = rows[index];
                 page('Question ' + (index + 1) + ' of ' + rows.length);
@@ -190,17 +258,28 @@
                 answer.value = row.answer;
                 answer.autocomplete = 'off';
                 answer.spellcheck = false;
+                const box = node('div'), credit = node('footer');
+                if (!row.selected) panel.append(box);
+                suggestion(row, index, answer, box, credit);
+                answer.readOnly = row.stale === true;
                 field('Your answer', answer);
+                if (row.selected) panel.append(box);
                 error.textContent = '';
                 answer.addEventListener('input', () => {
                     if (!live(answer)) return;
+                    if (row.stale) return;
                     row.answer = answer.value;
                     row.reviewed = false;
+                    if (!row.selected) {
+                        box.replaceChildren();
+                        credit.textContent = '';
+                        if (!row.answer) suggestion(row, index, answer, box, credit);
+                    }
                     error.textContent = '';
                     showStatus();
                 });
                 const actions = node('div', '', 'dashboard-contact-actions');
-                actions.append(button('Mark as reviewed', () => {
+                if (!row.stale) actions.append(button('Mark as reviewed', () => {
                     if (!answer.value.trim()) { error.textContent = 'Write an answer before marking it as reviewed.'; answer.focus(); return; }
                     if (answer.value.length > 4000) { error.textContent = 'Keep your answer to 4,000 characters.'; answer.focus(); return; }
                     row.answer = answer.value;
@@ -212,7 +291,7 @@
                 if (index > 0) actions.append(button('Previous', () => edit(index - 1)));
                 if (index + 1 < rows.length) actions.append(button('Next', () => edit(index + 1)));
                 actions.append(button('All answers', summary));
-                panel.append(error, actions);
+                panel.append(error, actions, credit);
             }
             function summary() {
                 const count = rows.filter(row => row.reviewed).length;
@@ -225,12 +304,22 @@
                         const download = button('Download reviewed CSV', async () => {
                             download.disabled = true;
                             try {
+                                const used = rows.filter(row => row.selected);
+                                const candidates = used.length ? await port.sources() : [];
+                                if (!live(download)) return;
                                 const fresh = await port.check();
                                 if (!live(download)) return;
                                 const group = fresh.requirements.filter(item => item.source === rows[0].source);
                                 if (fresh.canWrite !== true || rows[0].requirementId && (group.length !== rows.length || rows.some((row, i) =>
                                     group[i].requirementId !== row.requirementId || group[i].name !== row.question))) {
                                     error.textContent = 'Access or a requirement has changed. Start again from Your requirements.';
+                                    return;
+                                }
+                                const changed = used.filter(row => !sources.stillCurrent(row.selected, row.question, candidates));
+                                if (changed.length) {
+                                    changed.forEach(row => { row.stale = true; row.reviewed = false; });
+                                    summary();
+                                    error.textContent = 'Your check or evidence has changed. Start the affected answers again.';
                                     return;
                                 }
                                 const link = node('a');
@@ -250,15 +339,19 @@
                 actions.append(button('Close questionnaire', () => {
                     if (!rows.some(row => row.answer) || win.confirm('Clear the answers from this page?')) leave();
                 }));
+                const cited = rows.find(row => row.selected);
+                if (cited) panel.append(node('p', 'The CSV includes the original drafts, check questions and evidence dates. Scope and private notes stay here.'));
                 const list = node('ol', '', 'dashboard-attention-list');
                 rows.forEach((row, index) => {
                     const item = node('li', '', 'dashboard-attention-item');
                     item.append(node('p', row.source + (row.reviewed ? ' · Reviewed' : ' · Draft')),
-                        node('h3', row.question, 'ncsc-preserve-text'), node('p', row.answer || 'No answer yet', 'ncsc-preserve-text'),
-                        button('Edit answer ' + (index + 1), () => edit(index)));
+                        node('h3', row.question, 'ncsc-preserve-text'), node('p', row.answer || 'No answer yet', 'ncsc-preserve-text'));
+                    if (row.selected) item.append(sourceBlock(row.selected, true));
+                    item.append(button('Edit answer ' + (index + 1), () => edit(index)));
                     list.append(item);
                 });
                 panel.append(list);
+                if (cited) panel.append(node('footer', cited.selected.attribution));
             }
             edit(0);
         }

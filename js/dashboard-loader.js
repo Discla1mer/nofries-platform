@@ -1224,7 +1224,8 @@
         const aiPage = toolReady('ai_governance') ? aiGovernancePageOptions(cycle, snapshot, toolWrite) : null;
         const itPage = toolReady('it_optimisation') ? itOptimisationPageOptions(cycle, snapshot, toolWrite) : null;
         const reviewPage = toolReady('supplier_review') && window.NoFriesSupplierReviewRegister ? supplierReviewPage(cycle, snapshot, model.context.organisationId, Boolean(aiPage)) : null;
-        const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot, gateOwnExports) : null;
+        const requirementsPage = toolReady('own_requirements') && window.NoFriesOwnRequirementsRegister ? ownRequirementsPage(cycle, snapshot,
+            gateOwnExports, evidencePage?.readQuestionnaireSources || cyber?.readQuestionnaireSources) : null;
         const privacyPage = toolReady('nz_privacy_register') && window.NoFriesNzPrivacyRegisters ? privacyRegistersPage(cycle, snapshot) : null;
         const readinessMounts = {};
         for (const tool of window.NoFriesDashboardRegistry?.readinessChecks || []) {
@@ -2600,6 +2601,21 @@
             }
             return plans.readApplicableActions(planRead, organisationId, submitted.map(toolSource), history, assessment);
         };
+        // The questionnaire stays in its own page. Read an authorised source
+        // without passing any of the customer's questions to the transport.
+        mountCyber.readQuestionnaireSources = async function (read) {
+            const context = await submittedForTools();
+            const latest = context.submitted[0];
+            if (!latest) return [];
+            const detail = context.currentAssessment || (await client.read(latest.assessmentId)).assessment;
+            if (!current(cycle) || cycle.authorityPending || !readinessSelectionCurrent(cycle, snapshot) ||
+                detail.assessmentId !== latest.assessmentId || detail.revision !== latest.revision ||
+                detail.revisionSha256 !== latest.revisionSha256 || detail.updatedAt !== latest.updatedAt ||
+                !keys.every(key => detail.profileRef[key] === latest.profileRef[key])) throw invalid();
+            const actions = read && await mountCyber.readToolActions(read, context);
+            if (!current(cycle) || cycle.authorityPending || !readinessSelectionCurrent(cycle, snapshot)) throw invalid();
+            return window.NoFriesQuestionnaireSources.fromCheck(detail, metadataFor(detail.profileRef), organisationId, actions || []);
+        };
         mountCyber.readBoardChecks = async function () {
             const context = await submittedForTools();
             const { submitted, currentAssessment } = context;
@@ -3166,7 +3182,7 @@
             }
             return result;
         };
-        return function (root, presentation) {
+        const mount = function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
             let alive = true, handle = null, preview = null, devices = null, microsoft365 = null, google = null;
             const isCurrent = () => alive && current(cycle) && !cycle.authorityPending &&
@@ -3225,6 +3241,8 @@
             load();
             return { destroy: function () { alive = false; clear(); } };
         };
+        mount.readQuestionnaireSources = () => cyber.readQuestionnaireSources(read);
+        return mount;
     }
     function readinessQuestions(key) {
         if (key === 'essential_eight_ml1') return window.NoFriesEssentialEightMl1Content.groups.flatMap(group => group.questions);
@@ -3659,7 +3677,7 @@
             setRecords: function (rows) { records = rows; if (alive && show && live()) show(rows); } };
     }
     // #1056: "Your requirements" reads and writes the 0046 rows through tools/own-requirements.
-    function ownRequirementsPage(cycle, snapshot, gateOwnExports) {
+    function ownRequirementsPage(cycle, snapshot, gateOwnExports, readSources) {
         const PATH = '/api/dashboard/tools/own-requirements';
         const valid = function (value) {
             return !!value && value.schemaVersion === 1 && value.module === 'own_requirements' && Array.isArray(value.requirements) &&
@@ -3702,6 +3720,10 @@
             const selected = () => panel.isConnected && live();
             const questionnairePort = canWrite ? {
                 isCurrent: selected,
+                sources: readSources && (async () => {
+                    if (!selected() || !(await send(undefined, false)).canWrite || !selected()) throw invalid();
+                    return readSources();
+                }),
                 gate: content => gateOwnExports ? window.NoFriesDashboard.detailsGate(document,
                     { ...detailsPort(cycle, snapshot), isCurrent: selected }, content, 'questionnaire') : content(),
                 async check() {

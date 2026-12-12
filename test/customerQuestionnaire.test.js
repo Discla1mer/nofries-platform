@@ -35,7 +35,7 @@ test('download requires a non-empty review of every answer and keeps spreadsheet
     }
 });
 
-function open({ canWrite = true, gate = content => content() } = {}) {
+function open({ canWrite = true, gate = content => content(), sources } = {}) {
     const { root, window } = createDom();
     const requirements = [{ requirementId: 'first', name: 'Record <b>restores</b>?', source: 'Insurer', status: 'met' },
         { requirementId: 'second', name: 'Unrelated terms', source: 'Customer', status: 'not_started' }];
@@ -45,8 +45,9 @@ function open({ canWrite = true, gate = content => content() } = {}) {
     window.URL = { createObjectURL: jest.fn(() => 'blob:local'), revokeObjectURL: jest.fn() };
     window.setTimeout = callback => callback();
     window.Blob = Blob;
+    window.confirm = () => true;
     const view = register.mount(root, { canWrite, requirements, importRequirements: write, update: write,
-        questionnairePort: { gate, check, isCurrent } });
+        questionnairePort: { gate, check, isCurrent, sources } });
     const button = label => root.querySelectorAll('button').find(el => el.textContent === label);
     const answer = value => {
         const area = root.querySelector('textarea');
@@ -153,4 +154,70 @@ test('rejects oversized and non-UTF-8 files, then ignores a read after cancellat
     await pending;
     expect(button('Answer a questionnaire')).toBeDefined();
     expect(root.textContent).not.toMatch(/Secret|Choose the question column/);
+});
+
+const match = { source: 'NCSC self-assessment · 17 May 2026', label: 'NCSC self-assessment',
+    prompt: 'How do you test your restores?', scope: 'Internal scope', question: 'Record <b>restores</b>?',
+    answer: 'Partly.', followUp: 'Check the last test.', notes: [], revision: 'private', attribution: 'Original credit' };
+
+test('suggestions are requested without file data, require adoption and remain drafts until reviewed', async () => {
+    const sources = jest.fn(async () => [match]);
+    const { button, root, answer, url, write } = open({ sources });
+    button('Insurer (1)').click();
+    expect(sources).not.toHaveBeenCalled();
+    button('Find a draft from my check').click();
+    await tick();
+    expect(root.querySelector('textarea').value).toBe('');
+    expect(root.textContent).toContain(match.scope);
+    button('Use this draft').click();
+    expect(root.querySelector('textarea').value).toBe('Partly.');
+    expect(root.textContent).toContain('Draft');
+    answer('Testing is in progress.');
+    button('All answers').click();
+    expect(button('Download reviewed CSV')).toBeUndefined();
+    expect(root.textContent).toContain('Partly.');
+    button('Review next draft').click();
+    button('Mark as reviewed').click();
+    button('Download reviewed CSV').click();
+    await tick();
+    expect(sources.mock.calls).toEqual([[], []]);
+    expect(write).not.toHaveBeenCalled();
+    const csv = await url.createObjectURL.mock.calls[0][0].text();
+    for (const text of [match.prompt, match.answer, match.followUp, match.attribution, 'Testing is in progress.']) expect(csv).toContain(text);
+    expect(csv).not.toMatch(/Internal scope|private/);
+});
+
+test('a changed source reopens only the affected draft and blocks review until it is cleared', async () => {
+    const sources = jest.fn().mockResolvedValueOnce([match]).mockResolvedValueOnce([{ ...match, revision: 'new' }]);
+    const { button, root, url } = open({ sources });
+    button('Insurer (1)').click();
+    button('Find a draft from my check').click();
+    await tick();
+    button('Use this draft').click();
+    button('Mark as reviewed').click();
+    button('Download reviewed CSV').click();
+    await tick();
+    expect(url.createObjectURL).not.toHaveBeenCalled();
+    expect(button('Download reviewed CSV')).toBeUndefined();
+    button('Review next draft').click();
+    expect(button('Mark as reviewed')).toBeUndefined();
+    expect(root.querySelector('textarea').readOnly).toBe(true);
+    button('Start this answer again').click();
+    expect(root.querySelector('textarea').value).toBe('');
+    expect(root.textContent).not.toContain(match.prompt);
+});
+
+test.each(['edit', 'leave', 'switch'])('late suggestions cannot overwrite a draft or follow the reviewer after %s', async change => {
+    let resolve;
+    const sources = () => new Promise(done => { resolve = done; });
+    const { button, root, answer, isCurrent, view } = open({ sources });
+    button('Insurer (1)').click();
+    button('Find a draft from my check').click();
+    if (change === 'edit') answer('I have started.');
+    if (change === 'leave') view.destroy();
+    if (change === 'switch') isCurrent.mockReturnValue(false);
+    resolve([match]);
+    await tick();
+    expect(root.textContent).not.toContain(match.prompt);
+    if (change === 'edit') expect(root.querySelector('textarea').value).toBe('I have started.');
 });
