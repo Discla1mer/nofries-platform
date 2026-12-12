@@ -16,8 +16,9 @@
 
     function validReading(value, withAccepted) {
         const whole = n => Number.isSafeInteger(n) && n >= 0;
-        return !!value && typeof value.observedAt === 'string' && ISO.test(value.observedAt) &&
-            (!withAccepted || typeof value.acceptedAt === 'string' && ISO.test(value.acceptedAt)) &&
+        const instant = iso => typeof iso === 'string' && ISO.test(iso) && Number.isFinite(Date.parse(iso)) &&
+            new Date(iso).toISOString() === iso;
+        return !!value && instant(value.observedAt) && (!withAccepted || instant(value.acceptedAt)) &&
             whole(value.usersTotal) && whole(value.mfaRegistered) && whole(value.mfaCapable) &&
             value.mfaRegistered <= value.usersTotal && value.mfaCapable <= value.usersTotal;
     }
@@ -37,7 +38,14 @@
         return { failed: true };
     }
     function when(iso) {
-        return new Date(iso).toLocaleString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+        const time = new Date(iso).toLocaleString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric',
+            hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+        const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60000);
+        if (minutes < 0) return time + ' (age unknown)';
+        if (!minutes) return time + ' (less than a minute ago)';
+        const [count, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ?
+            [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
+        return time + ' (' + count + ' ' + unit + (count === 1 ? '' : 's') + ' ago)';
     }
 
     function mount(root, isCurrent, service) {
@@ -57,16 +65,27 @@
         const panel = make('section');
         panel.className = 'dashboard-panel';
         panel.hidden = true;
-        const intro = make('p', 'Connect your Microsoft 365 to save how many of your people have registered for multi-factor ' +
-            'authentication (MFA). Only whole-company counts are saved, never names or email addresses.');
-        const help = make('p', 'A Microsoft 365 Global Administrator approves read-only access, then signs in once to confirm ' +
-            'your directory. Microsoft shares these details only with Microsoft Entra ID P1 or P2, included in Microsoft 365 Business Premium.');
+        const intro = make('p', 'Microsoft Graph reports multi-factor authentication (MFA) registration for member accounts in your Microsoft 365 directory. Guests are excluded.');
+        const question = make('p', 'Do your sign-in rules require MFA for these accounts? Registration alone cannot tell you. Check the rules and any exceptions.');
+        const help = make('p', 'A Microsoft 365 Global Administrator can approve read-only access and confirm your directory. This needs Microsoft Entra ID P1 or P2.');
+        const manual = make('details');
+        const label = make('label', 'Manual MFA note');
+        label.className = 'dashboard-field';
+        const note = make('textarea');
+        note.rows = 5;
+        note.maxLength = 1000;
+        note.autocomplete = 'off';
+        note.placeholder = 'Date and source, accounts checked, how many registered, where MFA is required and what is still unknown.';
+        label.append(note);
+        manual.append(make('summary', 'Write a manual note'),
+            make('p', 'Use counts only. Leave out names and email addresses. This draft stays on this page. Copy it before leaving or connecting.'), label,
+            make('p', 'Keep the note with your records. When you finish an MFA action in the Improvement Plan, you can paste it into the completion note.'));
         const saved = make('p');
         const savedList = make('ul');
         const summary = make('p');
         summary.setAttribute('role', 'status');
         summary.tabIndex = -1;
-        const fresh = make('ul');
+        const fresh = make('div');
         const connect = button('Connect Microsoft 365');
         const check = button('Check MFA now');
         const save = button('Save as evidence');
@@ -78,10 +97,9 @@
         const active = () => !stopped && panel.isConnected && isCurrent();
 
         function lines(reading) {
-            const people = reading.usersTotal === 1 ? ' person' : ' people';
-            return [make('li', reading.usersTotal + people + ' in your directory'),
+            return [make('li', reading.usersTotal + (reading.usersTotal === 1 ? ' member account' : ' member accounts') + ' in the report'),
                 make('li', reading.mfaRegistered + ' registered for MFA'),
-                make('li', reading.mfaCapable + ' able to use MFA now')];
+                make('li', reading.mfaCapable + ' registered with an allowed method')];
         }
         function showSaved(latest) {
             saved.textContent = latest ? 'Last saved reading: ' + when(latest.observedAt) + '.' : 'No reading saved yet.';
@@ -94,7 +112,10 @@
             connect.hidden = connected; help.hidden = connected;
             check.hidden = !connected; disconnect.hidden = !connected; save.hidden = true;
             saved.hidden = !connected; savedList.hidden = !connected;
-            if (connected) showSaved(latest);
+            manual.hidden = connected;
+            note.value = '';
+            manual.open = false;
+            showSaved(connected ? latest : null);
             panel.hidden = false;
         }
         function controls() {
@@ -103,6 +124,10 @@
         function stop(message) {
             stopped = true; pending = null;
             for (const el of [connect, check, save, disconnect]) el.hidden = true;
+            manual.hidden = true;
+            note.value = '';
+            fresh.replaceChildren();
+            showSaved(null);
             summary.textContent = message;
         }
         async function call(body) {
@@ -224,9 +249,11 @@
             if (status !== 200 || value?.state !== 'review' || value.operationId !== operationId || typeof value.reviewDigest !== 'string' ||
                 !DIGEST.test(value.reviewDigest) || !validReading(value.reading, false)) throw new Error();
             pending = { operationId, reviewDigest: value.reviewDigest };
-            fresh.replaceChildren(...lines(value.reading));
+            const list = make('ul');
+            list.append(...lines(value.reading));
+            fresh.replaceChildren(make('p', 'New reading: ' + when(value.reading.observedAt) + '.'), list);
             save.hidden = false;
-            summary.textContent = 'Read from Microsoft ' + when(value.reading.observedAt) + '. Only member accounts are counted, not guests.';
+            summary.textContent = 'Review the new reading before saving.';
             summary.focus();
         }, 'Microsoft could not be read just now. Try again shortly.'));
 
@@ -257,7 +284,7 @@
             summary.textContent = 'Disconnected. To stop access straight away, also remove the No Fries app in Microsoft Entra.';
         }, 'Microsoft 365 could not be disconnected just now. Try again.'));
 
-        panel.append(make('h2', 'Microsoft 365 MFA'), intro, help, saved, savedList, actions, summary, fresh);
+        panel.append(make('h2', 'Microsoft 365 MFA'), intro, help, saved, savedList, summary, fresh, question, actions, manual);
         root.append(panel);
         const back = returnStep(service.returned);
         (async function () {

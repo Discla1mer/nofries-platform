@@ -184,3 +184,36 @@ test('a failed save keeps the same confirmation, so trying again reuses its oper
     expect(h.summary.textContent).toBe('Saved as evidence.');
     expect(h.button('Save as evidence').hidden).toBe(true);
 });
+
+test('the saved reading shows member scope, source and age at observation, independently of acceptance', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-12T01:00:00.000Z'));
+    try {
+        const h = await setup(service({ status: async () => ({ status: 200, value: { state: 'connected',
+            latest: { ...latest, acceptedAt: new Date(Date.now()).toISOString() } } }) }));
+        expect(h.panel.textContent).toMatch(/Microsoft Graph.*Guests are excluded/);
+        expect(h.panel.textContent).toMatch(/Last saved reading.*3 days ago.*12 member accounts/);
+        expect(h.panel.textContent).toContain('Do your sign-in rules require MFA');
+        expect(h.panel.querySelector('details').hidden).toBe(true);
+        h.button('Check MFA now').click(); await flush();
+        expect(h.panel.textContent).toMatch(/New reading.*3 days ago.*10 registered for MFA/);
+    } finally { now.mockRestore(); }
+});
+
+test('disconnect clears displayed counts and offers a local manual note without writing it', async () => {
+    const send = service({ status: async () => ({ status: 200, value: { state: 'connected', latest } }) });
+    const h = await setup(send);
+    h.button('Disconnect').click(); await flush();
+    expect(h.panel.textContent).not.toContain('10 registered');
+    expect(h.panel.querySelector('details').hidden).toBe(false);
+    h.panel.querySelector('textarea').value = 'Fictional manual note';
+    expect(h.panel.textContent).toContain('completion note');
+    expect(h.button('Save as evidence').hidden).toBe(true);
+    expect(send.mock.calls.map(([body]) => body.action)).toEqual(['status', 'disconnect']);
+});
+
+test('invalid times withhold readings and future observations do not imply freshness', async () => {
+    const saved = observedAt => setup(service({ status: async () => ({ status: 200,
+        value: { state: 'connected', latest: { ...latest, observedAt } } }) }));
+    expect((await saved('2026-02-31T00:00:00.000Z')).panel.hidden).toBe(true);
+    expect((await saved(new Date(Date.now() + 60000).toISOString())).panel.textContent).toContain('age unknown');
+});
