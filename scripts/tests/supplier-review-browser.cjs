@@ -28,11 +28,15 @@ async function run() {
             const scores = page.locator('.review-score');
             await outcome.selectOption('Approved with restrictions');
             assert.deepEqual(await scores.allTextContents(), ['Score 93%', 'Score 62%', 'Score withheld']);
-            await page.getByText('Inspect reviewed observations', { exact: true }).click();
+            assert.equal(await page.locator('#review summary').count(), 0);
+            assert.equal(await page.locator('#layers dt:visible').count(), 15);
+            assert.ok(await page.getByText('How the scores are calculated').isVisible());
             assert.ok(await page.getByText('Visibility (15%) · Stale').isVisible());
             assert.ok(await page.getByText('Identity (25%) · Unknown').isVisible());
             await scope.selectOption('Training');
             assert.equal(await outcome.inputValue(), '');
+            assert.equal(await page.locator('#layers dd:visible').count(), 15);
+            assert.ok(await page.getByText('Plan guide lists optional sign-in.').isVisible());
             await outcome.selectOption('Needs review');
             assert.deepEqual(await scores.allTextContents(), ['Score 68%', 'Score 100%', 'Score withheld']);
             await scope.selectOption('Workshop');

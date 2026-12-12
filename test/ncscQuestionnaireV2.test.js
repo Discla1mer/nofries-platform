@@ -248,6 +248,44 @@ describe('v2 results in the questionnaire', () => {
         ui.controller.destroy();
     });
 
+    test('the restore rows share a source but return to the chosen draft, keeping the filter and qualifications', async () => {
+        const answers = EXAMPLE.slice();
+        answers[NCSC_V2_CONTEXT.questionIds.indexOf('NF-NCSC-MCSS-DR-01-Q2')] = 'ad_hoc';
+        answers[NCSC_V2_CONTEXT.questionIds.indexOf('NF-NCSC-MCSS-AI-01-Q1')] = 'yes';
+        const { h, assessment } = await submittedV2(answers);
+        const ui = mountUi(h);
+        try {
+            await until(() => listButton(ui)); listButton(ui).click();
+            await until(() => ui.root.querySelector('.ncsc-questionnaire-answers'));
+            const pack = ui.root.querySelector('.ncsc-questionnaire-answers');
+            const { items } = require('../api/shared/reporting/questionnaireAnswerPack').buildQuestionnaireAnswerPack(assessment);
+            const remaining = items.filter(item => item.followUp).length;
+            expect(pack.textContent).toContain(remaining + ' of ' + items.length + ' answers to check.');
+            const filter = pack.querySelectorAll('button').find(button => button.textContent === 'Show only answers to check');
+            const list = pack.querySelector('ol');
+            filter.click();
+            expect(list.classList.contains('ncsc-to-check')).toBe(true);
+            expect(list.querySelectorAll('.ncsc-checked-row')).toHaveLength(items.length - remaining);
+            const csv = decodeURIComponent(pack.querySelectorAll('a').find(a => a.getAttribute('download')).getAttribute('href'));
+            for (const id of ['restore', 'restore-timing']) {
+                const item = items.find(value => value.id === id);
+                const row = list.querySelectorAll('li').find(value => value.getAttribute('data-answer-id') === id);
+                row.querySelector('a').click();
+                expect(ui.document.activeElement.textContent).toBe(item.sourceQuestion);
+                expect(ui.document.activeElement.closest('details').open).toBe(true);
+                pack.closest('details').open = false;
+                ui.root.querySelectorAll('button').find(button => button.textContent === 'Back to this insurer answer').click();
+                expect(pack.closest('details').open).toBe(true);
+                expect(ui.document.activeElement).toBe(row.querySelector('h4'));
+                expect(pack.querySelector('textarea').value).toContain(item.question + '\n' + item.answer + '\nNext step: ' + item.followUp);
+                expect(csv).toContain([item.question, item.answer, item.followUp].join('","'));
+            }
+            expect(filter.textContent).toBe('Show all answers');
+            filter.click();
+            expect(list.classList.contains('ncsc-to-check')).toBe(false);
+        } finally { ui.controller.destroy(); }
+    });
+
     test.each([['yes', 'Yes'], ['partly', 'Partly'], ['ad_hoc', 'Partly'], ['no', 'No'],
         ['unknown', 'Not confirmed'], ['not_applicable', 'Marked not applicable']])('insurer answers use the v2 source question and its own option: %s', (saved, expected) => {
         const md = V2(), assessment = { status: 'submitted', profileRef: md.profileRef,

@@ -58,7 +58,8 @@ const CONFIG = ['browserAuthOptions', 'identityPolicy', 'proofStore', 'clock', '
 const AUTH = ['env', 'store', 'clientApplication', 'cryptoProvider', 'randomBytes'];
 const STORE = ['createTransaction', 'consumeTransaction', 'deleteTransaction', 'createSession', 'loadSession', 'deleteSession'];
 const rendererAssets = require('./paidRendererAssets');
-const HEADER_NAMES = ['cookie', 'origin', 'sec-fetch-site', 'x-nofries-dashboard-generation', 'x-nofries-dashboard-purpose',
+const WITNESS = 'x-nofries-dashboard-witness';
+const HEADER_NAMES = ['cookie', 'origin', 'sec-fetch-site', 'x-nofries-dashboard-generation', 'x-nofries-dashboard-purpose', WITNESS,
     'x-nofries-dashboard-capabilities', 'x-nofries-support-receipt', 'content-type', 'content-encoding'];
 // Older dashboards send the shorter values and keep their exact session shape.
 // The current dashboard adds account-identity-v1, which returns the signed-in name
@@ -1110,7 +1111,7 @@ function createDashboardRuntimeHandlers(configuration) {
                     actions = { lists, more: index.nextAfterPlanId !== null };
                 }
             }
-            return response(200, { page, detail, actions });
+            return withWitness(response(200, { page, detail, actions }));
         }
         if (selected.workQueueSelector) {
             if (!isCustomer(privateRequest.headers.cookie)) fail(403, 'dashboard_access_denied');
@@ -1127,7 +1128,8 @@ function createDashboardRuntimeHandlers(configuration) {
             const value = await bounded(() => resources.readPaidFrameworkStatus(privateRequest, { expectedGeneration },
                 selected.paidStatus, check => { entry.disclosureCheck = check; }));
             if (typeof entry.disclosureCheck !== 'function') throw new PaidAssessmentError();
-            return response(200, value);
+            const page = response(200, value);
+            return selected.paidStatus.afterBindingId === null ? withWitness(page) : page;
         }
         if (selected.paid) {
             return response(200, await bounded(async () => {
@@ -1370,6 +1372,8 @@ function createDashboardRuntimeHandlers(configuration) {
                 return handlers.handleRequest(privateRequest, selected.ncscRoute);
             }, 'ncsc');
             if (value.status >= 400) logFailure('ncsc', value.status, value.body.code);
+            if (selected.ncscRoute === '' && ['50', '100'].includes(selected.ncscQuery.limit) &&
+                !selected.ncscQuery.afterAssessmentId) return withWitness(value);
             return value;
         }
         if (selected.evidenceUpload) {
@@ -1439,7 +1443,24 @@ function createDashboardRuntimeHandlers(configuration) {
             }
             return value;
         }
-        if (selected.route === 'session' && snapshot.method === 'GET') {
+        // #1447. A first page can carry the closing session check. Run the
+        // same audited read on a separate request, after the scoped page read.
+        // The marker is display-only. No client-supplied value admits a read.
+        function wantsWitness() {
+            return snapshot.method === 'GET' && snapshot.headers[WITNESS].length === 1 && snapshot.headers[WITNESS][0] === '1' &&
+                snapshot.headers['x-nofries-dashboard-capabilities'].length === 1 &&
+                snapshot.headers['x-nofries-dashboard-capabilities'][0] === REPORT_CAPABILITIES;
+        }
+        async function withWitness(page) {
+            if (page.status !== 200 || !wantsWitness() || !isCustomer(privateRequest.headers.cookie)) return page;
+            const fresh = await sessionResponse(Object.freeze({ method: 'GET', headers: privateRequest.headers }));
+            const marker = fresh.headers[WITNESS];
+            if (!marker || fresh.body.generation !== expectedGeneration) {
+                fail(403, selected.paidStatus ? 'framework_access_denied' : selected.ncscRoute !== null ? 'ncsc_access_denied' : 'dashboard_access_denied');
+            }
+            return freeze({ ...page, headers: { ...page.headers, [WITNESS]: marker } });
+        }
+        async function sessionResponse(privateRequest) {
             const value = await bounded(() => runtime.readSession(privateRequest), 'runtime');
             if (value.state === 'initialization_required') return response(409, { code: 'dashboard_initialization_required' });
             const customerAccount = value.purpose === 'customer' ? await approvedCustomerBinding(privateRequest) : null;
@@ -1448,7 +1469,7 @@ function createDashboardRuntimeHandlers(configuration) {
             const offered = snapshot.headers['x-nofries-dashboard-capabilities'].length === 1 ? snapshot.headers['x-nofries-dashboard-capabilities'][0] : null;
             const paidStatusOffered = [PAID_STATUS_CAPABILITIES, PROFILE_CAPABILITIES, SHARE_CAPABILITIES, CONSULTANT_CAPABILITIES, ACTIVITY_CAPABILITIES, LIVE_CAPABILITIES, EVIDENCE_CAPABILITIES, NA_REVIEW_CAPABILITIES, REPORT_CAPABILITIES].includes(offered);
             const capabilities = paidStatusOffered ? CURRENT_CAPABILITIES : offered;
-            return response(200, { schemaVersion: 1, authenticated: true, purpose: value.purpose, expiresAt: value.expiresAt,
+            const body = { schemaVersion: 1, authenticated: true, purpose: value.purpose, expiresAt: value.expiresAt,
                 generation: value.generation, selectedBindingId: value.selectedBindingId,
                 ...(customerAccount?.accountType ? { accountType: customerAccount.accountType } : {}),
                 ...([LABEL_CAPABILITY, CONTACT_CAPABILITIES, IDENTITY_CAPABILITY, DETAILS_CAPABILITIES, QUESTIONNAIRE_CAPABILITIES, CURRENT_CAPABILITIES].includes(capabilities) &&
@@ -1483,8 +1504,11 @@ function createDashboardRuntimeHandlers(configuration) {
                 // Display only (#1041): the report route re-checks membership and assessment.read.
                 ...(offered === REPORT_CAPABILITIES && assessmentReportEnabled && customerAccount ? { assessmentReportAvailable: true } : {}),
                 ...(paidStatusOffered && paidFrameworksEnabled && customerAccount?.accountType === 'consultant' ? { paidFrameworkStatusAvailable: true } : {}),
-                ...(customerAccount?.clientSetupAvailable ? { clientSetupAvailable: true } : {}), ...(activationAvailable ? { activationAvailable: true } : {}) });
+                ...(customerAccount?.clientSetupAvailable ? { clientSetupAvailable: true } : {}), ...(activationAvailable ? { activationAvailable: true } : {}) };
+            return response(200, body, customerAccount && value.selectedBindingId && wantsWitness()
+                ? { [WITNESS]: createHash('sha256').update(JSON.stringify(body)).digest('hex') } : {});
         }
+        if (selected.route === 'session' && snapshot.method === 'GET') return sessionResponse(privateRequest);
         if (selected.route === 'session') {
             if (isCustomer(privateRequest.headers.cookie)) {
                 const binding = await approvedCustomerBinding(privateRequest);

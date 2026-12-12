@@ -16,6 +16,8 @@ const { telemetryKey } = require('../funnelCounts');
 const { reviewRequests } = require('../protectedAssets/dashboardRegistry');
 
 const PATH = /^\/(?:api\/)?share\/([A-Za-z0-9_-]{43})$/;
+// Match named preview clients only. A user agent can never grant access to a summary.
+const LINK_PREVIEW = /^WhatsApp\/|(?:^|[\s(;])(?:Slackbot-LinkExpanding|Discordbot|TelegramBot|Twitterbot|LinkedInBot|facebookexternalhit|SkypeUriPreview|MicrosoftPreview)(?=[/\s;)]|$)/i;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const FAILED_MAX = 20;
 const CLIENT_MAX = 120;
@@ -182,7 +184,7 @@ ${inPlace}
 
 async function handleShareRequest(req, { view, clientKey, log = console }) {
     const match = PATH.exec(req.path || '');
-    // HEAD never reads or counts a view. Link previews that GET the page do count as views.
+    // HEAD never reads or counts a view.
     if (!view || !match || req.method !== 'GET') return notFound();
     const key = telemetryKey(clientKey);
     if (!clientLimiter.allow(key) || !failedLimiter.allow(key)) {
@@ -190,6 +192,9 @@ async function handleShareRequest(req, { view, clientKey, log = console }) {
             body: document('Too many requests', '<section class="board-paper"><h1>Too many requests</h1><p>Try again in a few minutes.</p></section>') };
     }
     clientLimiter.spend(key);
+    // Reading a summary records an open. Don't fetch it for known link previews.
+    const agent = req.headers?.['user-agent'];
+    if (typeof agent === 'string' && LINK_PREVIEW.test(agent)) return notFound();
     if (inFlight >= MAX_IN_FLIGHT) {
         return { status: 503, isRaw: true, headers: apiSecurityHeaders({ ...HEADERS, 'Retry-After': '5' }),
             body: document('Busy', '<section class="board-paper"><h1>Please try again</h1><p>This page is busy. Try again in a moment.</p></section>') };

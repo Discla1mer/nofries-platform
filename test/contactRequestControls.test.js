@@ -321,7 +321,10 @@ describe('dashboard loader', () => {
         test('a review link requires explicit selection and a separate generation-bound action', async () => {
             const h = harness(); await ready(h, account({ shareLinksAvailable: true })); await settings(h);
             const [read] = shareCalls(h);
-            await h.reply(h.requests.indexOf(read), 200, { schemaVersion: 1, resultsAvailable: true, expiryDays: [30, 90, 180, 365], defaultExpiryDays: 90, links: [] });
+            expect(read.init.headers['X-NoFries-Dashboard-Capabilities']).toBe('review-links-v1');
+            const previous = { ...link, review: true, viewCount: 1, lastViewedAt: '2026-12-04T09:10:00.000Z' };
+            await h.reply(h.requests.indexOf(read), 200, { schemaVersion: 1, resultsAvailable: true, expiryDays: [30, 90, 180, 365], defaultExpiryDays: 90, links: [previous] });
+            expect(byId(h, 'share-links-list').textContent).toMatch(/Review requests\. Created .*Opened once\. Last opened 4 Dec 2026\./);
             const area = byId(h, 'share-links').querySelector('.dashboard-review-requests');
             const create = byText(area, 'Create a review link');
             expect(byId(h, 'review-link-expiry').value).toBe('90');
