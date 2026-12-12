@@ -63,21 +63,14 @@
             return { action, reference, file: upload.test(reference), ...review(action.completion.nextReviewDate) };
         });
         const filters = new Map([
-            ['All', rows.filter(row => row.reference !== null)],
+            ['All', rows],
             ['Review due', rows.filter(row => row.due)],
             ['Overdue', rows.filter(row => row.overdue)],
-            ['No file yet', rows.filter(row => !row.file)]
+            ['Missing proof', rows.filter(row => !row.reference)],
+            ['Written reference', rows.filter(row => row.reference && !row.file)],
+            ['File attached', rows.filter(row => row.file)]
         ]);
-        const files = new Set(rows.filter(row => row.file).map(row => row.reference));
-        const counts = node('ul', undefined, 'ncsc-review-counts');
-        // Usability review 12 Dec: proof written down (a ticket number, a note) counts too, apart from files.
-        const written = rows.filter(row => row.reference !== null && !row.file).length;
-        for (const [label, value] of [['Proof written down', written], ['Files attached', files.size], ['Reviews due in the next 30 days', filters.get('Review due').length],
-            ['Reviews overdue', filters.get('Overdue').length]]) {
-            const metric = node('li');
-            metric.append(node('strong', String(value), 'improvement-progress-headline'), node('div', label));
-            counts.append(metric);
-        }
+        const files = new Set(filters.get('File attached').map(row => row.reference));
 
         const owner = action => action.ownerLabel || (action.ownerSubjectKey ? 'Assigned to someone in your organisation' : 'Unassigned');
         const columns = [
@@ -166,29 +159,33 @@
             orderRows();
             return table;
         }
-        const group = node('div', undefined, 'na-review-actions');
+        const group = node('div', undefined, 'evidence-filters');
         group.setAttribute('role', 'group');
         group.setAttribute('aria-label', 'Filter evidence');
         const results = node('div');
         const controls = new Map();
+        const visible = node('p', '', 'work-queue-checked');
+        const total = rows.length + (rows.length === 1 ? ' completed action' : ' completed actions');
+        const unique = files.size === 1 ? '1 file' : files.size + ' files';
+        visible.setAttribute('role', 'status');
+        visible.setAttribute('aria-atomic', 'true');
         function select(label) {
             for (const [name, control] of controls) {
                 control.setAttribute('aria-pressed', String(name === label));
                 control.className = name === label ? 'dashboard-button' : 'dashboard-button dashboard-button-secondary';
             }
             const selected = filters.get(label);
+            visible.textContent = label + ' · Showing ' + selected.length + ' of ' + total +
+                (label === 'File attached' ? ' · ' + unique : '') + '.';
             sortStatus.textContent = '';
             if (selected.length) results.replaceChildren(register(selected));
-            else if (label === 'All') {
-                results.replaceChildren(...emptyState(), button('Open Improvement Plan', typeof openPlan === 'function' && (() => openPlan())));
-            } else {
-                const message = node('p', 'No completed actions match this filter.');
-                message.setAttribute('role', 'status');
-                results.replaceChildren(message);
-            }
+            else results.replaceChildren(node('p', 'No completed actions match this filter.'));
         }
-        for (const label of filters.keys()) {
+        for (const [label, matching] of filters) {
             const control = button(label, () => select(label));
+            const count = String(matching.length);
+            control.append(node('strong', count));
+            control.setAttribute('aria-label', label + ' ' + count);
             controls.set(label, control);
             group.append(control);
         }
@@ -202,7 +199,10 @@
             root.append(section);
             return handle;
         }
-        section.append(counts, group, results, sortStatus);
+        section.append(group, node('p', 'Review due includes today and the next 30 days.', 'work-queue-checked'), visible, results, sortStatus);
+        if (typeof openPlan === 'function' && filters.get('Missing proof').length) {
+            section.append(button('Open Improvement Plan', () => openPlan()));
+        }
         root.append(section);
         select('All');
         return handle;
