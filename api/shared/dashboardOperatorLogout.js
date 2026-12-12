@@ -52,7 +52,12 @@ function createDashboardOperatorLogoutService(options) {
             },
             async deleteSession(id) {
                 try { return await store.deleteSession(id); } catch (_) { throw unavailable(); }
-            }
+            },
+            // #734: sign-out takes this session off the person's Settings list
+            // (best effort in browserAuth). Both methods or neither.
+            ...(authOptions.store && typeof authOptions.store.loadSessionList === 'function' && typeof authOptions.store.updateSessionList === 'function'
+                ? { loadSessionList: authOptions.store.loadSessionList.bind(authOptions.store),
+                    updateSessionList: authOptions.store.updateSessionList.bind(authOptions.store) } : {})
         });
         const suppliedRuntime = fields(options.runtimeOptions, RUNTIME_FIELDS);
         clock = suppliedRuntime.clock;

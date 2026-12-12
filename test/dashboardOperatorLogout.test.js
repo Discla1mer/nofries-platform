@@ -176,6 +176,15 @@ describe('ordinary operator logout composition', () => {
             expect(Object.isFrozen(h.state.captureRequests[0].headers)).toBe(true);
         });
 
+    test('#734: logout takes the session off the Settings list', async () => {
+        const h = harness(), issued = await h.login();
+        const listed = () => [...h.store.sessionLists.values()].flatMap(list => list.sessions).length;
+        expect(listed()).toBe(1);
+        await h.service().logout(issued.input);
+        expect(h.store.sessions.has(parentId(issued.result))).toBe(false);
+        expect(listed()).toBe(0);
+    });
+
     test.each(['pending', 'failed'])('SQL %s cannot reach explicit browser logout', async kind => {
         const h = harness(), issued = await h.login(), entered = latch(), release = latch();
         h.state.beforeSql = async event => {
