@@ -242,7 +242,30 @@
 
     // #1084: made-up records for the Evidence and Board Reports pages. Nothing
     // here comes from the visitor's answers, and nothing can be downloaded.
-    const SAMPLE_NOTE = 'Sample page with made-up records for ' + BUSINESS + '. With an account, this page shows your own.';
+    const SAMPLE_NOTE = 'Read-only example for ' + BUSINESS + ' as at 6 December 2026. This snapshot is separate from the July check and your demo answers.';
+    function storyLinks(doc, next, label) {
+        const nav = doc.createElement('nav');
+        nav.className = 'try-demo-continue';
+        nav.setAttribute('aria-label', 'Restore a job drawing');
+        function link(route, text) {
+            const anchor = doc.createElement('a');
+            anchor.setAttribute('href', '#' + route);
+            anchor.textContent = text;
+            nav.append(anchor);
+        }
+        if (next) link(next, label);
+        link('overview', 'Back to the drawing example');
+        return nav;
+    }
+    function showFinding(root) {
+        const gap = root.querySelector('[data-gap-item="NF-NCSC-MCSS-DR-01-Q2"]');
+        if (!gap || gap.querySelector('.try-demo-continue')) return;
+        gap.classList.add('try-demo-restore');
+        const note = root.ownerDocument.createElement('p');
+        note.textContent = 'July example · Restore a job drawing';
+        gap.insertBefore(note, gap.querySelector('h4'));
+        gap.append(storyLinks(root.ownerDocument, 'improvement-plan', 'See the completed action in the December plan'));
+    }
     function sampleAction(title, owner, completedAt, reference, lastReviewedAt, nextReviewDate) {
         return { status: 'completed', ownerLabel: owner, ownerSubjectKey: null, rationale: { suggestedAction: title },
             evidence: { completionReference: reference },
@@ -280,28 +303,41 @@
                 const item = node('li');
                 item.append(node('strong', action.rationale.suggestedAction),
                     node('p', 'Owner: ' + action.ownerLabel + (action.completion ? ' · Completed ' + date.format(new Date(action.completion.at)) : '')));
+                if (action.itemId === RESTORE_TEST) {
+                    item.className = 'try-demo-restore';
+                    item.append(node('p', 'The office manager restored the job drawing and recorded the result.'));
+                }
                 items.append(item);
             }
             return items;
         }
         const history = node('details');
         history.append(node('summary', 'Completed actions (' + completed.length + ')'), list(completed));
-        const evidence = node('a', 'View the sample evidence');
-        evidence.setAttribute('href', '#evidence');
-        evidence.className = 'dashboard-button dashboard-button-secondary';
-        section.append(node('h3', 'In progress'), list(actions.filter(action => action.status === 'in_progress')), history, evidence);
+        history.open = true;
+        section.append(history, storyLinks(doc, 'evidence', 'See the proof for the drawing'),
+            node('h3', 'In progress'), list(actions.filter(action => action.status === 'in_progress')));
         root.append(section);
         return { requestLeave: commit => commit(), destroy: () => section.remove() };
     }
 
-    function withNote(win, root, mountPage) {
+    function withNote(win, root, mountPage, proof = false) {
         const note = win.document.createElement('p');
         note.className = 'dashboard-muted';
         note.textContent = SAMPLE_NOTE;
         const holder = win.document.createElement('div');
-        root.append(note, holder);
+        const example = win.document.createElement('div');
+        example.className = 'try-demo-restore';
+        if (proof) {
+            const action = samplePlan().actions.find(row => row.itemId === RESTORE_TEST);
+            example.textContent = action.rationale.suggestedAction + ' · Test note, 20 October 2026. The office manager restored the cabinet drawing in eight minutes. The workshop lead checked the dimensions. The sample file cannot be downloaded.';
+            example.append(storyLinks(win.document, 'board-reports', 'See the December board report'));
+        } else {
+            example.textContent = 'The 1 December check lists the drawing restore test as done.';
+            example.append(storyLinks(win.document));
+        }
+        root.append(note, example, holder);
         const handle = mountPage(holder);
-        return { destroy: function () { if (handle && typeof handle.destroy === 'function') handle.destroy(); note.remove(); holder.remove(); } };
+        return { destroy: function () { if (handle && typeof handle.destroy === 'function') handle.destroy(); note.remove(); example.remove(); holder.remove(); } };
     }
 
     // #1082, #1083: fictional sample answers. Saves stay in this tab only.
@@ -339,23 +375,52 @@
     function mountOptions(win, backend) {
         const dashboard = win.NoFriesNcscAssessmentClient, questionnaire = win.NoFriesNcscQuestionnaire, picture = win.NoFriesOrganisationPicture;
         const client = dashboard.createClient({ metadata: backend.metadata, fetch: backend.fetch });
-        let pictureSelection = null;
+        let pictureSelection = null, findingRequested = false;
         return {
             window: win,
             demoGuide: true,
             // The page provides the first skip link, ahead of the banner (Grok P-038).
             omitSkipLink: true,
             mountCyber: function (root, presentation) {
+                let jump = findingRequested && presentation?.initialAssessmentId === EARLIER_ID;
+                findingRequested = false;
                 return questionnaire.mount(root, { window: win, metadata: backend.metadata, client: client, presentationMode: 'editable',
                     organisationId: ORGANISATION_ID, initialAssessmentId: presentation && presentation.initialAssessmentId,
-                    initialQuestionIndex: presentation && presentation.initialQuestionIndex, onLocation: presentation && presentation.onLocation,
+                    initialQuestionIndex: presentation && presentation.initialQuestionIndex, onLocation: function (location) {
+                        presentation?.onLocation?.(location);
+                        if (location?.assessmentId !== EARLIER_ID) return;
+                        showFinding(root);
+                        if (!jump) return;
+                        jump = false;
+                        // The assessment can redraw as the list settles. Focus the
+                        // current finding once, never a detached copy or a later answer.
+                        win.requestAnimationFrame(() => {
+                            const gap = root.querySelector('.try-demo-restore');
+                            if (!gap || !root.isConnected) return;
+                            gap.tabIndex = -1;
+                            gap.focus();
+                            gap.scrollIntoView({ block: 'center' });
+                        });
+                    },
                     startNew: !!(presentation && presentation.startNew === true) });
             },
             mountPicture: function (root, presentation) {
-                return picture.mount(root, { metadata: backend.metadata, client: client, organisationId: ORGANISATION_ID,
+                const handle = picture.mount(root, { metadata: backend.metadata, client: client, organisationId: ORGANISATION_ID,
                     displayName: presentation.displayName, summary: presentation.summary, initialAssessmentId: pictureSelection || undefined,
                     onSelection: function (assessmentId, source) { if (source === 'user') pictureSelection = assessmentId; },
                     openCyber: presentation.openCyber, openImprovement: presentation.openImprovement });
+                const find = win.document.getElementById('try-demo-find');
+                function openFinding(event) {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    findingRequested = true;
+                    presentation.openCyber(EARLIER_ID);
+                }
+                if (presentation.openCyber) find?.addEventListener('click', openFinding);
+                return { ...handle, destroy() {
+                    find?.removeEventListener('click', openFinding);
+                    handle.destroy();
+                } };
             },
             mountImprovement: mountSamplePlan,
             // Usability review 12 Dec: the demo Overview is the signed-in one ("Your checks", then "Do these next"),
@@ -372,8 +437,8 @@
             } } : {}),
             ...(win.NoFriesEvidenceRegister ? { mountEvidence: function (root) {
                 return withNote(win, root, function (holder) {
-                    return win.NoFriesEvidenceRegister.mount(holder, { plan: samplePlan(), now: new Date('2026-12-06T00:00:00.000Z') });
-                });
+                    return win.NoFriesEvidenceRegister.mount(holder, { plan: samplePlan(), readOnly: true, now: new Date('2026-12-06T00:00:00.000Z') });
+                }, true);
             } } : {}),
             ...(win.NoFriesBoardReports ? { mountBoardReports: function (root) {
                 const latest = { assessmentId: 'sample-december', submittedAt: '2026-12-01T01:00:00.000Z', framework: 'NCSC cyber check',
@@ -429,10 +494,22 @@
         store.clearLegacy();
         const now = function () { return new Date().toISOString(); };
         win.fetch = pageFetch;
+        let shell;
+        root.addEventListener('click', function (event) {
+            const link = event.target.closest('.try-demo-continue a');
+            if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const route = link.hash.slice(1);
+            shell.navigate(route).then(function (opened) {
+                if (!opened) return;
+                if (route === 'overview') doc.getElementById('try-demo-find').focus();
+                else root.querySelector('main h1')?.scrollIntoView({ block: 'start' });
+            });
+        });
         function mountDashboard(route) {
             const options = mountOptions(win, createBackend(store, now));
             options.initialRoute = route;
-            win.NoFriesDashboard.mount(root, projection(now()), options);
+            shell = win.NoFriesDashboard.mount(root, projection(now()), options);
         }
         doc.getElementById('try-demo-reset').addEventListener('click', function () {
             store.clear();
