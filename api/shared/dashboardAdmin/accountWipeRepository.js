@@ -17,6 +17,7 @@ const RESET_TABLES = Object.freeze([
     // A contact request is the organisation's own working data (0026); nothing references it.
     'dashboard_contact_requests',
     // Share links (0037) publish a copy of working results, so reset withdraws them too.
+    'dashboard_trust_requests', 'dashboard_trust_documents', 'dashboard_trust_pages',
     'dashboard_share_links',
     'dashboard_auditor_reads', 'dashboard_auditor_assignments',
     'dashboard_admin_report_imports', 'dashboard_access_review_receipts',
