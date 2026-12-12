@@ -108,10 +108,12 @@ test('the host serves the reviewed board reader with the same groups available t
     expect(reader).not.toContain('categoryGrid');
     // #1582 then changed only the page: "Answers as at" with the NZ date in place of the assessment ID,
     // revision and UTC date (issued ISO exports keep that identity line), and ISO's groups are not
-    // repeated under the live category grid. The pin below is the reader after that change.
+    // repeated under the live category grid. #1200 then changed only the on-screen Statement of
+    // Applicability: a reason shows only for controls marked not applicable (issued output unchanged).
+    // The pin below is the reader after those changes.
     expect(createHash('sha256').update(reader.replace(
         'mount, projectIsoOutput, groups: (record, publication) => project(record, publication).groups', 'mount, projectIsoOutput')).digest('hex'))
-        .toBe('72ad2d60adb63463227df0bde074fd5c321d00c92b4f2eb20bfd1ff000eb0048');
+        .toBe('395ddad0cbd853c773c0e4da71ad34c6a4b60c472dd4e7fc767a403dc5bec39d');
 });
 
 test('the collection screen is a separate pinned script, absent from the free bundle', async () => {
