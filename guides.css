@@ -17,6 +17,8 @@
 .guide-node-text { font: 600 14px var(--font-sans); fill: var(--ink); }
 .guide-node-text-key { fill: var(--paper); }
 .guide-node-small { font: 500 11.5px var(--font-sans); }
+/* Phones: keep the small flowchart notes close to body size (#1609). */
+.guide-tall .guide-node-small { font-size: 13.5px; }
 .guide-arrow { fill: none; stroke: var(--green); stroke-width: 2.5; }
 .guide-arrow-stop { stroke: var(--red); stroke-dasharray: 5 4; }
 .guide-link { stroke: var(--green); stroke-width: 2.5; }
