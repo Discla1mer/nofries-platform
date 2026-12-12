@@ -151,3 +151,49 @@ test('sorting preserves file controls, filter scope and the announced direction'
     expect(root.querySelector('[aria-sort]').getAttribute('aria-sort')).toBe('descending');
     expect(btn(root, 'Download file')).toBeUndefined();
 });
+
+test('dated proof reminders share the NZ review window and keep the owner with the proof', () => {
+    const openPlan = jest.fn();
+    const { root, handle } = render([
+        { title: 'Backup', ownerLabel: 'Recovery lead', reference: file, nextReviewDate: '2027-04-03' },
+        { title: 'Accounts', reference: 'Ticket 23', nextReviewDate: '2027-04-04' },
+        { title: 'Updates', reference: 'Ticket 24', nextReviewDate: '2027-04-05' },
+        { title: 'Network', reference: 'Ticket 25', nextReviewDate: '2027-05-04' },
+        { title: 'Devices', reference: 'Ticket 26', nextReviewDate: '2027-05-05' }
+    ], { openPlan });
+    expect(root.querySelector('section').getAttribute('data-review-policy')).toBe('1');
+    const rows = () => Array.from(root.querySelector('tbody').querySelectorAll('tr'), row => row.textContent);
+    const [late, today, tomorrow, end, later] = rows();
+    expect(late).toMatch(/Recovery lead.*File first recorded 33 days ago.*3 Apr 2027.*Proof out of date · 1 day overdue/);
+    expect(late).not.toContain(file);
+    expect(today).toMatch(/Reference first recorded 33 days ago.*Due today/);
+    expect(tomorrow).toContain('Due in 1 day');
+    expect(end).toContain('Due in 30 days');
+    expect(later).not.toMatch(/Due in|out of date/);
+    expect(root.textContent).not.toMatch(/\b(?:ready|current|verified)\b/i);
+    btn(root, 'Overdue').click();
+    expect(rows()).toEqual([late]);
+    const link = btn(root, 'Open Improvement Plan');
+    link.click();
+    btn(root, 'Review due').click();
+    expect(rows()).toEqual([today, tomorrow, end]);
+    link.click();
+    const next = btn(root, 'Open Improvement Plan');
+    handle.destroy();
+    next.click();
+    expect(openPlan).toHaveBeenCalledTimes(1);
+});
+
+test('unknown ages, an absent threshold and missing proof never imply a current record', () => {
+    const { root } = render([sample[0], { title: 'Unscheduled', reference: 'Log' },
+        { title: 'Missing', nextReviewDate: '2027-04-01' }]);
+    expect(root.textContent).toContain('Record date unknown');
+    expect(root.textContent).toContain('Not scheduled');
+    expect(btn(root, 'Open Improvement Plan')).toBeUndefined();
+    btn(root, 'Overdue').click();
+    expect(root.textContent).toMatch(/No reference recorded.*Review 3 days overdue/);
+    expect(root.textContent).not.toMatch(/first recorded|Proof out of date|\bcurrent\b/i);
+    const early = render([{ title: 'Clock mismatch', reference: file }], { now: '2027-03-01T10:59:59Z', openPlan: jest.fn() });
+    expect(early.root.textContent).toContain('Record date in the future');
+    expect(btn(early.root, 'Open Improvement Plan')).toBeUndefined();
+});

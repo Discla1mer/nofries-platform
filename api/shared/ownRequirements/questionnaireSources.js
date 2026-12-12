@@ -1,0 +1,80 @@
+(function (root, factory) {
+    'use strict';
+    if (typeof module === 'object' && module.exports) {
+        module.exports = factory(require('../protectedAssets/ncscQuestionnaire'), require('../protectedAssets/evidenceRegister'));
+    } else root.NoFriesQuestionnaireSources = factory(root.NoFriesNcscQuestionnaire, root.NoFriesEvidenceRegister);
+}(globalThis, function (check, evidence) {
+    'use strict';
+    const date = new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', dateStyle: 'medium' });
+    const day = value => date.format(new Date(value));
+
+    // Only the applicable plan reader supplies actions. A recorded reference
+    // says where proof is kept. It never changes the submitted answer.
+    function fromCheck(detail, metadata, organisationId, actions, now = new Date()) {
+        if (!metadata || !check.resultModel(detail, metadata, organisationId)) throw new Error('unavailable');
+        const pack = check.submittedAnswerPack(detail, metadata);
+        if (!pack) return [];
+        const review = evidence.reviewWindow(now);
+        const when = day(detail.submission.submittedAt);
+        return pack.items.filter(item => item.sourceQuestion).map(item => {
+            const records = actions.filter(action => action.itemId === item.sourceQuestionId &&
+                action.status === 'completed' && action.evidence.completionVerification === 'not_verified' &&
+                action.evidence.completionReference?.trim());
+            const notes = records.map(({ completion }) => {
+                const next = completion.nextReviewDate;
+                return 'Unverified evidence reference recorded ' + day(completion.at) + '.' +
+                    (completion.lastReviewedAt ? ' Last reviewed ' + day(completion.lastReviewedAt) + '.' : '') +
+                    (next ? (review(next).overdue ? ' Review overdue since ' : ' Review due ') + day(next + 'T00:00:00Z') + '.' : ' No review scheduled.');
+            });
+            const label = 'NCSC self-assessment · ' + when;
+            const source = label + ' · ' + detail.profileRef.profileVersion + ' · ' + item.sourceQuestionId;
+            return {
+                // For rechecking only. No free text from the plan or uploaded files.
+                revision: JSON.stringify([detail.assessmentId, detail.revisionSha256, item.id,
+                    records.map(action => [action.actionId, action.history.at(-1)?.revision])]),
+                source, label, scope: detail.scopePopulation.description, prompt: item.sourceQuestion, question: item.question, answer: item.answer,
+                followUp: item.followUp, notes, attribution: pack.attribution + ' ' + pack.licenceUrl
+            };
+        });
+    }
+
+    // Use an exact match first. Related wording can suggest a reference, never
+    // a bare Yes or No. Don't strip negatives, numbers or deadlines for equality.
+    const normal = text => text.normalize('NFC').trim().toLowerCase().replace(/\s+/gu, ' ');
+    const topics = [
+        [/\bmfa\b|multi[- ]?factor|extra (login|sign-in) step/, 'mfa'],
+        [/\bback[- ]?ups?\b/, 'backups'], [/\brestor(e|es|ed|ing|ation)\b/, 'restores'],
+        [/\bpatch(es|ing)?\b|security updates?/, 'patching'], [/\bphishing\b/, 'phishing'],
+        [/\bincident(s)?\b/, 'incident'], [/\bpassword manager\b/, 'passwords']
+    ];
+    function terms(text) {
+        const value = normal(text);
+        const values = value.match(/\p{L}{4,}/gu) || [];
+        const omitted = /^(what|when|where|your|does|that|with|this|have|from|which|about|they|there|their|than|only|also|them|each|every|most|other|important|often|people|organisation)$/;
+        const words = new Set(values.filter(value => !omitted.test(value)));
+        for (const [pattern, name] of topics) if (pattern.test(value)) words.add('#' + name);
+        return words;
+    }
+    function suggest(question, candidates) {
+        const same = candidates.find(item => normal(question) === normal(item.question));
+        if (same) return [{ ...same, draft: [same.answer, ...same.notes].join('\n'), exact: true }];
+        const words = terms(question);
+        const related = [];
+        for (const item of candidates) {
+            const overlap = [...terms(item.question)].filter(term => words.has(term));
+            const score = overlap.reduce((sum, term) => sum + (term.startsWith('#') ? 3 : 1), 0);
+            if (score >= 3) related.push({ ...item, score, exact: false,
+                draft: ['Our self-assessment asked “' + item.question + '” We recorded “' + item.answer + '”', ...item.notes].join('\n') });
+        }
+        return related.sort((a, b) => b.score - a.score).slice(0, 3);
+    }
+    function basis(item) {
+        return [item.source, 'Check question · ' + item.prompt, (item.exact ? 'Matching question' : 'Related question only') + ' · ' + item.question,
+            'Original draft · ' + item.answer,
+            item.followUp, ...item.notes, item.attribution].filter(Boolean).join('\n');
+    }
+    function stillCurrent(selected, question, candidates) {
+        return suggest(question, candidates).some(item => item.revision === selected.revision && item.scope === selected.scope && basis(item) === basis(selected));
+    }
+    return { fromCheck, suggest, basis, stillCurrent };
+}));

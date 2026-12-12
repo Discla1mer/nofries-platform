@@ -208,6 +208,22 @@ module.exports = function registerDashboardPostgresTests() {
             expect((await ownerPool.query('SELECT tenant_id FROM nofries.tenants WHERE tenant_id = $1', [current.scope.tenantId])).rows).toEqual([]);
         });
 
+        test('#1447 grouped reads keep advisor rows scoped and never borrow another tenant’s usage', async () => {
+            const current = await seed({ role: 'fractional_advisor', service: 'fractional_advisory' });
+            const other = await seed();
+            expect(current.scope.organisationId).toBe(other.scope.organisationId);
+            const snapshot = await repository.readAdmissionSnapshot(current.scope, PRINCIPAL);
+            expect(Object.keys(snapshot.advisorAssignments).length).toBeGreaterThan(0);
+            expect(await repository.readAdmissionSnapshot(current.scope, PRINCIPAL, true)).toEqual(snapshot);
+            await ownerPool.query('DELETE FROM nofries.dashboard_usage WHERE tenant_id=$1 AND organisation_id=$2',
+                [current.scope.tenantId, current.scope.organisationId]);
+            for (const grouped of [false, true]) {
+                await expect(repository.readAdmissionSnapshot(current.scope, PRINCIPAL, grouped))
+                    .rejects.toMatchObject({ code: 'dashboard_usage_missing', statusCode: 409 });
+            }
+            expect((await repository.readAdmissionSnapshot(other.scope, PRINCIPAL, true)).advisorAssignments).toEqual({});
+        });
+
         test('recovers the complete current revision vector after a repository restart through the trusted authority read', async () => {
             const current = await seed({ capacity: 2, withAdvisor: true });
             const first = await repository.reserveUsage(reservation(current));
