@@ -26,6 +26,8 @@ const RESET_TABLES = Object.freeze([
     // with their queued events (events first: they reference the endpoint).
     'dashboard_webhook_events', 'dashboard_webhook_endpoints',
     'dashboard_representative_details',
+    // Risk reviews pin action revisions and optional obligation links.
+    'dashboard_risk_reviews',
     'dashboard_improvement_heads', 'dashboard_improvement_revisions',
     'dashboard_iso_report_decisions', 'dashboard_iso_report_artifacts',
     'dashboard_evidence_heads', 'dashboard_evidence_receipts', 'dashboard_evidence_revisions',
