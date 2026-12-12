@@ -5,7 +5,7 @@ const { apiSecurityHeaders } = require('./securityHeaders');
 const { TenantRequestContextError } = require('./appLifecycle/tenantRequestContext');
 const { renderSubmittedAssessmentReportHtml } = require('./reporting/boardReportPreview');
 const { NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage,
-    normaliseNcscApplicabilityDecision, normaliseNcscSelector } = require('./ncscAssessmentService');
+    normaliseReviewedAnswer, normaliseNcscApplicabilityDecision, normaliseNcscSelector } = require('./ncscAssessmentService');
 
 const PUBLIC_ERRORS = Object.freeze({
     ncsc_input_invalid: 400, ncsc_selected_scope_unsupported: 400, ncsc_access_denied: 403,
@@ -61,9 +61,10 @@ function reportResponse(result, now) {
 function routeSelection(relativeRoute, amendEnabled, reviewEnabled, reportEnabled) {
     if (relativeRoute === '') return { kind: 'collection', allow: 'GET, POST' };
     if (typeof relativeRoute !== 'string' || relativeRoute.length > 134) return null; // a 120-character id plus '/applicability'
-    const match = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,119})(?:\/(save|submit|amend|confirm|applicability|report))?$/.exec(relativeRoute);
+    const match = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,119})(?:\/(save|submit|amend|confirm|applicability|reviewed|report))?$/.exec(relativeRoute);
     if (!match || (['amend', 'confirm'].includes(match[2]) && !amendEnabled) || (match[2] === 'applicability' && !reviewEnabled) ||
         (match[2] === 'report' && !reportEnabled)) return null;
+    if (match[2] === 'reviewed') return { assessmentId: match[1], kind: 'reviewed', allow: 'GET, POST' };
     if (match[2] === 'report') return { assessmentId: match[1], kind: 'report', allow: 'GET' };
     // #1008: GET lists the Not applicable answers and their reviews; POST records one decision.
     if (match[2] === 'applicability') return { assessmentId: match[1], kind: 'applicability', allow: 'GET, POST' };
@@ -82,6 +83,10 @@ function page(query) {
 function mutationCommand(request, selected) {
     const suppliedQuery = requestField(request, 'query');
     record(suppliedQuery === undefined ? {} : suppliedQuery, []);
+    if (selected.kind === 'reviewed') {
+        const body = record(requestField(request, 'body'), ['revisionSha256', 'id', 'answer', 'expectedVersion', 'reviewed', 'reuse']);
+        return normaliseReviewedAnswer({ assessmentId: selected.assessmentId, ...body });
+    }
     if (selected.kind === 'applicability') {
         const envelope = record(requestField(request, 'body'), ['schemaVersion', 'itemId', 'decision']);
         if (envelope.schemaVersion !== 1) invalid();
@@ -143,6 +148,7 @@ function createNcscAssessmentHandlers(adapters) {
                     try { allowed = await guardMutation(request); } catch { /* Fail closed without exposing the guard. */ }
                     if (allowed !== true) return response(403, { code: 'ncsc_access_denied' });
                     if (parseError) throw parseError;
+                    if (selected.kind === 'reviewed') return response(200, await service.reviewAnswer(request, command));
                     if (selected.kind === 'amend') return response(200, await amend(request, command));
                     if (selected.kind === 'applicability') return response(200, await service.decideApplicability(request, command));
                     if (selected.kind === 'confirm') {
@@ -166,6 +172,7 @@ function createNcscAssessmentHandlers(adapters) {
                     return response(200, await service.applicability(request, normaliseNcscSelector({ assessmentId: selected.assessmentId })));
                 }
                 const selector = normaliseNcscSelector({ assessmentId: selected.assessmentId });
+                if (selected.kind === 'reviewed') return response(200, await service.reviewed(request, selector));
                 if (selected.kind === 'report') return reportResponse(await read(request, selector, true), now);
                 return response(200, await read(request, selector));
             } catch (error) { return errorResponse(error); }

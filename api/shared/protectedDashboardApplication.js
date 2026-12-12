@@ -16,7 +16,7 @@ function protectedDashboardApplication() {
         'protectedAssets/organisationPicture.js', 'protectedAssets/improvementActionPlanView.js',
         'protectedAssets/improvementActionPlanClient.js',
         // #1084: the Evidence and Board Reports pages, used only while those modules are ready.
-        'protectedAssets/evidenceRegister.js', 'protectedAssets/policyDraft.js', 'protectedAssets/adminReportPreview.js', 'protectedAssets/deviceHealthCard.js', 'protectedAssets/microsoft365Card.js', 'protectedAssets/googleWorkspaceCard.js', 'protectedAssets/boardReports.js',
+        'protectedAssets/evidenceRegister.js', 'protectedAssets/policyDraft.js', 'protectedAssets/adminReportPreview.js', 'protectedAssets/accessReview.js', 'protectedAssets/deviceHealthCard.js', 'protectedAssets/microsoft365Card.js', 'protectedAssets/googleWorkspaceCard.js', 'protectedAssets/boardReports.js',
         // #1082, #1083: the free AI use check and IT review, used only while those modules are ready.
         'tools/aiUseCheckContent.js', 'protectedAssets/aiUseCheck.js', 'protectedAssets/aiToolRegister.js',
         'supplierReview/record.js', 'protectedAssets/supplierReviewRegister.js',

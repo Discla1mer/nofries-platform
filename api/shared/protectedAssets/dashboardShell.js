@@ -224,7 +224,7 @@
         const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports', 'supplier_review', 'own_requirements', 'nz_privacy_register'];
         const checkKeys = ['cyber_security', 'essential_eight_ml1', 'nz_privacy', 'au_privacy', 'ai_governance', 'it_optimisation'];
         const showFrameworkComparison = Array.isArray(options.paidFrameworks) && options.paidFrameworks.length === 0;
-        // #1453: a free workspace that staff granted the NZ$9.90 checks is no longer on the free plan.
+        // #1453: a free workspace that staff granted the paid checks is no longer on the free plan.
         const planName = () => model.subscription === 'Score' && Array.isArray(options.paidFrameworks) && options.paidFrameworks.length
             ? 'Paid checks plan' : planNames[model.subscription];
         const pictureAvailable = typeof options.mountPicture === 'function' && model.modules.some(function (item) {
@@ -344,7 +344,7 @@
         // Question counts are the checks' own; times are rough at about a minute a question.
         const CHECK_GUIDES = {
             cyber_security: ['The NCSC’s baseline practices for New Zealand organisations.', '16 questions · about 15 min'],
-            essential_eight_ml1: ['Australia’s Essential Eight mitigation strategies at Maturity Level 1.', '36 questions · about 25 min'],
+            essential_eight_ml1: ['Australia’s Essential Eight at Maturity Level 1 (ML1).', '36 questions · about 25 min'],
             nz_privacy: ['How you meet the information privacy principles in the Privacy Act 2020.', '17 questions · about 10 min'],
             au_privacy: ['The Australian Privacy Principles and data breach readiness.', '15 questions · about 10 min'],
             ai_governance: ['How your team uses AI tools and the rules around them.', '13 questions · about 10 min'],
@@ -1106,13 +1106,14 @@
             const note = element('p', 'dashboard-muted', 'Readers can work out which controls are not listed. Self-assessment, not certification.');
             const list = element('ul', 'dashboard-share-links'); list.id = 'share-links-list';
             const created = element('div', 'dashboard-share-created'); created.hidden = true;
-            const formSlot = element('div', '');
-            section.append(note, formSlot, created, list, status);
+            const formSlot = element('div', ''), reviewSlot = element('div', '');
+            section.append(note, formSlot, reviewSlot, created, list, status);
             const nzDate = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
             let createdId = null, pending = false;
             function setPending(value) {
                 pending = value;
-                for (const control of [...formSlot.querySelectorAll('button'), ...list.querySelectorAll('button')]) control.disabled = value;
+                for (const control of [...formSlot.querySelectorAll('button'), ...list.querySelectorAll('button'),
+                    ...reviewSlot.querySelectorAll('button'), ...reviewSlot.querySelectorAll('select')]) control.disabled = value;
             }
             function clearCreated(shareId) {
                 if (createdId !== shareId) return;
@@ -1120,7 +1121,7 @@
             }
             function revokeControl(link) {
                 const actions = element('span', '');
-                const label = 'the link created ' + nzDate(link.createdAt);
+                const label = (link.review ? 'the review link created ' : 'the link created ') + nzDate(link.createdAt);
                 const start = button('Revoke', function () {
                     if (pending) return;
                     actions.replaceChildren(confirm, cancel); cancel.focus();
@@ -1163,15 +1164,15 @@
                     const opens = link.viewCount === 0 ? 'Not opened yet.' : link.viewCount === 1 ? 'Opened once.' : 'Opened ' + link.viewCount + ' times.';
                     const last = link.viewCount > 0 && typeof link.lastViewedAt === 'string' && nzDate(link.lastViewedAt);
                     const state = link.status === 'live' ? 'Expires ' + nzDate(link.expiresAt) : link.status === 'revoked' ? 'Revoked ' + nzDate(link.revokedAt) : 'Expired ' + nzDate(link.expiresAt);
-                    item.append(element('span', '', 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + opens +
+                    item.append(element('span', '', (link.review ? 'Review requests. ' : '') + 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + opens +
                         (last ? ' Last opened ' + last + '.' : '') + ' '));
                     if (link.status === 'live') item.append(revokeControl(link));
                     list.append(item);
                 });
             }
-            function showCreated(url, shareId) {
+            function showCreated(url, shareId, review = false) {
                 createdId = shareId; created.replaceChildren();
-                const label = element('label', '', 'Your new link (shown once; copy it now)'); label.htmlFor = 'share-link-url';
+                const label = element('label', '', review ? 'Your review link (shown once, copy it now)' : 'Your summary link (shown once, copy it now)'); label.htmlFor = 'share-link-url';
                 const input = element('input'); input.id = label.htmlFor; input.type = 'text'; input.readOnly = true; input.value = url;
                 const copy = button('Copy link', function () {
                     const clipboard = window.navigator && window.navigator.clipboard;
@@ -1182,10 +1183,63 @@
                 if (typeof input.focus === 'function') input.focus();
                 if (typeof input.select === 'function') input.select();
             }
+            function reviewList(value) {
+                const area = element('details', 'dashboard-review-requests');
+                closeOnEscape(area);
+                area.append(element('summary', '', 'Share a request list with a reviewer'),
+                    element('p', '', 'Choose a status for each evidence request you want to share. Anyone with this separate link sees your organisation name, latest NCSC check date and selected requests with their statuses. Scores, answers and files stay private.'));
+                function choice(id, label, options, initial) {
+                    const field = element('p', 'dashboard-field');
+                    const caption = element('label', '', label); caption.htmlFor = id;
+                    const select = element('select'); select.id = id; select.autocomplete = 'off';
+                    for (const [key, title] of options) {
+                        const option = element('option', '', title); option.value = key; select.append(option);
+                    }
+                    select.value = initial;
+                    field.append(caption, select); area.append(field);
+                    return select;
+                }
+                const options = [['', 'Keep private'], ...Object.entries(registry.reviewRequests.statuses)];
+                const entries = Object.entries(registry.reviewRequests.topics).map(([topic, label]) =>
+                    [topic, choice('review-request-' + topic, label, options, '')]);
+                const expiry = choice('review-link-expiry', 'Review link expires after',
+                    value.expiryDays.map(days => [String(days), days === 365 ? '1 year' : days + ' days']), String(value.defaultExpiryDays));
+                const feedback = element('p', 'dashboard-muted'); feedback.setAttribute('role', 'status'); feedback.tabIndex = -1;
+                area.addEventListener('change', function () { if (!pending) feedback.textContent = ''; });
+                const create = button('Create a review link', async function () {
+                    if (pending || disposed || !main.contains(area)) return;
+                    const requests = entries.filter(([, select]) => select.value).map(([topic, select]) => ({ topic, status: select.value }));
+                    if (!requests.length) {
+                        feedback.textContent = 'Choose a status for at least one request.'; entries[0][1].focus(); return;
+                    }
+                    setPending(true); feedback.textContent = 'Creating a review link…';
+                    try {
+                        const result = await port.createReview(Number(expiry.value), requests);
+                        if (disposed || !main.contains(area)) return;
+                        if (result.status === 'created') {
+                            for (const [, select] of entries) select.value = '';
+                            area.open = false; feedback.textContent = '';
+                            showLinks(result.links); showCreated(result.url, result.shareId, true);
+                            status.textContent = 'Review link created. Copy it and send it to your reviewer.';
+                            return;
+                        }
+                        if (result.status === 'denied') feedback.textContent = 'Only an organisation admin can create review links.';
+                        else if (result.status === 'limit') feedback.textContent = 'Revoke a live link before creating another.';
+                        else if (result.status === 'no_results') feedback.textContent = 'Submit an NCSC check first.';
+                        else throw new Error('unconfirmed_review_link');
+                    } catch (_) { feedback.textContent = 'Could not confirm the review link. Refresh to check your links.'; }
+                    finally { setPending(false); }
+                    if (!disposed && main.contains(area)) feedback.focus();
+                });
+                area.append(element('p', '', 'You send the link yourself. To update the list, revoke the link and create another.'),
+                    create, feedback);
+                return area;
+            }
             port.read().then(function (value) {
                 if (disposed || !main.contains(section)) return;
                 showLinks(value.links);
                 if (!value.resultsAvailable) { status.textContent = 'Submit an assessment first. The summary is built from your latest submitted result.'; return; }
+                if (typeof port.createReview === 'function') reviewSlot.append(reviewList(value));
                 const form = element('form', 'dashboard-share-form'); form.noValidate = true;
                 const wrap = element('p', 'dashboard-field');
                 const caption = element('label', '', 'Link expires after'); caption.htmlFor = 'share-link-expiry';
@@ -1466,7 +1520,10 @@
                     }, 'dashboard-button picture-first-use-action');
                     const steps = element('ol');
                     for (const step of ['Set up your organisation (done)', 'Answer the questions', 'See your results', 'Fix the gaps']) steps.append(element('li', '', step));
-                    card.append(element('h3', '', 'No checks started yet.'), start, steps); missing.append(card);
+                    card.append(element('h3', '', 'No checks started yet.'), start);
+                    const reminder = win.NoFriesNcscQuestionnaire?.checkReminder?.(win);
+                    if (reminder) card.append(element('p', '', reminder));
+                    card.append(steps); missing.append(card);
                     return;
                 }
                 const line = element('p', '', empty ? 'No checks started yet. ' : '');
@@ -1709,7 +1766,50 @@
             line.append(link);
             root.append(line);
         }
+        // Only offer routes backed by a card on this page. Examples never use saved answers.
+        function jobChooser(actions, lockedHealth) {
+            const jobs = [
+                { key: 'nz_privacy', job: 'Brief an NZ privacy officer', title: 'NZ Privacy · Free',
+                    sample: 'Privacy officer brief · Access and correction requests. Pass the request to the privacy officer and check the person’s identity before releasing information.',
+                    next: 'Open NZ Privacy' },
+                { key: 'essential_eight_ml1', job: 'Respond to an AU tender', title: 'Essential Eight ML1 · Free',
+                    sample: 'ML1 gaps · Regular backups. Four of five answers are Yes. Restoring data, apps and settings together is still marked Not sure.',
+                    next: 'Open Essential Eight ML1' },
+                { key: 'nf-health-level-2-readiness', job: 'Review an NZ clinic', title: 'Health Level 2 readiness · Paid',
+                    sample: 'Readiness report · Privileged account MFA is unverified. Check which admin accounts require multi-factor authentication and record a dated count.',
+                    next: lockedHealth ? 'Show Health access options' : 'Open Health Level 2' }
+            ].filter(item => actions.has(item.key));
+            if (!jobs.length) return null;
+            const chooser = element('div', 'check-job-chooser');
+            const label = element('label', 'dashboard-field', 'Choose by job (optional)');
+            const select = element('select');
+            select.setAttribute('autocomplete', 'off');
+            const reset = element('option', '', 'All checks');
+            reset.value = '';
+            select.append(reset);
+            for (const item of jobs) {
+                const option = element('option', '', item.job);
+                option.value = item.key;
+                select.append(option);
+            }
+            const result = element('div');
+            result.setAttribute('aria-live', 'polite');
+            result.setAttribute('aria-atomic', 'true');
+            select.addEventListener('change', function () {
+                const item = jobs.find(row => row.key === select.value);
+                result.replaceChildren();
+                if (!item) return;
+                const sample = panel(item.title, 'Fictional example · ' + item.sample);
+                sample.append(button(item.next, actions.get(item.key), 'dashboard-button dashboard-button-secondary'));
+                result.append(sample);
+            });
+            label.append(select);
+            chooser.append(label, result);
+            return chooser;
+        }
         function renderFrameworkPicker(root) {
+            const jobActions = new Map();
+            let lockedHealth = false;
             const heading = element('h2', '', 'Choose an assessment');
             const cards = element('div', 'dashboard-service-cards');
             root.replaceChildren(heading, cards);
@@ -1718,7 +1818,8 @@
                 const status = element('p', 'dashboard-muted', 'Checking saved progress…');
                 const live = () => active() && main.contains(card);
                 let state;
-                const action = button(fallback, function () { if (live()) open(state); });
+                const activate = () => { if (live()) open(state); };
+                const action = button(fallback, activate);
                 function label(text) {
                     action.textContent = text;
                     action.setAttribute('aria-label', text + ' — ' + title);
@@ -1732,7 +1833,7 @@
                     if (symbol) card.prepend(symbol);
                     ringSlot = element('div', 'check-hub-progress');
                     const about = element('div', 'check-hub-about');
-                    about.append(element('p', 'check-hub-purpose', guide[0]), element('p', 'check-hub-time', guide[1]));
+                    about.append(element('p', 'check-hub-purpose', guide[0]), element('p', 'check-hub-time', guide[1] + ' · Free'));
                     ringSlot.append(about);
                     card.append(status, ringSlot, action);
                 } else card.append(status, action);
@@ -1768,6 +1869,7 @@
                         secondary(true); label('View results');
                     }
                 }).catch(() => { if (live()) status.textContent = 'Saved progress unavailable'; });
+                return activate;
             }
             checkCard('NCSC cyber security check', live => options.mountCyber.readCheckStatus(live), state => {
                 const back = button('Back to assessment choices', backToFrameworkPicker, 'dashboard-text-button');
@@ -1782,8 +1884,8 @@
                 if (!item) continue;
                 const availability = menuState(item);
                 if (availability) cards.append(panel(item.label, availability));
-                else checkCard(item.label, live => options.readToolCheckStatus(key, live),
-                    () => navigate(item.route, true), 'Open check', key);
+                else jobActions.set(key, checkCard(item.label, live => options.readToolCheckStatus(key, live),
+                    () => navigate(item.route, true), 'Open check', key));
             }
             const examples = {
                 'nf-nist-csf-2-0-core': { href: '/fictional-nist-example.html', label: 'View a fictional NIST CSF 2.0 example' },
@@ -1791,14 +1893,14 @@
             };
             const frameworks = options.paidFrameworks ? registry.paidFrameworks : [];
             const lockedRefs = frameworks.filter(ref => !options.paidFrameworks.some(row => registry.sameFramework(row, ref)));
-            // Usability pass (Joel, 10 Dec 2026): locked checks share one panel with one price and one Request access.
+            // Usability pass (Joel, 10 Dec 2026): locked checks share one panel with one pricing link and one Request access.
             let lockedPanel = null, lockedTiles = null;
             for (const ref of frameworks) {
                 const included = !lockedRefs.includes(ref);
                 if (included) {
                     // The check's current record: done with its date and result, in progress, or not started.
-                    checkCard(ref.label, live => readFrameworkStatus(ref, live),
-                        state => openFramework(root, ref, state?.id), 'Open ' + ref.label, undefined, ref.description);
+                    jobActions.set(ref.profileId, checkCard(ref.label, live => readFrameworkStatus(ref, live),
+                        state => openFramework(root, ref, state?.id), 'Open ' + ref.label, undefined, ref.description));
                     // #1577: say the check came with the paid plan.
                     const added = cards.children[cards.children.length - 1];
                     // #1582: a finished check shows its result instead.
@@ -1813,6 +1915,11 @@
                     const card = element('li', 'dashboard-paid-check-tile');
                     card.append(element('h3', '', ref.label), badge('Locked'), element('p', 'dashboard-muted', ref.description));
                     lockedTiles.append(card);
+                    if (ref.profileId === 'nf-health-level-2-readiness') {
+                        lockedHealth = true;
+                        card.tabIndex = -1;
+                        jobActions.set(ref.profileId, () => { if (active() && main.contains(card)) card.focus(); });
+                    }
                     const preview = examples[ref.profileId];
                     if (preview) {
                         const example = element('a', 'dashboard-paid-check-example', preview.label);
@@ -1828,6 +1935,8 @@
                     }
                 }
             }
+            const chooser = jobChooser(jobActions, lockedHealth);
+            if (chooser) root.insertBefore(chooser, cards);
             if (lockedPanel) {
                 const contact = element('a', 'dashboard-button dashboard-framework-contact', 'Request access');
                 contact.href = '/contact.html?service=framework_readiness';
@@ -1838,8 +1947,10 @@
                     if (options.openFrameworkEnquiry(contact, { bundle: lockedRefs.slice() }, 'monthly')) event.preventDefault();
                 });
                 const buy = element('div', 'dashboard-paid-checks-buy');
-                buy.append(element('p', 'dashboard-access-price', 'NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.'), contact);
-                lockedPanel.append(buy);
+                const pricing = element('a', 'dashboard-access-price', 'See the monthly price per organisation');
+                pricing.href = '/pricing.html#pricing-checks';
+                buy.append(pricing, contact);
+                lockedPanel.append(element('p', '', 'The same paid plan covers NIST CSF 2.0, ISO 27001, Health Level 2 and evidence file uploads.'), buy);
                 cards.append(lockedPanel);
             }
         }

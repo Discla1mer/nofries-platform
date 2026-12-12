@@ -96,12 +96,13 @@ module.exports = function supplierReviewStorage({ connect, account, wipeTarget, 
         })).rejects.toMatchObject({ code: '42501' });
 
         // 0059 replaced the same checks after 0050, so its inverse runs first.
+        await tx(db, () => db.query(fs.readFileSync(require.resolve('../../database/proposals/0066-staff-checks-rollback.sql'), 'utf8')));
         await tx(db, () => db.query(privacyInverse));
         await tx(db, () => db.query(inverse));
         expect((await ledger()).rowCount).toBe(0);
         expect(await permissions()).toEqual(installedPermissions);
         await expect(run(a, () => insert(a))).rejects.toMatchObject({ code: '23514' });
-        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0059_nz_privacy_register_records.sql']);
+        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0059_nz_privacy_register_records.sql', '0066_staff_checks.sql']);
         expect((await ledger()).rows).toEqual(installed);
         expect((await applyMigrations({ client: db })).applied).toEqual([]);
     });
