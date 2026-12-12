@@ -5503,6 +5503,7 @@ function registerRealPostgresTests() {
                     nextId, generationHeader, evidenceSeedDatabase, subject });
                 require('./supplierReviewHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, generationHeader, evidenceSeedDatabase, subject, nextId });
                 require('./privacyRegisterHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, generationHeader });
+                require('./staffCheckHttpPostgres')({ ncscHttpSetup, httpJson, getOwnerPool: () => ownerPool, generationHeader });
                 require('./dattoDeviceHealthHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool,
                     nextId, generationHeader });
                 require('./microsoft365ConnectionHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool,
