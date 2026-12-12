@@ -22,6 +22,39 @@
         });
     }
 
+    const intervals = { monthly: 1, quarterly: 3, yearly: 12 };
+    const dateLabel = day => new Date(day).toLocaleDateString('en-NZ', { dateStyle: 'medium', timeZone: 'UTC' });
+
+    // Anchor each occurrence to the first due date so a short February never shifts March.
+    function schedule(first, cadence) {
+        if (!Object.hasOwn(intervals, cadence) || !/^[1-9]\d{3}-\d\d-\d\d$/.test(first) ||
+            new Date(first).toISOString().slice(0, 10) !== first) throw new Error('invalid_schedule');
+        const [year, month, day] = first.split('-').map(Number);
+        const months = intervals[cadence];
+        const dates = [0, 1, 2].map(step => {
+            const target = month - 1 + step * months;
+            const last = new Date(Date.UTC(year, target + 1, 0)).getUTCDate();
+            const iso = new Date(Date.UTC(year, target, Math.min(last, day))).toISOString();
+            if (iso.startsWith('+')) throw new Error('invalid_schedule');
+            return iso.slice(0, 10);
+        });
+        // RFC 5545 §3.3.10. Pick the earlier of the requested day and the last day.
+        const rule = 'FREQ=MONTHLY;INTERVAL=' + months + (day > 28 ? ';BYMONTHDAY=' + day + ',-1;BYSETPOS=1' : '');
+        return { dates, rule };
+    }
+
+    // A local all-day event. Never put organisation, audit or account data in a calendar.
+    function calendar(first, cadence, uid, signedAt) {
+        const { rule } = schedule(first, cadence);
+        if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(uid) ||
+            new Date(signedAt).toISOString() !== signedAt) throw new Error('invalid_calendar');
+        return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//No Fries//Access Reviews//EN', 'BEGIN:VEVENT',
+            'UID:' + uid, 'DTSTAMP:' + signedAt.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z'),
+            'DTSTART;VALUE=DATE:' + first.replace(/-/g, ''), 'RRULE:' + rule,
+            'SUMMARY:Review Microsoft 365 access', 'CLASS:PRIVATE', 'TRANSP:TRANSPARENT',
+            'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+    }
+
     function mount(root, isCurrent, service) {
         const doc = root.ownerDocument;
         function make(tag, text, style) {
@@ -124,6 +157,27 @@
                 return select;
             });
             for (const el of [date, next, ...choices]) el.addEventListener('change', () => { status.textContent = ''; });
+            const repeat = make('select'), preview = make('p');
+            for (const [key, label] of [['', 'No repeat'], ['monthly', 'Monthly'], ['quarterly', 'Every three months'], ['yearly', 'Yearly']]) {
+                const option = make('option', label);
+                option.value = key;
+                repeat.append(option);
+            }
+            preview.setAttribute('role', 'status');
+            function showSchedule() {
+                preview.textContent = '';
+                if (!repeat.value || !next.value || !next.validity.valid) return true;
+                try {
+                    const { dates } = schedule(next.value, repeat.value);
+                    preview.textContent = 'First three dates · ' + dates.map(dateLabel).join(' · ') +
+                        '. After sign-off, import the calendar file to set up the series. Your calendar manages reminders.';
+                    return true;
+                } catch {
+                    preview.textContent = 'Choose an earlier date for the series.';
+                    return false;
+                }
+            }
+            for (const el of [next, repeat]) el.addEventListener('change', showSchedule);
             const sign = button('Sign off and download', async () => {
                 const id = version;
                 const missing = choices.find(el => el.selectedIndex < 1);
@@ -132,10 +186,12 @@
                     ((!date.value || !date.validity.valid) ? date : missing || next).focus();
                     return;
                 }
+                if (!showSchedule()) { next.focus(); return; }
                 const record = { scope: 'Microsoft 365 access · supplied CSV', organisation: service.organisation,
                     organisationCode: scope.organisationCode, reviewerCode: scope.reviewerCode, observedOn: date.value,
-                    nextReviewOn: next.value, decisions: accounts.map((row, i) => ({ ...row, decision: choices[i].value })) };
-                for (const el of [sign, file, template, date, next, clear, ...choices]) el.disabled = true;
+                    nextReviewOn: next.value, ...(repeat.value ? { cadence: repeat.value } : {}),
+                    decisions: accounts.map((row, i) => ({ ...row, decision: choices[i].value })) };
+                for (const el of [sign, file, template, date, next, repeat, clear, ...choices]) el.disabled = true;
                 status.textContent = 'Recording sign-off…';
                 try {
                     const bytes = new TextEncoder().encode(JSON.stringify(record));
@@ -154,7 +210,17 @@
                         'access-review-' + scope.today + '.json', 'application/json');
                     const follow = choices.filter(el => el.selectedIndex === 2).length;
                     body.replaceChildren(make('p', 'Signed off by reviewer ' + scope.reviewerCode + '. ' + follow +
-                        ' to follow up. Next review ' + new Date(record.nextReviewOn).toLocaleDateString('en-NZ', { dateStyle: 'medium', timeZone: 'UTC' }) + '.'), button('Download record again', save), clear);
+                        ' to follow up. Next review ' + dateLabel(record.nextReviewOn) + '.'), button('Download record again', save), clear);
+                    if (record.cadence) {
+                        let calendarId;
+                        body.append(make('p', 'Repeat from ' + dateLabel(record.nextReviewOn) + ' · ' + repeat.selectedOptions[0].textContent +
+                            '. Import once into your calendar. The event says only “Review Microsoft 365 access”.'),
+                        button('Download calendar file', () => {
+                            calendarId ||= service.newId();
+                            download(calendar(record.nextReviewOn, record.cadence, calendarId, signedAt),
+                                'access-review.ics', 'text/calendar');
+                        }), clear);
+                    }
                     status.textContent = 'Keep the JSON record securely. No Fries cannot recover the account decisions.';
                     status.focus();
                     save();
@@ -166,7 +232,7 @@
                     }
                 } finally { clear.disabled = false; }
             });
-            rows.append(field('Next review date', next), make('p', 'You are reviewer ' + scope.reviewerCode +
+            rows.append(field('Next review date', next), field('Repeat in your calendar', repeat), preview, make('p', 'You are reviewer ' + scope.reviewerCode +
                 '. Sign off only after checking the whole list. No Fries logs your sign-off. Only the download contains your decisions.'), sign);
         }
         panel.append(make('h2', 'Microsoft 365 access review'), make('p', 'Check user and admin access for ' + service.organisation +
@@ -175,5 +241,5 @@
         root.append(panel);
         return { destroy() { reset(''); panel.remove(); } };
     }
-    return { mount, parse };
+    return { mount, parse, schedule, calendar };
 }));
