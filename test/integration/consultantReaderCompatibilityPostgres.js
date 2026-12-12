@@ -205,6 +205,7 @@ function registerConsultantReaderCompatibility() {
                 '0065_dashboard_risk_reviews.sql',
                 '0068_reviewed_answers.sql',
                 '0050_supplier_review_records.sql',
+                '0069_supplier_review_risk.sql',
                 '0001_core_service_desk.sql', '0002_lifecycle.sql', '0003_dashboard.sql',
                 '0004_ncsc_assessments.sql', '0005_dashboard_runtime.sql', '0006_dashboard_host_events.sql',
                 '0007_evidence_metadata.sql', '0008_signup_acceptance_receipts.sql',
