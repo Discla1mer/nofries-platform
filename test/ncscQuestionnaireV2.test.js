@@ -228,6 +228,17 @@ describe('v2 results in the questionnaire', () => {
         await until(() => ui.root.querySelector('.ncsc-result-metric'));
         const panel = ui.root.querySelector('.ncsc-results');
         expect(panel.querySelector('.ncsc-result-value').textContent).toBe('26% in place');
+        const card = panel.querySelector('.ncsc-scorecard');
+        expect(card.querySelectorAll('.ncsc-result-value')).toHaveLength(1);
+        expect(card.querySelector('.ncsc-answer-totals').textContent).toMatch(/16 submitted.*14 of 16.*87.5%/);
+        expect(card.querySelectorAll('button')).toHaveLength(1);
+        const action = card.querySelector('.ncsc-result-action');
+        expect(action.textContent).toBe('Review 2 unknown answers');
+        action.click();
+        const confirm = panel.querySelector('.picture-confirm-next');
+        expect(confirm.parentElement.open).toBe(true);
+        expect(confirm.querySelectorAll('li')).toHaveLength(2);
+        expect(ui.document.activeElement).toBe(confirm.querySelector('h4'));
         // #1551 item 6: one short line under the score, no caveat in the method notes.
         expect(panel.querySelectorAll('.ncsc-result-basis').map(p => p.textContent)).toEqual(['Based on your own answers.']);
         expect(panel.textContent).not.toContain('not an official NCSC or CS-CMM rating');
