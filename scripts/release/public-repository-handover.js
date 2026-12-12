@@ -10,10 +10,10 @@ const PUBLIC_REPOSITORY = Object.freeze({ full_name: 'Discla1mer/nofries-platfor
 const CI_PATH = '.github/workflows/ci.yml';
 const CI_WORKFLOW_SHA256 = '090f984cfa7f7d20b62b8d8c4293155dea455302a15c2dba46162b8d884189c8';
 const CI_SOURCES = Object.freeze({
-    'package.json': 'e4c8fe65aac1993ff8a6977b7f33dca4c7f4a6dfc17a8b31b4c459f04b3b7e03',
+    'package.json': 'aa43966cf5916e7aa24b30d3ce5bede5e469b289c8319c4e219b240f5b83a312',
     'scripts/ci-journey-sequencer.js': '0cfe1e2f72d1694b604621b65d85ab7617032dcc985b8f13ce666f2c65f00306',
     'scripts/ci-journey-order.js': 'b09a4f16700a0ea6558b7208375e9d347f6f6a6e23b69922ce63491d7d8d9d81',
-    'scripts/check-dependency-audit.js': 'e3da99144014100de64904a0f35fc5965cbd6ca7ef411fd93cc13fc2fde8f40f'
+    'scripts/check-dependency-audit.js': '4bd1679689db275eab2bd11eaf67b69918588bbd9cbfca6aed0a460d55fdc51d'
 });
 const CI_STEPS = Object.freeze({
     'unit (1/4)': Object.freeze(['Run npm ci --ignore-scripts --omit=optional --audit=false',
