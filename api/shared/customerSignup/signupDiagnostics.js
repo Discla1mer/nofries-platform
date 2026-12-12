@@ -35,7 +35,7 @@ const STAGES = new Set([
 ]);
 
 // Server-only fixed vocabulary. Never retain error text, SQL or customer data.
-const PHASES = Object.freeze(['passive_state', 'passive_starter', 'preparation_before', 'preparation_after']);
+const PHASES = Object.freeze(['passive_state', 'passive_starter', 'preparation_before', 'preparation_after', 'retained_read']);
 const CHECKPOINTS = Object.freeze([
     'unknown', 'account_match', 'retained_preparation', 'registration_layout',
     'owner_read', 'owner_match', 'scope_transaction', 'scope_context', 'scope_query',
@@ -45,7 +45,12 @@ const CHECKPOINTS = Object.freeze([
     'scope_transaction_completion', 'completion_receipt', 'completion_registration',
     'completion_match', 'completion_invitation', 'completion_recheck', 'scope_missing',
     'preparation_recheck', 'passive_journal', 'passive_registration', 'passive_binding',
-    'passive_binding_match'
+    'passive_binding_match',
+    // #1609 (D-050): each check in the external-signup retained setup read.
+    'retained_provider', 'retained_reservation', 'retained_account', 'retained_legacy', 'retained_owner',
+    'retained_claim_record', 'retained_completion', 'retained_activation', 'retained_declaration',
+    'retained_setup_match', 'retained_contact', 'retained_claim_match', 'retained_current_entry',
+    'retained_complete_authority', 'retained_session_recheck', 'retained_existing_subject'
 ]);
 const phases = new Set(PHASES), checkpoints = new Set(CHECKPOINTS);
 const families = Object.freeze({
