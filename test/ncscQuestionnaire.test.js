@@ -1633,7 +1633,7 @@ describe('submitted assessment results', () => {
         const ui = await resumeUi(h);
         try {
             const card = ui.root.querySelector('.ncsc-results').querySelectorAll('.ncsc-result-metric')
-                .find(item => item.querySelector('h3').textContent === 'Reported implementation');
+                .find(item => item.querySelector('h3').textContent === 'What you have in place');
             const model = resultModel((await h.client.read('assessment-a')).assessment, metadata(), h.organisationId);
             const shown = card.querySelector('.ncsc-result-value').textContent;
             if (headline) {
@@ -1657,7 +1657,7 @@ describe('submitted assessment results', () => {
         const ui = await resumeUi(h, { presentationMode: 'read-only' });
         try {
             const card = ui.root.querySelector('.ncsc-results').querySelectorAll('.ncsc-result-metric')
-                .find(item => item.querySelector('h3').textContent === 'Reported implementation');
+                .find(item => item.querySelector('h3').textContent === 'What you have in place');
             expect(card.querySelector('.ncsc-result-value').textContent).toBe('Not enough answers to estimate yet, confirm your Unknowns first');
             expect(card.textContent).toContain('Only 1 of 14 answers are Yes, Partial or No. Most answers are Unknown or Not applicable, so the range is too wide to be useful. Range so far: ');
             expect(card.textContent).not.toContain('Start a new assessment');
@@ -1706,7 +1706,7 @@ describe('submitted assessment results', () => {
         metadata().questions.forEach((_, index) => choose(ui, index, 'unknown'));
         submitUi(ui); await until(() => ui.root.querySelector('.ncsc-result-metric'));
         const total = metadata().questions.length;
-        const card = ui.root.querySelectorAll('.ncsc-result-metric').find(metric => metric.querySelector('h3').textContent === 'Questions submitted');
+        const card = ui.root.querySelectorAll('.ncsc-result-metric').find(metric => metric.querySelector('h3').textContent === 'Answer totals');
         expect(card.textContent).toContain(total + ' submitted');
         expect(card.textContent).toContain('0 of ' + total + ' answered Yes, Partial or No');
         expect(ui.root.textContent).not.toMatch(/Questions answered/);
@@ -1718,8 +1718,9 @@ describe('submitted assessment results', () => {
         const panel = ui.root.querySelector('.ncsc-results');
         expect(panel.getAttribute('aria-label')).toBe('Assessment results');
         const metrics = panel.querySelectorAll('.ncsc-result-metric');
-        expect(metrics.map(card => card.querySelector('h3').textContent)).toEqual(['Reported implementation', 'Questions submitted']);
+        expect(metrics.map(card => card.querySelector('h3').textContent)).toEqual(['What you have in place', 'Answer totals']);
         expect(metrics[0].querySelector('.ncsc-result-value').textContent).toBe('100% in place');
+        expect(panel.querySelector('.ncsc-result-action')).toBeNull();
         // One figure is shown, so the caption does not talk about a lower and a higher figure.
         expect(metrics[0].querySelector('.ncsc-result-upper')).toBeNull();
         expect(metrics[0].textContent).not.toMatch(/lower figure|higher figure/);
@@ -1753,16 +1754,16 @@ describe('submitted assessment results', () => {
             optionId: atom.response.optionId, rationale: atom.response.optionId === 'not_applicable' ? { text: rationale } : null }))));
         await h.execute(submitCommand()); const ui = await resumeUi(h);
         const panel = ui.root.querySelector('.ncsc-results');
-        const reported = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Reported implementation');
+        const reported = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'What you have in place');
         expect(reported.querySelector('.ncsc-result-value').textContent).toBe('46% in place');
         expect(reported.querySelector('.ncsc-result-upper').textContent).toBe('Up to 61% if your 2 Unknown answers are Yes');
         // The bar sits under the figure; it is drawn from the same text figures and hidden from screen readers.
         // #1551: a plain verdict sits under the whole-number figure, and one basis line closes the block.
-        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'score-band score-band-fair', 'ncsc-meter', 'ncsc-result-upper', 'ncsc-result-basis']);
+        expect(reported.children.map(node => node.className)).toEqual(['', 'ncsc-result-value', 'score-band score-band-fair', 'ncsc-meter', 'ncsc-result-upper', 'ncsc-result-basis', 'dashboard-button ncsc-result-action']);
         expect(reported.querySelector('.score-band').textContent).toBe('Getting there');
         expect(reported.querySelector('.ncsc-meter').getAttribute('aria-hidden')).toBe('true');
         expect(panel.querySelector('.ncsc-result-method').textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
-        const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions submitted');
+        const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Answer totals');
         expect(resolved.textContent).toContain('12 of 14'); expect(resolved.textContent).toContain('85.7%');
         const assessment = (await h.client.read('assessment-a')).assessment;
         const projected = resultModel(assessment, metadata(), h.organisationId);
@@ -1849,7 +1850,7 @@ describe('submitted assessment results', () => {
         const replacement = mountUi(replacementBackend, { dom: ui });
         await until(() => replacement.root.textContent.includes('No saved assessments yet.'));
         wait.resolve(); await pause(); await pause();
-        expect(replacement.root.textContent).not.toContain('Reported implementation');
+        expect(replacement.root.textContent).not.toContain('What you have in place');
         expect(replacement.root.querySelector('.ncsc-results')).toBeNull(); replacement.controller.destroy();
     });
 });
@@ -4839,4 +4840,20 @@ describe('changing answers on the live record', () => {
                 await until(() => h.versions.size === 2);
             } finally { ui.controller.destroy(); }
         });
+});
+
+test.each([['board', 'one-page summary for your board'], ['scam', 'call your supplier']])
+('the first check shows the %s reminder only on Q1 and keeps the results tag', async (campaign, text) => {
+    const h = await backend(), dom = interactiveDom();
+    const store = new Map([['nofries-check-reminder', campaign + ':' + Date.now()], ['nofries-enquiry-campaign', 'meta/paid/' + campaign]]);
+    dom.window.sessionStorage = { getItem: key => store.get(key), removeItem: key => store.delete(key) };
+    const ui = mountUi(h, { dom, startNew: true });
+    try {
+        await until(() => byId(ui, 'ncsc-question-text'));
+        expect(ui.root.textContent).toContain(text);
+        expect(store.has('nofries-check-reminder')).toBe(false);
+        expect(store.get('nofries-enquiry-campaign')).toBe('meta/paid/' + campaign);
+        control(ui, 'Next question').click();
+        expect(ui.root.textContent).not.toContain(text);
+    } finally { ui.controller.destroy(); }
 });

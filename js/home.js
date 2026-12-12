@@ -104,6 +104,27 @@
     });
 }());
 
+// Keep this display hint separate from the enquiry label used by the funnel.
+// Only starting account creation from a matching landing sets it in this tab.
+(function () {
+    if (typeof document === 'undefined') return;
+    const page = document.body?.dataset.page;
+    if (page !== 'dashboard-home' && page !== 'ad-landing') return;
+    const key = 'nofries-check-reminder';
+    const path = window.location.pathname;
+    const tags = new URLSearchParams(window.location.search).getAll('utm_campaign');
+    const campaign = page === 'dashboard-home' ? (tags.length === 1 ? tags[0].toLowerCase() : '')
+        : ['/board', '/board.html'].includes(path) ? 'board'
+        : ['/invoice-scams', '/invoice-scams.html'].includes(path) ? 'scam' : '';
+    try { window.sessionStorage.removeItem(key); } catch (_) { /* Storage unavailable. */ }
+    if (campaign !== 'board' && campaign !== 'scam') return;
+    document.querySelectorAll('a[href="/login?intent=create"]').forEach(function (link) {
+        link.addEventListener('click', function () {
+            try { window.sessionStorage.setItem(key, campaign + ':' + Date.now()); } catch (_) { /* Keep the default copy. */ }
+        });
+    });
+}());
+
 // Carry campaign labels only on public ad pages. Reuse this script:
 // no storage, click IDs, requests or changes to sign-in/service parameters.
 (function () {
