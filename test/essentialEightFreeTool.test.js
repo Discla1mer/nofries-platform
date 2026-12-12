@@ -64,3 +64,75 @@ test('start here follows risk order, not question order', () => {
         .toEqual(['ml1-mfa-customers', 'ml1-mfa-other', 'ml1-mfa-staff']);
     expect(order({ 'ml1-apps-staff': 'no', 'ml1-apps-online': 'unknown' })).toEqual(['ml1-apps-online', 'ml1-apps-staff']);
 });
+
+describe('saved admin access comparison', () => {
+    const model = createEssentialEightFrameworkProfile();
+    const answers = { 'ml1-admin-approve': 'yes', 'ml1-admin-dedicated': 'unknown',
+        'ml1-admin-online': 'partial', 'ml1-admin-separate': 'no' };
+    function toggle(view, index, checked = true) {
+        const box = view.querySelectorAll('input')[index];
+        box.checked = checked;
+        for (const change of box.events.change) change();
+        return view.querySelectorAll('section')[index];
+    }
+    const read = section => section.querySelectorAll('li').map(li => [
+        li.querySelector('a').textContent.split(' · ').at(-1), ...li.querySelectorAll('strong').map(el => el.textContent)]);
+    test('requires a choice, shows the exact December controls and does not infer historical passes', () => {
+        const { root } = page({ answers: { answers: { ...answers, 'ISM-1873': 'yes', 'ISM-1874': 'yes' } } });
+        const view = root.querySelector('.admin-comparison');
+        expect(view.textContent).toContain('Check version ' + model.profile.version);
+        expect(view.querySelectorAll('li')).toHaveLength(0);
+        expect(view.querySelector('a').href).toBe(content.source);
+        const ism = toggle(view, 0);
+        expect(read(ism)).toEqual([
+            ['ISM-1507 rev 4', 'Yes'], ['ISM-0445 rev 9', 'Not sure'],
+            ['ISM-1175 rev 6', 'Partly'], ['ISM-1883 rev 2', 'Partly'],
+            ['ISM-1380 rev 6', 'No'], ['ISM-1688 rev 2', 'No'], ['ISM-1689 rev 2', 'Unanswered']
+        ]);
+        for (const [i, link] of ism.querySelectorAll('a').entries()) {
+            expect(link.textContent).toContain('December 2026');
+            expect(link.href).toBe('https://www.cyber.gov.au/ism/2026-12/guidelines-for-system-' + (i < 4 ? 'access' : 'management'));
+            expect(link.rel).toBe('noopener noreferrer');
+        }
+        expect(view.textContent).not.toMatch(/ISM-187[34]|passed|compliant/i);
+        expect(root.textContent).toContain('4 of 36 answered');
+        toggle(view, 0, false);
+        expect(view.querySelectorAll('li')).toHaveLength(0);
+    });
+    test('keeps the guide editions and the buyer’s criterion separate from answer scope', () => {
+        const { root } = page({ answers: { answers } });
+        const view = root.querySelector('.admin-comparison');
+        const guide = toggle(view, 1);
+        expect(guide.textContent).toContain('15 October 2026');
+        expect(guide.textContent).toContain('ISM v2026.09.4 and Essential Eight of 2 October 2024');
+        expect(read(guide)).toEqual([['IT.PRO-12.3', 'Yes', 'Not sure', 'Partly'], ['IT.PRO-05.1', 'No', 'Unanswered']]);
+        expect(guide.querySelector('a').href).toBe('https://www.cyber.gov.au/essentials/publication/assessment-evidence-guide-for-enterprise-it');
+        const buyer = toggle(view, 2);
+        expect(buyer.textContent).toContain('APRA-regulated buyer whose information assets you manage');
+        expect(buyer.textContent).toContain('1 July 2019');
+        expect(read(buyer)).toEqual([['Paragraph 22', 'Yes', 'Not sure', 'Partly', 'No', 'Unanswered']]);
+        expect(buyer.querySelector('a').href).toBe('https://www.apra.gov.au/standards/cps-234');
+        expect(root.querySelector('button')).toBeNull();
+        expect(view.querySelectorAll('li')).toHaveLength(3);
+        expect(view.textContent).not.toMatch(/SMB1001|pass(ed)?\b|maturity level/i);
+    });
+    test('failed saves leave the previous comparison intact, successful saves require a fresh choice', async () => {
+        const save = jest.fn().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce(true);
+        const { root } = page({ answers: { answers }, canWrite: true, save });
+        const view = root.querySelector('.admin-comparison');
+        const approval = model.questions.find(q => q.id === 'ml1-admin-approve');
+        const field = root.querySelectorAll('label').find(label => label.textContent.startsWith(approval.prompt)).querySelector('select');
+        field.value = 'no';
+        field.events.change.forEach(fn => fn());
+        expect(read(toggle(view, 0))[0][1]).toBe('Yes');
+        expect(save).not.toHaveBeenCalled();
+        root.querySelector('button').click(); await new Promise(setImmediate);
+        expect(read(toggle(view, 0))[0][1]).toBe('Yes');
+        root.querySelector('button').click(); await new Promise(setImmediate);
+        expect(save).toHaveBeenLastCalledWith({ answers: { ...answers, 'ml1-admin-approve': 'no' } });
+        expect(view.querySelectorAll('li')).toHaveLength(0);
+        expect(read(toggle(view, 0))[0][1]).toBe('No');
+        mount(root, { answers: { answers: {} } });
+        expect(read(toggle(root.querySelector('.admin-comparison'), 0))[0][1]).toBe('Unanswered');
+    });
+});
