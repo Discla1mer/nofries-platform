@@ -23,7 +23,7 @@ async function ready(options = {}) {
     const facade = await runtime.forRequest(request, { expectedGeneration: h.session.generationToken });
     return { ...h, makeRequest: h.request, request, runtime, facade, improvement: facade.improvement };
 }
-const businessQueries = h => h.state.trace.filter(event => /dashboard_(?:improvement|runtime_audit)/.test(event.sql));
+const businessQueries = h => h.state.trace.filter(event => /dashboard_(?:improvement|risk_reviews|runtime_audit)/.test(event.sql));
 const writes = h => h.state.trace.filter(event => /^(?:INSERT|UPDATE) /.test(event.sql));
 const commandEvents = h => h.state.committed.auditRows.filter(row => row.payload.action === 'improvement.write');
 
@@ -36,10 +36,11 @@ test('ordinary composition has no improvement capability and later option mutati
     expect(next.improvement).toBeUndefined(); expect(businessQueries(h)).toEqual([]);
 });
 
-test('explicit trusted opt-in exposes only the frozen request-bound plans/list/view/editor/execute source', async () => {
+test('explicit trusted opt-in exposes only the frozen request-bound plans/list/view/editor/execute/risks source', async () => {
     const h = await ready();
-    expect(Object.keys(h.improvement).sort()).toEqual(['editor', 'execute', 'list', 'plans', 'view']);
+    expect(Object.keys(h.improvement).sort()).toEqual(['editor', 'execute', 'list', 'plans', 'risks', 'view']);
     expect(Object.isFrozen(h.improvement)).toBe(true); expect(Object.isFrozen(h.facade)).toBe(true);
+    await expect(h.improvement.risks({ action: 'list', after: null, links: false, tenantId: 'unexpected' }, jest.fn())).rejects.toMatchObject({ statusCode: 400 });
     expect(await h.facade.requestContext.resolve(h.request)).toMatchObject({
         scope: h.example.scope, identity: { authenticated: true, subjectKey: SUBJECT }, resolvedAt: NOW });
     await expect(h.facade.requestContext.resolve({ ...h.request })).rejects.toMatchObject({ statusCode: 403 });
