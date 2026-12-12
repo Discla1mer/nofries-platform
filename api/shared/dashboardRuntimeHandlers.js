@@ -1281,7 +1281,7 @@ function createDashboardRuntimeHandlers(configuration) {
         if (selected.shares) {
             // Customer sessions only: staff do not publish an organisation's results.
             if (!isCustomer(privateRequest.headers.cookie)) fail(403, 'dashboard_access_denied');
-            return response(200, await bounded(async () => {
+            const result = await bounded(async () => {
                 let bound;
                 try { bound = await resources.forRequest(privateRequest, { expectedGeneration }); }
                 catch (error) {
@@ -1289,7 +1289,14 @@ function createDashboardRuntimeHandlers(configuration) {
                     throw new ShareLinkError(denied ? 'share_links_access_denied' : 'share_links_unavailable', denied ? 403 : 503);
                 }
                 return bound.shareLinks(command);
-            }));
+            });
+            // Older dashboards check exact list fields. Keep every link revocable
+            // there even when a newer dashboard has created a review link.
+            const offered = snapshot.headers['x-nofries-dashboard-capabilities'];
+            if (command?.action === 'createReview' || (offered.length === 1 && offered[0] === 'review-links-v1')) {
+                return response(200, result);
+            }
+            return response(200, { ...result, links: result.links.map(({ review, ...link }) => link) });
         }
         if (selected.activity) {
             // Customer sessions only: a person's own changes in this organisation.

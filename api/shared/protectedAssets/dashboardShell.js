@@ -1106,13 +1106,14 @@
             const note = element('p', 'dashboard-muted', 'Readers can work out which controls are not listed. Self-assessment, not certification.');
             const list = element('ul', 'dashboard-share-links'); list.id = 'share-links-list';
             const created = element('div', 'dashboard-share-created'); created.hidden = true;
-            const formSlot = element('div', '');
-            section.append(note, formSlot, created, list, status);
+            const formSlot = element('div', ''), reviewSlot = element('div', '');
+            section.append(note, formSlot, reviewSlot, created, list, status);
             const nzDate = value => { try { return new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(value)); } catch (_) { return ''; } };
             let createdId = null, pending = false;
             function setPending(value) {
                 pending = value;
-                for (const control of [...formSlot.querySelectorAll('button'), ...list.querySelectorAll('button')]) control.disabled = value;
+                for (const control of [...formSlot.querySelectorAll('button'), ...list.querySelectorAll('button'),
+                    ...reviewSlot.querySelectorAll('button'), ...reviewSlot.querySelectorAll('select')]) control.disabled = value;
             }
             function clearCreated(shareId) {
                 if (createdId !== shareId) return;
@@ -1120,7 +1121,7 @@
             }
             function revokeControl(link) {
                 const actions = element('span', '');
-                const label = 'the link created ' + nzDate(link.createdAt);
+                const label = (link.review ? 'the review link created ' : 'the link created ') + nzDate(link.createdAt);
                 const start = button('Revoke', function () {
                     if (pending) return;
                     actions.replaceChildren(confirm, cancel); cancel.focus();
@@ -1163,15 +1164,15 @@
                     const opens = link.viewCount === 0 ? 'Not opened yet.' : link.viewCount === 1 ? 'Opened once.' : 'Opened ' + link.viewCount + ' times.';
                     const last = link.viewCount > 0 && typeof link.lastViewedAt === 'string' && nzDate(link.lastViewedAt);
                     const state = link.status === 'live' ? 'Expires ' + nzDate(link.expiresAt) : link.status === 'revoked' ? 'Revoked ' + nzDate(link.revokedAt) : 'Expired ' + nzDate(link.expiresAt);
-                    item.append(element('span', '', 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + opens +
+                    item.append(element('span', '', (link.review ? 'Review requests. ' : '') + 'Created ' + nzDate(link.createdAt) + '. ' + state + '. ' + opens +
                         (last ? ' Last opened ' + last + '.' : '') + ' '));
                     if (link.status === 'live') item.append(revokeControl(link));
                     list.append(item);
                 });
             }
-            function showCreated(url, shareId) {
+            function showCreated(url, shareId, review = false) {
                 createdId = shareId; created.replaceChildren();
-                const label = element('label', '', 'Your new link (shown once; copy it now)'); label.htmlFor = 'share-link-url';
+                const label = element('label', '', review ? 'Your review link (shown once, copy it now)' : 'Your summary link (shown once, copy it now)'); label.htmlFor = 'share-link-url';
                 const input = element('input'); input.id = label.htmlFor; input.type = 'text'; input.readOnly = true; input.value = url;
                 const copy = button('Copy link', function () {
                     const clipboard = window.navigator && window.navigator.clipboard;
@@ -1182,10 +1183,63 @@
                 if (typeof input.focus === 'function') input.focus();
                 if (typeof input.select === 'function') input.select();
             }
+            function reviewList(value) {
+                const area = element('details', 'dashboard-review-requests');
+                closeOnEscape(area);
+                area.append(element('summary', '', 'Share a request list with a reviewer'),
+                    element('p', '', 'Choose a status for each evidence request you want to share. Anyone with this separate link sees your organisation name, latest NCSC check date and selected requests with their statuses. Scores, answers and files stay private.'));
+                function choice(id, label, options, initial) {
+                    const field = element('p', 'dashboard-field');
+                    const caption = element('label', '', label); caption.htmlFor = id;
+                    const select = element('select'); select.id = id; select.autocomplete = 'off';
+                    for (const [key, title] of options) {
+                        const option = element('option', '', title); option.value = key; select.append(option);
+                    }
+                    select.value = initial;
+                    field.append(caption, select); area.append(field);
+                    return select;
+                }
+                const options = [['', 'Keep private'], ...Object.entries(registry.reviewRequests.statuses)];
+                const entries = Object.entries(registry.reviewRequests.topics).map(([topic, label]) =>
+                    [topic, choice('review-request-' + topic, label, options, '')]);
+                const expiry = choice('review-link-expiry', 'Review link expires after',
+                    value.expiryDays.map(days => [String(days), days === 365 ? '1 year' : days + ' days']), String(value.defaultExpiryDays));
+                const feedback = element('p', 'dashboard-muted'); feedback.setAttribute('role', 'status'); feedback.tabIndex = -1;
+                area.addEventListener('change', function () { if (!pending) feedback.textContent = ''; });
+                const create = button('Create a review link', async function () {
+                    if (pending || disposed || !main.contains(area)) return;
+                    const requests = entries.filter(([, select]) => select.value).map(([topic, select]) => ({ topic, status: select.value }));
+                    if (!requests.length) {
+                        feedback.textContent = 'Choose a status for at least one request.'; entries[0][1].focus(); return;
+                    }
+                    setPending(true); feedback.textContent = 'Creating a review link…';
+                    try {
+                        const result = await port.createReview(Number(expiry.value), requests);
+                        if (disposed || !main.contains(area)) return;
+                        if (result.status === 'created') {
+                            for (const [, select] of entries) select.value = '';
+                            area.open = false; feedback.textContent = '';
+                            showLinks(result.links); showCreated(result.url, result.shareId, true);
+                            status.textContent = 'Review link created. Copy it and send it to your reviewer.';
+                            return;
+                        }
+                        if (result.status === 'denied') feedback.textContent = 'Only an organisation admin can create review links.';
+                        else if (result.status === 'limit') feedback.textContent = 'Revoke a live link before creating another.';
+                        else if (result.status === 'no_results') feedback.textContent = 'Submit an NCSC check first.';
+                        else throw new Error('unconfirmed_review_link');
+                    } catch (_) { feedback.textContent = 'Could not confirm the review link. Refresh to check your links.'; }
+                    finally { setPending(false); }
+                    if (!disposed && main.contains(area)) feedback.focus();
+                });
+                area.append(element('p', '', 'You send the link yourself. To update the list, revoke the link and create another.'),
+                    create, feedback);
+                return area;
+            }
             port.read().then(function (value) {
                 if (disposed || !main.contains(section)) return;
                 showLinks(value.links);
                 if (!value.resultsAvailable) { status.textContent = 'Submit an assessment first. The summary is built from your latest submitted result.'; return; }
+                if (typeof port.createReview === 'function') reviewSlot.append(reviewList(value));
                 const form = element('form', 'dashboard-share-form'); form.noValidate = true;
                 const wrap = element('p', 'dashboard-field');
                 const caption = element('label', '', 'Link expires after'); caption.htmlFor = 'share-link-expiry';

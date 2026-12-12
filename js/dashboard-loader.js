@@ -801,6 +801,7 @@
             else cycle.cleanup.push(cancel);
             const headers = { Accept: 'application/json' };
             if (body === undefined && !(preload && path.startsWith('/api/dashboard/ncsc/assessments?'))) headers['X-NoFries-Support-Receipt'] = '1';
+            if (path === '/api/dashboard/share-links') headers['X-NoFries-Dashboard-Capabilities'] = 'review-links-v1';
             if (body === undefined && (path === '/api/dashboard/session' || witness)) {
                 if (witness) headers[WITNESS] = '1';
                 headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1 activity-v1 live-assessment-v1 evidence-uploads-v1 na-review-v1 assessment-report-v1';
@@ -3102,13 +3103,28 @@
         const PATH = '/api/dashboard/share-links';
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
         const listed = value => value && Array.isArray(value.links) && value.links.length <= 50 && value.links.every(link =>
-            fields(link, ['shareId', 'status', 'createdAt', 'expiresAt', 'revokedAt', 'viewCount', 'lastViewedAt', 'createdByYou']) &&
+            fields(link, ['shareId', 'status', 'createdAt', 'expiresAt', 'revokedAt', 'viewCount', 'lastViewedAt', 'createdByYou', ...(link?.review === true ? ['review'] : [])]) &&
             UUID.test(link.shareId) && ['live', 'revoked', 'expired'].includes(link.status) && Number.isSafeInteger(link.viewCount));
         async function call(body) {
             if (!isCurrent()) throw invalid();
             const result = await request(cycle, PATH, body, snapshot.generation);
             if (!isCurrent()) throw invalid();
             return result;
+        }
+        async function create(command) {
+            const result = await call(command);
+            const value = result.value;
+            if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
+                const shareId = value.created?.shareId;
+                if (!value.links.some(link => link.shareId === shareId && link.status === 'live' &&
+                    (link.review === true) === (command.action === 'createReview'))) throw invalid();
+                return { status: 'created', shareId, url: window.location.origin + '/api/share/' + value.token, links: value.links };
+            }
+            const code = value && value.code;
+            if (result.status === 403) return { status: 'denied' };
+            if (result.status === 409 && code === 'share_link_no_results') return { status: 'no_results' };
+            if (result.status === 409 && code === 'share_link_limit') return { status: 'limit' };
+            throw invalid();
         }
         return {
             isCurrent,
@@ -3119,20 +3135,8 @@
                     value.schemaVersion !== 1 || typeof value.resultsAvailable !== 'boolean' || !Array.isArray(value.expiryDays) || !listed(value)) throw invalid();
                 return value;
             },
-            async create(expiresInDays) {
-                const result = await call({ action: 'create', expiresInDays: expiresInDays });
-                const value = result.value;
-                if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
-                    const shareId = value.created?.shareId;
-                    if (!value.links.some(link => link.shareId === shareId && link.status === 'live')) throw invalid();
-                    return { status: 'created', shareId, url: window.location.origin + '/api/share/' + value.token, links: value.links };
-                }
-                const code = value && value.code;
-                if (result.status === 403) return { status: 'denied' };
-                if (result.status === 409 && code === 'share_link_no_results') return { status: 'no_results' };
-                if (result.status === 409 && code === 'share_link_limit') return { status: 'limit' };
-                throw invalid();
-            },
+            create: expiresInDays => create({ action: 'create', expiresInDays }),
+            createReview: (expiresInDays, requests) => create({ action: 'createReview', expiresInDays, requests }),
             async revoke(shareId) {
                 const result = await call({ action: 'revoke', shareId: shareId });
                 if (result.status === 200 && fields(result.value, ['revoked', 'links']) && result.value.revoked === shareId && listed(result.value)) return { status: 'revoked', links: result.value.links };
