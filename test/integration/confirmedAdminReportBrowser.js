@@ -55,7 +55,7 @@ module.exports = function register({ withLoopbackBrowser, resourceSetup, NCSC_SU
                     expect(await panel.count()).toBe(allowed ? 1 : 0);
                     const access = page.getByRole('region', { name: 'Microsoft 365 access review' });
                     expect(await access.count()).toBe(allowed ? 1 : 0);
-                    if (allowed && width !== 1440) {
+                    if (allowed) {
                         const requests = [];
                         page.on('request', req => {
                             if (req.url().endsWith('/evidence/access-reviews')) requests.push(req.postDataJSON());
@@ -76,7 +76,14 @@ module.exports = function register({ withLoopbackBrowser, resourceSetup, NCSC_SU
                         await upload(code);
                         await access.getByLabel('Account list date').fill('2026-11-18');
                         await access.getByLabel('A12 · Admin').selectOption('Follow up');
-                        await access.getByLabel('Next review date').fill('2027-02-18');
+                        await access.getByLabel('Next review date').fill('2027-01-31');
+                        const repeat = access.getByLabel('Repeat in your calendar');
+                        expect(await repeat.inputValue()).toBe('');
+                        if (width !== 1440) {
+                            await repeat.selectOption('quarterly');
+                            await access.getByText(/31 Jan 2027 .* 30 Apr 2027 .* 31 Jul 2027/).waitFor();
+                        }
+                        expect(await access.getByText('Download calendar file').count()).toBe(0);
                         await access.getByText('Sign off and download').click();
                         expect(requests).toHaveLength(1);
                         await access.getByLabel('B24 · User').selectOption('Keep access');
@@ -89,6 +96,20 @@ module.exports = function register({ withLoopbackBrowser, resourceSetup, NCSC_SU
                             .update(JSON.stringify(result.record)).digest('hex'));
                         expect(requests).toHaveLength(2);
                         expect(JSON.stringify(requests)).not.toMatch(/A12|B24|local\.csv|Follow up|Keep access/);
+                        if (width === 1440) {
+                            expect(result.record.cadence).toBeUndefined();
+                            expect(await access.getByText('Download calendar file').count()).toBe(0);
+                        } else {
+                            expect(result.record.cadence).toBe('quarterly');
+                            const file = await download('Download calendar file');
+                            expect(file).toContain('DTSTART;VALUE=DATE:20270131');
+                            expect(file).toContain('RRULE:FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=31,-1;BYSETPOS=1');
+                            expect(file).not.toMatch(/A12|B24|local\.csv|Workshop|ATTENDEE|ORGANIZER|VALARM/i);
+                            for (const id of [result.eventId, result.operationId, result.record.reviewerCode]) expect(file).not.toContain(id);
+                            expect(await download('Download calendar file')).toEqual(file);
+                            expect(requests).toHaveLength(2);
+                        }
+                        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
                         if (dir) await access.screenshot({ path: join(dir, 'signed-' + width + '.png') });
                         await access.getByText('Clear review').click();
                     }
