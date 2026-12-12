@@ -353,8 +353,9 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .evidence-table .evidence-cell-label { display: none; }
 .evidence-table .evidence-sort {
     min-height: 44px; border: 0; padding: .25rem; color: var(--dashboard-blue); background: transparent;
-    text-align: start; text-decoration: underline;
+    text-align: start; text-decoration: underline; overflow-wrap: normal;
 }
+.evidence-table td p { margin-block: .25rem 0; }
 .evidence-table th[aria-sort] .evidence-sort::after { content: ''; display: inline-block; border: .3em solid transparent; margin-inline-start: .4em; }
 .evidence-table th[aria-sort="ascending"] .evidence-sort::after { border-top: 0; border-bottom-color: currentColor; }
 .evidence-table th[aria-sort="descending"] .evidence-sort::after { border-bottom: 0; border-top-color: currentColor; }
