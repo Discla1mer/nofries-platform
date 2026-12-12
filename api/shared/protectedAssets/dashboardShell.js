@@ -1063,7 +1063,7 @@
                     const results = await Promise.all(picked.map(check => check.read(live)));
                     if (!live()) throw new Error();
                     const page = element('article', 'trust-preview');
-                    const title = element('h3', '', model.context.displayName);
+                    const title = element('h3', 'trust-name', organisationName);
                     title.tabIndex = -1;
                     page.append(title, element('p', '', 'These self-checks show what the organisation reports. They do not confirm certification.'));
                     const date = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' });
@@ -1394,6 +1394,8 @@
                             // Cleared: the sign-up name returns.
                             organisationName = result.profile.displayName || signUpName || organisationName;
                             organisationNameNodes.forEach(function (node) { node.textContent = organisationName; });
+                            const trustName = main.querySelector('.trust-name');
+                            if (trustName) trustName.textContent = organisationName;
                             show(result.profile);
                             onBoardNames(fieldsByKey.boardName.value, fieldsByKey.boardRole.value);
                             // Cleared a correction made before this page opened: show the saved details again.

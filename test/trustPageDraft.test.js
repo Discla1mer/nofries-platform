@@ -32,7 +32,7 @@ function mount(extra = {}) {
         input.checked = !input.checked;
         for (const change of input.events.change) change();
     }
-    return { section, controller, inputs, preview, clear, toggle, page, cyber, tool, shareLinks };
+    return { root, section, controller, inputs, preview, clear, toggle, page, cyber, tool, shareLinks };
 }
 
 test('requires a negotiated share port and mounted checks in the selected organisation', () => {
@@ -115,5 +115,21 @@ test.each(['clear', 'change', 'lost access', 'switch'])('ignores a late check af
     if (action === 'switch') h.controller.destroy();
     finish(done('81% in place')); await flush();
     expect(h.page()).toBeUndefined();
+    h.controller.destroy();
+});
+
+test('a saved name correction updates the open preview and subsequent previews', async () => {
+    const profile = { revision: 0, displayName: null, website: null, industry: null, region: null, sizeBand: null,
+        boardName: null, boardRole: null, choices: { industries: [], regions: [], sizeBands: [] } };
+    const h = mount({ organisationProfile: { read: async () => profile,
+        save: async values => ({ status: 'saved', profile: { ...profile, ...values, revision: 1 } }) } });
+    h.toggle(0); h.preview.click(); await flush();
+    const field = walk(h.root).find(node => node.id === 'organisation-profile-displayName');
+    field.value = 'Kauri Example';
+    for (const submit of field.closest('form').events.submit) submit({ preventDefault() {} });
+    await flush();
+    expect(h.page().textContent).toContain('Kauri Example');
+    h.preview.click(); await flush();
+    expect(h.page().textContent).toContain('Kauri Example');
     h.controller.destroy();
 });
