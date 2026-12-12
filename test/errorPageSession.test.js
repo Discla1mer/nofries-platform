@@ -7,6 +7,7 @@ const vm = require('node:vm');
 
 const request = require('supertest');
 const app = require('../server');
+const { errorDocument } = require('../lib/errorDocument');
 const root = path.resolve(__dirname, '..');
 const script = fs.readFileSync(path.join(root, 'js/error-page.js'), 'utf8');
 
@@ -88,14 +89,23 @@ test('a failed read leaves the page unchanged', async () => {
     expect(login.hidden).toBe(false);
 });
 
-test('a missing document keeps its status, pins the protected assets and logs only its receipt and status', async () => {
+test.each([404, 500])('the %i renderer supplies a report number without logging', status => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        const html = errorDocument('<head></head>', { appIntegrity: 'app', styleIntegrity: 'style' }, status);
+        expect(html).toMatch(/id="errorSupportReference" content="NF-[A-F0-9]{16}"/);
+        expect(warn).not.toHaveBeenCalled();
+    } finally { warn.mockRestore(); }
+});
+
+test('a missing document keeps its status, asset pins and report number without logging', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
         const response = await request(app).get('/dashboard/missing?example=private').set('Sec-Fetch-Dest', 'document');
         expect(response.status).toBe(404);
         expect(response.headers['cache-control']).toMatch(/private, no-store/);
-        const reference = response.text.match(/id="errorSupportReference" content="(NF-[A-F0-9]{16})"/)[1];
-        expect(warn).toHaveBeenCalledWith('Website support: ' + JSON.stringify({ reference, status: 404 }));
+        expect(response.text).toMatch(/id="errorSupportReference" content="NF-[A-F0-9]{16}"/);
+        expect(warn).not.toHaveBeenCalled();
         const dashboard = await request(app).get('/dashboard');
         for (const tag of dashboard.text.match(/<meta id="dashboard(?:Application|Style)Integrity"[^>]*>/g)) {
             expect(response.text).toContain(tag);
@@ -116,7 +126,7 @@ test('an HTML failure keeps HTTP 500 and a receipt without exposing the failure'
         expect(response.text).toContain('website_request_unavailable');
         expect(response.text).not.toContain('synthetic-failure');
         expect(response.headers['cache-control']).toContain('no-store');
-        const reference = response.text.match(/id="errorSupportReference" content="(NF-[A-F0-9]{16})"/)[1];
-        expect(warn).toHaveBeenCalledWith('Website support: ' + JSON.stringify({ reference, status: 500 }));
+        expect(response.text).toMatch(/id="errorSupportReference" content="NF-[A-F0-9]{16}"/);
+        expect(warn).not.toHaveBeenCalled();
     } finally { file.mockRestore(); warn.mockRestore(); }
 });

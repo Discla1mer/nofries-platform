@@ -92,7 +92,7 @@
         const document = browser.document;
         const node = name => document.getElementById('report-' + name);
         const context = readContext(browser.location.hash);
-        // A static error page has no server receipt. Carry its report number
+        // Carry the website error page's report number
         // into this draft without treating it as a logged support reference.
         const ids = new URLSearchParams(browser.location.hash.slice(1)).getAll('reportReference');
         const reportReference = context.screen === 'website' && ids.length === 1 && validReference(ids[0])

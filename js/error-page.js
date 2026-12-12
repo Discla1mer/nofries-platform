@@ -56,16 +56,15 @@
         const section = element('section');
         const missing = !!document.querySelector('a[href^="/report.html#kind=bug"]');
         const receipt = byId('errorSupportReference')?.content;
-        const logged = /^NF-[A-F0-9]{16}$/.test(receipt || '');
-        const reference = logged ? receipt : window.newReportReference();
+        const reference = /^NF-[A-F0-9]{16}$/.test(receipt || '') ? receipt : window.newReportReference();
         const code = missing ? 'page_not_found' : 'website_request_unavailable';
         const report = '/report.html#kind=error&screen=website&step=load&code=' + code +
-            (logged ? '&reference=' : '&reportReference=') + reference;
+            '&reportReference=' + reference;
         const back = link('/dashboard', 'Back to your dashboard', 'dashboard-button');
         back.id = 'errorBackToDashboard';
         const actions = element('p');
         actions.append(back);
-        const number = element('p', 'dashboard-muted', logged ? 'Support reference ' : 'Report reference ');
+        const number = element('p', 'dashboard-muted', 'Report reference ');
         number.append(element('span', 'dashboard-error-reference', reference));
         section.append(element('h1', '', document.querySelector('main h1').textContent), number,
             actions, link(report, missing ? 'Report a broken link' : 'Report this problem', 'panel-link'));

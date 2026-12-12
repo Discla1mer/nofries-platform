@@ -69,7 +69,7 @@ async function run() {
                 }
                 const text = await page.locator('main').innerText();
                 const reference = text.match(/NF-[A-F0-9]{16}/)[0];
-                assert.ok((await page.locator('main a[href^="/report.html"]').getAttribute('href')).endsWith(reference));
+                assert.ok((await page.locator('main a[href^="/report.html"]').getAttribute('href')).endsWith('&reportReference=' + reference));
                 assert.equal(await page.locator('.dashboard-rail [data-module="overview"]').getAttribute('href'), '/dashboard#overview');
                 await page.getByText('Back to your dashboard').click();
                 await page.locator('.dashboard-topbar strong').waitFor();
