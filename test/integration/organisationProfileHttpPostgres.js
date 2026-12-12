@@ -68,6 +68,39 @@ module.exports = function registerOrganisationProfileHttpPostgres({ ncscHttpSetu
             await loginClean();
         });
 
+        // #922: names corrected in Settings show on the dashboard; the tenant record keeps the sign-up name.
+        test('a corrected organisation name shows in the dashboard context and clears back to the sign-up name', async () => {
+            const h = await ncscHttpSetup({ customerProvider: true, organisationProfileEnabled: true });
+            const before = await h.get('bootstrap', h.generation); httpJson(before, 200);
+            const signUpName = before.body.context.displayName;
+            const names = { displayName: ' Kauri Builders Limited ', boardName: 'Aroha Ngata', boardRole: 'Director' };
+            const saved = await save(h, { expectedRevision: 0, website: '', industry: '', region: '', sizeBand: '', ...names });
+            httpJson(saved, 200);
+            expect(saved.body).toMatchObject({ revision: 1, displayName: 'Kauri Builders Limited', boardName: 'Aroha Ngata', boardRole: 'Director' });
+            const after = await h.get('bootstrap', h.generation); httpJson(after, 200);
+            expect(after.body.context.displayName).toBe('Kauri Builders Limited');
+            // A read carries the sign-up name so Settings can show it again after clearing.
+            expect((await h.get(ROUTE, h.generation)).body.signUpName).toBe(signUpName);
+            const tenant = (await getOwnerPool().query(`SELECT payload->>'displayName' AS name FROM nofries.dashboard_organisations
+                WHERE tenant_id = $1`, [h.binding.scope.tenantId])).rows[0];
+            expect(tenant.name).toBe(signUpName);
+            // A form without the name fields keeps them; empty strings clear them.
+            httpJson(await save(h, { expectedRevision: 1, website: '', industry: 'retail', region: '', sizeBand: '' }), 200);
+            expect((await h.get('bootstrap', h.generation)).body.context.displayName).toBe('Kauri Builders Limited');
+            httpJson(await save(h, { expectedRevision: 2, website: '', industry: 'retail', region: '', sizeBand: '', displayName: '', boardName: '', boardRole: '' }), 200);
+            expect((await h.get('bootstrap', h.generation)).body.context.displayName).toBe(signUpName);
+            // Every change is kept with its previous value and who made it.
+            const history = (await getOwnerPool().query(`SELECT revision, field, previous_value, new_value, changed_by
+                FROM nofries.dashboard_organisation_name_changes WHERE tenant_id = $1 ORDER BY revision, field`, [h.binding.scope.tenantId])).rows;
+            expect(history.map(row => [row.revision, row.field, row.previous_value, row.new_value])).toEqual([
+                [1, 'board_name', null, 'Aroha Ngata'], [1, 'board_role', null, 'Director'], [1, 'display_name', null, 'Kauri Builders Limited'],
+                [3, 'board_name', 'Aroha Ngata', null], [3, 'board_role', 'Director', null], [3, 'display_name', 'Kauri Builders Limited', null]]);
+            expect(new Set(history.map(row => row.changed_by))).toEqual(new Set([subject(h.principal)]));
+            // A board name without a role is refused.
+            httpJson(await save(h, { expectedRevision: 3, website: '', industry: '', region: '', sizeBand: '', displayName: '', boardName: 'Aroha', boardRole: '' }), 400, 'dashboard_input_invalid');
+            await loginClean();
+        });
+
         test('a viewer can read the profile but cannot save it', async () => {
             const h = await ncscHttpSetup({ customerProvider: true, organisationProfileEnabled: true, role: 'viewer' });
             const read = await h.get(ROUTE, h.generation); httpJson(read, 200);

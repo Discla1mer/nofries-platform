@@ -1,7 +1,8 @@
 'use strict';
 
 // #922: Settings → Your account shows the name and role saved under
-// "Add your details" (the board summary's "Prepared by"), read-only.
+// "Add your details" (the board summary's "Prepared by"). Changes are made in
+// Organisation profile (test/organisationProfileSettings.test.js).
 const shell = require('../api/shared/protectedAssets/dashboardShell');
 const { projectDashboard } = require('../api/shared/appLifecycle/dashboardProjection');
 const { fixture } = require('./fixtures/dashboardFixture');
@@ -24,15 +25,14 @@ test('without the port, Your account has no saved-details block', () => {
     h.controller.destroy();
 });
 
-test('saved details show the board summary name and role with a way to ask for a change', async () => {
+test('saved details show the board summary name and role, with no "ask No Fries" step', async () => {
     const h = mount({ read: async () => ({ schemaVersion: 1, status: 'ready', details: { name: 'Sam Test', role: 'Director' } }) });
     await flush();
     const block = h.byId('settings-saved-details');
     expect(block.hidden).toBe(false);
-    expect(block.textContent).toContain('On your board summary: Sam Test, Director.');
-    const link = block.children.find(node => node.tagName === 'A');
-    expect(link.textContent).toBe('Ask No Fries to change these');
-    expect(link.href).toBe('/contact.html');
+    expect(block.textContent).toBe('On your board summary: Sam Test, Director.');
+    expect(block.children.find(node => node.tagName === 'A')).toBeUndefined();
+    expect(h.dom.root.textContent).not.toContain('locked');
     h.controller.destroy();
 });
 

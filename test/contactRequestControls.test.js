@@ -262,7 +262,8 @@ describe('dashboard loader', () => {
     // #608: the organisation profile port, through the delivered loader.
     describe('organisation profile', () => {
         const CHOICES = { industries: [{ code: 'retail', label: 'Retail and wholesale' }], regions: [{ code: 'otago', label: 'Otago' }], sizeBands: [{ code: '2-5', label: '2 to 5 people' }] };
-        const stored = values => ({ schemaVersion: 1, revision: 0, website: null, industry: null, region: null, sizeBand: null, updatedAt: null, ...values });
+        const stored = values => ({ schemaVersion: 1, revision: 0, website: null, industry: null, region: null, sizeBand: null,
+            displayName: null, boardName: null, boardRole: null, updatedAt: null, ...values });
         const profileCalls = h => h.requests.filter(item => item.url === '/api/dashboard/organisation-profile');
         const walk = node => [node, ...node.children.flatMap(walk)];
         const byId = (h, id) => walk(h.elements.dashboardApp).find(node => node.id === id) || null;
@@ -282,13 +283,14 @@ describe('dashboard loader', () => {
             const h = harness(); await ready(h, session); await settings(h);
             const [read] = profileCalls(h);
             expect(read.init.method).toBe('GET'); expect(read.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
-            await h.reply(h.requests.indexOf(read), 200, stored({ revision: 4, industry: 'retail', choices: CHOICES }));
+            await h.reply(h.requests.indexOf(read), 200, stored({ revision: 4, industry: 'retail', choices: CHOICES, signUpName: 'Harbour Workshop' }));
             expect(byId(h, 'organisation-profile-industry').value).toBe('retail');
             const form = h.elements.dashboardApp.querySelector('form');
             for (const fn of form.events.submit) fn({ preventDefault() {} }); await settle();
             const save = profileCalls(h)[1];
             expect(save.init.method).toBe('POST');
-            expect(JSON.parse(save.init.body)).toEqual({ expectedRevision: 4, website: '', industry: 'retail', region: '', sizeBand: '' });
+            expect(JSON.parse(save.init.body)).toEqual({ expectedRevision: 4, website: '', industry: 'retail', region: '', sizeBand: '',
+                displayName: '', boardName: '', boardRole: '' });
             await h.reply(h.requests.indexOf(save), 409, { code: 'organisation_profile_conflict', profile: stored({ revision: 5, region: 'otago' }) });
             expect(byId(h, 'organisation-profile-status').textContent).toMatch(/^Someone else changed these details/);
             expect(byId(h, 'organisation-profile-region').value).toBe('otago');
@@ -298,6 +300,14 @@ describe('dashboard loader', () => {
             await h.reply(h.requests.indexOf(denied), 403, { code: 'organisation_profile_access_denied' });
             expect(byId(h, 'organisation-profile-status').textContent).toBe('Only an organisation admin can change these details.');
         });
+        // #922: a profile with malformed names fails closed in the loader.
+        test.each([{ displayName: ' Kauri' }, { signUpName: '' }, { displayName: 'x'.repeat(201) }, { boardName: 'Aroha', boardRole: null }, { boardRole: '<b>' , boardName: 'A' }])(
+            'a profile with %j is refused', async values => {
+                const h = harness(); await ready(h, account({ organisationProfileAvailable: true })); await settings(h);
+                const [read] = profileCalls(h);
+                await h.reply(h.requests.indexOf(read), 200, stored({ choices: CHOICES, signUpName: 'Harbour Workshop', ...values }));
+                expect(byId(h, 'organisation-profile-status').textContent).toBe('Your organisation details could not be loaded. Refresh to try again.');
+            });
     });
     // #778: the share-links port, through the delivered loader.
     describe('share links', () => {

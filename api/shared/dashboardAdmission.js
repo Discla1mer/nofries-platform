@@ -85,7 +85,8 @@ async function evaluateAdmission(dependencies, request, moduleKey, typed) {
     const loaded = await dependencies.loadSnapshot(scope, identity);
     const snapshot = copyData(record(loaded, [
         'tenantAggregate', 'membershipState', 'entitlementState', 'flags', 'advisorAssignments', 'summary',
-        ...(loaded && own(loaded, 'currentUserProfile') ? ['currentUserProfile'] : [])
+        ...(loaded && own(loaded, 'currentUserProfile') ? ['currentUserProfile'] : []),
+        ...(loaded && own(loaded, 'organisationDisplayName') ? ['organisationDisplayName'] : [])
     ]));
     const { tenantAggregate, membershipState, entitlementState, flags } = snapshot;
     record(snapshot.advisorAssignments, Object.keys(snapshot.advisorAssignments));

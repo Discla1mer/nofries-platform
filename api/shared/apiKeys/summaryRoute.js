@@ -25,7 +25,10 @@ const KEY_SQL = `SELECT key_id, tenant_id, organisation_id, created_by FROM nofr
 // Explicit liveness, not token RLS: after SCOPE_SQL the organisation policy also admits the row.
 const LIVE_SQL = `SELECT 1 AS live FROM nofries.dashboard_api_keys
     WHERE key_id = $1 AND token_sha256 = $2 AND revoked_at IS NULL AND expires_at > clock_timestamp()`;
-const ORGANISATION_SQL = `SELECT payload->>'displayName' AS name FROM nofries.dashboard_organisations WHERE tenant_id=$1 AND organisation_id=$2`;
+// #922: the name as corrected in Settings (0062), else the sign-up name.
+const ORGANISATION_SQL = `SELECT COALESCE(p.display_name, o.payload->>'displayName') AS name FROM nofries.dashboard_organisations o
+    LEFT JOIN nofries.dashboard_organisation_profiles p ON p.tenant_id=o.tenant_id AND p.organisation_id=o.organisation_id
+    WHERE o.tenant_id=$1 AND o.organisation_id=$2`;
 // At most one use stamp an hour, so reads stay cheap.
 const TOUCH_SQL = `UPDATE nofries.dashboard_api_keys SET last_used_at = date_trunc('milliseconds', clock_timestamp())
     WHERE token_sha256 = $1 AND (last_used_at IS NULL OR last_used_at < clock_timestamp() - interval '1 hour')`;

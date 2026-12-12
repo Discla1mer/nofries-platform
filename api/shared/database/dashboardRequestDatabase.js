@@ -128,7 +128,7 @@ async function queueWebhookEvents(inv, c, authority, change, at) {
 // Supplier reviews and own requirements (#1055) share one paid workflow authority path.
 const supplierReviewOperation = name => PAID_WORKFLOW_MODULES.some(key => name === 'tool.' + key + '.read' || name === 'tool.' + key + '.write');
 const { RepresentativeDetailsError } = require('../customerSignup/deferredRepresentativeDetails');
-const { OrganisationProfileError } = require('../organisationProfile/organisationProfileService');
+const { OrganisationProfileError, readProfileNames } = require('../organisationProfile/organisationProfileService');
 const { ShareLinkError } = require('../shareLinks/shareLinksService');
 const { ConsultantAssignmentError } = require('../consultantAssignments/consultantAssignmentService');
 const { ActivityLogError } = require('../activityLog/activityLogService');
@@ -1152,13 +1152,13 @@ function hostBaseFacts(inv, context, input) {
     });
 }
 
-function prepareHostFacts(inv, context, input, resource, writeAuthority = null, currentUserProfile = null) {
+function prepareHostFacts(inv, context, input, resource, writeAuthority = null, currentUserProfile = null, organisationDisplayName = null) {
     const value = inv.inspect(() => fields(inv.charge(input), SNAPSHOT_FIELDS));
     // This fixed DATA method supplies no summary rows. Its source-owned null
     // cannot become a new unbounded display/history input to this guard.
     if (value.summary !== null) inv.unavailable();
     const base = hostBaseFacts(inv, context, value);
-    const snapshot = freeze({ ...base.snapshot, currentUserProfile });
+    const snapshot = freeze({ ...base.snapshot, currentUserProfile, ...(organisationDisplayName === null ? {} : { organisationDisplayName }) });
     const advisors = {}, normal = {}, at = inv.now();
     let ncscNormalWrite = false, ncscWriteAdvisors = [];
     inv.inspect(() => {
@@ -1571,7 +1571,17 @@ async function hostOperation(inv, routing, resource) {
                                 ...Object.fromEntries(['membershipId', 'invitationId', 'grantEvidenceId', 'validFrom', 'validUntil']
                                     .map(key => [key, binding[key]])) }, inv.now());
                         }
-                        const facts = prepareHostFacts(inv, active.context, snapshot, resource, writeAuthority, profile);
+                        // #922: the organisation name as the customer corrected it in Settings.
+                        // Display only; the tenant record keeps the sign-up name.
+                        let organisationName = null;
+                        if (resource.requiresGeneration && inv.options.organisationProfileEnabled === true) {
+                            hostBaseAt(inv, active.baseFacts, inv.now());
+                            organisationName = (await readProfileNames({ async query(sql, params) {
+                                const row = rows(inv, await inv.query(tx, sql, params));
+                                return { rows: row === null ? [] : [inv.charge(row)] };
+                            } }, active.context.scope)).displayName;
+                        }
+                        const facts = prepareHostFacts(inv, active.context, snapshot, resource, writeAuthority, profile, organisationName);
                         const paidPicker = inv.options.paidFrameworksEnabled === true && resource.moduleKey === 'cyber_security';
                         const reviewMenu = resource.moduleKey === null && facts.capture.kind === 'customer' &&
                             PAID_WORKFLOW_MODULES.some(key => facts.flags.enabled[key] !== false) &&

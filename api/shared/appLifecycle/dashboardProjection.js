@@ -44,13 +44,22 @@ function projectDashboard(input) {
         const audience = member.roles.includes('admin') || member.roles.includes('editor') ? 'IT manager'
             : member.roles.includes('viewer') ? 'Executive / board' : 'Scoped advisor';
         return freeze({ schemaVersion: 1, context: { organisationId: organisation.organisationId,
-            displayName: organisation.displayName }, audience,
+            displayName: projectDisplayName(input.organisationDisplayName, organisation.displayName) }, audience,
             currentUser: { jobTitle: projectJobTitle(input.currentUserProfile, scope, member) },
             subscription: entitlement.product.code === 'dashboard_govern' ? 'Govern' : 'Score',
             generatedAt: entitlement.evaluatedAt, modules, services,
             summary: projectSummary(input.summary, scope, mayRead, entitlement.evaluatedAt),
             admissionGranted: false, providerAccessGranted: false });
     } catch (error) { deny(); }
+}
+
+// #922: a name corrected in Settings (organisation profile, 0062) replaces the
+// sign-up name for display. Anything malformed is refused.
+function projectDisplayName(corrected, signUpName) {
+    if (corrected == null) return signUpName;
+    if (typeof corrected !== 'string' || !corrected || corrected.length > 200 || corrected !== corrected.trim().normalize('NFC') ||
+        /[\u0000-\u001f\u007f-\u009f<>]/u.test(corrected)) deny();
+    return corrected;
 }
 
 function projectJobTitle(profile, scope, member) {
