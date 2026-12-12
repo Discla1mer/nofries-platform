@@ -1601,7 +1601,50 @@
             line.append(link);
             root.append(line);
         }
+        // Only offer routes backed by a card on this page. Examples never use saved answers.
+        function jobChooser(actions, lockedHealth) {
+            const jobs = [
+                { key: 'nz_privacy', job: 'Brief an NZ privacy officer', title: 'NZ Privacy · Free',
+                    sample: 'Privacy officer brief · Access and correction requests. Pass the request to the privacy officer and check the person’s identity before releasing information.',
+                    next: 'Open NZ Privacy' },
+                { key: 'essential_eight_ml1', job: 'Respond to an AU tender', title: 'Essential Eight ML1 · Free',
+                    sample: 'ML1 gaps · Regular backups. Four of five answers are Yes. Restoring data, apps and settings together is still marked Not sure.',
+                    next: 'Open Essential Eight ML1' },
+                { key: 'nf-health-level-2-readiness', job: 'Review an NZ clinic', title: 'Health Level 2 readiness · Paid',
+                    sample: 'Readiness report · Privileged account MFA is unverified. Check which admin accounts require multi-factor authentication and record a dated count.',
+                    next: lockedHealth ? 'Show Health access options' : 'Open Health Level 2' }
+            ].filter(item => actions.has(item.key));
+            if (!jobs.length) return null;
+            const chooser = element('div', 'check-job-chooser');
+            const label = element('label', 'dashboard-field', 'Choose by job (optional)');
+            const select = element('select');
+            select.setAttribute('autocomplete', 'off');
+            const reset = element('option', '', 'All checks');
+            reset.value = '';
+            select.append(reset);
+            for (const item of jobs) {
+                const option = element('option', '', item.job);
+                option.value = item.key;
+                select.append(option);
+            }
+            const result = element('div');
+            result.setAttribute('aria-live', 'polite');
+            result.setAttribute('aria-atomic', 'true');
+            select.addEventListener('change', function () {
+                const item = jobs.find(row => row.key === select.value);
+                result.replaceChildren();
+                if (!item) return;
+                const sample = panel(item.title, 'Fictional example · ' + item.sample);
+                sample.append(button(item.next, actions.get(item.key), 'dashboard-button dashboard-button-secondary'));
+                result.append(sample);
+            });
+            label.append(select);
+            chooser.append(label, result);
+            return chooser;
+        }
         function renderFrameworkPicker(root) {
+            const jobActions = new Map();
+            let lockedHealth = false;
             const heading = element('h2', '', 'Choose an assessment');
             const cards = element('div', 'dashboard-service-cards');
             root.replaceChildren(heading, cards);
@@ -1610,7 +1653,8 @@
                 const status = element('p', 'dashboard-muted', 'Checking saved progress…');
                 const live = () => active() && main.contains(card);
                 let state;
-                const action = button(fallback, function () { if (live()) open(state); });
+                const activate = () => { if (live()) open(state); };
+                const action = button(fallback, activate);
                 function label(text) {
                     action.textContent = text;
                     action.setAttribute('aria-label', text + ' — ' + title);
@@ -1660,6 +1704,7 @@
                         secondary(true); label('View results');
                     }
                 }).catch(() => { if (live()) status.textContent = 'Saved progress unavailable'; });
+                return activate;
             }
             checkCard('NCSC cyber security check', live => options.mountCyber.readCheckStatus(live), state => {
                 const back = button('Back to assessment choices', backToFrameworkPicker, 'dashboard-text-button');
@@ -1674,8 +1719,8 @@
                 if (!item) continue;
                 const availability = menuState(item);
                 if (availability) cards.append(panel(item.label, availability));
-                else checkCard(item.label, live => options.readToolCheckStatus(key, live),
-                    () => navigate(item.route, true), 'Open check', key);
+                else jobActions.set(key, checkCard(item.label, live => options.readToolCheckStatus(key, live),
+                    () => navigate(item.route, true), 'Open check', key));
             }
             const examples = {
                 'nf-nist-csf-2-0-core': { href: '/fictional-nist-example.html', label: 'View a fictional NIST CSF 2.0 example' },
@@ -1689,8 +1734,8 @@
                 const included = !lockedRefs.includes(ref);
                 if (included) {
                     // The check's current record: done with its date and result, in progress, or not started.
-                    checkCard(ref.label, live => readFrameworkStatus(ref, live),
-                        state => openFramework(root, ref, state?.id), 'Open ' + ref.label, undefined, ref.description);
+                    jobActions.set(ref.profileId, checkCard(ref.label, live => readFrameworkStatus(ref, live),
+                        state => openFramework(root, ref, state?.id), 'Open ' + ref.label, undefined, ref.description));
                     // #1577: say the check came with the paid plan.
                     const added = cards.children[cards.children.length - 1];
                     // #1582: a finished check shows its result instead.
@@ -1705,6 +1750,11 @@
                     const card = element('li', 'dashboard-paid-check-tile');
                     card.append(element('h3', '', ref.label), badge('Locked'), element('p', 'dashboard-muted', ref.description));
                     lockedTiles.append(card);
+                    if (ref.profileId === 'nf-health-level-2-readiness') {
+                        lockedHealth = true;
+                        card.tabIndex = -1;
+                        jobActions.set(ref.profileId, () => { if (active() && main.contains(card)) card.focus(); });
+                    }
                     const preview = examples[ref.profileId];
                     if (preview) {
                         const example = element('a', 'dashboard-paid-check-example', preview.label);
@@ -1720,6 +1770,8 @@
                     }
                 }
             }
+            const chooser = jobChooser(jobActions, lockedHealth);
+            if (chooser) root.insertBefore(chooser, cards);
             if (lockedPanel) {
                 const contact = element('a', 'dashboard-button dashboard-framework-contact', 'Request access');
                 contact.href = '/contact.html?service=framework_readiness';
