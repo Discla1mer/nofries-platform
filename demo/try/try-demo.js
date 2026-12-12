@@ -246,6 +246,8 @@
     function sampleAction(title, owner, completedAt, reference, lastReviewedAt, nextReviewDate) {
         return { status: 'completed', ownerLabel: owner, ownerSubjectKey: null, rationale: { suggestedAction: title },
             evidence: { completionReference: reference },
+            // The fictional review kept the file first recorded at completion.
+            history: [{ type: 'complete', at: completedAt, details: { evidenceReference: reference } }],
             completion: { at: completedAt, lastReviewedAt: lastReviewedAt, nextReviewDate: nextReviewDate } };
     }
     // These two December report gaps describe the same work as the sample plan rows.
