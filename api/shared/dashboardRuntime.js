@@ -224,15 +224,19 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ConsultantAssignmentError ? error : new ConsultantAssignmentError(); }
                 finally { if (pair) pair.finish(); }
             }
-            async function tools(moduleKey, input, onDisclosure) {
+            async function tools(moduleKey, input, onDisclosure, account) {
                 let pair;
                 try {
                     if (!toolModules.includes(moduleKey)) throw new ToolRecordsError();
-                    pair = binding.createOperation(`tool.${moduleKey}.${input === undefined ? 'read' : 'write'}`, context);
+                    pair = binding.createOperation(`tool.${moduleKey}.${input === undefined ? 'read' : 'write'}`, context, moduleKey === 'people' ? { account } : undefined);
                     const result = moduleKey === 'own_requirements'
                         ? await ownRequirements({ database: pair.database, audit: pair.audit, context }, input)
                         : await toolRecords({ database: pair.database, clock: pair.clock, audit: pair.audit, context }, moduleKey, input);
                     pair.clock();
+                    if (moduleKey === 'people') {
+                        pair.assertPeopleDisclosure();
+                        onDisclosure(pair.assertPeopleDisclosure);
+                    }
                     if (PAID_WORKFLOW_MODULES.includes(moduleKey)) {
                         pair.assertReviewDisclosure();
                         const canWrite = input === undefined && pair.reviewWritable();

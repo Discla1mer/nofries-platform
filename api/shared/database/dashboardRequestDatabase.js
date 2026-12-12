@@ -98,6 +98,7 @@ const toolModuleOf = name => name.split('.')[1];
 // Only the type and module leave No Fries; receivers read the detail through API v1.
 function webhookChange(name, action) {
     if (!['assessment.write', 'improvement.write', 'evidence.link'].includes(action)) return null;
+    if (name === 'tool.people.write') return null;
     if (TOOL_OPERATIONS.includes(name)) return ['registers.updated', toolModuleOf(name)];
     if (name === 'obligation.write') return ['obligations.reviewed', 'obligations'];
     if (name === 'framework.write' || name === 'ncsc.execute') return ['assessment.updated', 'cyber_security'];
@@ -557,9 +558,20 @@ function currentProfile(inv, operation, authority, at) {
             permission: WRITE_MANAGE_OPERATIONS.includes(operation.name) ? 'organisation.manage' : 'overview.read', module: 'overview' }, null, at);
     } catch (_) { inv.deny(); }
 }
-function currentTools(inv, operation, authority, at) {
+function currentTools(inv, operation, authority, at, gate) {
     if (!TOOL_OPERATIONS.includes(operation.name)) return;
     const moduleKey = toolModuleOf(operation.name);
+    if (moduleKey === 'people') {
+        const { context, account } = operation;
+        if (inv.capture.kind !== 'customer' || gate.kind !== 'customer' || account?.accountType !== 'company' ||
+            account.bindingId !== gate.selectedBindingId || !equal(account.scope, context.scope)) inv.deny();
+        try {
+            resolvePortalPermission(authority.membershipState, authority.tenantAggregate, { ...context.scope,
+                subjectKey: context.identity.subjectKey, permission: 'organisation.manage', module: 'overview' }, null, at);
+            resolveNcscAccess(authority, context, 'assessment.write', at);
+        } catch { inv.deny(); }
+        return;
+    }
     if (PAID_WORKFLOW_MODULES.includes(moduleKey)) {
         if (inv.capture.kind !== 'customer') inv.deny();
         try {
@@ -685,7 +697,7 @@ function currentAuthorityAt(inv, operation, evidence, at) {
     currentImprovement(inv, operation, authority, at);
     currentContact(inv, operation, authority, at);
     currentProfile(inv, operation, authority, at);
-    currentTools(inv, operation, authority, at);
+    currentTools(inv, operation, authority, at, gate);
     currentObligation(inv, operation, authority, at);
     currentHealth(inv, operation, authority, at);
     currentApiKeys(inv, operation, authority, at);
@@ -889,6 +901,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
     const share = SHARE_OPERATIONS.includes(name), consultant = CONSULTANT_OPERATIONS.includes(name), activity = ACTIVITY_OPERATIONS.includes(name);
     const profile = PROFILE_OPERATIONS.includes(name) || share || consultant || activity;
     const tool = TOOL_OPERATIONS.includes(name);
+    const people = tool && toolModuleOf(name) === 'people';
     const obligation = OBLIGATION_OPERATIONS.includes(name), health = HEALTH_OPERATIONS.includes(name);
     const apiKey = INTEGRATION_OPERATIONS.includes(name);
     const known = report || OPERATIONS.includes(name) || name === EVIDENCE_UPLOAD || IMPROVEMENT_OPERATIONS.includes(name) || contact || details || profile || paid || tool || obligation || health || apiKey;
@@ -908,7 +921,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
         } catch (_) { throw mapped(privateError(true), name); }
     }
     const operation = { name, context, profileRef: paid ? target : null, active: null, finished: false, denial: null, quota: null, events: new WeakSet(), resolvedAt };
-    if (report) operation.account = target.account;
+    if (report || people) operation.account = target?.account;
     inv.owner = operation;
     const available = () => {
         if (inv.owner !== operation || operation.finished) throw privateError(false);
@@ -981,7 +994,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                     currentImprovement(inv, operation, authority, at);
                     currentContact(inv, operation, authority, at);
                     currentProfile(inv, operation, authority, at);
-                    currentTools(inv, operation, authority, at);
+                    currentTools(inv, operation, authority, at, active.context.gate);
                     currentObligation(inv, operation, authority, at);
                     currentHealth(inv, operation, authority, at);
                     currentApiKeys(inv, operation, authority, at);
@@ -1039,7 +1052,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
                     inv.now(); return value;
                 });
                 inv.now();
-                if (paid || report || supplierReview || obligation || health || apiKey) disclosureEvidence = active.finalAuthority;
+                if (people || paid || report || supplierReview || obligation || health || apiKey) disclosureEvidence = active.finalAuthority;
                 if (routing.portfolio) routing.readContext = context;
                 return result;
             } catch (error) {
@@ -1123,6 +1136,7 @@ function operationPair(inv, database, routing, resolvedAt, name, context, target
         } catch (error) { throw mapped(error, name, operation.denial); }
     }
     return Object.freeze({ database: guardedDatabase, audit, clock, resolveSubmissionQuota, finish,
+        ...(people ? { assertPeopleDisclosure: assertDisclosure } : {}),
         ...(supplierReview ? { assertReviewDisclosure: assertDisclosure } : {}),
         ...(obligation ? { assertObligationDisclosure: assertDisclosure } : {}),
         ...(health ? { assertHealthDisclosure: assertDisclosure } : {}),

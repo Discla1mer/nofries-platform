@@ -1264,6 +1264,13 @@ function createDashboardRuntimeHandlers(configuration) {
                     const denied = error instanceof DashboardPersistenceError && error.code === 'dashboard_access_denied' && error.statusCode === 403;
                     throw new ToolRecordsError(denied ? 'tool_records_access_denied' : 'tool_records_unavailable', denied ? 403 : 503);
                 }
+                if (selected.toolModule === 'people') {
+                    const account = await approvedCustomerBinding(privateRequest);
+                    if (account.accountType !== 'company') fail(403, 'dashboard_access_denied');
+                    const checks = await bound.toolRecords('people', command, check => { entry.disclosureCheck = check; }, account);
+                    if (typeof entry.disclosureCheck !== 'function') throw new ToolRecordsError();
+                    return checks;
+                }
                 if (PAID_WORKFLOW_MODULES.includes(selected.toolModule)) {
                     const review = await bound.toolRecords(selected.toolModule, command, check => { entry.disclosureCheck = check; });
                     if (typeof entry.disclosureCheck !== 'function') throw new ToolRecordsError();
