@@ -51,6 +51,12 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
 
             const requirementId = await requirement(h);
             const ref = { id: 'nz.privacy.review.requests', version: '1', requirementId };
+            const compare = { action: 'compare', ...ref };
+            const preview = await h.send(compare); httpJson(preview, 200);
+            expect(preview.body.comparison).toMatchObject({ ...ref, linked: false, applicability: 'unknown', proof: null });
+            expect(await links()).toEqual([]);
+            httpJson(await h.send({ ...compare, version: '2' }), 404, 'obligation_edition_missing');
+            httpJson(await h.send({ ...compare, tenantId: 'other' }), 400);
             httpJson(await h.send({ action: 'link', ...ref }), 200);
             httpJson(await h.send({ action: 'link', ...ref }), 200);
             expect(await links()).toEqual([{ obligation_id: 'nz.privacy.review.requests', edition: '1' }]);
@@ -73,6 +79,13 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
             httpJson(await h.send(review), 200);
             expect(await reviews()).toEqual([{ obligation_id: 'nz.privacy.review.requests', edition: '1', proof_kind: 'self_reported' }]);
             expect((await h.read()).body.queue.items).toEqual([]);
+            const comparison = await h.send(compare); httpJson(comparison, 200);
+            expect(comparison.body.comparison).toEqual({ ...ref, asOf: '2026-12-10', linked: true, applicability: 'applies',
+                proof: { kind: 'self_reported', observedOn, dueOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) } });
+            expect((await h.send({ ...compare, requirementId: nextId() })).body.comparison).toMatchObject({ linked: false, proof: null });
+            httpJson(await h.send({ action: 'scope', profile: {}, expectedRevision: 1 }), 200);
+            expect((await h.send(compare)).body.comparison).toMatchObject({ linked: true, applicability: 'unknown', proof: null });
+            expect(await reviews()).toHaveLength(1);
         });
 
         test('a browser cannot send its own rule, edition or reviewer', async () => {
@@ -91,7 +104,10 @@ module.exports = function register({ httpSetup, httpJson, getOwnerPool, nextId, 
         });
 
         test('the free plan and a revoked organisation get no review', async () => {
-            httpJson(await (await setup({ paid: false })).read(), 403, 'obligation_review_denied');
+            const free = await setup({ paid: false });
+            httpJson(await free.read(), 403, 'obligation_review_denied');
+            httpJson(await free.send({ action: 'compare', requirementId: nextId(), id: 'nz.privacy.review.requests', version: '1' }),
+                403, 'obligation_review_denied');
             httpJson(await (await setup({ flags: { monthly_obligation_review: false } })).read(), 403, 'obligation_review_denied');
         });
     });

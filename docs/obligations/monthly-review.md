@@ -19,7 +19,7 @@ function decide(ref, profile, asOf) {
 
 Return the v1 decision from #1258. Unknown scope or a missing pinned edition stays visible for human review. Draft, future and excluded links stay outside the current queue. Render each item with the matching published title. If a page has no items but includes a next cursor, continue from that cursor. Cursors order by the composite requirement/edition key, never by reviewer identity.
 
-The service requires 0049 for data reads. The signed-in route below hosts it; there is no dashboard page yet. The release owner applies storage before a host calls it. Roll back the host binding to withdraw the queue. Account wipe remains owned by 0049.
+The service requires 0049 for data reads. The signed-in route below hosts it on Your requirements. The release owner applies storage before a host calls it. Roll back the host binding to withdraw the queue. Account wipe remains owned by 0049.
 
 With both this service and migration 0049 available locally, run `node scripts/tests/obligation-queue-postgres.cjs` with NOFRIES_TEST_DATABASE_URL set to the synthetic nofries_ci database on 127.0.0.1. The check calls the same service as a restricted runtime reader on either side of a leap-day due date and rolls back its fixtures.
 
@@ -55,3 +55,14 @@ await linkReviewRequirement({ ...dependencies, catalogue }, context, {
 - `POST { action: 'scope', profile, expectedRevision }`, `{ action: 'link', id, version, requirementId }` and `{ action: 'review', requirementId, id, version, reviewId, expectedReviewId, observedOn }` call `saveReviewScope`, `linkReviewRequirement` and `recordSelfReportedReview`.
 
 The server catalogue is the published NZ privacy review editions and the health supplier evidence edition. Australian editions use their own fact vocabulary and stay with the AU privacy check.
+
+
+## Common controls
+
+In **Your requirements**, open **Common controls · Access and correction requests**. Choose a requirement and compare the saved answers. Link it to the NZ guide once, if relevant. Record the check in **Due now**. Compare again to see the same dated review beside four separate answers, even before the next due date. An unknown or excluded guide scope withholds proof. Confirm Australian coverage and the circumstances of the request separately.
+
+The GET response adds `commonGuides`. Each entry pins a review by `{id, version}` and lists related controls by `{frameworkId, frameworkVersion, controlId}`. IDs use the existing tool and question keys. Versions identify the No Fries guide used for comparison. The check stores a date for its set of answers and no edition metadata for individual answers. The comparison makes no claim about which wording was originally answered.
+
+`POST { action: 'compare', requirementId, id, version }` reads one scoped link and its latest proof summary. The existing NZ and AU tool reads provide their own answers. Only the separate link and review actions write. No proof contents, scores or check answers are copied.
+
+Run `node scripts/tests/common-controls-browser.cjs /tmp/common-controls` with Playwright and Chromium for synthetic dashboard evidence.
