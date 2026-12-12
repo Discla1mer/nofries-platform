@@ -37,3 +37,11 @@ Before rollback stop the register writers. Run the [0050 inverse](../database/pr
 Install 0059 after 0058. Like 0050, it replaces the module and kind checks under a table lock, with a two-second lock wait and a 15-second statement cap. If it times out, retry in a quieter window. Verify the checksum, both validated checks, `nz_privacy_register_module_kind` and the trigger before deploying the paid service that writes these rows.
 
 To roll back, stop the register writers, then run the [0059 inverse](../database/proposals/0059-nz-privacy-register-records-rollback.sql) in one transaction, before any 0050 or 0048 inverse. Restoring the 0050 checks aborts the transaction if any register row exists, archived rows included. In that case keep the schema and use a forward fix.
+
+## Staff checks (#1624 G2)
+
+0066 follows the reserved 0063–0065 releases. Before installation, reconcile the exact migration catalogue and check that no intervening migration changed the 0059 module or kind lists. The branch alone does not prove that combined order. Validate both replacement checks, the two staff checks and the unique active-task index. The table scan and index build take an exclusive lock with a two-second lock wait and 15-second statement limit.
+
+The existing organisation and tenant policies, subject attribution, runtime grants and account wipe apply. Keep staff numbers separate from the directory that identifies them. Archive retains the row, including the role, dates and policy code. Account reset and deletion remove it. No email addresses, policy text or free-form personnel notes are required.
+
+Stop staff writers before the [0066 inverse](../database/proposals/0066-staff-checks-rollback.sql). Run in a reviewed transaction before the 0059 inverse. Any staff record, including an archived one, prevents rollback. Keep the schema and use a forward fix in that case.

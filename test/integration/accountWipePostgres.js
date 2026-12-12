@@ -659,6 +659,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(installed).toHaveLength(1);
         // Restore the exact 0048 schema before exercising its inverse.
         const privacyInverse = fs.readFileSync(path.join(__dirname, '../../database/proposals/0059-nz-privacy-register-records-rollback.sql'), 'utf8');
+        await tx(db, () => db.query(fs.readFileSync(require.resolve('../../database/proposals/0066-staff-checks-rollback.sql'), 'utf8')));
         await tx(db, () => db.query(privacyInverse));
         const supplierInverse = fs.readFileSync(path.join(__dirname, '../../database/proposals/0050-supplier-review-records-rollback.sql'), 'utf8');
         await tx(db, () => db.query(supplierInverse));
@@ -687,7 +688,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         }
         expect(await runtime(first, () => rows(db, `SELECT record_kind FROM ${toolsTable} ORDER BY record_kind`)))
             .toEqual([{ record_kind: 'ai_tool' }, { record_kind: 'licence' }]);
-        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0050_supplier_review_records.sql', '0059_nz_privacy_register_records.sql']);
+        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0050_supplier_review_records.sql', '0059_nz_privacy_register_records.sql', '0066_staff_checks.sql']);
         expect(await ledger()).toEqual(installed);
     });
 
@@ -828,6 +829,9 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
     });
 
     require('./supplierReviewStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
+    require('./staffCheckStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
     require('./nzPrivacyRegisterStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
