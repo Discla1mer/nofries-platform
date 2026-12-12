@@ -3055,7 +3055,7 @@
             // #1127 (persona run, 6 Dec 2026): a check answered all "I don't know" read
             // "0 of 16 answered", as if nothing had been sent. Lead with what was submitted.
             // v2 leaves a non-critical Not applicable answer out of total, so add it back to count what was submitted.
-            const submittedMetric = metric('Questions submitted', submittedCount(results) + ' submitted' + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''), 'ncsc-submitted-count');
+            const submittedMetric = metric('Answer totals', submittedCount(results) + ' submitted' + (results.notApplicable ? ' (' + results.notApplicable + ' not applicable)' : ''), 'ncsc-submitted-count');
             submittedMetric.append(node('p', '', results.completed + ' of ' + results.total + ' answered Yes, Partial or No (' + results.completion + ').'));
             submittedMetric.classList.add('ncsc-answer-totals');
             submittedMetric.append(answerMix());

@@ -1706,7 +1706,7 @@ describe('submitted assessment results', () => {
         metadata().questions.forEach((_, index) => choose(ui, index, 'unknown'));
         submitUi(ui); await until(() => ui.root.querySelector('.ncsc-result-metric'));
         const total = metadata().questions.length;
-        const card = ui.root.querySelectorAll('.ncsc-result-metric').find(metric => metric.querySelector('h3').textContent === 'Questions submitted');
+        const card = ui.root.querySelectorAll('.ncsc-result-metric').find(metric => metric.querySelector('h3').textContent === 'Answer totals');
         expect(card.textContent).toContain(total + ' submitted');
         expect(card.textContent).toContain('0 of ' + total + ' answered Yes, Partial or No');
         expect(ui.root.textContent).not.toMatch(/Questions answered/);
@@ -1718,7 +1718,7 @@ describe('submitted assessment results', () => {
         const panel = ui.root.querySelector('.ncsc-results');
         expect(panel.getAttribute('aria-label')).toBe('Assessment results');
         const metrics = panel.querySelectorAll('.ncsc-result-metric');
-        expect(metrics.map(card => card.querySelector('h3').textContent)).toEqual(['What you have in place', 'Questions submitted']);
+        expect(metrics.map(card => card.querySelector('h3').textContent)).toEqual(['What you have in place', 'Answer totals']);
         expect(metrics[0].querySelector('.ncsc-result-value').textContent).toBe('100% in place');
         expect(panel.querySelector('.ncsc-result-action')).toBeNull();
         // One figure is shown, so the caption does not talk about a lower and a higher figure.
@@ -1763,7 +1763,7 @@ describe('submitted assessment results', () => {
         expect(reported.querySelector('.score-band').textContent).toBe('Getting there');
         expect(reported.querySelector('.ncsc-meter').getAttribute('aria-hidden')).toBe('true');
         expect(panel.querySelector('.ncsc-result-method').textContent).toContain('The lower figure is what you reported as in place. The higher figure shows what could be in place if Unknown and Not applicable answers turn out to be in place.');
-        const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Questions submitted');
+        const resolved = panel.querySelectorAll('.ncsc-result-metric').find(card => card.querySelector('h3').textContent === 'Answer totals');
         expect(resolved.textContent).toContain('12 of 14'); expect(resolved.textContent).toContain('85.7%');
         const assessment = (await h.client.read('assessment-a')).assessment;
         const projected = resultModel(assessment, metadata(), h.organisationId);

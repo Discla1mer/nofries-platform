@@ -1357,7 +1357,7 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .ncsc-function-bars .ncsc-meter { grid-column: 1 / -1; grid-row: 2; }
 }
 .ncsc-scorecard .ncsc-result-action { margin-block-start: .6rem; }
-.ncsc-scorecard .ncsc-answer-totals { border-top: 1px solid var(--dashboard-line); padding-top: .75rem; }
+.ncsc-scorecard .ncsc-result-metric.ncsc-answer-totals { border-radius: 0; border-top: 1px solid var(--dashboard-line); padding-top: .75rem; }
 .ncsc-scorecard .ncsc-answer-totals :is(h3, .ncsc-submitted-count) { display: inline; font: inherit; }
 .ncsc-scorecard .ncsc-answer-totals h3 { margin-inline-end: .6rem; font-weight: 600; }
 @media print {

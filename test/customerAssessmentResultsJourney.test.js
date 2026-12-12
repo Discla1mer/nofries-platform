@@ -83,8 +83,9 @@ describe.each(['company', 'consultant'])('%s calculated assessment journey', acc
         const resultText = h.elements.dashboardApp.querySelector('.ncsc-results').textContent;
         function expectCalculatedResults() {
             const panel = h.elements.dashboardApp.querySelector('.ncsc-results');
-            expect(panel.querySelectorAll('.ncsc-result-metric').map(card => card.querySelector('.ncsc-result-value').textContent))
-                .toEqual(['75% in place', '14 submitted']);
+            const scorecard = panel.querySelector('.ncsc-scorecard');
+            expect(scorecard.querySelectorAll('.ncsc-result-value').map(value => value.textContent)).toEqual(['75% in place']);
+            expect(scorecard.querySelector('.ncsc-submitted-count').textContent).toBe('14 submitted');
             expect(panel.textContent).toContain('12 of 14 answered Yes, Partial or No');
             // The result leads with the lower figure (#266); the full range is still shown.
             expect(panel.textContent).toContain('Up to 89% if your 2 Unknown answers are Yes');
