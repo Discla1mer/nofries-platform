@@ -2963,7 +2963,9 @@
             // The board summary is on Results for every visit, not only when a campaign tag survived sign-up (#441 G04).
             // With Board Reports ready, the board document lives there (link above), not in a second drop-down here.
             if (!root.dataset.boardReportsRoute && (results || campaign === 'board' || campaign === 'insurance')) appendBoardSummary(fold('Board summary'));
-            if (submittedAnswerPack(acknowledged, metadata)) renderQuestionnaireAnswers(panel, results, fold('Insurer answers'));
+            const sources = new Map();
+            const pack = submittedAnswerPack(acknowledged, metadata);
+            if (pack) renderQuestionnaireAnswers(panel, results, fold('Insurer answers'), pack, sources);
             if (!results) {
                 panel.append(node('p', 'ncsc-warning', 'Results are unavailable for this submission. Your saved answers remain below. Reopen the assessment to try again.'),
                     button('Retry loading results', async function () {
@@ -3006,8 +3008,13 @@
                 domain.controls.forEach(function (control) {
                     const item = node('section', 'ncsc-result-control'); item.append(node('p', 'ncsc-result-control-title', plainControlTitle(control.title) + ' — ' + control.attainment));
                     control.questions.forEach(function (question) {
-                        item.append(node('h4', '', question.prompt), node('p', '', 'Saved answer: ' + question.answer + '. Weight: ' + question.weight + '.'));
+                        const prompt = node('h4', '', question.prompt);
+                        prompt.id = 'ncsc-source-' + question.itemId; prompt.tabIndex = -1;
+                        item.append(prompt, node('p', '', 'Saved answer: ' + question.answer + '. Weight: ' + question.weight + '.'));
                         if (question.rationale) item.append(node('p', 'ncsc-preserve-text', 'Why it is marked not applicable: ' + question.rationale));
+                        const back = node('div');
+                        sources.set(question.itemId, { prompt, back });
+                        item.append(back);
                         [['Suggested next actions', question.actions], ['Useful evidence', question.examples]].forEach(function (group) {
                             const heading = node('h4', '', group[0]);
                             if (group[0] === 'Suggested next actions') { heading.id = 'ncsc-improvement-' + question.itemId; heading.tabIndex = -1; }
@@ -3181,9 +3188,7 @@
             panel.append(section);
         }
         // Shown once (#717): the heading, then Copy, Print and CSV, then the answers. Links reach the whole panel.
-        function renderQuestionnaireAnswers(panel, results, into = panel) {
-            const pack = submittedAnswerPack(acknowledged, metadata);
-            if (!pack) return;
+        function renderQuestionnaireAnswers(panel, results, into, pack, sources) {
             const section = node('section', 'ncsc-questionnaire-answers');
             const title = node('h3', '', 'Answers for your insurer or customer questionnaire');
             title.id = 'ncsc-questionnaire-answers-title'; section.setAttribute('aria-labelledby', title.id);
@@ -3194,7 +3199,8 @@
             function exports() {
                 const controls = node('div', 'ncsc-questionnaire-answer-controls');
                 const actions = node('div', 'picture-toolbar');
-                const text = [title.textContent, scope, ...pack.items.map(item => item.question + '\n' + item.answer), pack.note].join('\n\n');
+                const text = [title.textContent, scope, ...pack.items.map(item =>
+                    item.question + '\n' + item.answer + (item.followUp ? '\nNext step: ' + item.followUp : '')), pack.note].join('\n\n');
                 const status = node('p', 'dashboard-muted'); status.setAttribute('role', 'status');
                 const input = node('textarea', 'ncsc-textarea'); input.id = 'ncsc-questionnaire-answer-text';
                 input.setAttribute('aria-label', 'Answers to copy'); input.rows = 12; input.readOnly = true; input.hidden = true;
@@ -3229,8 +3235,27 @@
             const first = resultsCampaign(win) === 'supplier' && pack.items.find(item => item.followUp);
             if (first) section.append(button('Jump to the first answer to verify', () => focusTarget(section.querySelector('[id="ncsc-supplier-first-evidence"]')), 'dashboard-button dashboard-button-secondary'));
             const list = node('ol', 'ncsc-answer-list');
-            pack.items.forEach(function (item) {
-                const row = node('li'); row.setAttribute('data-answer-id', item.id);
+            const total = pack.items.length;
+            const remaining = pack.items.filter(item => item.followUp).length;
+            const review = node('div', 'ncsc-questionnaire-answer-controls');
+            const count = node('p', '', remaining + ' of ' + total + ' answers to check.');
+            count.setAttribute('role', 'status');
+            review.append(count);
+            if (remaining && remaining < total) {
+                const filter = button('Show only answers to check', function () {
+                    const filtered = !list.classList.contains('ncsc-to-check');
+                    if (filtered) list.classList.add('ncsc-to-check');
+                    else list.classList.remove('ncsc-to-check');
+                    filter.textContent = filtered ? 'Show all answers' : 'Show only answers to check';
+                    count.textContent = filtered ? 'Showing only answers to check (' + remaining + ' of ' + total + ').' :
+                        remaining + ' of ' + total + ' answers to check.';
+                }, 'dashboard-button dashboard-button-secondary');
+                review.append(filter, node('p', 'dashboard-muted', 'Copy, print and CSV include all answers.'));
+            }
+            section.append(review);
+            pack.items.forEach(function (item, index) {
+                const row = node('li', item.followUp ? '' : 'ncsc-checked-row'); row.setAttribute('data-answer-id', item.id);
+                row.value = index + 1;
                 const question = node('h4', '', item.question);
                 if (item === first) { question.id = 'ncsc-supplier-first-evidence'; question.tabIndex = -1; }
                 row.append(question, node('p', '', item.answer));
@@ -3238,15 +3263,23 @@
                     const mapped = results && item.sourceQuestionId;
                     const action = node('p', '', item.followUp);
                     action.id = 'ncsc-pack-next-' + item.id; action.tabIndex = -1;
-                    const link = node('a', '', mapped ? 'View suggested improvement' : 'See what to check');
-                    const targetId = mapped ? 'ncsc-improvement-' + item.sourceQuestionId : action.id;
+                    const link = node('a', '', mapped ? 'View source question and next steps' : 'See what to check');
+                    const targetId = mapped ? 'ncsc-source-' + item.sourceQuestionId : action.id;
                     link.href = '#' + targetId;
                     if (!mapped) { action.hidden = true; link.setAttribute('aria-expanded', 'false'); link.setAttribute('aria-controls', action.id); }
                     link.addEventListener('click', function (event) {
                         event.preventDefault();
-                        const target = panel.querySelector('[id="' + targetId + '"]');
-                        if (!target) return;
-                        if (!mapped) { target.hidden = false; link.setAttribute('aria-expanded', 'true'); }
+                        const source = sources.get(item.sourceQuestionId);
+                        if (mapped && !source) return;
+                        const target = mapped ? source.prompt : action;
+                        if (mapped) {
+                            // Several drafts can share one source. Return to the row that opened it.
+                            source.back.replaceChildren(button('Back to this insurer answer', function () {
+                                openFolds(question, panel);
+                                question.tabIndex = -1;
+                                focusTarget(question);
+                            }, 'dashboard-text-button'));
+                        } else { target.hidden = false; link.setAttribute('aria-expanded', 'true'); }
                         openFolds(target, panel);
                         focusTarget(target);
                     });
@@ -4060,7 +4093,7 @@
         else openAssessment(initialAssessmentId);
         return controller;
     }
-    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapFixLink, gapWhy, splitQuestionTitles, topGaps, leadGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, submittedCount, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut,
+    return Object.freeze({ mount: mount, completedPlanAnswer, completedAnswerOffer, consultantViewer, gapHelp, managedSecurityPrice: MANAGED_SECURITY_PRICE, gapFixLink, gapWhy, splitQuestionTitles, topGaps, leadGaps, confirmNext, v2Shortfall, rankedGapSection, resultModel: resultModel, submittedAnswerPack, submittedCount, draftOverview, providerSummary: providerSummary, boardSummary: boardSummary, implementationExplanation, questionnaireAnswers: questionnaireAnswers, resultsCampaign: resultsCampaign, boardSummaryBlock: boardSummaryBlock, printOnly: printOnly, managedSecurityOffer: managedSecurityOffer, copySummary: copySummary, enoughAnswersToEstimate: enoughAnswersToEstimate, notApplicableLeftOut: notApplicableLeftOut,
         checkReminder, notApplicableRule: notApplicableRule, notApplicableWeight: notApplicableWeight, notApplicableWeightNote: notApplicableWeightNote,
         notApplicableNotConfirmedItemIds: V2_NA_NOT_CONFIRMED });
 }));

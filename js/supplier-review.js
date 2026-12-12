@@ -77,15 +77,12 @@
                 const summary = element('p', score === null ? 'Score withheld' : 'Score ' + score + '%');
                 summary.className = 'review-score';
                 card.append(element('h3', layerTitles[index]), summary, element('p', coverage + '% coverage'));
-                const details = document.createElement('details');
-                details.append(element('summary', 'Inspect ' + ['vendor evidence', 'settings evidence', 'reviewed observations'][index]));
                 const list = document.createElement('dl');
                 categories.forEach(([name, weight], i) => {
                     const [status, note] = evidence[i];
                     list.append(element('dt', name + ' (' + weight + '%) · ' + status), element('dd', note));
                 });
-                details.append(list);
-                card.append(details);
+                card.append(list);
                 return card;
             }));
             decision.value = choices.get(review.instance) || '';
