@@ -723,7 +723,7 @@ function registerRealPostgresTests() {
                 'dashboard_framework_revisions', 'dashboard_iso_report_artifacts', 'dashboard_iso_report_decisions',
                 'dashboard_reviewed_answers',
                 'dashboard_paid_framework_access', 'dashboard_organisation_name_changes', 'dashboard_organisation_profiles', 'dashboard_share_links', 'dashboard_consultant_assignments', 'dashboard_colleague_invitations', 'dashboard_answer_events', 'dashboard_applicability_reviews', 'dashboard_assessment_successions', 'dashboard_own_requirements', 'dashboard_tool_records',
-                'dashboard_policy_versions', 'dashboard_health_documents', 'dashboard_admin_report_imports', 'dashboard_device_health_reads', 'dashboard_provider_site_bindings',
+                'dashboard_policy_versions', 'dashboard_health_documents', 'dashboard_admin_report_imports', 'dashboard_device_health_reads', 'dashboard_provider_site_bindings', 'dashboard_access_review_receipts',
                 'dashboard_m365_connections', 'dashboard_mfa_registration_reads', 'dashboard_api_keys', 'dashboard_webhook_events', 'dashboard_webhook_endpoints',
                 'dashboard_obligation_profiles', 'dashboard_obligation_links', 'dashboard_obligation_reviews'];
             await ownerPool.query('TRUNCATE ' + tables.map(table => 'nofries.' + table).join(', '));
