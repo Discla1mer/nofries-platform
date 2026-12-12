@@ -331,6 +331,20 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 /* Register lists share the same desktop treatment while compact layouts stay in flow. */
 .nofries-dashboard .dashboard-register-filter, .dashboard-register-wide { display: none; }
 .dashboard-register-scroll { overflow-x: auto; }
+.custom-framework { overflow-wrap: anywhere; }
+.custom-framework fieldset {
+    min-width: 0; margin: 1.25rem 0 0; padding: 0 0 .5rem; border: 0; border-bottom: 1px solid var(--dashboard-line);
+}
+.custom-framework legend { max-width: 100%; padding: 0; font-weight: var(--dashboard-weight-emphasis); }
+.custom-framework fieldset label { display: flex; align-items: center; gap: .7rem; min-height: 2.75rem; cursor: pointer; }
+.custom-framework fieldset input { flex: none; width: 1.15rem; height: 1.15rem; }
+.custom-framework-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: 1rem; }
+.custom-framework .dashboard-attention-item { padding-block: .8rem; break-inside: avoid; }
+.custom-framework .dashboard-attention-item p { margin-block: .2rem 0; }
+@media print {
+    .custom-framework h3, .custom-framework h4 { break-after: avoid; }
+    .custom-framework .dashboard-attention-list { display: block; }
+}
 @media screen and (min-width: 1220px) {
     .nofries-dashboard .dashboard-register-filter:not([hidden]) { display: grid; max-width: 28rem; margin-block: 1rem .5rem; gap: .35rem; }
     .dashboard-register-wide:not([hidden]) { display: table; }
