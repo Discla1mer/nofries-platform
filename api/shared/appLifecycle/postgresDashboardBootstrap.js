@@ -38,29 +38,47 @@ function administer(authoriseAdministration, command, snapshot) {
     if (result !== true) fail('administration_denied', 403);
 }
 
-async function load(tx, scope, lock) {
+// The tenant lock must settle first: a writer may commit while we wait.
+// Each admission check then reads its own six scoped sets in one statement.
+// Keep the complete rows, cardinality checks and ordering of the separate reads.
+const SNAPSHOT_KEYS = ['organisation', 'membershipState', 'entitlementState', 'flags', 'advisor', 'usage'];
+const SNAPSHOT_SQL = 'SELECT ' + SNAPSHOT_KEYS.map(key => {
+    const order = key === 'advisor' ? ' ORDER BY assignment_id' : key === 'usage' ? ' ORDER BY grant_id' : '';
+    return `(SELECT COALESCE(json_agg(r${order}), '[]'::json) FROM nofries.${TABLES[key]} r ` +
+        `WHERE tenant_id = $1 AND organisation_id = $2) AS "${key}"`;
+}).join(', ');
+async function load(tx, scope, lock, batch = false) {
     const tenants = await tx.query(`SELECT * FROM nofries.dashboard_tenants WHERE tenant_id = $1 FOR ${lock}`, [scope.tenantId]);
     if (tenants.rows.length !== 1) fail('not_found', 404);
-    return loadAfterTenant(tx, scope, tenants.rows[0]);
+    return loadAfterTenant(tx, scope, tenants.rows[0], batch);
 }
 
-async function loadAfterTenant(tx, scope, tenantRow) {
+async function loadAfterTenant(tx, scope, tenantRow, batch) {
     scope = normaliseScope(scope, false);
     const tenant = readRow('tenant', tenantRow, scope);
-    const organisationRow = await selectOne(tx, 'organisation', scope);
-    if (!organisationRow) fail('not_found', 404);
-    const organisation = readRow('organisation', organisationRow, scope);
+    let grouped;
+    if (batch === true) {
+        const { rows } = await tx.query(SNAPSHOT_SQL, values(scope));
+        if (rows.length !== 1 || !SNAPSHOT_KEYS.every(key => Array.isArray(rows[0]?.[key]))) fail('stored_record_invalid', 409);
+        grouped = rows[0];
+    }
+    const one = async key => {
+        const row = grouped ? singleRow(grouped[key]) : await selectOne(tx, key, scope);
+        if (!row) fail('not_found', 404);
+        return readRow(key, row, scope);
+    };
+    const organisation = await one('organisation');
     const tenantAggregate = { schemaVersion: 1, tenant, organisations: [organisation] };
     resolveOrganisation(tenantAggregate, scope);
-    const membershipState = normaliseMembershipState(readRow('membershipState', await required(tx, 'membershipState', scope), scope));
-    const entitlementState = normaliseEntitlementState(readRow('entitlementState', await required(tx, 'entitlementState', scope), scope), tenantAggregate);
-    const flags = readRow('flags', await required(tx, 'flags', scope), scope);
+    const membershipState = normaliseMembershipState(await one('membershipState'));
+    const entitlementState = normaliseEntitlementState(await one('entitlementState'), tenantAggregate);
+    const flags = await one('flags');
     // Validate explicit flags without manufacturing defaults or requiring live access.
     resolveEntitlements(entitlementState, tenantAggregate, scope, '2000-01-01T00:00:00.000Z', flags);
-    const advisorRows = await tx.query('SELECT * FROM nofries.dashboard_advisor_assignments WHERE tenant_id = $1 AND organisation_id = $2 ORDER BY assignment_id', values(scope));
-    const advisorAssignments = advisorRows.rows.map(row => normaliseAdvisorAssignment(readRow('advisor', row, scope)));
-    const usageRows = await tx.query('SELECT * FROM nofries.dashboard_usage WHERE tenant_id = $1 AND organisation_id = $2 ORDER BY grant_id', values(scope));
-    const usage = usageRows.rows.map(row => validateUsage(readRow('usage', row, scope), entitlementState));
+    const advisorRows = grouped ? grouped.advisor : (await tx.query('SELECT * FROM nofries.dashboard_advisor_assignments WHERE tenant_id = $1 AND organisation_id = $2 ORDER BY assignment_id', values(scope))).rows;
+    const advisorAssignments = advisorRows.map(row => normaliseAdvisorAssignment(readRow('advisor', row, scope)));
+    const usageRows = grouped ? grouped.usage : (await tx.query('SELECT * FROM nofries.dashboard_usage WHERE tenant_id = $1 AND organisation_id = $2 ORDER BY grant_id', values(scope))).rows;
+    const usage = usageRows.map(row => validateUsage(readRow('usage', row, scope), entitlementState));
     const products = entitlementState.grants.filter(grant => own(TIERS, grant.code));
     if (usage.length !== products.length || products.some(grant => !usage.some(item => item.grantId === grant.grantId))) fail('usage_missing', 409);
     for (const assignment of advisorAssignments) {
@@ -320,10 +338,12 @@ function assertNext(proposed, old, scope) {
 }
 async function selectOne(tx, key, scope) {
     const rows = await tx.query(`SELECT * FROM nofries.${TABLES[key]} WHERE tenant_id = $1 AND organisation_id = $2`, values(scope));
-    if (rows.rows.length > 1) fail('stored_record_invalid', 409);
-    return rows.rows[0] || null;
+    return singleRow(rows.rows);
 }
-async function required(tx, key, scope) { const row = await selectOne(tx, key, scope); if (!row) fail('not_found', 404); return row; }
+function singleRow(rows) {
+    if (rows.length > 1) fail('stored_record_invalid', 409);
+    return rows[0] || null;
+}
 function readRow(key, row, scope) {
     if (!row || row.schema_version !== 1) fail('stored_record_invalid', 409);
     const value = detach(row.payload);
@@ -408,7 +428,7 @@ function hash(value) { return createHash('sha256').update(canonical(value)).dige
 function freeze(value) { if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.values(value).forEach(freeze); Object.freeze(value); } return value; }
 
 const dataStorage = Object.freeze({
-    loadSnapshotForShare(tx, scope) { return load(tx, scope, 'SHARE'); },
+    loadSnapshotForShare(tx, scope, batch) { return load(tx, scope, 'SHARE', batch); },
     loadSnapshotForUpdate(tx, scope) { return load(tx, scope, 'UPDATE'); },
     updateTenant(tx, row) { return put(tx, 'tenant', row, false); },
     updateOrganisation(tx, row) { return put(tx, 'organisation', row, false); },
