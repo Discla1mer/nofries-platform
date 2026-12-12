@@ -583,6 +583,15 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             const reused = await repository.readReviewedAnswers(a.context, { assessmentId: 'assessment-b' });
             expect(reused.answers[0]).toMatchObject({ version: 2, wordingVersion: 1, wordingReviewedAt: read.answers[0].reviewedAt,
                 wordingSubmittedAt: read.answers[0].submittedAt, sourceAssessmentId: 'assessment-b' });
+            const { createNcscQuestionnaireMetadata } = require('../../api/shared/ncscQuestionnaireMetadata');
+            const { fromCheck, suggest, stillCurrent } = require('../../api/shared/ownRequirements/questionnaireSources');
+            const candidates = library => fromCheck(next.assessment, createNcscQuestionnaireMetadata(), a.scope.organisationId, [], NOW, library);
+            const question = read.answers[0].question;
+            const [older] = suggest(question, candidates(read), true);
+            expect(older).toMatchObject({ draft: command.answer, saved: true });
+            const latest = candidates(reused);
+            expect(stillCurrent(older, question, latest)).toBe(false);
+            expect(suggest(question, latest, true)[0].history.join(' ')).toContain('Wording from');
         });
 
         test('#948 an amend retry with the same key replays without another charge, receipt or link; concurrent amends cannot fork', async () => {

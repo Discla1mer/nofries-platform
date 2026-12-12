@@ -35,7 +35,7 @@ test('download requires a non-empty review of every answer and keeps spreadsheet
     }
 });
 
-function open({ canWrite = true, gate = content => content(), sources } = {}) {
+function open({ canWrite = true, gate = content => content(), sources, savedSources } = {}) {
     const { root, window } = createDom();
     const requirements = [{ requirementId: 'first', name: 'Record <b>restores</b>?', source: 'Insurer', status: 'met' },
         { requirementId: 'second', name: 'Unrelated terms', source: 'Customer', status: 'not_started' }];
@@ -47,7 +47,7 @@ function open({ canWrite = true, gate = content => content(), sources } = {}) {
     window.Blob = Blob;
     window.confirm = () => true;
     const view = register.mount(root, { canWrite, requirements, importRequirements: write, update: write,
-        questionnairePort: { gate, check, isCurrent, sources } });
+        questionnairePort: { gate, check, isCurrent, sources, savedSources } });
     const button = label => root.querySelectorAll('button').find(el => el.textContent === label);
     const answer = value => {
         const area = root.querySelector('textarea');
@@ -220,4 +220,52 @@ test.each(['edit', 'leave', 'switch'])('late suggestions cannot overwrite a draf
     await tick();
     expect(root.textContent).not.toContain(match.prompt);
     if (change === 'edit') expect(root.querySelector('textarea').value).toBe('I have started.');
+});
+
+test('saved wording needs explicit confirmation, fresh review and an unchanged library at download', async () => {
+    const saved = { ...match, saved: true, history: ['Saved draft reviewed 6 May 2026'] };
+    const savedSources = jest.fn().mockResolvedValueOnce([saved]).mockResolvedValueOnce([{ ...saved, revision: 'changed' }]);
+    const { root, button, answer, url, write } = open({ sources: jest.fn(), savedSources });
+    button('Insurer (1)').click();
+    expect(savedSources).not.toHaveBeenCalled();
+    button('Find a saved draft').click();
+    await tick();
+    expect(root.textContent).toContain(saved.history[0]);
+    const use = button('Use saved wording');
+    expect(use.disabled).toBe(true);
+    use.click();
+    expect(root.querySelector('textarea').value).toBe('');
+    const confirm = root.querySelector('input');
+    confirm.checked = true;
+    for (const fn of confirm.events.change) fn();
+    expect(use.disabled).toBe(false);
+    use.click();
+    expect(root.querySelector('textarea').value).toBe(match.answer);
+    expect(root.textContent).toContain('Draft');
+    answer('New wording');
+    button('Mark as reviewed').click();
+    button('Download reviewed CSV').click();
+    await tick();
+    expect(savedSources.mock.calls).toEqual([[], []]);
+    expect(root.textContent).toContain('A saved draft or its source has changed');
+    expect(button('Download reviewed CSV')).toBeUndefined();
+    expect(url.createObjectURL).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+});
+
+test('unavailable library leaves ordinary check drafts and download independent', async () => {
+    const savedSources = jest.fn().mockRejectedValue(new Error('unavailable'));
+    const { root, button, url } = open({ sources: async () => [match], savedSources });
+    button('Insurer (1)').click();
+    button('Find a saved draft').click();
+    await tick();
+    expect(root.textContent).toContain('Saved drafts are unavailable');
+    button('Find a draft from my check').click();
+    await tick();
+    button('Use this draft').click();
+    button('Mark as reviewed').click();
+    button('Download reviewed CSV').click();
+    await tick();
+    expect(savedSources).toHaveBeenCalledTimes(1);
+    expect(url.createObjectURL).toHaveBeenCalledTimes(1);
 });
