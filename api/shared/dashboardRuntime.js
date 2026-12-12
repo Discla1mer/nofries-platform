@@ -243,6 +243,17 @@ function createDashboardResourceRuntime(options) {
                 } catch (error) { throw error instanceof ToolRecordsError ? error : new ToolRecordsError(); }
                 finally { if (pair) pair.finish(); }
             }
+            async function policyVersions(account, command, onDisclosure) {
+                const policies = require('./policyVersions');
+                const name = ['save','publish'].includes(command.action) ? 'policy.write' : 'policy.read';
+                const pair = binding.createOperation(name, context, { account: { account, action: command.action } });
+                try {
+                    const result = await policies.execute(pair, context, command);
+                    pair.assertReportDisclosure();
+                    onDisclosure(pair.assertReportDisclosure);
+                    return result;
+                } finally { pair.finish(); }
+            }
             async function adminReport(account, command, onDisclosure) {
                 const reports = require('./adminReports/confirmedImport');
                 const pair = binding.createOperation(reports.operation, context, { account, operationId: command.operationId });
@@ -368,7 +379,7 @@ function createDashboardResourceRuntime(options) {
                 ...(consultantAssignmentsEnabled ? { consultantAssignments: consultants } : {}),
                 ...(activityLogEnabled ? { activity } : {}),
                 ...(organisationProfileEnabled ? { organisationProfile: profile } : {}),
-                ...(paidFrameworksEnabled ? { adminReport, deviceHealth, microsoft365, googleWorkspace, obligations, healthPacks, apiKeys, webhooks } : {}),
+                ...(paidFrameworksEnabled ? { policyVersions, adminReport, deviceHealth, microsoft365, googleWorkspace, obligations, healthPacks, apiKeys, webhooks } : {}),
                 toolRecords: tools,
                 ...(shareLinksEnabled ? { shareLinks: shares } : {}),
                 ...(paidFrameworksEnabled ? { async paid(route, body, cursor, onDisclosure) {

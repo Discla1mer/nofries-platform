@@ -6,7 +6,8 @@ const deviceHealth = require('../integrations/dattoDeviceHealthImport');
 const microsoft365 = require('../integrations/microsoft365Connection');
 const googleWorkspace = require('../integrations/googleWorkspaceConnection');
 // Confirmed evidence imports share one review-then-confirm authority path.
-const REPORTS = Object.freeze({ [adminReports.operation]: adminReports, [deviceHealth.operation]: deviceHealth,
+const policies = require('../policyVersions');
+const REPORTS = Object.freeze({ 'policy.read': policies, 'policy.write': policies, [adminReports.operation]: adminReports, [deviceHealth.operation]: deviceHealth,
     [microsoft365.operation]: microsoft365, [googleWorkspace.operation]: googleWorkspace });
 const isReport = name => Object.hasOwn(REPORTS, name);
 const serverTiming = require('../serverTiming');
@@ -103,6 +104,7 @@ function webhookChange(name, action) {
     if (name === 'improvement.execute') return ['actions.updated', 'improvement_plan'];
     // A new Health proof pack or supplier confirmation; an exact retry audits as a read and queues nothing.
     if (HEALTH_WRITES.includes(name)) return ['health.updated', 'health'];
+    if (name === 'policy.write') return null;
     if (name === EVIDENCE_UPLOAD || isReport(name)) return ['evidence.updated', 'evidence'];
     return null;
 }
@@ -828,7 +830,7 @@ async function writeAudit(inv, operation, event) {
     const c = active.context, value = inv.inspect(() => fields(copy(event, MAX_SMALL), EVENT_FIELDS));
     if (value.requestId !== inv.capture.requestId || value.actorSubjectKey !== subjectOf(inv.capture.identityPayload) ||
         value.tenantId !== c.scope.tenantId || value.organisationId !== c.scope.organisationId) inv.deny();
-    const evidenceRead = operation.name === 'evidence.read', evidenceUpload = operation.name === EVIDENCE_UPLOAD || isReport(operation.name);
+    const evidenceRead = operation.name === 'evidence.read' || operation.name === 'policy.read', evidenceUpload = operation.name === EVIDENCE_UPLOAD || isReport(operation.name);
     const improvement = IMPROVEMENT_OPERATIONS.includes(operation.name), contact = operation.name === CONTACT_OPERATION, details = operation.name === 'representative.record';
     const profile = WRITE_MANAGE_OPERATIONS.includes(operation.name) || operation.name === 'api.key.write' || operation.name === 'webhook.write';
     const toolWrite = TOOL_OPERATIONS.includes(operation.name) && operation.name.endsWith('.write');
