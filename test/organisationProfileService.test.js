@@ -3,7 +3,7 @@
 // Organisation profile service (#608 step 2) against a scripted transaction.
 // Native SQL, the row-level policy and the permission checks are covered in
 // test/integration/organisationProfileHttpPostgres.js.
-const { OrganisationProfileError, normaliseOrganisationProfile, organisationProfile, readProfileNames, READ_SQL, INSERT_SQL, UPDATE_SQL, NAMES_SQL } =
+const { OrganisationProfileError, normaliseOrganisationProfile, organisationProfile, readProfileNames, READ_SQL, INSERT_SQL, UPDATE_SQL, NAMES_SQL, SIGN_UP_NAME_SQL } =
     require('../api/shared/organisationProfile/organisationProfileService');
 
 const SUBJECT = '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222';
@@ -19,6 +19,7 @@ function harness(initial = null) {
         async query(sql, params) {
             calls.push(sql);
             if (sql === READ_SQL) return { rows: row ? [{ ...row }] : [] };
+            if (sql === SIGN_UP_NAME_SQL) return { rows: [{ name: 'Harbour Workshop' }] };
             if (sql === INSERT_SQL) {
                 if (row) return { rowCount: 0 };
                 row = { revision: 1, website: params[2], industry: params[3], region: params[4], size_band: params[5],
@@ -48,6 +49,8 @@ test('an organisation with no profile reads as revision 0 with every field empty
     // The closed lists travel with a read so the form offers exactly what is accepted.
     expect(read.choices.industries[0]).toEqual({ code: 'agriculture', label: 'Farming, forestry and fishing' });
     expect(read.choices.regions).toHaveLength(17); expect(read.choices.sizeBands).toHaveLength(6);
+    // #922: the sign-up name comes with a read, so a cleared correction can show it again.
+    expect(read.signUpName).toBe('Harbour Workshop');
     expect(h.events).toEqual([]);
 });
 

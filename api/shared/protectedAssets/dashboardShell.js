@@ -1237,7 +1237,8 @@
             Promise.all([port.read(), savedDetails]).then(function (loaded) {
                 if (disposed || !main.contains(section)) return;
                 const profile = loaded[0];
-                if (profile.displayName === null) signUpName = organisationName;
+                signUpName = typeof profile.signUpName === 'string' && profile.signUpName ? profile.signUpName
+                    : profile.displayName === null ? organisationName : null;
                 // Saved details already show a corrected name; only the originals count as the baseline.
                 if (loaded[1] && profile.boardName === null) details = loaded[1];
                 const form = element('form', 'dashboard-profile-form'); form.noValidate = true;
@@ -1267,11 +1268,21 @@
                         boardName: names.boardName, boardRole: names.boardRole }).then(function (result) {
                         if (disposed) return;
                         if (result.status === 'saved') {
-                            // Cleared: the sign-up name returns. It is known here unless the page opened with a correction.
+                            // Cleared: the sign-up name returns.
                             organisationName = result.profile.displayName || signUpName || organisationName;
                             organisationNameNodes.forEach(function (node) { node.textContent = organisationName; });
                             show(result.profile);
                             onBoardNames(fieldsByKey.boardName.value, fieldsByKey.boardRole.value);
+                            // Cleared a correction made before this page opened: show the saved details again.
+                            if (result.profile.boardName === null && !details && options.representativeDetails &&
+                                typeof options.representativeDetails.read === 'function') {
+                                Promise.resolve().then(function () { return options.representativeDetails.read(); }).then(function (value) {
+                                    if (disposed || !value || value.status !== 'ready' || !value.details || fieldsByKey.boardName.value) return;
+                                    details = value.details;
+                                    fieldsByKey.boardName.value = details.name; fieldsByKey.boardRole.value = details.role;
+                                    onBoardNames(details.name, details.role);
+                                }, function () {});
+                            }
                             status.textContent = 'Organisation details saved.';
                         }
                         else if (result.status === 'conflict') { show(result.profile); status.textContent = 'Someone else changed these details. The latest are shown; check them and save again.'; }

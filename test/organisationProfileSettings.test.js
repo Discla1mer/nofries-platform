@@ -153,6 +153,21 @@ describe('names', () => {
         h.controller.destroy();
     });
 
+    test('clearing a correction made earlier shows the sign-up name and saved details again', async () => {
+        let reads = 0;
+        const original = { read: async () => { reads += 1; return { schemaVersion: 1, status: 'ready',
+            details: reads === 1 ? { name: 'Aroha', role: 'Chair' } : { name: 'Sam Test', role: 'Director' } }; } };
+        const port = savingPort({ revision: 4, displayName: 'Kauri Ltd', boardName: 'Aroha', boardRole: 'Chair', signUpName: 'Harbour Workshop (synthetic)' }, []);
+        const h = mount(port, { representativeDetails: original }); await flush();
+        for (const key of ['displayName', 'boardName', 'boardRole']) h.byId('organisation-profile-' + key).value = '';
+        h.submit(); await flush(); await flush();
+        expect(h.byId('organisation-profile-displayName').value).toBe('Harbour Workshop (synthetic)');
+        expect(h.dom.root.querySelectorAll('strong').map(node => node.textContent)).not.toContain('Kauri Ltd');
+        expect(h.byId('organisation-profile-boardName').value).toBe('Sam Test');
+        expect(h.byId('settings-saved-details').textContent).toBe('On your board summary: Sam Test, Director.');
+        h.controller.destroy();
+    });
+
     test('a name without a role is stopped before saving', async () => {
         const saves = [];
         const h = mount(savingPort({}, saves)); await flush();

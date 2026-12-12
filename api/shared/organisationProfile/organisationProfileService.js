@@ -40,6 +40,10 @@ const UPDATE_SQL = `UPDATE nofries.dashboard_organisation_profiles
     SET revision=revision+1, website=$4, industry=$5, region=$6, size_band=$7, display_name=$8, board_name=$9, board_role=$10,
         updated_at=$11, updated_by=$12
     WHERE tenant_id=$1 AND organisation_id=$2 AND revision=$3`;
+// A read also carries the sign-up name, so Settings can show it again after a
+// correction is cleared (#922). The tenant record is read only, never written.
+const SIGN_UP_NAME_SQL = `SELECT payload->>'displayName' AS name FROM nofries.dashboard_organisations
+    WHERE tenant_id=$1 AND organisation_id=$2`;
 // Display reads for the dashboard context and the board summary (#922).
 const NAMES_SQL = `SELECT display_name, board_name, board_role
     FROM nofries.dashboard_organisation_profiles WHERE tenant_id=$1 AND organisation_id=$2`;
@@ -128,7 +132,11 @@ async function organisationProfile({ database, context: contextInput, clock, aud
     const scope = context.scope;
     return database.withTenantTransaction(scope.tenantId, async tx => {
         const current = await readProfile(tx, scope);
-        if (!command) return Object.freeze({ ...current, choices: CHOICES });
+        if (!command) {
+            const { rows } = await tx.query(SIGN_UP_NAME_SQL, [scope.tenantId, scope.organisationId]);
+            if (!Array.isArray(rows) || rows.length !== 1 || typeof rows[0].name !== 'string' || !rows[0].name) fail();
+            return Object.freeze({ ...current, signUpName: rows[0].name, choices: CHOICES });
+        }
         if (command.expectedRevision !== current.revision) return Object.freeze({ conflict: current });
         // A form without the name fields keeps the saved names.
         const next = Object.hasOwn(command, 'displayName') ? command : { ...command,
@@ -150,4 +158,4 @@ async function organisationProfile({ database, context: contextInput, clock, aud
 }
 
 module.exports = { OrganisationProfileError, normaliseOrganisationProfile, organisationProfile, profileFromRow, readProfileNames,
-    READ_SQL, INSERT_SQL, UPDATE_SQL, NAMES_SQL };
+    READ_SQL, INSERT_SQL, UPDATE_SQL, NAMES_SQL, SIGN_UP_NAME_SQL };

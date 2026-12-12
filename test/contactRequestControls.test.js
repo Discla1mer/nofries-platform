@@ -283,7 +283,7 @@ describe('dashboard loader', () => {
             const h = harness(); await ready(h, session); await settings(h);
             const [read] = profileCalls(h);
             expect(read.init.method).toBe('GET'); expect(read.init.headers['X-NoFries-Dashboard-Generation']).toBe(GA);
-            await h.reply(h.requests.indexOf(read), 200, stored({ revision: 4, industry: 'retail', choices: CHOICES }));
+            await h.reply(h.requests.indexOf(read), 200, stored({ revision: 4, industry: 'retail', choices: CHOICES, signUpName: 'Harbour Workshop' }));
             expect(byId(h, 'organisation-profile-industry').value).toBe('retail');
             const form = h.elements.dashboardApp.querySelector('form');
             for (const fn of form.events.submit) fn({ preventDefault() {} }); await settle();
@@ -301,11 +301,11 @@ describe('dashboard loader', () => {
             expect(byId(h, 'organisation-profile-status').textContent).toBe('Only an organisation admin can change these details.');
         });
         // #922: a profile with malformed names fails closed in the loader.
-        test.each([{ displayName: ' Kauri' }, { displayName: 'x'.repeat(201) }, { boardName: 'Aroha', boardRole: null }, { boardRole: '<b>' , boardName: 'A' }])(
+        test.each([{ displayName: ' Kauri' }, { signUpName: '' }, { displayName: 'x'.repeat(201) }, { boardName: 'Aroha', boardRole: null }, { boardRole: '<b>' , boardName: 'A' }])(
             'a profile with %j is refused', async values => {
                 const h = harness(); await ready(h, account({ organisationProfileAvailable: true })); await settings(h);
                 const [read] = profileCalls(h);
-                await h.reply(h.requests.indexOf(read), 200, stored({ ...values, choices: CHOICES }));
+                await h.reply(h.requests.indexOf(read), 200, stored({ choices: CHOICES, signUpName: 'Harbour Workshop', ...values }));
                 expect(byId(h, 'organisation-profile-status').textContent).toBe('Your organisation details could not be loaded. Refresh to try again.');
             });
     });

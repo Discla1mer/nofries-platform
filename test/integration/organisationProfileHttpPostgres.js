@@ -79,6 +79,8 @@ module.exports = function registerOrganisationProfileHttpPostgres({ ncscHttpSetu
             expect(saved.body).toMatchObject({ revision: 1, displayName: 'Kauri Builders Limited', boardName: 'Aroha Ngata', boardRole: 'Director' });
             const after = await h.get('bootstrap', h.generation); httpJson(after, 200);
             expect(after.body.context.displayName).toBe('Kauri Builders Limited');
+            // A read carries the sign-up name so Settings can show it again after clearing.
+            expect((await h.get(ROUTE, h.generation)).body.signUpName).toBe(signUpName);
             const tenant = (await getOwnerPool().query(`SELECT payload->>'displayName' AS name FROM nofries.dashboard_organisations
                 WHERE tenant_id = $1`, [h.binding.scope.tenantId])).rows[0];
             expect(tenant.name).toBe(signUpName);
