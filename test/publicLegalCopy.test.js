@@ -90,7 +90,15 @@ test('the privacy notice describes dashboard contact requests and their retentio
     const privacy = read('privacy.html');
     expect(privacy).toContain('If you ask us to contact you from your dashboard, we record the request (your organisation, your sign-in, the topic and the date)');
     expect(privacy).toContain('Contact requests: 24 months.');
-    expect(privacy).toContain('Last updated: 10 December 2026.');
+    expect(privacy).toContain('Last updated: 12 December 2026.');
+});
+
+// #1495: the notice names who sends the sign-up code, and the unsubscribe claim covers only our own emails.
+test('the privacy notice names the sender of sign-up codes', () => {
+    const privacy = read('privacy.html');
+    expect(privacy).toContain('Microsoft sends your sign-up and sign-in codes from account-security-noreply@accountprotection.microsoft.com.');
+    expect(privacy).toContain('Our own account and reminder emails each have an unsubscribe link');
+    expect(privacy).not.toContain('Account and reminder emails. Each has an unsubscribe link');
 });
 
 test('the privacy notice states New Zealand storage and the Australian sign-in identity exactly (NZ move, 28 Nov 2026)', () => {
