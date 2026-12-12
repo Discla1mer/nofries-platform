@@ -141,6 +141,16 @@ describe('original operator issuance and private runtime capture', () => {
         expect(h.proofStore.createOriginalProof).toHaveBeenCalledTimes(1);
     });
 
+    test('#734: a wrapped sign-in records the session list entry with a coarse device label', async () => {
+        const h = harness();
+        const input = await h.begin(); input.userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36';
+        await h.adapter.callbackService.completeLogin(input);
+        const lists = [...h.store.sessionLists.values()];
+        expect(lists).toHaveLength(1);
+        expect(lists[0].sessions.map(item => item.device)).toEqual(['Chrome on Windows']);
+        expect(JSON.stringify(lists)).not.toContain('Mozilla');
+    });
+
     test.each([
         ['nonce', { nonce: 'invalid' }], ['tenant', { tid: SECOND }],
         ['subject', { oid: EPOCH }], ['audience', { aud: EPOCH }], ['issuer', { iss: 'https://attacker.invalid' }]

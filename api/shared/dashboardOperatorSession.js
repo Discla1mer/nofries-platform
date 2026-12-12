@@ -78,6 +78,11 @@ function createDashboardSession(options, customer) {
             store.loadSignOutEpoch = auth.store.loadSignOutEpoch.bind(auth.store);
             store.updateSignOutEpoch = auth.store.updateSignOutEpoch.bind(auth.store);
         }
+        // #734: the person's session list for Settings, both methods or neither.
+        if (auth.store && typeof auth.store.loadSessionList === 'function' && typeof auth.store.updateSessionList === 'function') {
+            store.loadSessionList = auth.store.loadSessionList.bind(auth.store);
+            store.updateSessionList = auth.store.updateSessionList.bind(auth.store);
+        }
         fields(options.proofStore, ['createOriginalProof', 'readOriginalProof']);
         proof = Object.fromEntries(['createOriginalProof', 'readOriginalProof'].map(name => {
             if (typeof options.proofStore[name] !== 'function') throw unavailable();
