@@ -13,6 +13,13 @@ test('the page is labelled as a fictional example before anything else', () => {
     expect(html).toContain('Harbourview Logistics');
 });
 
+test('the public guide explains ranking above the gaps without a disclosure', () => {
+    const gaps = html.split('aria-labelledby="sample-top-gaps"')[1].split('</section>')[0];
+    expect(gaps).not.toMatch(/<(?:details|summary)\b|\shidden\b/);
+    expect(gaps.split('<ol')[0]).toContain('each question’s weight');
+    expect(gaps).toContain('not an official NCSC priority');
+});
+
 test('figures and top five gaps match the real result view for the same answers', () => {
     const { gaps, result } = sampleResult();
     expect(text(html)).toContain('Reported implementation ' + result.attainment);

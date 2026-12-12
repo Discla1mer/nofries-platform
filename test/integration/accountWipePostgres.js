@@ -573,6 +573,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         await expect(tx(db, () => db.query(rollback))).rejects.toThrow('obligation_storage_in_use');
         await db.query('BEGIN');
         try {
+            await db.query(fs.readFileSync(require.resolve('../../database/proposals/0065-risk-reviews-rollback.sql'), 'utf8'));
             // Remove the empty dependent 0052 storage before rehearsing the inverse of 0049.
             await db.query(fs.readFileSync(require.resolve('../../database/proposals/0052-health-workflow-documents-rollback.sql'), 'utf8'));
             for (const table of obligations.tables) await db.query('DELETE FROM nofries.' + table);
@@ -833,7 +834,13 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
     require('./nzPrivacyRegisterStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
+    require('./policyVersionsPostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
     require('./healthWorkflowDocumentsPostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
+    require('./riskReviewStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
     require('./auditorStoragePostgres')({ connect, account, wipeTarget, footprint, tx, asRuntime,

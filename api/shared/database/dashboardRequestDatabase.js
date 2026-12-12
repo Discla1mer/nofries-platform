@@ -634,7 +634,8 @@ async function businessContext(inv, tx, routing) {
 async function loadAuthority(inv, operation, context, shared = false) {
     try {
         const snapshot = await (!shared && (['framework.write', 'ncsc.execute', 'evidence.read', EVIDENCE_UPLOAD, 'consultant.remove', 'tool.own_requirements.write', 'obligation.write', 'api.key.write', 'webhook.write', ...HEALTH_WRITES, ...IMPROVEMENT_OPERATIONS].includes(operation.name) || isReport(operation.name)) ? dataStorage.loadSnapshotForUpdate : dataStorage.loadSnapshotForShare)(
-            Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope);
+            Object.freeze({ query: (sql, params) => inv.query(context.tx, sql, params) }), context.scope,
+            operation.name === 'host.resource' && operation.resource.requiresGeneration);
         if (supplierReviewOperation(operation.name) || OBLIGATION_OPERATIONS.includes(operation.name) || HEALTH_OPERATIONS.includes(operation.name) || INTEGRATION_OPERATIONS.includes(operation.name) ||
             inv.options.paidFrameworksEnabled === true && (['framework.read', 'framework.write', 'framework.status', EVIDENCE_UPLOAD].includes(operation.name) || isReport(operation.name))) {
             const tx = { query: (sql, params) => inv.query(context.tx, sql, params) };
@@ -1628,7 +1629,7 @@ async function hostOperation(inv, routing, resource) {
         try {
             inv.now();
             const response = await repository.readAdmissionSnapshot(routing.scope,
-                Object.freeze({ authenticated: true, subjectKey: subjectOf(inv.capture.identityPayload) }));
+                Object.freeze({ authenticated: true, subjectKey: subjectOf(inv.capture.identityPayload) }), resource.requiresGeneration);
             // Keep the sealed frame through helper release and this last outer
             // disclosure observation. A known COMMIT never enables recovery.
             inv.now(); return response;

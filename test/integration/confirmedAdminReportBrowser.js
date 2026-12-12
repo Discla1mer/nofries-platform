@@ -38,13 +38,19 @@ module.exports = function register({ withLoopbackBrowser, resourceSetup, NCSC_SU
                     const split = cookie.indexOf('=');
                     await context.addCookies([{ name: cookie.slice(0, split), value: cookie.slice(split + 1), url: origin, httpOnly: true, secure: true }]);
                     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-                    const page = await context.newPage(), commands = [];
+                    const page = await context.newPage(), commands = [], reads = [];
                     await page.clock.setFixedTime(new Date(f.state.now));
                     page.on('request', req => {
+                        if (req.method() === 'GET') reads.push(new URL(req.url()).pathname);
                         if (new URL(req.url()).pathname === '/api/dashboard/evidence/admin-reports') commands.push(req.postDataJSON());
                     });
                     await page.goto(origin + '/dashboard#evidence');
                     await page.getByRole('button', { name: 'Open Improvement Plan' }).waitFor();
+                    for (const path of ['session', 'ncsc/assessments', 'improvement/plans']) {
+                        expect(reads.filter(value => value === '/api/dashboard/' + path)).toHaveLength(1);
+                    }
+                    expect(reads.filter(value => value === '/api/dashboard/organisations/paid-framework-status'))
+                        .toHaveLength(type === 'consultant' ? 1 : 0);
                     const panel = page.getByRole('region', { name: 'Admin report preview' });
                     expect(await panel.count()).toBe(allowed ? 1 : 0);
                     if (!allowed) return;
