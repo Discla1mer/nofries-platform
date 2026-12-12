@@ -1994,6 +1994,15 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
 .dashboard-review-requests { margin-block: 1.25rem; padding-block-start: 1rem; border-top: 1px solid var(--dashboard-line); }
 .dashboard-review-requests > p { max-width: 60ch; }
 
+/* Policy drafts on Evidence */
+.nofries-dashboard .policy-draft { margin-block: 1rem; overflow-wrap: anywhere; }
+.nofries-dashboard .policy-draft summary { cursor: pointer; padding-block: .75rem; font-weight: 700; }
+.nofries-dashboard .policy-draft .dashboard-field { grid-template-columns: minmax(0, 1fr); max-width: 48rem; }
+.nofries-dashboard .policy-draft :is(input, textarea, select) { min-width: 0; }
+.nofries-dashboard .policy-control { display: flex; align-items: center; min-height: 2.75rem; gap: .5rem; }
+.nofries-dashboard .policy-copy { white-space: pre-wrap; max-width: 70ch; line-height: 1.6; }
+.nofries-dashboard .policy-draft .dashboard-contact-actions { margin-block-start: 1rem; }
+
 /* Settings • private trust page */
 .trust-checks { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .trust-checks legend { padding: 0; font-weight: bold; }

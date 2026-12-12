@@ -2044,7 +2044,7 @@
                 childRoot.append(element('p', '', 'The Improvement Plan could not load. Reopen it through your authenticated dashboard.'));
             }
         }
-        // #1084: Evidence and Board Reports are read-only pages, so leaving them never needs a prompt.
+        // Evidence can hold an unsaved policy draft. Other tools may leave immediately.
         function renderTool(mountTool, name) {
             const childRoot = element('div', 'dashboard-tool-workspace'); main.append(childRoot);
             try {
@@ -2057,7 +2057,7 @@
                     }
                 });
                 if (!result || typeof result.destroy !== 'function') throw new Error('invalid_child');
-                child = { destroy: result.destroy, requestLeave: function (accept) { return accept(); } };
+                child = { destroy: result.destroy, requestLeave: result.requestLeave || (accept => accept()) };
             } catch (_) {
                 childRoot.replaceChildren();
                 childRoot.append(element('p', '', name + ' could not load. Refresh the page to try again.'));
@@ -2246,6 +2246,15 @@
             });
             catalogue.append(cards);
         }
+        function navigateUnmanaged() {
+            const hash = win.location.hash;
+            navigate(hash, false).then(accepted => {
+                if (!accepted && active() && current.key === 'evidence' && win.location.hash === hash) {
+                    win.history.replaceState(null, '', '#' + current.route);
+                }
+            });
+            main.querySelector('h1').focus();
+        }
         function handleLocation(eventType) {
             if (!active()) return;
             if (win.location.hash === '#organisations' && typeof options.onOpenOrganisations === 'function') {
@@ -2273,7 +2282,7 @@
             }
             if (unmanagedBoundaryHash !== null && win.location.hash === unmanagedBoundaryHash) { unmanagedBoundaryHash = null; return; }
             unmanagedBoundaryHash = null;
-            if (!managedHistory) { navigate(win.location.hash, false); main.querySelector('h1').focus(); return; }
+            if (!managedHistory) { navigateUnmanaged(); return; }
             let entry = readEntry();
             if (!entry && eventType === 'hashchange' && observedEntry) {
                 const target = resolveRoute(win.location.hash) || first;
@@ -2285,9 +2294,12 @@
                 // This is an unmanaged boundary, never a guessed go() delta.
                 if (travelling) { travelling.resolve(false); travelling = null; }
                 if (navigation) { navigation.resolve(false); navigation = null; }
-                if (child) { child.destroy(); child = null; }
                 managedHistory = false; observedEntry = null; committedEntry = null;
                 unmanagedBoundaryHash = win.location.hash;
+                // A same-document URL change can arrive as an unowned popstate.
+                // Keep the Evidence editor mounted until its leave guard agrees.
+                if (current.key === 'evidence' && child) { navigateUnmanaged(); return; }
+                if (child) { child.destroy(); child = null; }
                 commitNavigation(win.location.hash, false, true);
                 return;
             }
