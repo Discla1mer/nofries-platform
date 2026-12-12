@@ -268,3 +268,42 @@ describe('NZ privacy registers', () => {
         await expect(h.run('nz_privacy_register')).rejects.toMatchObject({ code: 'tool_records_unavailable', statusCode: 503 });
     });
 });
+
+describe('staff records', () => {
+    const pending = { staff: 'Staff-021', owner: 'IT manager', task: 'training', due: '2026-12-09', completed: null, version: null };
+    const add = payload => ({ action: 'add', kind: 'staff_check', payload });
+    test('onboarding tasks, training and versioned acknowledgements use only the six staff fields', async () => {
+        const h = harness();
+        for (const task of ['confirm_access', 'set_up_mfa', 'training', 'hand_over_files', 'remove_access', 'collect_equipment']) {
+            await h.run('people', add({ ...pending, task }));
+        }
+        const payload = { ...pending, task: 'acknowledgement', version: 'Access-v2.1', completed: '2026-12-06' };
+        await expect(h.run('people', add(payload))).rejects.toMatchObject({ statusCode: 400 });
+        const saved = await h.run('people', { ...add(payload), confirmed: true });
+        expect(saved.records).toHaveLength(7);
+        expect(saved.records[6].payload).toEqual(payload);
+        expect(h.events).toEqual(Array(7).fill({ action: 'assessment.write', module: 'people', result: 'succeeded' }));
+    });
+    test('rejects extra data, mismatched versions, invalid dates and future completion', async () => {
+        const h = harness();
+        for (const changes of [{ name: 'Example' }, { staff: 'Example' }, { owner: 'Example' }, { version: 'Code-v1' },
+            { task: 'acknowledgement' }, { task: 'acknowledgement', version: 'Code' }, { due: '2026-02-29' },
+            { completed: '2026-12-07' }, { completed: true }, { task: 'other' }]) {
+            await expect(h.run('people', add({ ...pending, ...changes }))).rejects.toMatchObject({ statusCode: 400 });
+        }
+        await expect(h.run('people', { action: 'answers', expectedUpdatedAt: null, payload: pending })).rejects.toMatchObject({ statusCode: 400 });
+        expect(h.rows()).toEqual([]);
+    });
+    test('retains the original staff reference, task, due date, version and completion', async () => {
+        const h = harness();
+        const payload = { ...pending, task: 'acknowledgement', version: 'Code-v2', completed: '2026-12-01' };
+        const { records: [row] } = await h.run('people', { ...add(payload), confirmed: true });
+        const update = { action: 'update', recordId: row.recordId, expectedUpdatedAt: row.updatedAt, archived: false, confirmed: true };
+        for (const changes of [{ staff: 'Staff-1' }, { version: 'Code-v3' }, { due: '2026-12-10' }, { completed: '2026-12-02' }]) {
+            await expect(h.run('people', { ...update, payload: { ...payload, ...changes } })).rejects.toMatchObject({ statusCode: 400 });
+        }
+        const { records: [archived] } = await h.run('people', { ...update, archived: true, payload });
+        await expect(h.run('people', { ...update, expectedUpdatedAt: archived.updatedAt, payload })).rejects.toMatchObject({ statusCode: 400 });
+        expect((await h.run('people')).records).toEqual([archived]);
+    });
+});

@@ -73,6 +73,30 @@ async function checkWidth(browser, fixture, width, revoke) {
             await page.screenshot({ path: path.join(process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS, 'paid-review-' + width + '.png') });
         }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const questions = page.getByText('Prepare supplier questions', { exact: true });
+        await questions.click();
+        const draft = page.getByRole('textbox', { name: 'Questions for the supplier' });
+        const topics = page.getByRole('group', { name: 'Topics', exact: true }).getByRole('checkbox');
+        assert.equal(await topics.count(), 5);
+        assert.ok(await topics.first().isChecked());
+        const original = await draft.inputValue();
+        assert.match(original, /multi-factor authentication/);
+        for (const value of [...Object.values(scope), 'Needs review', '2026-09-01']) assert.ok(!original.includes(value));
+        const selectDraft = page.getByRole('button', { name: 'Select questions', exact: true });
+        await selectDraft.click();
+        assert.equal(await draft.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), original);
+        for (const topic of await topics.all()) await topic.uncheck();
+        assert.equal(await draft.inputValue(), '');
+        assert.ok(await selectDraft.isDisabled());
+        await topics.last().check();
+        assert.match(await draft.inputValue(), /1\. When did you last test a restore/);
+        assert.doesNotMatch(await draft.inputValue(), /multi-factor authentication/);
+        await questions.scrollIntoViewIfNeeded();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS) {
+            await page.screenshot({ path: path.join(process.env.NOFRIES_SUPPLIER_REVIEW_SCREENSHOTS, 'questions-' + width + '.png'), fullPage: true });
+        }
+        await questions.click();
         await page.getByRole('button', { name: 'Edit review' }).click();
         assert.equal(await page.getByRole('textbox', { name: 'Plan', exact: true }).evaluate(el => el.readOnly), true);
         await page.getByLabel('Reviewer decision').selectOption('approved_with_restrictions');

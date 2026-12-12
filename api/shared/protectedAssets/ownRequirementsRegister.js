@@ -85,6 +85,7 @@
                 content.append(node('p', canWrite ? 'No requirements yet. Paste a list from a contract or questionnaire to start.' : 'No requirements yet.'));
                 return;
             }
+            content.append(button('Build a custom framework', () => chooseFramework()));
             const items = node('ul', '', 'dashboard-attention-list');
             items.setAttribute('aria-label', 'Requirements');
             for (const row of rows) {
@@ -142,6 +143,108 @@
             search.addEventListener('input', filterRows);
             filterRows();
             content.append(items, filter, table, empty);
+        }
+        // The selection belongs only to this mount. Rebuild from the exact saved
+        // source, or select individual requirements without changing their source.
+        function frameworkStatus(row) {
+            return Object.hasOwn(STATUS_LABELS, row.status) ? STATUS_LABELS[row.status] : 'Unknown';
+        }
+        function chooseFramework(draft = {}) {
+            heading('Build a custom framework', true);
+            content.append(node('p', 'Choose a saved source or individual requirements. Your selection lasts until you leave this view. ' +
+                'Print the framework to keep a copy.', 'dashboard-intro'));
+            const form = node('div', '', 'custom-framework');
+            const name = field(form, 'Framework name', input(draft.name, 200));
+            const edition = field(form, 'Edition or date', input(draft.edition, 80));
+            const chosen = new Set(draft.ids);
+            const count = node('p');
+            count.setAttribute('role', 'status');
+            const groups = new Map();
+            for (const row of rows) {
+                if (!groups.has(row.source)) groups.set(row.source, []);
+                groups.get(row.source).push(row);
+            }
+            const error = node('p', '', 'dashboard-error');
+            error.setAttribute('role', 'alert');
+            function refresh() {
+                count.textContent = chosen.size + ' of ' + rows.length + ' selected';
+                error.textContent = '';
+            }
+            const actions = node('div', '', 'custom-framework-actions');
+            actions.append(button('Review selection', () => {
+                if (!name.value.trim()) { error.textContent = 'Enter a framework name.'; name.focus(); return; }
+                if (!edition.value.trim()) { error.textContent = 'Enter an edition or date.'; edition.focus(); return; }
+                if (!chosen.size) { error.textContent = 'Choose at least one requirement.'; return; }
+                showFramework({ name: name.value.trim(), edition: edition.value.trim(), ids: chosen });
+            }, false), button('Cancel', () => list(true)));
+            for (const [source, group] of groups) {
+                const section = node('fieldset');
+                section.append(node('legend', source));
+                const controls = [];
+                function toggle(label, change) {
+                    const box = node('input');
+                    box.type = 'checkbox';
+                    box.addEventListener('change', () => { change(box.checked); sync(); });
+                    const wrap = node('label');
+                    wrap.append(box, node('span', label));
+                    section.append(wrap);
+                    return box;
+                }
+                const all = group.length > 1 ? toggle('All from this source', checked => {
+                    for (const row of group) {
+                        if (checked) chosen.add(row.requirementId);
+                        else chosen.delete(row.requirementId);
+                    }
+                }) : null;
+                for (const row of group) {
+                    controls.push(toggle(row.name + ' · ' + (row.owner || 'Unassigned') + ' · ' + frameworkStatus(row),
+                        checked => checked ? chosen.add(row.requirementId) : chosen.delete(row.requirementId)));
+                }
+                function sync() {
+                    let selected = 0;
+                    group.forEach((row, index) => {
+                        controls[index].checked = chosen.has(row.requirementId);
+                        if (controls[index].checked) selected++;
+                    });
+                    if (all) {
+                        all.checked = selected === group.length;
+                        all.indeterminate = selected > 0 && !all.checked;
+                    }
+                    refresh();
+                }
+                sync();
+                form.append(section);
+            }
+            form.append(count, error, actions);
+            content.append(form);
+        }
+
+        function showFramework(draft) {
+            const selected = rows.filter(row => draft.ids.has(row.requirementId));
+            heading('Custom framework', true);
+            const paper = node('article', '', 'custom-framework');
+            paper.append(node('h3', draft.name), node('p', 'Edition · ' + draft.edition),
+                node('p', [organisationName, 'Prepared ' + today()].filter(Boolean).join(' · ')),
+                node('p', 'Your recorded statuses only. This review does not verify evidence, certify compliance or change check results.', 'dashboard-muted'));
+            const counts = STATUSES.map(key => STATUS_LABELS[key] + ' ' + selected.filter(row => row.status === key).length);
+            const unknown = selected.filter(row => !Object.hasOwn(STATUS_LABELS, row.status)).length;
+            if (unknown) counts.push('Unknown ' + unknown);
+            paper.append(node('p', counts.join(' · '), 'picture-scope'));
+            for (const [label, met] of [['Needs attention', false], ['Met (self-reported)', true]]) {
+                const group = selected.filter(row => (row.status === 'met') === met);
+                if (!group.length) continue;
+                const items = node('ul', '', 'dashboard-attention-list');
+                for (const row of group) {
+                    const item = node('li', '', 'dashboard-attention-item');
+                    item.append(node('strong', row.name), node('p', row.source + ' · ' + (row.owner || 'Unassigned') + ' · ' + frameworkStatus(row)));
+                    items.append(item);
+                }
+                paper.append(node('h4', label + ' (' + group.length + ')'), items);
+            }
+            const actions = node('div', '', 'custom-framework-actions');
+            if (typeof win?.print === 'function') actions.append(button('Print framework', () => printPaper(paper), false));
+            actions.append(button('Change selection', () => chooseFramework(draft)), button('Back to the list', () => list(true)));
+            content.append(actions, paper);
         }
         function compose(draft = { text: '', source: '', owner: '' }) {
             heading('Add requirements', true);
