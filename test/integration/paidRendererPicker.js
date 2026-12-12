@@ -239,7 +239,7 @@ module.exports = ({ resourceSetup, NCSC_SUBJECT, nextId, identity }) => {
                         if (index === 0) await capture('question', page.getByRole('heading', { name: health.label, exact: true }).last());
                         if (index < publication.questions.length - 1) await button('Next').click();
                     }
-                    await button('Save progress').click();
+                    // #1582: the answers save themselves after a short pause.
                     await page.getByText('Progress saved.', { exact: true }).waitFor();
                     await button('Submit assessment').click();
                     const plan = page.getByRole('heading', { name: 'Improvement plan', exact: true });

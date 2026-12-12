@@ -3,6 +3,10 @@ const { mount } = require('../api/shared/protectedAssets/paidQuestionnaire');
 const { fixture } = require('./fixtures/paidResults');
 const { createDom } = require('./fixtures/dashboardDom');
 
+// Automatic saves wait on timers; each test moves time on itself. Promise flushing stays real.
+beforeEach(() => { jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] }); });
+afterEach(() => { jest.useRealTimers(); });
+
 // The shared minimal DOM lacks a few members this renderer uses; add them for this file only.
 function dom() {
     const view = createDom(), proto = Object.getPrototypeOf(view.root), append = proto.append;
@@ -25,6 +29,9 @@ function dom() {
     view.window.crypto = { randomUUID: () => '00000000-0000-4000-8000-000000000001' };
     view.window.confirm = jest.fn(() => true);
     view.unload = [];
+    view.hidden = new Set();
+    view.document.addEventListener = (name, fn) => { if (name === 'visibilitychange') view.hidden.add(fn); };
+    view.document.removeEventListener = (name, fn) => { if (name === 'visibilitychange') view.hidden.delete(fn); };
     const add = view.window.addEventListener, remove = view.window.removeEventListener;
     view.window.addEventListener = jest.fn((name, fn) => { if (name === 'beforeunload') view.unload.push(fn); add(name, fn); });
     view.window.removeEventListener = jest.fn((name, fn) => { if (name === 'beforeunload' && view.unload.includes(fn)) view.unload.splice(view.unload.indexOf(fn), 1); remove(name, fn); });
@@ -87,7 +94,8 @@ test('answering marks the form dirty, and choosing the saved answer again clears
     expect(view.root.querySelector('legend').textContent).toBe(q.prompt);
     view.choose('partly_in_place');
     expect(view.handle.hasUnsavedChanges()).toBe(true);
-    expect(view.status().textContent).toBe('Unsaved changes (1).');
+    // The answer saves itself after a short pause.
+    expect(view.status().textContent).toBe('Saving your answers…');
     expect(view.button('Save progress').disabled).toBe(false);
     view.choose('in_place');
     expect(view.handle.hasUnsavedChanges()).toBe(false);
@@ -144,9 +152,9 @@ test('the unload guard follows unsaved answers and is removed on save and on tea
     expect(view.unload).toHaveLength(1);
     expect(view.window.listenerCount('beforeunload')).toBe(1);
     const event = { preventDefault: jest.fn(), returnValue: undefined };
-    expect(view.unload[0](event)).toBe('');
+    expect(view.unload[0](event)).toBe(true);
     expect(event.preventDefault).toHaveBeenCalled();
-    expect(event.returnValue).toBe('');
+    expect(event.returnValue).toBe(true);
     // An unconfirmed save keeps the answers unsaved, so the guard stays.
     view.button('Save progress').onclick(); await flush();
     expect(view.handle.hasUnsavedChanges()).toBe(true);
@@ -253,6 +261,214 @@ test('a daily limit keeps the answers and does not claim the assessment changed'
     expect(view.status().textContent).toBe('Daily limit reached. Your answers are kept on this page. Try again tomorrow.');
     expect(view.root.textContent).not.toContain('This assessment has changed');
     expect(view.handle.hasUnsavedChanges()).toBe(true);
+});
+
+// #1582: answers save themselves after a short pause, several to a request.
+const deferred = () => { let resolve, reject; const promise = new Promise((done, fail) => { resolve = done; reject = fail; }); return { promise, resolve, reject }; };
+const second = data => data.publication.questions.find(q => q.controlId === 'C4.2');
+const goTo = (view, q) => {
+    const select = view.root.querySelectorAll('select')[0];
+    select.selectedIndex = view.data.publication.domains.findIndex(d => d.id === q.controlId.split('.').slice(0, 2).join('.'));
+    select.onchange();
+    while (view.root.querySelector('legend').textContent !== q.prompt) view.button('Previous').onclick();
+};
+
+test('answers made in a burst save together once the pause ends, without moving focus', async () => {
+    const data = inProgress(), view = render(data);
+    view.choose('partly_in_place');
+    view.button('Next').onclick();
+    view.choose('not_started');
+    expect(view.status().textContent).toBe('Saving your answers…');
+    jest.advanceTimersByTime(1499); await flush();
+    expect(view.mutate).not.toHaveBeenCalled();
+    // Each further answer restarts the pause.
+    view.choose('in_place');
+    jest.advanceTimersByTime(1499); await flush();
+    expect(view.mutate).not.toHaveBeenCalled();
+    const focused = view.document.activeElement;
+    jest.advanceTimersByTime(1); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+    expect(view.mutate.mock.calls[0][0]).toMatch(/\/save$/);
+    expect(view.mutate.mock.calls[0][1].payload.responses).toEqual([
+        { itemId: firstQuestion(data).id, optionId: 'partly_in_place', rationale: null },
+        { itemId: second(data).id, optionId: 'in_place', rationale: null }]);
+    expect(view.status().textContent).toBe('Progress saved.');
+    expect(view.root.textContent).toContain('2 of ' + data.publication.questions.length + ' answers saved');
+    expect(view.handle.hasUnsavedChanges()).toBe(false);
+    expect(view.unload).toHaveLength(0);
+    expect(view.document.activeElement).toBe(focused);
+    jest.advanceTimersByTime(60000); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+});
+
+test('the form stays usable while a save runs, and later answers go in the next save', async () => {
+    const data = inProgress(), q = firstQuestion(data), calls = [];
+    const view = render(data, { mutate: (_path, body) => { const call = deferred(); calls.push(call); return call.promise.then(() => echo(data.record, body)); } });
+    view.choose('partly_in_place');
+    jest.advanceTimersByTime(1500); await flush();
+    expect(calls).toHaveLength(1);
+    expect(view.status().textContent).toBe('Saving your answers…');
+    expect(view.radios().every(radio => !radio.disabled)).toBe(true);
+    // Change the answer being saved, then answer the next question.
+    view.choose('in_place');
+    view.button('Next').onclick();
+    view.choose('not_started');
+    calls[0].resolve(); await flush();
+    expect(view.handle.hasUnsavedChanges()).toBe(true);
+    expect(view.status().textContent).toBe('Saving your answers…');
+    jest.advanceTimersByTime(1500); await flush();
+    expect(calls).toHaveLength(2);
+    expect(view.mutate.mock.calls[1][1].expectedRevision).toBe(2);
+    expect(view.mutate.mock.calls[1][1].payload.responses).toEqual([
+        { itemId: q.id, optionId: 'in_place', rationale: null },
+        { itemId: second(data).id, optionId: 'not_started', rationale: null }]);
+    calls[1].resolve(); await flush();
+    expect(view.handle.hasUnsavedChanges()).toBe(false);
+    expect(view.status().textContent).toBe('Progress saved.');
+});
+
+test('a not-applicable answer waits for its reason while other answers save', async () => {
+    const data = inProgress(), view = render(data);
+    view.choose('in_place');
+    goTo(view, naQuestion(data));
+    view.choose('not_applicable');
+    jest.advanceTimersByTime(1500); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+    expect(view.mutate.mock.calls[0][1].payload.responses).toEqual([{ itemId: firstQuestion(data).id, optionId: 'in_place', rationale: null }]);
+    expect(view.reason().validationMessage).toBeFalsy();
+    expect(view.status().textContent).toBe('Some answers are not saved yet. Add a reason where an answer does not apply.');
+    view.reason().value = NA_TEXT + ' '; view.reason().oninput();
+    jest.advanceTimersByTime(1500); await flush();
+    expect(view.mutate.mock.calls[1][1].payload.responses).toEqual([{ itemId: naQuestion(data).id, optionId: 'not_applicable', rationale: { text: NA_TEXT } }]);
+    expect(view.handle.hasUnsavedChanges()).toBe(false);
+});
+
+test('an unconfirmed automatic save says it could not save and retries the same request', async () => {
+    let fail = true;
+    const data = inProgress(), view = render(data, { mutate: async (_path, body) => {
+        if (fail) throw Object.assign(new Error('synthetic'), { status: 503 });
+        return echo(data.record, body);
+    } });
+    view.choose('partly_in_place');
+    jest.advanceTimersByTime(1500); await flush();
+    expect(view.status().textContent).toBe('Couldn\'t save your answers. They are kept on this page. Try again to check the same request.');
+    expect(view.handle.hasUnsavedChanges()).toBe(true);
+    expect(view.unload).toHaveLength(1);
+    jest.advanceTimersByTime(60000); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+    fail = false;
+    view.button('Try again').onclick(); await flush();
+    expect(view.mutate.mock.calls[1][1]).toEqual(view.mutate.mock.calls[0][1]);
+    expect(view.status().textContent).toBe('Progress saved.');
+});
+
+test('a daily limit stops automatic saving and keeps the answers on the page', async () => {
+    let quota = true;
+    const data = inProgress(), view = render(data, { mutate: async (_path, body) => {
+        if (quota) throw Object.assign(new Error('synthetic'), { status: 409, code: 'framework_quota_exceeded' });
+        return echo(data.record, body);
+    } });
+    view.choose('partly_in_place');
+    jest.advanceTimersByTime(1500); await flush();
+    expect(view.status().textContent).toBe('Daily limit reached. Your answers are kept on this page. Try again tomorrow.');
+    view.button('Next').onclick();
+    view.choose('in_place');
+    jest.advanceTimersByTime(600000); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+    expect(view.handle.hasUnsavedChanges()).toBe(true);
+    expect(view.status().textContent).toBe('Daily limit reached. Your answers are kept on this page. Try again tomorrow.');
+    // Save progress is still the person's choice.
+    quota = false;
+    view.button('Save progress').onclick(); await flush();
+    expect(view.mutate.mock.calls[1][1].payload.responses).toHaveLength(2);
+    expect(view.status().textContent).toBe('Progress saved.');
+});
+
+test('too many saves backs off for longer each time before trying again', async () => {
+    let limited = 2;
+    const data = inProgress(), view = render(data, { mutate: async (_path, body) => {
+        if (limited-- > 0) throw Object.assign(new Error('synthetic'), { status: 429 });
+        return echo(data.record, body);
+    } });
+    view.choose('partly_in_place');
+    jest.advanceTimersByTime(1500); await flush();
+    expect(view.status().textContent).toBe('Too many saves just now. Your answers are kept on this page and will be saved shortly.');
+    view.button('Next').onclick();
+    view.choose('in_place');
+    jest.advanceTimersByTime(29999); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(1); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(2);
+    jest.advanceTimersByTime(59999); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(2);
+    jest.advanceTimersByTime(1); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(3);
+    expect(view.mutate.mock.calls[2][1].payload.responses).toHaveLength(2);
+    expect(view.handle.hasUnsavedChanges()).toBe(false);
+    expect(view.status().textContent).toBe('Progress saved.');
+});
+
+test('automatic saving stops near the revision limit and leaves Save progress', async () => {
+    const data = inProgress();
+    data.record.assessment.revision = 500;
+    const view = render(data);
+    view.choose('partly_in_place');
+    jest.advanceTimersByTime(1500); await flush();
+    expect(view.mutate).not.toHaveBeenCalled();
+    expect(view.status().textContent).toBe('Automatic saving has stopped for this assessment. Use Save progress to save your answers.');
+    view.button('Save progress').onclick(); await flush();
+    expect(view.mutate.mock.calls[0][1].expectedRevision).toBe(500);
+});
+
+test('leaving saves waiting answers first and warns only about answers that cannot be saved', async () => {
+    const data = inProgress(), view = render(data);
+    view.choose('partly_in_place');
+    expect(view.unload).toHaveLength(1);
+    const commit = jest.fn();
+    await expect(view.handle.requestLeave(commit)).resolves.toBe(true);
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+    expect(view.window.confirm).not.toHaveBeenCalled();
+    expect(commit).toHaveBeenCalledTimes(1);
+    // An answer that still needs its reason cannot be saved, so leaving asks.
+    goTo(view, naQuestion(data));
+    view.choose('not_applicable');
+    view.window.confirm.mockReturnValueOnce(false);
+    await expect(view.handle.requestLeave(commit)).resolves.toBe(false);
+    expect(view.window.confirm).toHaveBeenCalledWith('Leave and discard your unsaved changes?');
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+    expect(commit).toHaveBeenCalledTimes(1);
+});
+
+test('hiding the page sends waiting answers at once, and teardown stops the timers', async () => {
+    const data = inProgress(), view = render(data);
+    view.choose('partly_in_place');
+    view.document.visibilityState = 'hidden';
+    view.hidden.forEach(fn => fn()); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+    view.document.visibilityState = 'visible';
+    view.button('Next').onclick();
+    view.choose('in_place');
+    view.handle.destroy();
+    expect(view.hidden.size).toBe(0);
+    jest.advanceTimersByTime(60000); await flush();
+    expect(view.mutate).toHaveBeenCalledTimes(1);
+});
+
+test('Save progress pressed during an automatic save sends the rest as soon as it finishes', async () => {
+    const data = inProgress(), calls = [];
+    const view = render(data, { mutate: (_path, body) => { const call = deferred(); calls.push(call); return call.promise.then(() => echo(data.record, body)); } });
+    view.choose('partly_in_place');
+    jest.advanceTimersByTime(1500); await flush();
+    view.button('Next').onclick();
+    view.choose('in_place');
+    expect(view.button('Save progress').disabled).toBe(false);
+    view.button('Save progress').onclick();
+    expect(calls).toHaveLength(1);
+    calls[0].resolve(); await flush();
+    expect(calls).toHaveLength(2);
+    expect(view.mutate.mock.calls[1][1].payload.responses).toEqual([{ itemId: second(data).id, optionId: 'in_place', rationale: null }]);
+    calls[1].resolve(); await flush();
+    expect(view.status().textContent).toBe('Progress saved.');
 });
 
 // #1582: a time estimate, a reachable Submit and a prompt for a not-applicable reason.
@@ -422,6 +638,14 @@ describe('changing a submitted check (#948 live record)', () => {
         view.window.crypto.randomUUID = () => 'synthetic-uuid-' + (++n);
         return { ...view, amend: fn };
     }
+    test('changes to a submitted check wait for Save changes: no automatic amendment', async () => {
+        const data = sealedData(), view = amending(data), q = data.publication.questions[0];
+        view.choose(q.responseOptionIds[1]);
+        jest.advanceTimersByTime(60000); await flush();
+        expect(view.amend).not.toHaveBeenCalled();
+        expect(view.mutate).not.toHaveBeenCalled();
+        expect(view.status().textContent).toBe('Unsaved changes (1).');
+    });
     test('without amend, a submitted record still opens its results', () => {
         const data = sealedData(), view = render(data);
         expect(view.showResults).toHaveBeenCalledWith(data.record);
