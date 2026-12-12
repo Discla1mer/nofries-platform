@@ -1297,7 +1297,7 @@
             ...(fresh.representativeDetailsAvailable === true ? { representativeDetails: detailsPort(cycle, snapshot) } : {}),
             ...(fresh.contactRequestsAvailable === true ? { contactRequest: contactSender(cycle, snapshot) } : {}),
             ...(fresh.organisationProfileAvailable === true ? { organisationProfile: profilePort(cycle, snapshot) } : {}),
-            ...(fresh.shareLinksAvailable === true ? { shareLinks: sharePort(cycle, snapshot) } : {}),
+            ...(fresh.shareLinksAvailable === true ? { shareLinks: sharePort(cycle, snapshot, cyber) } : {}),
             ...(fresh.purpose === 'customer' && window.NoFriesApiKeysPanel ? { apiKeys: apiKeysOption(cycle, snapshot) } : {}),
             ...(fresh.purpose === 'customer' && window.NoFriesWebhooksPanel ? { webhooks: webhooksOption(cycle, snapshot) } : {}),
             ...(fresh.consultantsAvailable === true ? { consultants: consultantPort(cycle, snapshot) } : {}),
@@ -2577,6 +2577,43 @@
                 return Object.keys(ref).length === keys.length && keys.every(function (key) { return ref[key] === candidate.profileRef[key]; });
             }) || null;
         };
+        // Simulate buildShareSummary using only the existing, validated NCSC reads.
+        // The server independently selects and freezes its own result on creation.
+        mountCyber.readShareSummary = async function (name) {
+            const { submitted, currentAssessment } = await submittedForTools();
+            // For submitted rows the client requires updatedAt === submittedAt.
+            // Match LATEST_SQL's descending timestamp and bytewise ID tie-break.
+            let latest = null;
+            for (const row of submitted) {
+                if (!latest || row.updatedAt > latest.updatedAt ||
+                    (row.updatedAt === latest.updatedAt && row.assessmentId > latest.assessmentId)) latest = row;
+            }
+            if (!latest || !current(cycle) || cycle.authorityPending) throw invalid();
+            const assessment = currentAssessment?.assessmentId === latest.assessmentId
+                ? currentAssessment : (await client.read(latest.assessmentId)).assessment;
+            if (!current(cycle) || cycle.authorityPending || assessment.assessmentId !== latest.assessmentId ||
+                assessment.revisionSha256 !== latest.revisionSha256 || assessment.submission?.submittedAt !== latest.updatedAt) throw invalid();
+            const profile = metadataFor(assessment.profileRef), evaluation = assessment.submission.evaluation;
+            if (!profile || evaluation.status !== 'scored' || evaluation.attainment?.status !== 'scored' || !name.trim()) throw invalid();
+            const range = score => {
+                if (![score.lowerDisplay, score.upperDisplay].every(value => typeof value === 'string' && /^\d{1,3}\.\d%$/.test(value))) throw invalid();
+                return { lower: score.lowerDisplay, upper: score.upperDisplay };
+            };
+            const titles = new Map(profile.controls.map(control => [control.id, control.title]));
+            return {
+                schemaVersion: 1, organisationName: name.trim().slice(0, 120), assessment: profile.title,
+                framework: 'NCSC Cyber Security Framework', submittedAt: assessment.submission.submittedAt,
+                overall: range(evaluation.attainment),
+                functions: profile.domains.slice().sort((a, b) => a.order - b.order).map(domain => {
+                    const score = evaluation.domains.find(item => item.domainId === domain.id)?.attainment;
+                    const heading = { id: domain.id, title: domain.title };
+                    return score?.status === 'scored' ? { ...heading, status: 'scored', ...range(score) } : { ...heading, status: 'not_scored' };
+                }),
+                controlsInPlace: evaluation.controls.filter(control => control.attainment?.status === 'scored' &&
+                    control.attainment.lowerPercentTenths === 1000 && titles.has(control.controlId)).map(control => titles.get(control.controlId)),
+                controlsAssessed: evaluation.controls.length
+            };
+        };
         mountCyber.readToolActions = async function (read, context) {
             // #1551: the first plan page does not depend on the assessment list,
             // so it starts alongside it and is handed over once, unchanged.
@@ -3006,7 +3043,7 @@
     // #778: list, create and revoke read-only share links. The server checks
     // membership and, to create or revoke, organisation.manage; it builds the
     // summary itself. A created token is shown once and never stored here.
-    function sharePort(cycle, snapshot) {
+    function sharePort(cycle, snapshot, cyber) {
         const PATH = '/api/dashboard/share-links';
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
         const listed = value => value && Array.isArray(value.links) && value.links.length <= 50 && value.links.every(link =>
@@ -3020,6 +3057,12 @@
         }
         return {
             isCurrent,
+            async preview(name) {
+                if (!isCurrent() || !cyber) throw invalid();
+                const summary = await cyber.readShareSummary(name);
+                if (!isCurrent()) throw invalid();
+                return summary;
+            },
             async read() {
                 const result = await call(undefined);
                 const value = result.value;

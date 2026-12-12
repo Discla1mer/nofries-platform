@@ -1090,21 +1090,97 @@
                 });
                 expiry.value = String(value.defaultExpiryDays);
                 wrap.append(caption, expiry);
-                const create = element('button', 'dashboard-button', 'Create a share link'); create.type = 'submit';
-                form.append(wrap, create);
-                form.addEventListener('submit', function (event) {
-                    event.preventDefault();
-                    if (pending || create.disabled) return;
-                    setPending(true); status.textContent = 'Creating a link…';
-                    port.create(Number(expiry.value)).then(function (result) {
-                        if (disposed) return;
+                const preview = element('button', 'dashboard-button', 'Preview summary'); preview.type = 'submit';
+                const review = element('div'); review.hidden = true;
+                form.append(wrap, preview);
+                const date = value => new Intl.DateTimeFormat('en-NZ', { dateStyle: 'long', timeZone: 'Pacific/Auckland' }).format(new Date(value));
+                const expires = days => date(Date.now() + days * 86400000);
+                const active = () => !disposed && main.contains(form);
+                function reset() {
+                    review.replaceChildren(); review.hidden = true; form.hidden = false;
+                }
+                function recipientPage(summary, end) {
+                    const range = value => value.lower + ' to ' + value.upper;
+                    const paper = element('article', 'board-paper');
+                    const header = element('header');
+                    const asAt = element('time', '', 'Answers as at ' + date(summary.submittedAt));
+                    asAt.dateTime = summary.submittedAt;
+                    header.append(element('p', '', 'Security summary shared by'), element('h3', '', summary.organisationName), asAt);
+                    const functions = element('dl');
+                    for (const item of summary.functions) {
+                        functions.append(element('dt', '', item.title), element('dd', '', item.status === 'scored' ? range(item) : 'Not scored'));
+                    }
+                    const controls = summary.controlsInPlace.length ? element('ol') : element('p', '', 'None of the assessed controls was fully in place yet.');
+                    for (const title of summary.controlsInPlace) controls.append(element('li', '', title));
+                    const footer = element('footer');
+                    const privacy = element('a', '', 'Privacy notice'); privacy.href = '/privacy.html#share-links';
+                    footer.append(element('p', '', 'Self-assessment by the organisation using No Fries; not a certification. No Fries has not verified the answers.'),
+                        element('p', '', 'This link expires ' + end + '. To keep a copy, use your browser’s Print and choose Save as PDF.'), privacy);
+                    paper.append(header, element('p', '', summary.assessment + ', aligned to the ' + summary.framework + '.'),
+                        element('h4', '', 'Overall readiness'), element('p', '', range(summary.overall) + '. The range is narrower when fewer answers are “not sure”.'),
+                        element('h4', '', 'NCSC functions'), functions, element('h4', '', 'Controls fully in place'), controls,
+                        element('p', '', summary.controlsAssessed + ' controls were assessed.'), footer);
+                    return paper;
+                }
+                function showPreview(summary, days, end, changed) {
+                    const title = element('h3', '', changed ? 'The summary or expiry has changed. Check it again.' : 'What the recipient will see');
+                    title.tabIndex = -1;
+                    const audience = element('p', '', 'Anyone with the link can read and save this summary, even if someone forwards it. ' +
+                        'It expires on ' + end + ' (NZ time) if you create it now. You can revoke it earlier.');
+                    audience.id = 'share-link-audience';
+                    const cancel = button('Cancel', function () {
+                        if (pending) return;
+                        reset(); status.textContent = ''; expiry.focus();
+                    }, 'dashboard-button dashboard-button-secondary');
+                    const confirm = button('Create a share link', () => check({ summary, days, end }));
+                    confirm.setAttribute('aria-describedby', audience.id);
+                    const actions = element('div', 'picture-toolbar'); actions.append(cancel, confirm);
+                    review.replaceChildren(title, element('p', 'dashboard-muted', 'Preview only. No link has been created.'),
+                        recipientPage(summary, end), element('h4', '', 'What stays private'),
+                        element('p', '', 'Your individual answers, notes, evidence files and improvement plan stay private.'), audience, actions);
+                    form.hidden = true; review.hidden = false; title.focus();
+                }
+                async function check(previous) {
+                    if (pending || !active() || Boolean(previous) !== form.hidden) return;
+                    const days = Number(expiry.value);
+                    if (!value.expiryDays.includes(days)) return;
+                    setPending(true); expiry.disabled = true; status.textContent = 'Checking your latest result…';
+                    let creating = false;
+                    try {
+                        const name = organisationName;
+                        const summary = await port.preview(name);
+                        if (!active()) return;
+                        if (name !== organisationName) throw new Error('organisation_name_changed');
+                        const end = expires(days);
+                        if (!previous || previous.days !== days || previous.end !== end || JSON.stringify(summary) !== JSON.stringify(previous.summary)) {
+                            showPreview(summary, days, end, Boolean(previous));
+                            status.textContent = '';
+                            return;
+                        }
+                        creating = true; status.textContent = 'Creating a link…';
+                        const result = await port.create(days);
+                        if (!active()) return;
+                        reset();
                         if (result.status === 'created') { showLinks(result.links); showCreated(result.url, result.shareId); status.textContent = 'Link created. Anyone with it can view the summary until it expires or you revoke it.'; }
                         else if (result.status === 'denied') status.textContent = 'Only an organisation admin can create share links.';
                         else if (result.status === 'no_results') status.textContent = 'Submit an assessment first. The summary is built from your latest submitted result.';
                         else status.textContent = 'You have 20 live links. Revoke one before creating another.';
-                    }, function () { if (!disposed) status.textContent = 'The link wasn\'t created. Try again.'; }).finally(function () { setPending(false); });
+                        if (result.status !== 'created') status.focus();
+                    } catch (_) {
+                        if (!active()) return;
+                        reset();
+                        status.textContent = creating ? 'The link could not be confirmed. Refresh to check your links.' :
+                            'The summary could not be previewed. No link was created. Refresh to try again.';
+                        status.focus();
+                    } finally {
+                        expiry.disabled = false; setPending(false);
+                    }
+                }
+                form.addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    check(null);
                 });
-                formSlot.append(form);
+                formSlot.append(form, review);
                 status.textContent = '';
             }, function () {
                 if (!disposed) status.textContent = 'Your share links could not be loaded. Refresh to try again.';

@@ -3095,6 +3095,28 @@ describe('ready Cyber composition', () => {
             read(id) { return { schemaVersion: 1, assessment: projectNcscDetail(versions.get(id)) }; }
         };
     }
+    test('share preview matches the frozen projection, including the descending ID tie-break, with reads only', async () => {
+        const h = harness({ cyber: true, hash: '#cyber-security' });
+        const stored = await records();
+        for (const id of ['assessment-a', 'assessment-b']) {
+            stored.execute(createCommand(id, 'create-' + id, 'Private office scope.'));
+            stored.execute(saveCommand(id, 0, 'save-' + id, allResponses(id.endsWith('b') ? 'yes' : 'unknown')));
+            stored.execute(submitCommand(id, 1, 'submit-' + id));
+        }
+        await ready(h, 'editable', {}, state(A, GA, { purpose: 'customer', shareLinksAvailable: true }));
+        const before = h.requests.length;
+        const preview = h.mounts[0].config.shareLinks.preview('Fictional Workshop'); await flush();
+        const [a, b] = stored.list().assessments;
+        await ncscReply(h, before, 200, { schemaVersion: 1, assessments: [a], nextAfterAssessmentId: a.assessmentId });
+        await ncscReply(h, before + 1, 200, { schemaVersion: 1, assessments: [b], nextAfterAssessmentId: null });
+        expect(h.requests[before + 2].url).toBe('/api/dashboard/ncsc/assessments/assessment-b');
+        await ncscReply(h, before + 2, 200, stored.read(b.assessmentId));
+        const expected = require('../api/shared/shareLinks/shareLinksService').buildShareSummary({
+            organisationName: 'Fictional Workshop', envelope: stored.versions.get(b.assessmentId).envelope
+        });
+        await expect(preview).resolves.toEqual(expected);
+        expect(h.requests.slice(before).every(request => request.init.method === 'GET')).toBe(true);
+    });
     test('the coming-next plan follows a later assessment page before saying there is no baseline', async () => {
         const h = harness({ cyber: true, hash: '#improvement-plan' });
         const stored = await records();
