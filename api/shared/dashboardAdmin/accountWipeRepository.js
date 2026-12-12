@@ -18,7 +18,7 @@ const RESET_TABLES = Object.freeze([
     'dashboard_contact_requests',
     // Share links (0037) publish a copy of working results, so reset withdraws them too.
     'dashboard_share_links',
-    'dashboard_admin_report_imports',
+    'dashboard_access_review_receipts', 'dashboard_admin_report_imports',
     'dashboard_device_health_reads', 'dashboard_mfa_registration_reads',
     // API keys (0056) are credentials to the working data, so reset revokes them by deletion.
     'dashboard_api_keys',

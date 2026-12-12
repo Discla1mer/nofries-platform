@@ -222,6 +222,11 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             await obligations.seed(db, first.scope, added.rows[0].requirement_id);
         }));
         await tx(db, () => asRuntime(db, c.actor, first.scope, () => addTool(db, first.scope, c.actor)));
+        // Seed as the isolated fixture owner. Runtime insertion is covered with a real audit event separately.
+        await db.query(`INSERT INTO nofries.dashboard_access_review_receipts
+            (tenant_id, organisation_id, operation_id, event_id, reviewer_code, signed_at, observed_on, next_review_on)
+            VALUES ($1,$2,$3,$4,'abcdef1234567890','2026-12-11T12:00:00Z','2026-12-12','2027-01-12')`,
+        [first.scope.tenantId, first.scope.organisationId, crypto.randomUUID(), crypto.randomUUID()]);
         await tx(db, () => asRuntime(db, c.actor, first.scope, () => db.query(
             `INSERT INTO nofries.dashboard_admin_report_imports
                 (tenant_id, organisation_id, operation_id, report_sha256, devices_managed, devices_total, devices_observed_at)
@@ -451,6 +456,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             expect(before[table]).toBe(1); expect(sentinelBefore[table]).toBe(1);
         }
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
+        expect(before.dashboard_access_review_receipts).toBe(1); expect(sentinelBefore.dashboard_access_review_receipts).toBe(1);
         expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_device_health_reads).toBe(1); expect(sentinelBefore.dashboard_device_health_reads).toBe(1);
         expect(before.dashboard_provider_site_bindings).toBe(1); expect(sentinelBefore.dashboard_provider_site_bindings).toBe(1);
@@ -483,6 +489,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
             expect(before[table]).toBe(1); expect(sentinelBefore[table]).toBe(1);
         }
         expect(before.dashboard_own_requirements).toBe(1); expect(sentinelBefore.dashboard_own_requirements).toBe(1);
+        expect(before.dashboard_access_review_receipts).toBe(1); expect(sentinelBefore.dashboard_access_review_receipts).toBe(1);
         expect(before.dashboard_admin_report_imports).toBe(1); expect(sentinelBefore.dashboard_admin_report_imports).toBe(1);
         expect(before.dashboard_device_health_reads).toBe(1); expect(sentinelBefore.dashboard_device_health_reads).toBe(1);
         expect(before.dashboard_provider_site_bindings).toBe(1); expect(sentinelBefore.dashboard_provider_site_bindings).toBe(1);
