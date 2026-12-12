@@ -714,6 +714,7 @@ function registerRealPostgresTests() {
             // assessment and evidence children in the same explicit owner reset
             // so PostgreSQL can honor their foreign keys without CASCADE.
             const tables = [...DATA_TABLES, ...RUNTIME_TABLES, 'dashboard_ncsc_assessment_revisions',
+                'dashboard_auditor_reads', 'dashboard_auditor_assignments',
                 'dashboard_ncsc_assessments', 'dashboard_ncsc_assessment_receipts',
                 'dashboard_evidence_revisions', 'dashboard_evidence_heads', 'dashboard_evidence_receipts',
                 'signup_acceptance_receipts', 'signup_registrations', 'dashboard_starter_scopes', 'dashboard_starter_accounts',

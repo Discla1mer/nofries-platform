@@ -836,6 +836,9 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
     require('./healthWorkflowDocumentsPostgres')({ connect, account, wipeTarget, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
+    require('./auditorStoragePostgres')({ connect, account, wipeTarget, footprint, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
     require('./isoReportArtifactsPostgres')({ connect, account, wipeTarget, footprint, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
