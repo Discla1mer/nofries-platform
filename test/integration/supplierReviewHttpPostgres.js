@@ -105,11 +105,15 @@ module.exports = function supplierReviewCases({ httpSetup, httpJson, getOwnerPoo
             const replay = await post(add);
             expect(replay.status).toBe(409);
             expect((await get()).body.records).toHaveLength(1);
+            const risk = { tier: 'high', ownerRole: 'operations', dataShared: ['internal'], nextReview: '2027-04-01' };
             const update = { action: 'update', recordId: row.recordId, archived: false,
-                expectedUpdatedAt: row.updatedAt, payload: { ...payload, decision: 'not_approved_for_this_use' } };
+                expectedUpdatedAt: row.updatedAt, payload: { ...payload, decision: 'not_approved_for_this_use', risk } };
+            httpJson(await post({ ...update, payload: { ...payload, risk: { ...risk, note: 'fixture' } } }),
+                400, 'dashboard_input_invalid');
             const relabel = await post({ ...update, payload: { ...payload, plan: 'Another plan' } });
             httpJson(relabel, 400, 'tool_records_invalid');
             httpJson(await post(update), 200);
+            expect((await get()).body.records[0].payload).toEqual(update.payload);
             expect((await post(update)).status).toBe(409);
             const audits = (await getOwnerPool().query("SELECT payload FROM nofries.dashboard_runtime_audit WHERE tenant_id=$1 AND payload->>'module'='supplier_review'", [h.binding.scope.tenantId])).rows;
             expect(audits).toHaveLength(2);

@@ -36,3 +36,22 @@ test.each([
     change(input);
     expect(() => normaliseRecord(input)).toThrow('supplier_review_record_invalid');
 });
+
+test('optional risk fields leave legacy reviews, decisions and evidence unchanged', () => {
+    const input = record();
+    const risk = { tier: 'critical', ownerRole: 'privacy_officer', cadence: 'quarterly',
+        dataShared: ['personal', 'health'], nextReview: '2028-02-29' };
+    const asOf = '2026-09-03';
+    expect(normaliseRecord(input)).toEqual(input);
+    for (const fields of [risk, ...Object.entries(risk).map(pair => Object.fromEntries([pair]))]) {
+        const enriched = { ...input, risk: fields };
+        expect(summariseRecord(enriched, asOf)).toEqual({ record: enriched, scores: summariseRecord(input, asOf).scores });
+    }
+});
+
+test.each([null, {}, [], { ownerRole: 'person@example.invalid' }, { tier: 'urgent' }, { cadence: 12 },
+    { nextReview: '2027-02-29' }, { nextReview: null }, { tenantId: 'other' }, { dataShared: 'personal' },
+    { dataShared: [] }, { dataShared: ['none', 'health'] }, { dataShared: ['internal', 'internal'] },
+    { dataShared: ['free text'] }, { dataShared: [['personal']] }])('rejects unsupported risk fields %j', risk => {
+    expect(() => normaliseRecord({ ...record(), risk })).toThrow('supplier_review_record_invalid');
+});

@@ -42,8 +42,35 @@
             day(value.reviewDue) <= day(value.reviewedOn)) invalid();
         return { result: value.result, basis: value.basis, reviewedOn: value.reviewedOn, reviewDue: value.reviewDue };
     }
+    const riskOptions = {
+        tier: ['low', 'medium', 'high', 'critical'],
+        ownerRole: ['business_owner', 'operations', 'finance', 'privacy_officer', 'security', 'technology', 'procurement', 'clinical_lead'],
+        cadence: ['monthly', 'quarterly', 'six_monthly', 'annually', 'on_change'],
+        dataShared: ['none', 'public', 'internal', 'personal', 'health', 'financial', 'access_records']
+    };
+    function normaliseRisk(risk) {
+        if (!risk || Object.getPrototypeOf(risk) !== Object.prototype || !Object.keys(risk).length) invalid();
+        const result = {};
+        for (const key of ['tier', 'ownerRole', 'cadence']) {
+            if (!Object.hasOwn(risk, key)) continue;
+            if (!riskOptions[key].includes(risk[key])) invalid();
+            result[key] = risk[key];
+        }
+        if (Object.hasOwn(risk, 'nextReview')) result.nextReview = day(risk.nextReview);
+        if (Object.hasOwn(risk, 'dataShared')) {
+            const values = risk.dataShared;
+            if (!Array.isArray(values) || !values.length || values.length > 6 ||
+                new Set(values).size !== values.length || (values.includes('none') && values.length !== 1) ||
+                !Array.from(values).every(value => riskOptions.dataShared.includes(value))) invalid();
+            result.dataShared = values.slice();
+        }
+        exact(risk, Object.keys(result));
+        return result;
+    }
     function normaliseRecord(input) {
-        exact(input, ['vendor', 'product', 'plan', 'instance', 'intendedUse', 'decision', 'layers']);
+        const keys = ['vendor', 'product', 'plan', 'instance', 'intendedUse', 'decision', 'layers'];
+        if (input && Object.hasOwn(input, 'risk')) keys.push('risk');
+        exact(input, keys);
         exact(input.layers, Object.keys(bases));
         if (!decisions.includes(input.decision)) invalid();
         const layers = {};
@@ -55,7 +82,8 @@
         return {
             vendor: label(input.vendor), product: label(input.product), plan: label(input.plan),
             instance: label(input.instance), intendedUse: label(input.intendedUse),
-            decision: input.decision, layers
+            decision: input.decision, layers,
+            ...(Object.hasOwn(input, 'risk') ? { risk: normaliseRisk(input.risk) } : {})
         };
     }
     function summariseRecord(input, asOf) {
@@ -81,5 +109,5 @@
         }
         return { record, scores };
     }
-    return { normaliseRecord, summariseRecord, categories, bases, decisions };
+    return { normaliseRecord, summariseRecord, categories, bases, decisions, riskOptions };
 }));
