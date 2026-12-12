@@ -509,6 +509,155 @@
         const createControl = initialSource ? button('Create improvement plan for this assessment', generate) : null;
         const retryControl = button('Try saving again', retry);
         toolbar.append(picker, refreshControl, moreControl);
+        const risks = button('Saved risks', openRisks, false, true);
+        if (options.savedRisks) toolbar.append(risks);
+        function openRisks() {
+            if (!model || !editor || busy || pending || draft || !options.savedRisks) return;
+            const snap = model, dialog = node('dialog'), body = node('div'), notice = node('p');
+            const current = () => active() && snap === model && dialog.open && dialog.isConnected && !busy && !pending && !draft;
+            let saving = false, links = false, guides = [], more = false;
+            dialog.className = 'ncsc-leave-dialog saved-risks';
+            dialog.setAttribute('aria-label', 'Saved risks');
+            notice.setAttribute('role', 'status');
+            dialog.addEventListener('close', () => dialog.remove());
+            dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+            dialog.append(node('h3', 'Saved risks · ' + options.savedRisks.organisation),
+                button('Close', () => { if (!saving) dialog.close(); }, false, true), notice, body);
+            content.append(dialog);
+            dialog.showModal();
+            const call = async input => {
+                if (!current()) invalid();
+                const result = await request('/api/dashboard/improvement/risks', input);
+                if (!current()) invalid();
+                if (result.status !== 200) throw result;
+                return result.value;
+            };
+            function decision(row) {
+                return node('p', day(row.reviewedOn) + ' · Reviewed by ' + row.reviewer + ' · Owner: ' + row.owner +
+                    '\nLikelihood: ' + (row.likelihood || 'Not assessed') + ' · Impact: ' + (row.impact || 'Not assessed') +
+                    '\nTreatment: ' + row.treatment + '\nReason: ' + row.reason + '\nNext review: ' + day(row.nextReview));
+            }
+            async function show(history = null, cursor = null) {
+                body.replaceChildren(); notice.textContent = 'Loading…'; dialog.scrollTop = 0;
+                try {
+                    const page = await call(history ? { action: 'history', riskId: history.riskId, before: cursor }
+                        : { action: 'list', after: cursor, links });
+                    if (!current()) return;
+                    notice.textContent = history ? 'Review history · ' + history.description :
+                        'Manual decisions only. Saving a review leaves the action and assessment unchanged.';
+                    if (history || cursor) body.append(button('Back to risks', () => show(), false, true));
+                    if (!history) {
+                        if (editor.canWrite && snap.actions.length) body.append(button('Add risk', () => edit()));
+                        if (!links) body.append(button('Show obligation links', async () => {
+                            body.replaceChildren(); notice.textContent = 'Checking saved obligations…';
+                            try {
+                                const data = await options.savedRisks.links();
+                                if (!current()) return;
+                                guides = data.guides; more = data.more; links = true;
+                                show();
+                            } catch {
+                                if (!current()) return;
+                                notice.textContent = 'Obligation links are unavailable. You can still work with risks.';
+                                body.append(button('Back to risks', () => show()));
+                            }
+                        }, false, true));
+                    }
+                    if (!page.items.length) body.append(node('p', 'No saved entries.'));
+                    for (const row of page.items) {
+                        const part = node('section');
+                        part.append(node('h4', history ? 'Review ' + row.revision : row.description), decision(row));
+                        if (!history) {
+                            if (row.parentId) part.append(node('p', 'Parent risk: ' + row.parent));
+                            if (row.obligation) {
+                                const ref = row.obligation;
+                                const match = guides.find(g => g.ref.requirementId === ref.requirementId &&
+                                    g.ref.id === ref.id && g.ref.version === ref.version);
+                                part.append(node('p', 'Obligation: ' + (match?.title ||
+                                    ref.id + ' · Edition ' + ref.version + ' · ' + ref.requirementId.slice(0, 8))));
+                            }
+                            const { planId, planRevision, actionId } = row;
+                            const source = planId === snap.scope.planId && snap.actions.find(a => a.actionId === actionId);
+                            part.append(button('View action' + (source ? ' · ' + actionName(source) : '') + ' · Linked at revision ' + planRevision,
+                                () => { dialog.close(); openTarget({ planId, planRevision, actionId }); }, false, true));
+                            part.append(button('Review history', () => show(row), false, true));
+                            if (editor.canWrite) {
+                                part.append(button('Add review', () => edit(row)));
+                                if (snap.actions.length) part.append(button('Add child risk', () => edit(null, row), false, true));
+                            }
+                        }
+                        body.append(part);
+                    }
+                    if (page.next !== null) body.append(button(history ? 'Older reviews' : 'More risks', () => show(history, page.next)));
+                } catch {
+                    if (!current()) return;
+                    links = false;
+                    notice.textContent = 'Could not load the records. Check access and try again.';
+                    body.replaceChildren(button('Reload risks', () => show()));
+                }
+            }
+            function edit(prior = null, parent = null) {
+                const form = node('form'), inputs = {};
+                form.className = 'improvement-action-form'; form.autocomplete = 'off';
+                body.replaceChildren(form); dialog.scrollTop = 0;
+                notice.textContent = prior ? 'New review · ' + prior.description : parent ? 'Child of ' + parent.description : 'New risk';
+                function field(key, name, max, value = '', optional = false) {
+                    const label = node('label', name), input = inputs[key] = node('input');
+                    input.type = max ? 'text' : 'date'; if (max) input.maxLength = max;
+                    input.required = !optional; input.value = value;
+                    label.append(input); form.append(label);
+                    return input;
+                }
+                function choose(title, labels) {
+                    const label = node('label', title), select = node('select');
+                    for (const text of labels) select.append(node('option', text));
+                    label.append(select); form.append(label);
+                    return select;
+                }
+                let action, guide;
+                if (!prior) {
+                    field('description', 'What could go wrong?', 240);
+                    action = choose('Plan action', snap.actions.map(a => a.itemId + ' · ' + actionName(a) + ' · ' + actionWork(a)));
+                    if (links) {
+                        guide = choose('Obligation (optional)', ['No link', ...guides.map(g => g.title)]);
+                        form.append(node('p', 'Choices come from the monthly queue.' + (more ? ' Only the first page is shown.' : '')));
+                    }
+                }
+                const owner = field('owner', 'Owner', 80, prior ? prior.owner : snap.actions[0].ownerLabel || '');
+                if (action) action.onchange = () => { owner.value = snap.actions[action.selectedIndex].ownerLabel || ''; };
+                field('likelihood', 'Likelihood (optional)', 80, '', true);
+                field('impact', 'Impact (optional)', 80, '', true);
+                field('treatment', 'Treatment decision', 240); field('reason', 'Reason', 240);
+                field('reviewer', 'Reviewed by', 80); field('reviewedOn', 'Reviewed on'); field('nextReview', 'Next review');
+                const submit = node('button', prior ? 'Save review' : 'Save risk');
+                submit.className = 'dashboard-button'; submit.type = 'submit';
+                const feedback = node('p'); feedback.setAttribute('role', 'alert');
+                form.append(node('p', 'Use names or roles. Leave unknown assessments blank. Saved entries stay in the history.'),
+                    feedback, submit, button('Cancel', () => { if (!saving) show(); }, false, true));
+                form.onsubmit = async event => {
+                    event.preventDefault();
+                    if (saving || !current() || submit.disabled) return;
+                    saving = submit.disabled = true;
+                    try {
+                        const values = Object.fromEntries(Object.entries(inputs).map(([key, field]) => [key, field.value.trim() || null]));
+                        const record = prior ? { action: 'review', riskId: prior.riskId, expectedRevision: prior.revision }
+                            : { action: 'create', riskId: newId(), parentId: parent?.riskId || null, planId: snap.scope.planId,
+                                planRevision: snap.planRevision, actionId: snap.actions[action.selectedIndex].actionId,
+                                obligation: guide?.selectedIndex ? guides[guide.selectedIndex - 1].ref : null };
+                        const saved = await call({ ...record, ...values, operationId: newId() });
+                        if (saved.riskId !== record.riskId || saved.revision !== (prior ? prior.revision + 1 : 1)) invalid();
+                        if (current()) show();
+                    } catch (error) {
+                        if (!current()) return;
+                        if (error?.status === 400) {
+                            feedback.textContent = 'Check names, dates and required fields. Use names without email addresses.';
+                            submit.disabled = false;
+                        } else feedback.textContent = 'Save unconfirmed. Close and reload the plan to check the history before trying again.';
+                    } finally { saving = false; }
+                };
+            }
+            show();
+        }
+
         if (initialSource) {
             const selectedSource = node('p', 'This plan covers all gaps, answers to check and proof jobs from your selected assessment.');
             selectedSource.className = 'ncsc-preserve-text'; toolbar.append(selectedSource, createControl, existingNote);
@@ -767,6 +916,7 @@
                 refreshControl.hidden = singlePlan && !!editor || noPlanYet && !available.length;
                 moreControl.hidden = next === null; moreControl.disabled = busy || !!pending || !!draft;
                 const planExists = sourcePlanId !== null && (selected === sourcePlanId || rows.some(row => row.planId === sourcePlanId));
+                risks.hidden = !editor || !model || busy || !!pending || !!draft;
                 if (createControl) { createControl.hidden = planExists; createControl.disabled = busy || !!pending || !!draft || scope === null; }
                 existingNote.textContent = createdHere ? CREATED_NOTE : EXISTING_NOTE; existingNote.hidden = !planExists || showingGap();
                 retryControl.hidden = !pending || busy; retryControl.disabled = busy;

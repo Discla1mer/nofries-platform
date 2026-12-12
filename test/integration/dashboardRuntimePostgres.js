@@ -4839,10 +4839,10 @@ function registerRealPostgresTests() {
                 await loginClean();
             });
             async function ncscHttpSetup({ capacity = 1, role = 'admin', configured = true, membershipValidUntil = END,
-                separateAdvisorWriteUntil = null, customerProvider = false, customerAccountType = null, ownDeferredAgreement = false, improvementEnabled = false,
+                separateAdvisorWriteUntil = null, paidFrameworksEnabled = false, customerProvider = false, customerAccountType = null, ownDeferredAgreement = false, improvementEnabled = false,
                 contactRequestsEnabled = false, representativeDetailsEnabled = false, questionnaireExportGateEnabled = false, organisationProfileEnabled = false, consultantAssignmentsEnabled = false, contactRequestEmail = null, appFactory, scope = null } = {}) {
                 const quota = createNcscAdapters({ now: () => NOW });
-                const h = await httpSetup({ membershipValidUntil, customerProvider, customerAccountType, ownDeferredAgreement, improvementEnabled, contactRequestsEnabled, representativeDetailsEnabled, questionnaireExportGateEnabled, organisationProfileEnabled, consultantAssignmentsEnabled, contactRequestEmail, appFactory, scope, ncsc: configured ? { resolveSubmissionQuota: quota.resolveSubmissionQuota } : null, prepareCanonical(initial) {
+                const h = await httpSetup({ membershipValidUntil, paidFrameworksEnabled, customerProvider, customerAccountType, ownDeferredAgreement, improvementEnabled, contactRequestsEnabled, representativeDetailsEnabled, questionnaireExportGateEnabled, organisationProfileEnabled, consultantAssignmentsEnabled, contactRequestEmail, appFactory, scope, ncsc: configured ? { resolveSubmissionQuota: quota.resolveSubmissionQuota } : null, prepareCanonical(initial) {
                     // Domain-created membership rows are frozen. Replace this
                     // synthetic seed's values without mutating domain output.
                     initial.membershipState = { ...initial.membershipState,
@@ -4858,6 +4858,10 @@ function registerRealPostgresTests() {
                     initial.flags = { ...initial.flags, enabled: { ...initial.flags.enabled, cyber_security: true },
                         frameworks: clone(frameworks) };
                     if (improvementEnabled) initial.flags.enabled.improvement_plan = true;
+                    if (paidFrameworksEnabled) {
+                        const { tuples } = require('../../api/shared/appLifecycle/paidFrameworkDecisions');
+                        initial.entitlementState.grants[0].frameworks = initial.flags.frameworks = clone([...frameworks, ...tuples]);
+                    }
                     if (separateAdvisorWriteUntil) {
                         const member = initial.membershipState.memberships[0];
                         const scope = { tenantId: initial.membershipState.tenantId, organisationId: initial.membershipState.organisationId };
@@ -5509,6 +5513,7 @@ function registerRealPostgresTests() {
                     nextId, generationHeader });
                 require('./googleWorkspaceConnectionHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool,
                     nextId, generationHeader });
+                require('./riskReviewHttpPostgres')({ ncscHttpSetup, improvementHttpSetup, httpJson, generationHeader, getOwnerPool: () => ownerPool });
                 require('./obligationReviewHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool,
                     nextId, generationHeader });
                 require('./healthProofPackHttpPostgres')({ httpSetup, httpJson, getOwnerPool: () => ownerPool, generationHeader });

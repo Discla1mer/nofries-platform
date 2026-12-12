@@ -384,6 +384,7 @@ function createDashboardResourceRuntime(options) {
                 ...(representativeDetailsEnabled ? { representativeDetails: details } : {}),
                 ...(contactRequestsEnabled ? { contact: Object.freeze({ request: (input, onStored) => contactRequest(input, onStored) }) } : {}),
                 ...(improvementEnabled ? { improvement: Object.freeze({
+                    risks: (input, disclose) => require('./improvementPlan/riskReviews').run(binding, context, input, disclose),
                     plans: input => improvement('plans', input),
                     list: input => improvement('list', input),
                     view: input => improvement('view', input),
