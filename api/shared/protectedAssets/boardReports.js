@@ -9,6 +9,7 @@
 // planMissing: optional true when the read worked but the latest check has no plan yet.
 // savedChecks: eligible saved tool results { label, headline, updatedAt }; checksUnavailable: optional partial-read notice.
 // now: optional ISO timestamp or Date for NZ review dates. organisationName: optional display text.
+// preparedBy: optional { name, role } saved under "Add your details" (#1529), shown as "Prepared by".
 // live: optional true when each framework's assessment is one live record (#948). latest is then the current
 //   record, dated by its answers; movement compares with trend, the latest result of each NZ day
 //   [{ at, lower, upper }] oldest first (null when unavailable). Earlier versions sit under Change history.
@@ -198,6 +199,9 @@ h2, h3 { break-after: avoid; } header, footer, li { break-inside: avoid; }
         if (byline.length) line(header, 'p', byline.join(' · '), 'dashboard-muted');
         // #1529: the same reference as the Results paper, so copies can be matched.
         if (latest && text(latest.assessmentId)) line(header, 'p', 'Assessment reference: ' + latest.assessmentId.slice(0, 8), 'dashboard-muted');
+        // #1529: the same "Prepared by" line as the Results board summary, when details are saved.
+        const author = text(options.preparedBy?.name) && text(options.preparedBy?.role) ? text(options.preparedBy.name) + ', ' + text(options.preparedBy.role) : '';
+        if (latest && author) line(header, 'p', 'Prepared by: ' + author, 'dashboard-muted');
         paper.append(header);
         if (latest) {
             const score = scoreOf(latest);

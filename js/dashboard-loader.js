@@ -1246,7 +1246,8 @@
         const boardTools = [...(window.NoFriesDashboardRegistry?.readinessChecks || []).filter(tool => readinessMounts[tool.key]),
             ...(aiPage ? [{ key: 'ai_governance', route: 'ai-governance', label: 'AI use check' }] : []),
             ...(itPage ? [{ key: 'it_optimisation', route: 'it-optimisation', label: 'IT review' }] : [])];
-        const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, cyber, improvement, boardTools) : null;
+        const boardPage = boardReady && cyber ? boardReportsPageOptions(cycle, snapshot, cyber, improvement, boardTools,
+            value.representativeDetailsAvailable === true ? detailsPort(cycle, snapshot) : null) : null;
         const witnessed = await sessionForReconcile(cycle, OPENING_MESSAGE, OPENING_DETAIL);
         const fresh = session(requireSuccess(witnessed));
         if (!current(cycle)) return;
@@ -3247,7 +3248,7 @@
     }
     // #1084: Board Reports. Built from the NCSC checks the client has already
     // validated; plan progress uses the same applicable actions as Evidence.
-    function boardReportsPageOptions(cycle, snapshot, cyber, improvement, boardTools) {
+    function boardReportsPageOptions(cycle, snapshot, cyber, improvement, boardTools, details) {
         const reports = window.NoFriesBoardReports, planClient = window.NoFriesImprovementActionPlanClient;
         if (!reports || typeof reports.mount !== 'function' || !cyber || typeof cyber.readBoardChecks !== 'function') return null;
         const downloads = reportDownloadOptions(cycle, snapshot);
@@ -3270,12 +3271,14 @@
                 if (handle) { handle.destroy(); handle = null; }
                 root.replaceChildren(loading);
                 try {
-                    const [checks, results] = await Promise.all([cyber.readBoardChecks(), Promise.allSettled(boardTools.map(async tool => {
+                    // #1529: who saved "Add your details", for the Prepared by line. Optional; a failed read leaves it out.
+                    const preparer = details ? details.read().then(read => read.details || null, () => null) : Promise.resolve(null);
+                    const [checks, results, preparedBy] = await Promise.all([cyber.readBoardChecks(), Promise.allSettled(boardTools.map(async tool => {
                         const readiness = tool.key !== 'ai_governance' && tool.key !== 'it_optimisation';
                         const tools = await toolPort(cycle, snapshot, tool.route, readiness ? tool.key : undefined).read();
                         if (tools.module !== tool.key) throw invalid();
                         return boardToolResult(tool, tools);
-                    }))]);
+                    })), preparer]);
                     if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return;
                     let plan = null, planMissing = false;
                     if (improvement && planClient && typeof planClient.readApplicableActions === 'function' && checks.latest) {
@@ -3290,6 +3293,7 @@
                         savedChecks: results.flatMap(result => result.value ? [result.value] : []),
                         checksUnavailable: results.some(result => result.status === 'rejected'),
                         now: new Date(), organisationName: cycle.selectedOrganisationName || '',
+                        ...(preparedBy ? { preparedBy: preparedBy } : {}),
                         ...(typeof downloads.downloadReport === 'function' ? { ...downloads, downloadSummary(html) {
                             if (!alive || !readinessSelectionCurrent(cycle, snapshot)) return false;
                             return downloadHtml(new Blob([html], { type: 'text/html;charset=utf-8' }), 'no-fries-board-summary.html');
