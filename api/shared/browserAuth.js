@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const {
     BrowserSessionStoreError,
+    MAX_LISTED_SESSIONS,
     createBrowserSessionStore
 } = require('./browserSessionStore');
 const { forgetDashboardSession, markDashboardSessionVerified } = require('./abuseProtection');
@@ -33,6 +34,19 @@ const SESSION_ABSOLUTE_TTL_MS = 4 * 60 * 60 * 1000;
 const signOutEpochKey = subjectKey => crypto.createHash('sha256').update('nofries-sign-out-epoch-v1:' + subjectKey).digest('base64url');
 const keptSessionDigest = sessionId => crypto.createHash('sha256').update('nofries-kept-session-v1:' + sessionId).digest('base64url');
 const epochsSupported = store => !!store && typeof store.loadSignOutEpoch === 'function' && typeof store.updateSignOutEpoch === 'function';
+// #734: the person's recent sessions for the Settings list, keyed like the epoch.
+const sessionListKey = subjectKey => crypto.createHash('sha256').update('nofries-session-list-v1:' + subjectKey).digest('base64url');
+const listsSupported = store => !!store && typeof store.loadSessionList === 'function' && typeof store.updateSessionList === 'function';
+// A coarse label from the User-Agent header ("Chrome on Windows"). Only these
+// fixed words are stored; the header itself is never kept.
+function deviceLabel(userAgent) {
+    const ua = typeof userAgent === 'string' ? userAgent.slice(0, 512) : '';
+    const browser = /Edg(e|A|iOS)?\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser\//.test(ua) ? 'Samsung Internet'
+        : /Firefox\/|FxiOS\//.test(ua) ? 'Firefox' : /Chrome\/|CriOS\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
+    const system = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /CrOS/.test(ua) ? 'ChromeOS'
+        : /Windows/.test(ua) ? 'Windows' : /Macintosh|Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'an unknown device';
+    return browser + ' on ' + system;
+}
 const emptyEpoch = () => ({ v: 1, kind: 'sign_out_epoch', notBefore: 0, keepSessionDigest: null, lastSignInAt: null, previousSignInAt: null });
 const MAX_COOKIE_BYTES = 4096;
 const MAX_FORM_BYTES = 16 * 1024;
@@ -301,6 +315,13 @@ function createBrowserAuthService(options = {}) {
                         lastSignInAt: latest, previousSignInAt: before };
                 })).catch(() => {});
             }
+            // #734: add this session to the person's list. Best effort and display only.
+            if (listsSupported(store)) {
+                const entry = { digest: keptSessionDigest(sessionId), issuedAt, expiresAt: absoluteExpiresAt, device: deviceLabel(input.userAgent) };
+                await storeCall(() => store.updateSessionList(sessionListKey(identity.subjectKey), existing => ({ v: 1, kind: 'session_list',
+                    sessions: [entry, ...(existing ? existing.sessions : []).filter(item => item.expiresAt > issuedAt && item.digest !== entry.digest)]
+                        .sort((x, y) => y.issuedAt - x.issuedAt).slice(0, MAX_LISTED_SESSIONS) }))).catch(() => {});
+            }
             const cookie = makeCookie(sessionCookie, sessionId, Math.floor((absoluteExpiresAt - issuedAt) / 1000), 'Lax');
             // The server has just stored this session, so its first dashboard
             // request may use the verified-session rate allowance.
@@ -355,6 +376,13 @@ function createBrowserAuthService(options = {}) {
             if (record === undefined) throw new BrowserAuthError(503, 'browser_auth_store_unavailable');
             if (record !== null) assertSessionPurpose(record, customerPurpose);
             await storeCall(() => store.deleteSession(sessionId));
+            // #734: take this session off the person's list. Best effort.
+            const subjectKey = record && record.identity && record.identity.subjectKey;
+            if (typeof subjectKey === 'string' && listsSupported(store)) {
+                const digest = keptSessionDigest(sessionId);
+                await storeCall(() => store.updateSessionList(sessionListKey(subjectKey), existing => ({ v: 1, kind: 'session_list',
+                    sessions: (existing ? existing.sessions : []).filter(item => item.digest !== digest) }))).catch(() => {});
+            }
         }
         const providerSignOutUrl = externalProviderSignOutUrl();
         return {
@@ -461,7 +489,7 @@ function createBrowserAuthService(options = {}) {
         return { signedOutOthers: true, at: new Date(at).toISOString() };
     }
 
-    // #734: what Settings shows: the sign-in before this one and the session limit.
+    // #734: what Settings shows: recent sign-ins, the sessions still signed in, and the session limit.
     async function securityStatus(input = {}) {
         const cookieHeader = input && typeof input.cookieHeader === 'string' ? input.cookieHeader : '';
         const details = await readSessionDetails(cookieHeader);
@@ -473,9 +501,32 @@ function createBrowserAuthService(options = {}) {
             try { epoch = await storeCall(() => store.loadSignOutEpoch(signOutEpochKey(details.identity.subjectKey))); } catch (_) { epoch = null; available = false; }
         }
         const iso = value => Number.isSafeInteger(value) ? new Date(value).toISOString() : null;
+        const sessions = available ? await listedSessions(cookieHeader, details, epoch) : null;
         return { lastSignInAt: iso(epoch?.lastSignInAt ?? null), previousSignInAt: iso(epoch?.previousSignInAt ?? null), signedOutOthersAt: epoch?.notBefore ? iso(epoch.notBefore) : null,
             sessionHours: SESSION_ABSOLUTE_TTL_MS / 3600000, signOutOthersAvailable: available,
-            signInHistoryAvailable: available };
+            signInHistoryAvailable: available, ...(sessions ? { sessions } : {}) };
+    }
+
+    // Sessions still signed in: not expired and not ended by "sign out of all
+    // other sessions" (the same rule readStoredSession applies). This browser
+    // is always listed, even when it signed in before the list existed.
+    async function listedSessions(cookieHeader, details, epoch) {
+        if (!listsSupported(store)) return null;
+        const sessionId = optionalOpaqueCookie(cookieHeader, sessionCookie);
+        if (!sessionId) return null;
+        let list, record;
+        try {
+            [list, record] = await Promise.all([storeCall(() => store.loadSessionList(sessionListKey(details.identity.subjectKey))),
+                storeCall(() => store.loadSession(sessionId))]);
+        } catch (_) { return null; }
+        const at = Number(now()), mine = keptSessionDigest(sessionId);
+        const live = item => item.expiresAt > at && !(epoch && item.issuedAt <= epoch.notBefore && epoch.keepSessionDigest !== item.digest);
+        const items = (list ? list.sessions : []).filter(item => item.digest === mine || live(item));
+        if (!items.some(item => item.digest === mine) && record && Number.isSafeInteger(record.issuedAt) && Number.isSafeInteger(record.absoluteExpiresAt)) {
+            items.push({ digest: mine, issuedAt: record.issuedAt, expiresAt: record.absoluteExpiresAt, device: null });
+        }
+        return items.sort((x, y) => y.issuedAt - x.issuedAt).map(item => ({ signedInAt: new Date(item.issuedAt).toISOString(),
+            endsAt: new Date(item.expiresAt).toISOString(), device: item.device, current: item.digest === mine }));
     }
 
     return { beginLogin, completeLogin, logout, logoutSetup, readSession, readSessionDetails, signOutOthers, securityStatus };
@@ -1148,6 +1199,7 @@ function getHeader(req, name) {
 }
 
 module.exports = {
+    deviceLabel,
     BrowserAuthError,
     COOKIE_NAME,
     OIDC_SCOPES,

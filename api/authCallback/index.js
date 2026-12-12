@@ -53,7 +53,9 @@ function createAuthCallbackFunction(options = {}) {
             const service = configuredService || (configuredService = createBrowserAuthService({ env }));
             const result = await service.completeLogin({
                 body: req && req.body,
-                cookieHeader: getHeader(headers, 'cookie')
+                cookieHeader: getHeader(headers, 'cookie'),
+                // #734: only a coarse "browser on system" label is kept from it.
+                userAgent: getHeader(headers, 'user-agent')
             });
             // Static hosting cannot use the HttpOnly session cookie to choose
             // a signup document. Carry only this fixed presentation hint after

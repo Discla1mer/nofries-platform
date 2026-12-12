@@ -42,6 +42,30 @@ test('shows the previous sign-in and signs out other sessions only after confirm
     h.controller.destroy();
 });
 
+test('lists the sessions signed in now and drops the others after signing them out', async () => {
+    const sessions = [
+        { signedInAt: '2026-11-30T01:00:00.000Z', endsAt: '2026-11-30T05:00:00.000Z', device: 'Chrome on Windows', current: true },
+        { signedInAt: '2026-11-29T23:00:00.000Z', endsAt: '2026-11-30T03:00:00.000Z', device: 'Safari on iPhone', current: false }];
+    const h = mount({ read: async () => status({ sessions }), signOutOthers: async () => ({ signedOutOthers: true, at: '2026-11-30T02:00:00.000Z' }) });
+    await flush();
+    const list = h.byId('account-sessions');
+    expect(list.hidden).toBe(false);
+    expect(list.children.map(row => row.textContent)).toEqual([
+        'Chrome on Windows · signed in 30 Nov 2026, 2:00 pm NZ time · this browser', 'Safari on iPhone · signed in 30 Nov 2026, 12:00 pm NZ time']);
+    h.byId('account-sign-out-others').click(); await flush();
+    h.buttonsNamed('Yes, sign out other sessions')[0].click(); await flush(); await flush();
+    expect(list.children.map(row => row.textContent)).toEqual(['Chrome on Windows · signed in 30 Nov 2026, 2:00 pm NZ time · this browser']);
+    h.controller.destroy();
+    const unknown = mount({ read: async () => status({ sessions: [{ ...sessions[0], device: null }] }), signOutOthers: async () => ({}) });
+    await flush();
+    expect(unknown.byId('account-sessions').children[0].textContent).toBe('This browser · signed in 30 Nov 2026, 2:00 pm NZ time');
+    unknown.controller.destroy();
+    const none = mount({ read: async () => status(), signOutOthers: async () => ({}) });
+    await flush();
+    expect(none.byId('account-sessions').hidden).toBe(true);
+    none.controller.destroy();
+});
+
 test('a first sign-in, an unavailable store and a failed request are all stated plainly', async () => {
     const first = mount({ read: async () => status({ lastSignInAt: null, previousSignInAt: null, signOutOthersAvailable: false }), signOutOthers: async () => ({}) });
     await flush();
