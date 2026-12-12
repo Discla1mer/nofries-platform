@@ -94,9 +94,16 @@ test('enabled local route is self-contained, cookieless, blocks network, forms a
     assert.equal(response.text.match(/<script\b/g).length, 1);
     const markup = response.text.replace(/<script>[\s\S]*<\/script>/, '').replace(/<style>[\s\S]*<\/style>/, '');
     assert.doesNotMatch(markup, /<script\s+src|<link\b|<iframe|<img\b|https?:\/\/|shared-assistant|prospect/i);
-    assert.deepEqual(markup.match(/href="[^"]*"/g), ['href="#cyber-security"', 'href="#improvement-plan"', 'href="#evidence"', 'href="#board-reports"', 'href="/login?intent=create"', 'href="/contact.html"', 'href="/"']);
+    assert.deepEqual(markup.match(/href="[^"]*"/g), ['href="#dashboard-content"', 'href="/login?intent=create"', 'href="/contact.html"', 'href="/"', 'href="#cyber-security"', 'href="#improvement-plan"', 'href="#evidence"', 'href="#board-reports"']);
     assert.match(markup, /Interactive demo · fictional business/);
     assert.match(markup, />Create your account</);
+    // Grok P-037/P-038 (#1609): the skip link is the first tab stop, the banner comes before the story,
+    // says demo answers are not copied to an account, and leads with Create your account.
+    assert.match(markup, /<body><a class="dashboard-skip" href="#dashboard-content">Skip to dashboard content<\/a><section class="try-demo-banner"/);
+    assert.match(markup, /Demo answers stay in this browser and are not copied to a new account\./);
+    assert.match(markup, /<div class="try-demo-controls"><a class="try-demo-cta" href="\/login\?intent=create">Create your account<\/a><button type="button" id="try-demo-reset">Reset demo<\/button>/);
+    assert.ok(markup.indexOf('try-demo-banner') < markup.indexOf('try-demo-example'));
+    assert.match(read('demo/try/try-demo.js'), /omitSkipLink: true/);
 });
 
 test('the page runs the real dashboard assets and scoring modules, with no fixture data', () => {

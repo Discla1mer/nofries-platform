@@ -343,6 +343,8 @@
         return {
             window: win,
             demoGuide: true,
+            // The page provides the first skip link, ahead of the banner (Grok P-038).
+            omitSkipLink: true,
             mountCyber: function (root, presentation) {
                 return questionnaire.mount(root, { window: win, metadata: backend.metadata, client: client, presentationMode: 'editable',
                     organisationId: ORGANISATION_ID, initialAssessmentId: presentation && presentation.initialAssessmentId,

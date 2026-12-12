@@ -69,6 +69,14 @@ function buildTryDemoDocument() {
         "style-src-attr 'none'", "img-src 'self'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'"].join('; ');
     const html = '<!doctype html><html lang="en-NZ"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
         '<meta name="robots" content="noindex,nofollow"><title>Try No Fries · Interactive demo (fictional data)</title><style>' + style + '</style></head><body>' +
+        // Grok P-038: the first Tab reaches the dashboard skip link, before the banner and story.
+        '<a class="dashboard-skip" href="#dashboard-content">Skip to dashboard content</a>' +
+        // Grok P-037: the banner comes first and says plainly that demo answers stay here.
+        '<section class="try-demo-banner" aria-label="About this demo"><div class="try-demo-copy"><strong>Interactive demo · fictional business</strong>' +
+        '<p>No account needed. Demo answers stay in this browser and are not copied to a new account.</p></div>' +
+        '<div class="try-demo-controls"><a class="try-demo-cta" href="/login?intent=create">Create your account</a><button type="button" id="try-demo-reset">Reset demo</button>' +
+        '<a href="/contact.html">Talk to No Fries</a><a href="/">No Fries home</a></div>' +
+        '<p id="try-demo-status" class="try-demo-status" role="status"></p></section>' +
         '<section class="try-demo-example" aria-labelledby="try-demo-example-heading">' +
         '<div><p class="try-demo-example-source">Brightwater Joinery · Fictional July check</p>' +
         '<h2 id="try-demo-example-heading">Restore a job drawing from backup</h2>' +
@@ -79,11 +87,7 @@ function buildTryDemoDocument() {
         '<div class="try-demo-example-record"><dl><dt>Example owner</dt><dd>Office manager</dd>' +
         '<dt>Example proof</dt><dd>Test note, 16 July: “Restored the cabinet drawing in eight minutes. The workshop lead opened it and checked the dimensions.”</dd></dl>' +
         '<a href="#board-reports">See a later snapshot in December’s sample board report</a></div></section>' +
-        '<section class="try-demo-banner" aria-label="About this demo"><div class="try-demo-copy"><strong>Interactive demo · fictional business</strong>' +
-        '<p>No account needed. Saved Cyber check progress stays in this browser. AI and IT edits last until you leave each tool.</p></div>' +
-        '<div class="try-demo-controls"><button type="button" id="try-demo-reset">Reset demo</button><a class="try-demo-cta" href="/login?intent=create">Create your account</a>' +
-        '<a href="/contact.html">Talk to No Fries</a><a href="/">No Fries home</a></div>' +
-        '<p id="try-demo-status" class="try-demo-status" role="status"></p></section><div id="try-demo-dashboard"></div><script>' + script + '</script></body></html>';
+        '<div id="try-demo-dashboard"></div><script>' + script + '</script></body></html>';
     return Object.freeze({ html, contentSecurityPolicy });
 }
 
