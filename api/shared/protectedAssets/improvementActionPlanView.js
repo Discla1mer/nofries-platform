@@ -301,11 +301,13 @@
         const followUps = options && options.itemFollowUps;
         if (!root || !root.ownerDocument || typeof root.replaceChildren !== 'function') throw new Error('improvement_view_root_required');
         if (mounted.has(root)) mounted.get(root).destroy();
-        const doc = root.ownerDocument, actionCards = new Map(), updateButtons = new Map();
+        const doc = root.ownerDocument, actionCards = new Map(), updateButtons = new Map(), cardOrder = [];
         const consultant = Boolean(doc.body && doc.body.dataset && doc.body.dataset.dashboardAccountType === 'consultant');
         const controller = Object.freeze({ destroy() {
-            actionCards.clear(); updateButtons.clear();
+            actionCards.clear(); updateButtons.clear(); cardOrder.length = 0;
             if (mounted.get(root) === controller) { root.replaceChildren(); mounted.delete(root); }
+        }, actionsInCardOrder() {
+            return cardOrder.slice();
         }, updateActions(ids, locked, selected) {
             if (mounted.get(root) !== controller) return;
             const permitted = new Set(ids);
@@ -450,11 +452,11 @@
             if (selectedGap) titlesInOrder.unshift('Selected action');
             const groups = new Map(titlesInOrder.map(title => {
                 const group = disclosure(title); group.className = 'improvement-action-group';
-                group.open = title === (selectedGap ? 'Selected action' : 'Gaps to fix'); return [title, group];
+                group.open = title === (selectedGap ? 'Selected action' : 'Gaps to fix'); return [title, { group, actions: [] }];
             }));
             (ordered || model.actions).forEach(action => {
                 const kind = action.rationale.kind;
-                const group = groups.get(action === selectedGap ? 'Selected action' : action.status === 'completed' ? 'Done' : groupTitles[kind]);
+                const { group, actions } = groups.get(action === selectedGap ? 'Selected action' : action.status === 'completed' ? 'Done' : groupTitles[kind]);
                 const card = node('article', 'improvement-action-row improvement-status-' + action.status);
                 card.setAttribute('tabindex', '-1'); actionCards.set(action.actionId, card);
                 const work = actionWork(action, followUps);
@@ -547,17 +549,18 @@
                 });
                 // History first: it is what people open this for. Identifiers are for support, so they go last.
                 history.append(timeline);
-                extra.append(history, evidence, more, identifiers); card.append(extra); group.append(card);
+                extra.append(history, evidence, more, identifiers); card.append(extra); group.append(card); actions.push(action);
             });
-            groups.forEach(group => {
-                const size = group.children.length - 1;
-                if (!size) return;
-                if (group !== groups.get('Selected action')) group.children[0].textContent += ' (' + size + ')';
+            groups.forEach(({ group, actions }, title) => {
+                if (!actions.length) return;
+                if (title !== 'Selected action') group.children[0].textContent += ' (' + actions.length + ')';
+                // Jobs follows the final group order, including any selected action pinned first.
+                cardOrder.push(...actions);
                 panel.append(group);
             });
             root.replaceChildren(panel);
         } catch (_) {
-            actionCards.clear();
+            actionCards.clear(); cardOrder.length = 0;
             const error = node('p', 'dashboard-status-panel', 'Improvement action plan is unavailable. Refresh the page to try again. ' +
                 'If the problem continues, email No Fries at hello@nofries.nz.'); error.setAttribute('role', 'status'); root.replaceChildren(error);
         }
