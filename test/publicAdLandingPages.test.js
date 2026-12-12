@@ -123,6 +123,17 @@ test('short scam addresses redirect to the invoice-scam page (#697)', () => {
         expect(config.routes.find(item => item.route === route)).toEqual({ route, redirect: '/invoice-scams', statusCode: 301 });
 });
 
+test('the retired launch offer addresses redirect to Managed IT (#1393)', () => {
+    const fs = require('fs'), path = require('path');
+    const example = JSON.parse(fs.readFileSync(path.join(__dirname, '../azure/staticwebapp.config.example.json'), 'utf8'));
+    for (const routes of [config.routes, example.routes])
+        for (const route of ['/offer', '/offer.html'])
+            expect(routes.find(item => item.route === route)).toEqual({ route, redirect: '/managed-it.html', statusCode: 301 });
+    expect(fs.existsSync(path.join(__dirname, '../offer.html'))).toBe(false);
+    const server = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+    expect(server).toContain("app.get(['/offer', '/offer.html'], (_req, res) => res.redirect(301, '/managed-it.html'));");
+});
+
 // #727: public pages state the same count and ranking as the v2 results heading.
 test('no public page still promises a fixed "top three gaps" order', () => {
     const fs = require('fs'), path = require('path');
