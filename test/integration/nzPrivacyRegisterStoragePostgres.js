@@ -89,11 +89,12 @@ module.exports = function nzPrivacyRegisterStorage({ connect, account, wipeTarge
         await expect(tx(db, () => db.query(inverse))).rejects.toMatchObject({ code: '23514' });
         await wipe.delete(wipeTarget(b));
 
+        await tx(db, () => db.query(fs.readFileSync(require.resolve('../../database/proposals/0066-staff-checks-rollback.sql'), 'utf8')));
         await tx(db, () => db.query(inverse));
         expect((await ledger()).rowCount).toBe(0);
         expect(await permissions()).toEqual(installedPermissions);
         await expect(run(a, () => insert(a))).rejects.toMatchObject({ code: '23514' });
-        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId]);
+        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0066_staff_checks.sql']);
         expect((await ledger()).rows).toEqual(installed);
         expect((await applyMigrations({ client: db })).applied).toEqual([]);
     });
