@@ -1957,3 +1957,12 @@ body:is([data-page="operator-dashboard"], [data-dashboard-gateway="true"])[data-
     .nofries-dashboard .ai-answer-list.ncsc-result-metrics::before { content: ""; position: absolute; top: -.6rem; left: 1.4rem; width: 5.5rem; height: 1.45rem; transform: rotate(-4deg);
         background: url("/images/dashboard/art/tape-1.webp") center / 100% 100% no-repeat; pointer-events: none; }
 }
+
+/* Policy drafts on Evidence */
+.nofries-dashboard .policy-draft { margin-block: 1rem; overflow-wrap: anywhere; }
+.nofries-dashboard .policy-draft summary { cursor: pointer; padding-block: .75rem; font-weight: 700; }
+.nofries-dashboard .policy-draft .dashboard-field { grid-template-columns: minmax(0, 1fr); max-width: 48rem; }
+.nofries-dashboard .policy-draft :is(input, textarea, select) { min-width: 0; }
+.nofries-dashboard .policy-control { display: flex; align-items: center; min-height: 2.75rem; gap: .5rem; }
+.nofries-dashboard .policy-copy { white-space: pre-wrap; max-width: 70ch; line-height: 1.6; }
+.nofries-dashboard .policy-draft .dashboard-contact-actions { margin-block-start: 1rem; }

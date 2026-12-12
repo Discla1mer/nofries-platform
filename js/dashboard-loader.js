@@ -1216,7 +1216,9 @@
         const adminReportPreview = value.purpose === 'customer' && value.accountType === 'company' &&
             model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' &&
                 ['nf-nist-csf-2-0-core', 'nf-iso-27001-2022-readiness'].every(id => cyber?.paidFrameworks?.some(ref => ref.profileId === id));
-        const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, cyber, adminReportPreview) : null;
+        const draftMetadata = value.purpose === 'customer' && value.accountType === 'company' &&
+            model.audience === 'IT manager' && prepared[1]?.presentationMode === 'editable' ? prepared[1].metadata : null;
+        const evidencePage = evidenceReady && improvement ? evidencePageOptions(cycle, snapshot, cyber, adminReportPreview, draftMetadata) : null;
         const boardReady = model.modules.some(function (item) { return item.key === 'board_reports' && item.state === 'ready'; });
         // #1082, #1083: customer sessions only; editors and admins can save, the server checks again.
         const toolReady = function (key) { return value.purpose === 'customer' && model.modules.some(function (item) { return item.key === key && item.state === 'ready'; }); };
@@ -3152,7 +3154,7 @@
         };
     }
     // #1084: the Evidence page lists files and reviews from applicable completed actions. Read-only; any failure stays on the page.
-    function evidencePageOptions(cycle, snapshot, cyber, adminReportPreview) {
+    function evidencePageOptions(cycle, snapshot, cyber, adminReportPreview, draftMetadata) {
         const register = window.NoFriesEvidenceRegister, client = window.NoFriesImprovementActionPlanClient;
         if (!register || typeof register.mount !== 'function' || !client || typeof client.readApplicableActions !== 'function' ||
             !cyber || typeof cyber.readToolActions !== 'function') return null;
@@ -3168,15 +3170,15 @@
         };
         return function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
-            let alive = true, handle = null, preview = null, devices = null, microsoft365 = null, google = null;
+            let alive = true, handle = null, draft = null, preview = null, devices = null, microsoft365 = null, google = null;
             const isCurrent = () => alive && current(cycle) && !cycle.authorityPending &&
                 cycle.session?.selectedBindingId === snapshot.selectedBindingId && cycle.session.generation === snapshot.generation &&
                 Date.parse(cycle.session.expiresAt) > Date.now();
             const loading = document.createElement('p');
             loading.textContent = 'Loading your evidence…';
             const clear = function () {
-                for (const part of [devices, microsoft365, google, preview, handle]) if (part && typeof part.destroy === 'function') part.destroy();
-                devices = microsoft365 = google = preview = handle = null;
+                for (const part of [draft, devices, microsoft365, google, preview, handle]) if (part && typeof part.destroy === 'function') part.destroy();
+                draft = devices = microsoft365 = google = preview = handle = null;
             };
             const load = async function () {
                 if (!alive || !current(cycle)) return;
@@ -3188,6 +3190,9 @@
                     handle = register.mount(root, { plan: { actions: actions || [] }, now: new Date(),
                         ...(typeof files.downloadEvidence === 'function' ? { downloadEvidence: files.downloadEvidence } : {}),
                         openPlan: function () { presentation.navigate('improvement_plan'); } });
+                    if (draftMetadata && isCurrent() && window.NoFriesPolicyDraft) {
+                        draft = window.NoFriesPolicyDraft.mount(root, isCurrent, draftMetadata);
+                    }
                     const evidencePost = path => async function (body) {
                         if (!isCurrent()) throw invalid();
                         const result = await request(cycle, path, body, snapshot.generation);
@@ -3223,7 +3228,8 @@
                 }
             };
             load();
-            return { destroy: function () { alive = false; clear(); } };
+            return { destroy: function () { alive = false; clear(); },
+                requestLeave: function (accept) { return draft ? draft.requestLeave(accept) : accept(); } };
         };
     }
     function readinessQuestions(key) {
