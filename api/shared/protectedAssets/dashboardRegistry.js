@@ -64,12 +64,12 @@
     const rendererIntegrity = Object.freeze({
         collection: 'sha256-NvoQzW88NjDJL4wrlwI6JTRyUfaxeH2AlRokITzBYcM=',
         questionnaire: 'sha256-X/ZPK8ejHvAxcP5twfsLxVY8V+ehGFDrXaXRj/P8TMY=',
-        results: 'sha256-8oY/n5f6eSvEMKCcCHSiXoGOSCyfpvKPyUWauoHU+Y8='
+        results: 'sha256-C+lptQ0oNfECQAkeaKAvvhqwIzpxGpu7R9Tei6wE56w='
     });
     function rendererAsset(ref, name) {
         if (!ref || !Object.hasOwn(rendererIntegrity, name) || !paidFrameworks.some(row => sameFramework(row, ref))) return null;
         if (ref.profileId === 'nf-health-level-2-readiness' && name === 'results') {
-            return { integrity: 'sha256-cop9Gh6BcFy5XQZkKIAMBWOi871s+wYVenRWJLKEI2s=', healthResults: true };
+            return { integrity: 'sha256-d39fk0KbLb0CvrXPZ4t9psmE8hzb79Osp084D3IXnOE=', healthResults: true };
         }
         const withIsoTerms = name === 'questionnaire' && ref.profileId === isoProfileId;
         const integrity = withIsoTerms ? 'sha256-TYso1I3Jx75NMi1r6w0dEx5NkylFT/HeiexXImO9AG8=' : rendererIntegrity[name];

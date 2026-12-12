@@ -11,9 +11,9 @@ const registry = require('../api/shared/protectedAssets/dashboardRegistry');
 
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)); };
 
-async function open(liveAssessment, editable = true) {
+async function open(liveAssessment, editable = true, iso = false) {
     const { document, root } = createDom();
-    const { publication, record } = fixture(false);
+    const data = fixture(iso), { record } = data, publication = { status: 'published', sources: [], ...data.publication };
     const id = record.assessment.assessmentId;
     const ref = { moduleId: 'cyber_security', profileId: publication.profile.id, version: publication.profile.version, label: 'NIST CSF 2.0' };
     let live = true;
@@ -50,7 +50,9 @@ async function open(liveAssessment, editable = true) {
 }
 
 test('the packaged results asset hands the category grid to the results reader only', () => {
-    expect(results.categoryGrid).toBe(require('../api/shared/protectedAssets/paidCategoryGrid'));
+    // #1582: the reader wraps the grid's mount only to learn when the grid is shown (see the live tests below).
+    expect(Object.keys(results.categoryGrid)).toEqual(Object.keys(require('../api/shared/protectedAssets/paidCategoryGrid')));
+    expect(Object.isFrozen(results.categoryGrid)).toBe(true);
     const nist = registry.paidFrameworks.find(ref => ref.profileId === 'nf-nist-csf-2-0-core');
     const asset = registry.rendererAsset(nist, 'results');
     expect(asset.withLiveGrid).toBe(true);
@@ -75,6 +77,24 @@ test('with the live session the category grid sits above the results and leaves 
     expect(slot.querySelectorAll('article')).toHaveLength(view.publication.domains.length);
     view.controller.destroy();
     expect(slot.children).toHaveLength(0);
+});
+
+test.each([[false, 'NIST'], [true, 'ISO']])('the results page shows the NZ date of the answers, not internal IDs (ISO %p)', async iso => {
+    const view = await open(undefined, true, iso), panel = view.root.querySelector('.paid-results');
+    expect(panel.children[1].textContent).toBe('Answers as at 19 Nov 2026');
+    expect(panel.textContent).not.toMatch(/synthetic-board|Revision|UTC/);
+});
+
+test.each([[false, false], [true, true]])('with the live session, ISO (%p) does not repeat the groups the grid lists', async (iso, hidden) => {
+    const view = await open(true, true, iso);
+    expect(view.root.querySelector('.paid-live-categories')).not.toBeNull();
+    const list = view.root.querySelector('.paid-readiness-groups');
+    expect(list.hidden === true).toBe(hidden);
+    const siblings = list.parentElement.children;
+    expect(siblings[siblings.indexOf(list) - 1].hidden === true).toBe(hidden);
+    // Without the live grid the groups stay in the board summary.
+    const plain = await open(false, true, iso);
+    expect(plain.root.querySelector('.paid-readiness-groups').hidden === true).toBe(false);
 });
 
 test('leaving the results waits for the grid to save its pending answers', async () => {

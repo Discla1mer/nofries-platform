@@ -32,7 +32,7 @@
     function report(record, publication) {
         const items = rows(record, publication), gaps = items.filter(row => row.gap);
         const a = record.assessment;
-        return [['h2', 'Health Level 2 readiness report'], ['p', 'Submitted ' + a.submission.submittedAt.slice(0, 10) + ' UTC · Revision ' + a.revision],
+        return [['h2', 'Health Level 2 readiness report'], ['p', 'Answers as at ' + new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeZone: 'Pacific/Auckland' }).format(new Date(a.submission.submittedAt))],
             ['p', 'Scope: ' + a.scopePopulation.description], ['p', publication.statements.claim],
             ...publication.statements.limitations.map(text => ['p', text]),
             ['h3', 'Improvement plan'], ['p', gaps.length ? 'Start with access and sign-in. Assign an owner and review date for each action. Keep evidence locally.' : 'All sampled practices were reported in place. Review the remaining official criteria.'],

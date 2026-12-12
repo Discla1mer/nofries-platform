@@ -98,11 +98,20 @@ test('the host serves the reviewed board reader with the same groups available t
     else root.NoFriesPaidResults = factory();
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {`)
         .replace(`,
-        categoryGrid: categoryGrid && typeof categoryGrid.mount === 'function' ? categoryGrid : null,
+        categoryGrid: categoryGrid && typeof categoryGrid.mount === 'function' ? Object.freeze({ ...categoryGrid, mount(slot, input) {
+            // The grid sits in the same container as these results; once it is up, tell them.
+            const grid = categoryGrid.mount(slot, input);
+            if (grid) mounts.get(slot.parentElement)?.groupsShownAbove?.();
+            return grid;
+        } }) : null,
         relatedOutcomes: relatedOutcomes && typeof relatedOutcomes.mount === 'function' ? relatedOutcomes : null });`, ' });');
+    expect(reader).not.toContain('categoryGrid');
+    // #1582 then changed only the page: "Answers as at" with the NZ date in place of the assessment ID,
+    // revision and UTC date (issued ISO exports keep that identity line), and ISO's groups are not
+    // repeated under the live category grid. The pin below is the reader after that change.
     expect(createHash('sha256').update(reader.replace(
         'mount, projectIsoOutput, groups: (record, publication) => project(record, publication).groups', 'mount, projectIsoOutput')).digest('hex'))
-        .toBe('c8417c704648c0f23342414fe8ad19ac13c1e1efbdf2d739cb715add04369d16');
+        .toBe('72ad2d60adb63463227df0bde074fd5c321d00c92b4f2eb20bfd1ff000eb0048');
 });
 
 test('the collection screen is a separate pinned script, absent from the free bundle', async () => {

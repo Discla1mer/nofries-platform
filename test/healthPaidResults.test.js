@@ -20,6 +20,9 @@ test('email and portal MFA and offboarding do not establish separate evidence ch
         expect(blocks).toContainEqual(['p', 'Evidence to check: ' + control.guidance.evidenceExamples[0]]);
     }
     expect(blocks).toContainEqual(['p', profile.statements.claim]);
+    // #1582: the report gives the NZ date of the answers, not the internal ID, revision or UTC date.
+    expect(blocks[1]).toEqual(['p', 'Answers as at 8 Dec 2026']);
+    expect(JSON.stringify(blocks)).not.toMatch(/synthetic-clinic|Revision|UTC/);
     record.assessment.responses.pop();
     expect(() => report(record, profile)).toThrow('health_answers_invalid');
 });
