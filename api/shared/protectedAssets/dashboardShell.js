@@ -224,7 +224,7 @@
         const businessKeys = ['overview', 'improvement_plan', 'evidence', 'board_reports', 'supplier_review', 'own_requirements', 'nz_privacy_register'];
         const checkKeys = ['cyber_security', 'essential_eight_ml1', 'nz_privacy', 'au_privacy', 'ai_governance', 'it_optimisation'];
         const showFrameworkComparison = Array.isArray(options.paidFrameworks) && options.paidFrameworks.length === 0;
-        // #1453: a free workspace that staff granted the NZ$9.90 checks is no longer on the free plan.
+        // #1453: a free workspace that staff granted the paid checks is no longer on the free plan.
         const planName = () => model.subscription === 'Score' && Array.isArray(options.paidFrameworks) && options.paidFrameworks.length
             ? 'Paid checks plan' : planNames[model.subscription];
         const pictureAvailable = typeof options.mountPicture === 'function' && model.modules.some(function (item) {
@@ -344,7 +344,7 @@
         // Question counts are the checks' own; times are rough at about a minute a question.
         const CHECK_GUIDES = {
             cyber_security: ['The NCSC’s baseline practices for New Zealand organisations.', '16 questions · about 15 min'],
-            essential_eight_ml1: ['Australia’s Essential Eight mitigation strategies at Maturity Level 1.', '36 questions · about 25 min'],
+            essential_eight_ml1: ['Australia’s Essential Eight at Maturity Level 1 (ML1).', '36 questions · about 25 min'],
             nz_privacy: ['How you meet the information privacy principles in the Privacy Act 2020.', '17 questions · about 10 min'],
             au_privacy: ['The Australian Privacy Principles and data breach readiness.', '15 questions · about 10 min'],
             ai_governance: ['How your team uses AI tools and the rules around them.', '13 questions · about 10 min'],
@@ -1833,7 +1833,7 @@
                     if (symbol) card.prepend(symbol);
                     ringSlot = element('div', 'check-hub-progress');
                     const about = element('div', 'check-hub-about');
-                    about.append(element('p', 'check-hub-purpose', guide[0]), element('p', 'check-hub-time', guide[1]));
+                    about.append(element('p', 'check-hub-purpose', guide[0]), element('p', 'check-hub-time', guide[1] + ' · Free'));
                     ringSlot.append(about);
                     card.append(status, ringSlot, action);
                 } else card.append(status, action);
@@ -1893,7 +1893,7 @@
             };
             const frameworks = options.paidFrameworks ? registry.paidFrameworks : [];
             const lockedRefs = frameworks.filter(ref => !options.paidFrameworks.some(row => registry.sameFramework(row, ref)));
-            // Usability pass (Joel, 10 Dec 2026): locked checks share one panel with one price and one Request access.
+            // Usability pass (Joel, 10 Dec 2026): locked checks share one panel with one pricing link and one Request access.
             let lockedPanel = null, lockedTiles = null;
             for (const ref of frameworks) {
                 const included = !lockedRefs.includes(ref);
@@ -1947,8 +1947,10 @@
                     if (options.openFrameworkEnquiry(contact, { bundle: lockedRefs.slice() }, 'monthly')) event.preventDefault();
                 });
                 const buy = element('div', 'dashboard-paid-checks-buy');
-                buy.append(element('p', 'dashboard-access-price', 'NZ$9.90 + GST a month unlocks NIST, ISO and Health Level 2.'), contact);
-                lockedPanel.append(buy);
+                const pricing = element('a', 'dashboard-access-price', 'See the monthly price per organisation');
+                pricing.href = '/pricing.html#pricing-checks';
+                buy.append(pricing, contact);
+                lockedPanel.append(element('p', '', 'The same paid plan covers NIST CSF 2.0, ISO 27001, Health Level 2 and evidence file uploads.'), buy);
                 cards.append(lockedPanel);
             }
         }
