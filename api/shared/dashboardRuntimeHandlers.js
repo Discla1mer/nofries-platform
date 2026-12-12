@@ -694,7 +694,7 @@ function createDashboardRuntimeHandlers(configuration) {
                 let id;
                 try { id = decodeURIComponent(parts[0]); } catch (_) { fail(404, 'dashboard_not_found'); }
                 if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(id) || encodeURIComponent(id) !== parts[0] ||
-                    parts.length > 2 || parts.length === 2 && !['save', 'submit', ...(liveAssessmentEnabled ? ['amend', 'confirm'] : []), ...(naReviewEnabled ? ['applicability'] : []), ...(assessmentReportEnabled ? ['report'] : [])].includes(parts[1])) fail(404, 'dashboard_not_found');
+                    parts.length > 2 || parts.length === 2 && !['save', 'submit', 'reviewed', ...(liveAssessmentEnabled ? ['amend', 'confirm'] : []), ...(naReviewEnabled ? ['applicability'] : []), ...(assessmentReportEnabled ? ['report'] : [])].includes(parts[1])) fail(404, 'dashboard_not_found');
                 ncscRoute = id + (parts.length === 2 ? '/' + parts[1] : '');
             }
         }
@@ -706,7 +706,7 @@ function createDashboardRuntimeHandlers(configuration) {
         }
         entry.category = toolModule ? 'tools' : profile ? 'organisation-profile' : shares ? 'share-links' : consultants ? 'consultants' : activity ? 'activity' : paid || paidStatusRoute ? 'frameworks' : improvementRoute !== null ? 'improvement' : ncscRoute === null ? route : 'ncsc';
         const allow = paid ? (paid.mutation ? ['POST'] : paid.assessmentId ? ['GET'] : ['GET', 'POST']) : details || profile || toolModule || shares || consultants ? ['GET', 'POST'] : workQueue || paidStatusRoute || activity ? ['GET'] : contact ? ['POST'] : improvementRoute !== null ? improvementRoute === 'execute' ? ['POST'] : ['GET']
-            : ncscRoute !== null ? (ncscRoute === '' || ncscRoute.endsWith('/applicability') ? ['GET', 'POST'] : ncscRoute.endsWith('/report') ? ['GET'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
+            : ncscRoute !== null ? (ncscRoute === '' || ncscRoute.endsWith('/applicability') || ncscRoute.endsWith('/reviewed') ? ['GET', 'POST'] : ncscRoute.endsWith('/report') ? ['GET'] : ncscRoute.includes('/') ? ['POST'] : ['GET']) : resource ? ['GET'] : methods[route];
         if (!allow.includes(snapshot.method)) fail(405, 'dashboard_method_not_allowed', { Allow: allow.join(', ') });
         const directory = { limit: 50, afterBindingId: null };
         let evidenceSelector = null, evidenceUpload = null, evidenceDownload = false;

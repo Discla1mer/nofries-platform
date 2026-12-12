@@ -502,6 +502,38 @@ module.exports = function registerNcscAssessmentPostgresTests() {
             expect((await successions(example.scope)).map(row => row.assessment_id)).toEqual(['assessment-a2', 'assessment-a3']);
         });
 
+        test('#632 a new submission retains the old wording only as a dated draft in the same organisation', async () => {
+            if (!(await ownerPool.query("SELECT to_regclass('nofries.dashboard_reviewed_answers') AS id")).rows[0].id) {
+                const example = await seed(); await submitted(example);
+                await expect(repository.readReviewedAnswers(example.context, { assessmentId: 'assessment-a' }))
+                    .rejects.toMatchObject({ code: 'ncsc_unavailable' });
+                return;
+            }
+            const a = await seed({ capacity: 5 }), b = await seed();
+            const { assessment } = await submitted(a); await submitted(b);
+            const command = { assessmentId: assessment.assessmentId, revisionSha256: assessment.revisionSha256,
+                id: 'mfa', answer: 'Check our sign-in settings.', expectedVersion: 0, reviewed: true, reuse: false };
+            const save = data => repository.saveReviewedAnswer(a.context, { ...command, ...data });
+            await expect(save({ reuse: true })).rejects.toMatchObject({ code: 'ncsc_state_conflict' });
+            await expect(save({ id: 'missing' })).rejects.toMatchObject({ code: 'ncsc_input_invalid' });
+            await expect(save({ revisionSha256: '0'.repeat(64) })).rejects.toMatchObject({ code: 'ncsc_revision_conflict' });
+            await expect(save({})).resolves.toMatchObject({ saved: 'mfa', version: 1 });
+            await expect(save({})).rejects.toMatchObject({ code: 'ncsc_revision_conflict' });
+            expect((await repository.readReviewedAnswers(b.context, { assessmentId: 'assessment-a' })).answers).toEqual([]);
+            const next = await repository.amendNcscAssessment(a.context, amendCommand('assessment-a', 'assessment-b', 2, 'amend-b',
+                [{ itemId: FIRST, optionId: 'no', rationale: null }]));
+            await expect(save({ expectedVersion: 1 })).rejects.toMatchObject({ code: 'ncsc_state_conflict' });
+            const read = await repository.readReviewedAnswers(a.context, { assessmentId: 'assessment-b' });
+            expect(read.revisionSha256).toBe(next.assessment.revisionSha256);
+            expect(read.answers).toEqual([expect.objectContaining({ id: 'mfa', answer: command.answer,
+                sourceAssessmentId: 'assessment-a', sourceRevisionSha256: command.revisionSha256,
+                submittedAt: assessment.submission.submittedAt, reviewedAt: expect.any(String) })]);
+            await save({ assessmentId: 'assessment-b', revisionSha256: next.assessment.revisionSha256, expectedVersion: 1, reuse: true });
+            const reused = await repository.readReviewedAnswers(a.context, { assessmentId: 'assessment-b' });
+            expect(reused.answers[0]).toMatchObject({ version: 2, wordingVersion: 1, wordingReviewedAt: read.answers[0].reviewedAt,
+                wordingSubmittedAt: read.answers[0].submittedAt, sourceAssessmentId: 'assessment-b' });
+        });
+
         test('#948 an amend retry with the same key replays without another charge, receipt or link; concurrent amends cannot fork', async () => {
             const example = await seed({ capacity: 5 }); await submitted(example);
             const change = [{ itemId: FIRST, optionId: 'partial', rationale: null }];

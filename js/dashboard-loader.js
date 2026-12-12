@@ -2345,6 +2345,22 @@
             if (!current(cycle)) throw invalid();
             return questionnaire.mount(root, { window: window, metadata: value.metadata, ...profileMetadata, client: client,
                 ...reportOptions(),
+                async reviewedAnswers(source, command) {
+                    const selected = () => !cycle.revalidating && !cycle.quietRefreshFailed && !unresolved && readinessSelectionCurrent(cycle, snapshot);
+                    if (!selected() || value.presentationMode !== 'editable') throw invalid();
+                    const path = '/api/dashboard/ncsc/assessments/' + encodeURIComponent(source.assessmentId) + '/reviewed';
+                    const result = await request(cycle, path, command, snapshot.generation);
+                    if (!selected()) throw invalid();
+                    if ([401, 403].includes(result.status)) {
+                        const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+                    }
+                    const data = result.value;
+                    if (result.status === 409 || data?.revisionSha256 && data.revisionSha256 !== source.revisionSha256) throw new Error('draft_changed');
+                    if (result.status !== 200 || data?.schemaVersion !== 1 || data.assessmentId !== source.assessmentId ||
+                        data.revisionSha256 !== source.revisionSha256 || (command ? data.saved !== command.id ||
+                            data.version !== command.expectedVersion + 1 : !Array.isArray(data.answers))) throw invalid();
+                    return data;
+                },
                 presentationMode: value.presentationMode, organisationId: organisationId,
                 displayName: presentation && presentation.displayName,
                 initialAssessmentId: presentation && presentation.initialAssessmentId,

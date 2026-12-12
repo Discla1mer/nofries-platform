@@ -4990,6 +4990,31 @@ function registerRealPostgresTests() {
                 expect(later.body.presentationMode).toBe('editable');
                 httpJson(await h.ncscPost(createCommand()), 201); await loginClean();
             });
+            test('#632 HTTP review writes require a deliberate review and preserve the submitted check', async () => {
+                const h = await ncscHttpSetup();
+                const route = 'ncsc/assessments/assessment-a/reviewed';
+                httpJson(await h.ncscPost(createCommand()), 201);
+                httpJson(await h.ncscPost(saveCommand()), 200);
+                const result = await h.ncscPost(submitCommand()); httpJson(result, 200);
+                const { assessment } = result.body;
+                const post = values => h.post(route, { id: 'mfa', revisionSha256: assessment.revisionSha256, expectedVersion: 0,
+                    answer: 'Check with our team.', reviewed: true, reuse: false, ...values }).set(generationHeader, h.generation);
+                httpJson(await post({ reviewed: false }), 400, 'ncsc_input_invalid');
+                httpJson(await post({ organisationId: 'other' }), 400, 'ncsc_input_invalid');
+                const installed = (await ownerPool.query("SELECT to_regclass('nofries.dashboard_reviewed_answers') AS id")).rows[0].id;
+                if (installed) {
+                    httpJson(await post({}), 200);
+                    const read = await h.get(route, h.generation); httpJson(read, 200);
+                    expect(read.body.answers).toEqual([expect.objectContaining({ answer: 'Check with our team.', version: 1 })]);
+                    httpJson(await post({}), 409, 'ncsc_revision_conflict');
+                } else {
+                    httpJson(await h.get(route, h.generation), 503);
+                    httpJson(await post({}), 503);
+                }
+                const current = await h.get('ncsc/assessments/assessment-a', h.generation); httpJson(current, 200);
+                expect(current.body.assessment).toEqual(assessment);
+                await loginClean();
+            });
             test('HTTP unconfigured NCSC stays planned without questionnaire metadata or installed routes', async () => {
                 const h = await ncscHttpSetup({ configured: false });
                 const bootstrap = await h.get('bootstrap', h.generation); httpJson(bootstrap, 200);
