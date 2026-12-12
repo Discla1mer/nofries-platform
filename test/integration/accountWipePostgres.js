@@ -573,6 +573,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         await expect(tx(db, () => db.query(rollback))).rejects.toThrow('obligation_storage_in_use');
         await db.query('BEGIN');
         try {
+            await db.query(fs.readFileSync(require.resolve('../../database/proposals/0065-risk-reviews-rollback.sql'), 'utf8'));
             // Remove the empty dependent 0052 storage before rehearsing the inverse of 0049.
             await db.query(fs.readFileSync(require.resolve('../../database/proposals/0052-health-workflow-documents-rollback.sql'), 'utf8'));
             for (const table of obligations.tables) await db.query('DELETE FROM nofries.' + table);
@@ -659,6 +660,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         expect(installed).toHaveLength(1);
         // Restore the exact 0048 schema before exercising its inverse.
         const privacyInverse = fs.readFileSync(path.join(__dirname, '../../database/proposals/0059-nz-privacy-register-records-rollback.sql'), 'utf8');
+        await tx(db, () => db.query(fs.readFileSync(require.resolve('../../database/proposals/0066-staff-checks-rollback.sql'), 'utf8')));
         await tx(db, () => db.query(privacyInverse));
         const supplierInverse = fs.readFileSync(path.join(__dirname, '../../database/proposals/0050-supplier-review-records-rollback.sql'), 'utf8');
         await tx(db, () => db.query(supplierInverse));
@@ -687,7 +689,7 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
         }
         expect(await runtime(first, () => rows(db, `SELECT record_kind FROM ${toolsTable} ORDER BY record_kind`)))
             .toEqual([{ record_kind: 'ai_tool' }, { record_kind: 'licence' }]);
-        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0050_supplier_review_records.sql', '0059_nz_privacy_register_records.sql']);
+        expect((await applyMigrations({ client: db })).applied).toEqual([migrationId, '0050_supplier_review_records.sql', '0059_nz_privacy_register_records.sql', '0066_staff_checks.sql']);
         expect(await ledger()).toEqual(installed);
     });
 
@@ -830,10 +832,22 @@ test('migration 0025 grants only SELECT and DELETE to the new capability and cha
     require('./supplierReviewStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
+    require('./staffCheckStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
     require('./nzPrivacyRegisterStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
+    require('./policyVersionsPostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
     require('./healthWorkflowDocumentsPostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
+    require('./riskReviewStoragePostgres')({ connect, account, wipeTarget, tx, asRuntime,
+        repository: () => createAccountWipeRepository(pool) });
+
+    require('./auditorStoragePostgres')({ connect, account, wipeTarget, footprint, tx, asRuntime,
         repository: () => createAccountWipeRepository(pool) });
 
     require('./isoReportArtifactsPostgres')({ connect, account, wipeTarget, footprint, tx, asRuntime,

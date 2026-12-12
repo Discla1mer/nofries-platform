@@ -28,7 +28,7 @@ function createDashboardAudit(adapters) {
         try {
             const context = requireTenantRequestContext(contextInput);
             const operation = record(operationInput, ['action', 'module', 'result']);
-            const toolWrite = operation.action === 'assessment.write' && (READINESS_MODULES.includes(operation.module) || PAID_WORKFLOW_MODULES.includes(operation.module));
+            const toolWrite = operation.action === 'assessment.write' && (operation.module === 'people' || READINESS_MODULES.includes(operation.module) || PAID_WORKFLOW_MODULES.includes(operation.module));
             if (typeof operation.action !== 'string' || !own(PERMISSIONS, operation.action) ||
                 (!toolWrite && !PERMISSIONS[operation.action].includes(operation.module)) ||
                 !['succeeded', 'denied', 'failed'].includes(operation.result)) unavailable();

@@ -238,6 +238,13 @@ function normaliseNcscPage(input) {
     return freeze({ limit: row.limit, afterAssessmentId: row.afterAssessmentId === null
         ? null : identifier(row.afterAssessmentId) });
 }
+function normaliseReviewedAnswer(input) {
+    const row = record(detachInput(input), ['assessmentId', 'revisionSha256', 'id', 'answer', 'expectedVersion', 'reviewed', 'reuse']);
+    identifier(row.assessmentId); revision(row.expectedVersion); text(row.answer); identifier(row.id);
+    if (row.reviewed !== true || typeof row.reuse !== 'boolean' || typeof row.revisionSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(row.revisionSha256) ||
+        row.answer.length > 1000 || row.answer.trim() !== row.answer || /[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(row.answer)) fail();
+    return freeze(row);
+}
 function normaliseNcscSelector(input) {
     const row = record(detachInput(input), ['assessmentId']);
     return freeze({ assessmentId: identifier(row.assessmentId) });
@@ -339,6 +346,14 @@ function createNcscAssessmentService(adapters) {
             if (!confirm) fail('ncsc_not_found', 404);
             return confirm(await context(request), command);
         },
+        async reviewed(request, input) {
+            const selector = normaliseNcscSelector(input);
+            return repository.readReviewedAnswers(await context(request), selector);
+        },
+        async reviewAnswer(request, input) {
+            const command = normaliseReviewedAnswer(input);
+            return repository.saveReviewedAnswer(await context(request), command);
+        },
         // #1008: the Not applicable answers of a submitted assessment and their reviews.
         async applicability(request, input) {
             const selector = normaliseNcscSelector(input);
@@ -353,5 +368,5 @@ function createNcscAssessmentService(adapters) {
     });
 }
 
-module.exports = { normaliseAssessmentWrite, NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage,
+module.exports = { normaliseReviewedAnswer, normaliseAssessmentWrite, NcscAssessmentError, normaliseNcscCommand, normaliseNcscAmend, normaliseNcscLiveSelector, normaliseNcscConfirm, normaliseNcscPage,
     normaliseNcscApplicabilityDecision, normaliseNcscSelector, requireNcscContext, projectNcscSummary, projectNcscDetail, createNcscAssessmentService };

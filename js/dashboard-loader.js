@@ -801,6 +801,7 @@
             else cycle.cleanup.push(cancel);
             const headers = { Accept: 'application/json' };
             if (body === undefined && !(preload && path.startsWith('/api/dashboard/ncsc/assessments?'))) headers['X-NoFries-Support-Receipt'] = '1';
+            if (path === '/api/dashboard/share-links') headers['X-NoFries-Dashboard-Capabilities'] = 'review-links-v1';
             if (body === undefined && (path === '/api/dashboard/session' || witness)) {
                 if (witness) headers[WITNESS] = '1';
                 headers['X-NoFries-Dashboard-Capabilities'] = 'work-queue-v1 account-label-v1 contact-request-v1 starter-details-v1 questionnaire-details-v1 account-identity-v1 paid-status-v1 organisation-profile-v1 share-links-v1 consultants-v1 activity-v1 live-assessment-v1 evidence-uploads-v1 na-review-v1 assessment-report-v1';
@@ -2352,6 +2353,22 @@
             if (!current(cycle)) throw invalid();
             return questionnaire.mount(root, { window: window, metadata: value.metadata, ...profileMetadata, client: client,
                 ...reportOptions(),
+                async reviewedAnswers(source, command) {
+                    const selected = () => !cycle.revalidating && !cycle.quietRefreshFailed && !unresolved && readinessSelectionCurrent(cycle, snapshot);
+                    if (!selected() || value.presentationMode !== 'editable') throw invalid();
+                    const path = '/api/dashboard/ncsc/assessments/' + encodeURIComponent(source.assessmentId) + '/reviewed';
+                    const result = await request(cycle, path, command, snapshot.generation);
+                    if (!selected()) throw invalid();
+                    if ([401, 403].includes(result.status)) {
+                        const error = invalid(); error.status = result.status; failure(cycle, error); throw error;
+                    }
+                    const data = result.value;
+                    if (result.status === 409 || data?.revisionSha256 && data.revisionSha256 !== source.revisionSha256) throw new Error('draft_changed');
+                    if (result.status !== 200 || data?.schemaVersion !== 1 || data.assessmentId !== source.assessmentId ||
+                        data.revisionSha256 !== source.revisionSha256 || (command ? data.saved !== command.id ||
+                            data.version !== command.expectedVersion + 1 : !Array.isArray(data.answers))) throw invalid();
+                    return data;
+                },
                 presentationMode: value.presentationMode, organisationId: organisationId,
                 displayName: presentation && presentation.displayName,
                 initialAssessmentId: presentation && presentation.initialAssessmentId,
@@ -3109,13 +3126,28 @@
         const PATH = '/api/dashboard/share-links';
         const isCurrent = () => current(cycle) && !cycle.authorityPending;
         const listed = value => value && Array.isArray(value.links) && value.links.length <= 50 && value.links.every(link =>
-            fields(link, ['shareId', 'status', 'createdAt', 'expiresAt', 'revokedAt', 'viewCount', 'lastViewedAt', 'createdByYou']) &&
+            fields(link, ['shareId', 'status', 'createdAt', 'expiresAt', 'revokedAt', 'viewCount', 'lastViewedAt', 'createdByYou', ...(link?.review === true ? ['review'] : [])]) &&
             UUID.test(link.shareId) && ['live', 'revoked', 'expired'].includes(link.status) && Number.isSafeInteger(link.viewCount));
         async function call(body) {
             if (!isCurrent()) throw invalid();
             const result = await request(cycle, PATH, body, snapshot.generation);
             if (!isCurrent()) throw invalid();
             return result;
+        }
+        async function create(command) {
+            const result = await call(command);
+            const value = result.value;
+            if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
+                const shareId = value.created?.shareId;
+                if (!value.links.some(link => link.shareId === shareId && link.status === 'live' &&
+                    (link.review === true) === (command.action === 'createReview'))) throw invalid();
+                return { status: 'created', shareId, url: window.location.origin + '/api/share/' + value.token, links: value.links };
+            }
+            const code = value && value.code;
+            if (result.status === 403) return { status: 'denied' };
+            if (result.status === 409 && code === 'share_link_no_results') return { status: 'no_results' };
+            if (result.status === 409 && code === 'share_link_limit') return { status: 'limit' };
+            throw invalid();
         }
         return {
             isCurrent,
@@ -3126,20 +3158,8 @@
                     value.schemaVersion !== 1 || typeof value.resultsAvailable !== 'boolean' || !Array.isArray(value.expiryDays) || !listed(value)) throw invalid();
                 return value;
             },
-            async create(expiresInDays) {
-                const result = await call({ action: 'create', expiresInDays: expiresInDays });
-                const value = result.value;
-                if (result.status === 200 && fields(value, ['created', 'token', 'links']) && /^[A-Za-z0-9_-]{43}$/.test(value.token) && listed(value)) {
-                    const shareId = value.created?.shareId;
-                    if (!value.links.some(link => link.shareId === shareId && link.status === 'live')) throw invalid();
-                    return { status: 'created', shareId, url: window.location.origin + '/api/share/' + value.token, links: value.links };
-                }
-                const code = value && value.code;
-                if (result.status === 403) return { status: 'denied' };
-                if (result.status === 409 && code === 'share_link_no_results') return { status: 'no_results' };
-                if (result.status === 409 && code === 'share_link_limit') return { status: 'limit' };
-                throw invalid();
-            },
+            create: expiresInDays => create({ action: 'create', expiresInDays }),
+            createReview: (expiresInDays, requests) => create({ action: 'createReview', expiresInDays, requests }),
             async revoke(shareId) {
                 const result = await call({ action: 'revoke', shareId: shareId });
                 if (result.status === 200 && fields(result.value, ['revoked', 'links']) && result.value.revoked === shareId && listed(result.value)) return { status: 'revoked', links: result.value.links };
@@ -3294,15 +3314,15 @@
         };
         const mount = function (root, presentation) {
             if (!current(cycle) || cycle.authorityPending) throw invalid();
-            let alive = true, handle = null, preview = null, devices = null, microsoft365 = null, google = null;
+            let alive = true, handle = null, preview = null, accessReview = null, devices = null, microsoft365 = null, google = null;
             const isCurrent = () => alive && current(cycle) && !cycle.authorityPending &&
                 cycle.session?.selectedBindingId === snapshot.selectedBindingId && cycle.session.generation === snapshot.generation &&
                 Date.parse(cycle.session.expiresAt) > Date.now();
             const loading = document.createElement('p');
             loading.textContent = 'Loading your evidence…';
             const clear = function () {
-                for (const part of [devices, microsoft365, google, preview, handle]) if (part && typeof part.destroy === 'function') part.destroy();
-                devices = microsoft365 = google = preview = handle = null;
+                for (const part of [devices, microsoft365, google, accessReview, preview, handle]) if (part && typeof part.destroy === 'function') part.destroy();
+                devices = microsoft365 = google = accessReview = preview = handle = null;
             };
             const load = async function () {
                 if (!alive || !current(cycle)) return;
@@ -3339,6 +3359,11 @@
                         google = window.NoFriesGoogleWorkspaceCard.mount(root, isCurrent, { newId: secureId, returned,
                             send: evidencePost('/api/dashboard/evidence/google-workspace'),
                             navigate: function (url) { if (isCurrent()) window.location.assign(url); } });
+                    }
+                    if (adminReportPreview && isCurrent() && window.NoFriesAccessReview) {
+                        accessReview = window.NoFriesAccessReview.mount(root, isCurrent, {
+                            organisation: cycle.selectedOrganisationName, newId: secureId, send: evidencePost('/api/dashboard/evidence/access-reviews')
+                        });
                     }
                     if (adminReportPreview && isCurrent()) preview = window.NoFriesAdminReportPreview.mount(root, isCurrent, {
                         organisation: cycle.selectedOrganisationName, newId: secureId, send: evidencePost('/api/dashboard/evidence/admin-reports')
