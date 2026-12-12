@@ -474,6 +474,57 @@ module.exports = function registerNcscAssessmentPostgresTests() {
                 [scope.tenantId])).rows;
         }
 
+        test('#632 reviewed drafts are insert-only and bound to the source revision, organisation and reviewer', async () => {
+            const example = await seed(), { tenantId, organisationId } = example.scope;
+            const { assessment } = await submitted(example);
+            const table = 'nofries.dashboard_reviewed_answers';
+            const rollback = fs.readFileSync(path.resolve(__dirname, '../../database/proposals/0068-reviewed-answers-rollback.sql'), 'utf8');
+            await rawTransaction(example.scope, async client => {
+                await client.query(`TRUNCATE ${table}`); // Model an empty installation inside this rollback-only transaction.
+                await client.query(rollback);
+                expect((await client.query('SELECT to_regclass($1) AS name', [table])).rows[0].name).toBeNull();
+            }, ownerPool);
+            const insert = `INSERT INTO ${table}
+                (tenant_id, organisation_id, item_id, version, assessment_id, revision, revision_sha256,
+                 submitted_at, source_question_id, question, original_answer, source_status, answer, reviewed_by)
+                VALUES ($1,$2,'mfa',1,'assessment-a',$3,$4,$5,'test-q','Extra step?','Not sure.','not_confirmed',$6,$7)`;
+            const values = [tenantId, organisationId, assessment.revision, assessment.revisionSha256,
+                assessment.submission.submittedAt, 'We still need to check.', SUBJECT];
+            const scoped = work => rawTransaction(example.scope, async client => {
+                await client.query("SELECT set_config('nofries.organisation_id',$1,true), set_config('nofries.subject_key',$2,true)", [organisationId, SUBJECT]);
+                return work(client);
+            });
+            const count = `SELECT count(*)::integer AS n FROM ${table} WHERE tenant_id=$1`;
+            await scoped(async client => {
+                await client.query(insert, values);
+                expect((await client.query(count, [tenantId])).rows[0].n).toBe(1);
+                await client.query("SELECT set_config('nofries.organisation_id','other-org',true)");
+                expect((await client.query(count, [tenantId])).rows[0].n).toBe(0);
+                await client.query("SELECT set_config('nofries.organisation_id',$1,true), set_config('nofries.tenant_id','other-tenant',true)", [organisationId]);
+                expect((await client.query(count, [tenantId])).rows[0].n).toBe(0);
+            });
+            for (const [index, value, code] of [[3, '0'.repeat(64), '23503'], [5, ' ', '23514'], [5, 'x'.repeat(1001), '23514'],
+                [6, SUBJECT.replace(/^./, SUBJECT[0] === '0' ? '1' : '0'), '42501']]) {
+                const args = values.slice(); args[index] = value;
+                await expect(scoped(client => client.query(insert, args))).rejects.toMatchObject({ code });
+            }
+            await expect(rawTransaction(example.scope, c => c.query(insert, values))).rejects.toMatchObject({ code: '42501' });
+            for (const sql of [`UPDATE ${table} SET answer='changed'`, `DELETE FROM ${table}`]) {
+                await expect(scoped(client => client.query(sql))).rejects.toMatchObject({ code: '42501' });
+            }
+            await expect(rawTransaction(example.scope, async client => {
+                await client.query(insert, values);
+                await client.query(rollback);
+            }, ownerPool)).rejects.toThrow('reviewed_answers_in_use');
+            await rawTransaction(example.scope, async client => {
+                await client.query(insert, values);
+                for (const name of ['assessments', 'assessment_receipts', 'assessment_revisions']) {
+                    await client.query('DELETE FROM nofries.dashboard_ncsc_' + name + ' WHERE tenant_id=$1', [tenantId]);
+                }
+                expect((await client.query(count, [tenantId])).rows[0].n).toBe(0);
+            }, ownerPool);
+        });
+
         test('#948 amend seals a successor with the earlier scope and answers plus the change, uses no run and links it', async () => {
             const example = await seed({ capacity: 5 }); await submitted(example);
             const change = [{ itemId: FIRST, optionId: 'no', rationale: null }];
